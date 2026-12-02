@@ -24,13 +24,15 @@ import {
   writeOneSavedOutfitLocal,
 } from '@/lib/saved-outfits-storage';
 import {
-  createSavedOutfitViaRpc,
-  createWeekPlanItemViaRpc,
-  deleteSavedOutfitViaRpc,
-  deleteWeekPlanItemViaRpc,
-  updateSavedOutfitViaRpc,
-  updateWeekPlanItemViaRpc,
-} from '@/lib/supabase-data';
+  createSavedOutfitViaBackend,
+  deleteSavedOutfitViaBackend,
+  updateSavedOutfitViaBackend,
+} from '@/lib/saved-outfits-sync';
+import {
+  createWeekPlanItemViaBackend,
+  deleteWeekPlanItemViaBackend,
+  updateWeekPlanItemViaBackend,
+} from '@/lib/week-plan-sync';
 import {
   readOneWeekPlanItemLocal,
   removeOneWeekPlanItemLocal,
@@ -46,18 +48,22 @@ import type { SavedOutfit, WeekPlannedOutfit } from '@/types/style';
 // decision). Each adapter is a plain object of functions, not a class or
 // factory — deliberately the smallest thing that satisfies the interface.
 
-// ── saved-outfits (direct-Supabase, document domain) ────────────────────
-// compareContent excludes `savedAt` — see
-// lib/reconciliation-content-equality.ts's top-of-file note: a business
+// ── saved-outfits (backend-mediated via outfit-history-sync, document
+// domain) ────────────────────────────────────────────────────────────────
+// Self-hosting migration: was direct-Supabase (createSavedOutfitViaRpc et
+// al. from lib/supabase-data.ts) — now goes through our own backend
+// (lib/saved-outfits-sync.ts), same {status, version, deletedAt, content}
+// contract, no change needed below. compareContent excludes `savedAt` —
+// see lib/reconciliation-content-equality.ts's top-of-file note: a business
 // display timestamp, not part of this record's semantic identity for sync
 // purposes (the exact same reasoning the Phase 2A timestamp-trust analysis
 // applied to conflict ordering, extended here to equality).
 export const savedOutfitAdapter: DomainAdapter<SavedOutfit> = {
   writeLocal: (_id, content) => writeOneSavedOutfitLocal(content),
   removeLocal: (id) => removeOneSavedOutfitLocal(id),
-  createServer: (_id, content) => createSavedOutfitViaRpc(content) as Promise<RpcMutationResult<SavedOutfit>>,
-  updateServer: (_id, baseVersion, content) => updateSavedOutfitViaRpc(content, baseVersion) as Promise<RpcMutationResult<SavedOutfit>>,
-  deleteServer: (id, baseVersion) => deleteSavedOutfitViaRpc(id, baseVersion) as Promise<RpcMutationResult<SavedOutfit>>,
+  createServer: (_id, content) => createSavedOutfitViaBackend(content) as Promise<RpcMutationResult<SavedOutfit>>,
+  updateServer: (_id, baseVersion, content) => updateSavedOutfitViaBackend(content, baseVersion) as Promise<RpcMutationResult<SavedOutfit>>,
+  deleteServer: (id, baseVersion) => deleteSavedOutfitViaBackend(id, baseVersion) as Promise<RpcMutationResult<SavedOutfit>>,
   compareContent: (a, b) => canonicalDeepEqual({ ...a, savedAt: undefined }, { ...b, savedAt: undefined }),
 };
 
@@ -66,16 +72,18 @@ export async function readSavedOutfitForReconciliation(id: string): Promise<Save
   return readOneSavedOutfitLocal(id);
 }
 
-// ── week-plan (direct-Supabase, slot domain) ────────────────────────────
-// compareContent excludes `assignedAt` for the same reason as savedAt
-// above. Deliberately does NOT exclude dayLabel/input/recommendation —
-// those describe the actual assignment a user would notice changed.
+// ── week-plan (backend-mediated via outfit-history-sync, slot domain) ───
+// Self-hosting migration: was direct-Supabase — see savedOutfitAdapter's
+// comment above, same reasoning. compareContent excludes `assignedAt` for
+// the same reason as savedAt above. Deliberately does NOT exclude
+// dayLabel/input/recommendation — those describe the actual assignment a
+// user would notice changed.
 export const weekPlanAdapter: DomainAdapter<WeekPlannedOutfit> = {
   writeLocal: (_id, content) => writeOneWeekPlanItemLocal(content),
   removeLocal: (id) => removeOneWeekPlanItemLocal(id),
-  createServer: (_id, content) => createWeekPlanItemViaRpc(content) as Promise<RpcMutationResult<WeekPlannedOutfit>>,
-  updateServer: (_id, baseVersion, content) => updateWeekPlanItemViaRpc(content, baseVersion) as Promise<RpcMutationResult<WeekPlannedOutfit>>,
-  deleteServer: (id, baseVersion) => deleteWeekPlanItemViaRpc(id, baseVersion) as Promise<RpcMutationResult<WeekPlannedOutfit>>,
+  createServer: (_id, content) => createWeekPlanItemViaBackend(content) as Promise<RpcMutationResult<WeekPlannedOutfit>>,
+  updateServer: (_id, baseVersion, content) => updateWeekPlanItemViaBackend(content, baseVersion) as Promise<RpcMutationResult<WeekPlannedOutfit>>,
+  deleteServer: (id, baseVersion) => deleteWeekPlanItemViaBackend(id, baseVersion) as Promise<RpcMutationResult<WeekPlannedOutfit>>,
   compareContent: (a, b) => canonicalDeepEqual({ ...a, assignedAt: undefined }, { ...b, assignedAt: undefined }),
 };
 

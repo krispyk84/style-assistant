@@ -721,3 +721,46 @@ model ClosetOutfitWeekPlanItem {
   @@unique([supabaseUserId, dayKey])
   @@index([supabaseUserId])
 }
+
+// Self-hosting migration (2026-12): previously the mobile app read/wrote a
+// `saved_outfits` table directly via Supabase's PostgREST API — with its own
+// RLS policies, triggers, and version-aware RPC functions
+// (create_saved_outfit/update_saved_outfit/delete_saved_outfit/
+// get_saved_outfits_reconciliation_state, see supabase/migrations/
+// 20260907010000_phase1a_version_aware_rpcs.sql) — bypassing this backend
+// entirely. Self-hosting the app without also standing up PostgREST means
+// that table has to live here instead. This model + the outfit-history-sync
+// module reproduce the exact same create/CAS-update/soft-delete contract
+// through Prisma, mirroring ClosetOutfitFavourite/ClosetOutfitWeekPlanItem's
+// already-proven pattern above (right down to id being the client-generated
+// outfit id, not scoped into the primary key by user).
+model SavedOutfitSync {
+  id             String    @id
+  supabaseUserId String
+  requestId      String
+  savedAt        DateTime  @default(now())
+  input          Json
+  recommendation Json
+  syncVersion    Int       @default(1)
+  deletedAt      DateTime?
+
+  @@index([supabaseUserId])
+}
+
+// Self-hosting migration (2026-12): same reasoning as SavedOutfitSync above,
+// for the direct-Supabase `week_plan` table. One row per (user, day).
+model WeekPlanSync {
+  id             String    @id @default(cuid())
+  supabaseUserId String
+  dayKey         String
+  dayLabel       String
+  requestId      String
+  assignedAt     DateTime  @default(now())
+  input          Json
+  recommendation Json
+  syncVersion    Int       @default(1)
+  deletedAt      DateTime?
+
+  @@unique([supabaseUserId, dayKey])
+  @@index([supabaseUserId])
+}

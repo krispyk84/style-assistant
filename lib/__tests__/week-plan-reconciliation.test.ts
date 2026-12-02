@@ -36,20 +36,28 @@ vi.mock('@/lib/api/api-client', () => ({ createApiClient: vi.fn() }));
 
 const getCurrentUserId = vi.fn();
 const fetchWeekPlanForReconciliation = vi.fn();
-const createWeekPlanItemViaRpc = vi.fn();
-const updateWeekPlanItemViaRpc = vi.fn();
-const deleteWeekPlanItemViaRpc = vi.fn();
+const createWeekPlanItemViaBackend = vi.fn();
+const updateWeekPlanItemViaBackend = vi.fn();
+const deleteWeekPlanItemViaBackend = vi.fn();
 vi.mock('@/lib/supabase-data', () => ({
+  // getCurrentUserId is a generic session helper shared by every domain —
+  // see saved-outfits-reconciliation.test.ts's equivalent comment.
   getCurrentUserId: () => getCurrentUserId(),
+}));
+
+vi.mock('@/lib/week-plan-sync', () => ({
   fetchWeekPlanForReconciliation: () => fetchWeekPlanForReconciliation(),
-  createWeekPlanItemViaRpc: (...args: unknown[]) => createWeekPlanItemViaRpc(...args),
-  updateWeekPlanItemViaRpc: (...args: unknown[]) => updateWeekPlanItemViaRpc(...args),
-  deleteWeekPlanItemViaRpc: (...args: unknown[]) => deleteWeekPlanItemViaRpc(...args),
-  // Inert stand-ins: reconciliation-adapters.ts imports these for the OTHER
-  // three domains' adapters at module load time. Never invoked here.
-  createSavedOutfitViaRpc: vi.fn(),
-  updateSavedOutfitViaRpc: vi.fn(),
-  deleteSavedOutfitViaRpc: vi.fn(),
+  createWeekPlanItemViaBackend: (...args: unknown[]) => createWeekPlanItemViaBackend(...args),
+  updateWeekPlanItemViaBackend: (...args: unknown[]) => updateWeekPlanItemViaBackend(...args),
+  deleteWeekPlanItemViaBackend: (...args: unknown[]) => deleteWeekPlanItemViaBackend(...args),
+}));
+
+// Inert stand-in: reconciliation-adapters.ts imports these for the
+// saved-outfits adapter at module load time. Never invoked here.
+vi.mock('@/lib/saved-outfits-sync', () => ({
+  createSavedOutfitViaBackend: vi.fn(),
+  updateSavedOutfitViaBackend: vi.fn(),
+  deleteSavedOutfitViaBackend: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -58,9 +66,9 @@ beforeEach(() => {
   vi.resetModules();
   getCurrentUserId.mockReset().mockResolvedValue('user-1');
   fetchWeekPlanForReconciliation.mockReset().mockResolvedValue([]);
-  createWeekPlanItemViaRpc.mockReset();
-  updateWeekPlanItemViaRpc.mockReset();
-  deleteWeekPlanItemViaRpc.mockReset();
+  createWeekPlanItemViaBackend.mockReset();
+  updateWeekPlanItemViaBackend.mockReset();
+  deleteWeekPlanItemViaBackend.mockReset();
 });
 
 const INPUT = { anchorItemDescription: 'test', anchorItems: [{ id: 'anchor-primary', description: 'test', image: null, uploadedImage: null }] } as unknown as import('@/types/look-request').CreateLookInput;
@@ -80,7 +88,7 @@ function item(dayKey: string, assignedAt = '2026-01-01T00:00:00Z') {
 }
 
 describe('reconcileWeekPlan — 1. new empty-day assignment (K2)', () => {
-  it('a fresh day assignment with no server row is pushed via createWeekPlanItemViaRpc', async () => {
+  it('a fresh day assignment with no server row is pushed via createWeekPlanItemViaBackend', async () => {
     const { writeOneWeekPlanItemLocal } = await import('@/lib/week-plan-storage');
     const { markActive, getMetadata } = await import('@/lib/sync-metadata-storage');
     const { reconcileWeekPlan } = await import('@/lib/week-plan-reconciliation');
@@ -89,11 +97,11 @@ describe('reconcileWeekPlan — 1. new empty-day assignment (K2)', () => {
     await writeOneWeekPlanItemLocal(item(dayKey));
     await markActive('week-plan', dayKey);
 
-    createWeekPlanItemViaRpc.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
+    createWeekPlanItemViaBackend.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
     const summary = await reconcileWeekPlan();
 
-    expect(createWeekPlanItemViaRpc).toHaveBeenCalledTimes(1);
-    expect(createWeekPlanItemViaRpc.mock.calls[0]![0]).toMatchObject({ dayKey });
+    expect(createWeekPlanItemViaBackend).toHaveBeenCalledTimes(1);
+    expect(createWeekPlanItemViaBackend.mock.calls[0]![0]).toMatchObject({ dayKey });
     expect(summary.success).toBe(1);
     expect(await getMetadata('week-plan', dayKey)).toEqual({ lastSeenVersion: 1, isDeleted: false, isDirty: false });
   });
@@ -108,7 +116,7 @@ describe('reconcileWeekPlan — 1. new empty-day assignment (K2)', () => {
     await writeOneWeekPlanItemLocal(local);
     await markActive('week-plan', dayKey);
 
-    createWeekPlanItemViaRpc.mockResolvedValue({ status: 'create_conflict', version: 3, deletedAt: null, content: local });
+    createWeekPlanItemViaBackend.mockResolvedValue({ status: 'create_conflict', version: 3, deletedAt: null, content: local });
     const summary = await reconcileWeekPlan();
 
     expect(summary.success).toBe(1);
@@ -134,13 +142,13 @@ describe('reconcileWeekPlan — 2. normal reassignment (load-bearing UPDATE_SERV
     await writeOneWeekPlanItemLocal(reassignment);
     await markActive('week-plan', dayKey);
 
-    updateWeekPlanItemViaRpc.mockResolvedValue({ status: 'applied', version: 5, deletedAt: null, content: null });
+    updateWeekPlanItemViaBackend.mockResolvedValue({ status: 'applied', version: 5, deletedAt: null, content: null });
     const summary = await reconcileWeekPlan();
 
-    expect(updateWeekPlanItemViaRpc).toHaveBeenCalledWith(expect.objectContaining({ requestId: 'req-2' }), 4);
+    expect(updateWeekPlanItemViaBackend).toHaveBeenCalledWith(expect.objectContaining({ requestId: 'req-2' }), 4);
     expect(summary.success).toBe(1);
     // No new server row was created for this day — same logical identity.
-    expect(createWeekPlanItemViaRpc).not.toHaveBeenCalled();
+    expect(createWeekPlanItemViaBackend).not.toHaveBeenCalled();
     expect(await getMetadata('week-plan', dayKey)).toEqual({ lastSeenVersion: 5, isDeleted: false, isDirty: false });
   });
 });
@@ -161,10 +169,10 @@ describe('reconcileWeekPlan — 3. user clear', () => {
     await markDeleted('week-plan', dayKey);
     await removeOneWeekPlanItemLocal(dayKey);
 
-    deleteWeekPlanItemViaRpc.mockResolvedValue({ status: 'applied', version: 5, deletedAt: '2026-03-01T00:00:00Z', content: null });
+    deleteWeekPlanItemViaBackend.mockResolvedValue({ status: 'applied', version: 5, deletedAt: '2026-03-01T00:00:00Z', content: null });
     const summary = await reconcileWeekPlan();
 
-    expect(deleteWeekPlanItemViaRpc).toHaveBeenCalledWith(dayKey, 4);
+    expect(deleteWeekPlanItemViaBackend).toHaveBeenCalledWith(dayKey, 4);
     expect(summary.success).toBe(1);
     expect(await getMetadata('week-plan', dayKey)).toEqual({ lastSeenVersion: 5, isDeleted: true, isDirty: false });
   });
@@ -189,10 +197,10 @@ describe('reconcileWeekPlan — 4. reactivation', () => {
     await markActive('week-plan', dayKey);
     expect(await getMetadata('week-plan', dayKey)).toEqual({ lastSeenVersion: 5, isDeleted: false, isDirty: true });
 
-    updateWeekPlanItemViaRpc.mockResolvedValue({ status: 'applied', version: 6, deletedAt: null, content: null });
+    updateWeekPlanItemViaBackend.mockResolvedValue({ status: 'applied', version: 6, deletedAt: null, content: null });
     const summary = await reconcileWeekPlan();
 
-    expect(updateWeekPlanItemViaRpc).toHaveBeenCalledWith(expect.anything(), 5);
+    expect(updateWeekPlanItemViaBackend).toHaveBeenCalledWith(expect.anything(), 5);
     expect(summary.success).toBe(1);
     expect(await getMetadata('week-plan', dayKey)).toEqual({ lastSeenVersion: 6, isDeleted: false, isDirty: false });
   });
@@ -214,7 +222,7 @@ describe('reconcileWeekPlan — 4. reactivation', () => {
 
     const summary = await reconcileWeekPlan();
 
-    expect(updateWeekPlanItemViaRpc).not.toHaveBeenCalled();
+    expect(updateWeekPlanItemViaBackend).not.toHaveBeenCalled();
     expect(summary.conflicts).toBe(1);
     expect(await getMetadata('week-plan', dayKey)).toEqual({ lastSeenVersion: 5, isDeleted: false, isDirty: true });
   });
@@ -258,7 +266,7 @@ describe('reconcileWeekPlan — 5/6. same server advance: clean -> ADOPT, dirty 
 
     const summary = await reconcileWeekPlan();
 
-    expect(updateWeekPlanItemViaRpc).not.toHaveBeenCalled();
+    expect(updateWeekPlanItemViaBackend).not.toHaveBeenCalled();
     expect(summary.conflicts).toBe(1);
     expect(summary.dirtyRemaining).toBe(1);
     // Both sides preserved: local still shows the local reassignment, metadata unchanged.
@@ -282,7 +290,7 @@ describe('reconcileWeekPlan — 7. local clear vs. server reassignment (Case G)'
 
     const summary = await reconcileWeekPlan();
 
-    expect(deleteWeekPlanItemViaRpc).not.toHaveBeenCalled();
+    expect(deleteWeekPlanItemViaBackend).not.toHaveBeenCalled();
     expect(summary.conflicts).toBe(1);
     expect(await getMetadata('week-plan', dayKey)).toEqual({ lastSeenVersion: 4, isDeleted: true, isDirty: true });
   });
@@ -304,8 +312,8 @@ describe('reconcileWeekPlan — 8. local reassignment vs. server clear', () => {
 
     const summary = await reconcileWeekPlan();
 
-    expect(updateWeekPlanItemViaRpc).not.toHaveBeenCalled();
-    expect(deleteWeekPlanItemViaRpc).not.toHaveBeenCalled();
+    expect(updateWeekPlanItemViaBackend).not.toHaveBeenCalled();
+    expect(deleteWeekPlanItemViaBackend).not.toHaveBeenCalled();
     expect(summary.conflicts).toBe(1);
     expect((await readOneWeekPlanItemLocal(dayKey))?.requestId).toBe('req-local-reassign');
     expect(await getMetadata('week-plan', dayKey)).toEqual({ lastSeenVersion: 4, isDeleted: false, isDirty: true });
@@ -334,7 +342,7 @@ describe('reconcileWeekPlan — 9/10. lost-acknowledgement recovery vs. genuine 
     // same semantic assignment but a different assignedAt (the server
     // recorded its own write time) — the ack was lost before metadata
     // updated. This is only discovered once the RPC itself reports it.
-    updateWeekPlanItemViaRpc.mockResolvedValue({
+    updateWeekPlanItemViaBackend.mockResolvedValue({
       status: 'conflict',
       version: 5,
       deletedAt: null,
@@ -343,7 +351,7 @@ describe('reconcileWeekPlan — 9/10. lost-acknowledgement recovery vs. genuine 
 
     const summary = await reconcileWeekPlan();
 
-    expect(updateWeekPlanItemViaRpc).toHaveBeenCalledWith(expect.anything(), 4);
+    expect(updateWeekPlanItemViaBackend).toHaveBeenCalledWith(expect.anything(), 4);
     expect(summary.success).toBe(1);
     expect(summary.conflicts).toBe(0);
     expect(await getMetadata('week-plan', dayKey)).toEqual({ lastSeenVersion: 5, isDeleted: false, isDirty: false });
@@ -361,7 +369,7 @@ describe('reconcileWeekPlan — 9/10. lost-acknowledgement recovery vs. genuine 
     await writeOneWeekPlanItemLocal(local);
     await markActive('week-plan', dayKey);
 
-    updateWeekPlanItemViaRpc.mockResolvedValue({
+    updateWeekPlanItemViaBackend.mockResolvedValue({
       status: 'conflict',
       version: 5,
       deletedAt: null,
@@ -387,12 +395,12 @@ describe('reconcileWeekPlan — 11. network failure + restart/retry', () => {
     await markActive('week-plan', dayKey);
     fetchWeekPlanForReconciliation.mockResolvedValue([{ ...item(dayKey), syncVersion: 4, deletedAt: null }]);
 
-    updateWeekPlanItemViaRpc.mockRejectedValue(new Error('offline'));
+    updateWeekPlanItemViaBackend.mockRejectedValue(new Error('offline'));
     const firstAttempt = await reconcileWeekPlan();
     expect(firstAttempt.operationalFailures).toBe(1);
     expect((await getMetadata('week-plan', dayKey))?.isDirty).toBe(true);
 
-    updateWeekPlanItemViaRpc.mockResolvedValue({ status: 'applied', version: 5, deletedAt: null, content: null });
+    updateWeekPlanItemViaBackend.mockResolvedValue({ status: 'applied', version: 5, deletedAt: null, content: null });
     const secondAttempt = await reconcileWeekPlan();
     expect(secondAttempt.success).toBe(1);
     expect(await getMetadata('week-plan', dayKey)).toEqual({ lastSeenVersion: 5, isDeleted: false, isDirty: false });
@@ -413,7 +421,7 @@ describe('reconcileWeekPlan — 12. single-flight coalescing', () => {
       if (fetchCallCount === 1) await firstFetchGate;
       return [];
     });
-    createWeekPlanItemViaRpc.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
+    createWeekPlanItemViaBackend.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
 
     const run1 = reconcileWeekPlan();
 
@@ -483,8 +491,8 @@ describe('reconcileWeekPlan — 14. automatic day-rollover pruning is never resu
     const summary = await reconcileWeekPlan();
 
     expect(summary.considered).toBe(0); // excluded entirely, not even counted
-    expect(createWeekPlanItemViaRpc).not.toHaveBeenCalled();
-    expect(updateWeekPlanItemViaRpc).not.toHaveBeenCalled();
+    expect(createWeekPlanItemViaBackend).not.toHaveBeenCalled();
+    expect(updateWeekPlanItemViaBackend).not.toHaveBeenCalled();
     expect(await readOneWeekPlanItemLocal(expiredDayKey)).toBeNull(); // never re-materialized
     expect(await getMetadata('week-plan', expiredDayKey)).toBeNull(); // stale metadata cleaned up
   });
@@ -497,7 +505,7 @@ describe('reconcileWeekPlan — 14. automatic day-rollover pruning is never resu
     const dayKey = await firstValidDayKey();
     await writeOneWeekPlanItemLocal(item(dayKey));
     await markActive('week-plan', dayKey);
-    createWeekPlanItemViaRpc.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
+    createWeekPlanItemViaBackend.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
 
     const summary = await reconcileWeekPlan();
 

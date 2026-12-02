@@ -8,7 +8,7 @@ import {
   loadSavedOutfits,
   replaceSavedOutfits,
 } from '@/lib/saved-outfits-storage';
-import { fetchSavedOutfitsFromSupabase } from '@/lib/supabase-data';
+import { fetchSavedOutfitsFromBackend } from '@/lib/saved-outfits-sync';
 import { withTimeout } from '@/lib/with-timeout';
 import { outfitsService } from '@/services/outfits';
 import type { SavedOutfit } from '@/types/style';
@@ -50,7 +50,7 @@ export function useFavouritesData() {
         if (saved.length === 0) {
           void logAuthEvent('favourites-load: local empty, trying cloud fallback', null);
           try {
-            const cloudSaved = await withTimeout(fetchSavedOutfitsFromSupabase(), CLOUD_FALLBACK_TIMEOUT_MS, 'saved-outfits cloud fallback');
+            const cloudSaved = await withTimeout(fetchSavedOutfitsFromBackend(), CLOUD_FALLBACK_TIMEOUT_MS, 'saved-outfits cloud fallback');
             if (cloudSaved.length > 0) {
               saved = await replaceSavedOutfits(cloudSaved);
               void logAuthEvent(`favourites-load: cloud fallback pulled ${cloudSaved.length}`, null);

@@ -1,0 +1,13 @@
+node_modules
+dist
+npm-debug.log
+.env
+.env.*
+!.env.example
+**/__tests__
+**/*.test.ts
+**/*.spec.ts
+coverage
+.git
+.gitignore
+README.md

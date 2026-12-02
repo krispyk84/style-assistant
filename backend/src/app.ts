@@ -16,6 +16,7 @@ import { closetExportRouter } from './modules/closet-export/closet-export.routes
 import { fragrancesRouter } from './modules/fragrances/fragrances.routes.js';
 import { closetFitCheckRouter } from './modules/closet-fit-check/closet-fit-check.routes.js';
 import { closetOutfitSyncRouter } from './modules/closet-outfit-sync/closet-outfit-sync.routes.js';
+import { outfitHistorySyncRouter } from './modules/outfit-history-sync/outfit-history-sync.routes.js';
 import { compatibilityRouter } from './modules/compatibility/compatibility.routes.js';
 import { diagnosticsRouter } from './modules/diagnostics/diagnostics.routes.js';
 import { haircutRouter } from './modules/haircut/haircut.routes.js';
@@ -230,6 +231,7 @@ export function createApp() {
   apiRouter.use(fragrancesRouter);
   apiRouter.use(closetFitCheckRouter);
   apiRouter.use(closetOutfitSyncRouter);
+  apiRouter.use(outfitHistorySyncRouter);
   apiRouter.use(diagnosticsRouter);
   apiRouter.use(compatibilityRouter);
   apiRouter.use(haircutRouter);

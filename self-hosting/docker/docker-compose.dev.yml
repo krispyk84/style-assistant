@@ -1,0 +1,116 @@
+# Vesture — development Compose stack (Synology DS920+, on-demand only).
+#
+# Deployed by Atlas at /volume1/docker/vesture-dev/compose.yaml. Started only
+# while Claude Code / Karim is actively working against it:
+#
+#   docker compose --env-file .env -f compose.yaml up -d
+#   docker compose --env-file .env -f compose.yaml down   # when work ends — never left running unattended
+#
+# Mirrors docker-compose.prod.yml's shape exactly (same three services, same
+# resource-limit rationale) with: smaller limits (see ../docs/HANDOFF.md §2),
+# dev ports (3001/9998 instead of 3000/9999), a separate project name/network/
+# volumes so nothing is ever shared with prod, and reachable over Tailscale
+# only — never bound to a public hostname.
+
+name: vesture-dev
+
+networks:
+  default:
+    name: vesture-dev_default
+
+services:
+  vesture-postgres:
+    image: postgres:16.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vesture_dev}
+      POSTGRES_USER: ${POSTGRES_USER:-vesture}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=64MB"
+      - "-c"
+      - "effective_cache_size=256MB"
+      - "-c"
+      - "work_mem=4MB"
+      - "-c"
+      - "max_connections=10"
+    volumes:
+      - ${VESTURE_DEV_ROOT:-/volume1/docker/vesture-dev}/postgres-data:/var/lib/postgresql/data
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vesture} -d ${POSTGRES_DB:-vesture_dev}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  vesture-auth:
+    image: supabase/gotrue:v2.170.0
+    restart: unless-stopped
+    depends_on:
+      vesture-postgres:
+        condition: service_healthy
+    env_file:
+      - ${VESTURE_DEV_ROOT:-/volume1/docker/vesture-dev}/gotrue.env
+    # No published port — see docker-compose.prod.yml's equivalent comment;
+    # only vesture-auth-proxy talks to this container.
+    mem_limit: 128m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9999/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # See docker-compose.prod.yml's equivalent service for why this exists
+  # (supabase-js always calls `${SUPABASE_URL}/auth/v1/...`; bare GoTrue
+  # without Kong doesn't serve that prefix). This backend's SUPABASE_URL
+  # (api.env) must be http://vesture-auth-proxy:8080 (container port, not
+  # the 9998 host-publish mapping below).
+  vesture-auth-proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      vesture-auth:
+        condition: service_started
+    volumes:
+      - ../docker/gotrue-proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:9998:8080"
+    mem_limit: 32m
+    cpus: 0.1
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  vesture-api:
+    image: ${VESTURE_API_IMAGE:-ghcr.io/REPLACE_ME/vesture-api:dev}
+    restart: unless-stopped
+    depends_on:
+      vesture-postgres:
+        condition: service_healthy
+      vesture-auth-proxy:
+        condition: service_started
+    env_file:
+      - ${VESTURE_DEV_ROOT:-/volume1/docker/vesture-dev}/api.env
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=192"
+    ports:
+      - "127.0.0.1:3001:4000"
+    volumes:
+      - ${VESTURE_DEV_ROOT:-/volume1/docker/vesture-dev}/uploads:/app/uploads
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

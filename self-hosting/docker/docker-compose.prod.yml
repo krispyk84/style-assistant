@@ -1,0 +1,132 @@
+# Vesture — production Compose stack (Synology DS920+, always-on).
+#
+# Deployed by Atlas at /volume1/docker/vesture-prod/compose.yaml per the
+# infrastructure handoff (see ../docs/HANDOFF.md). Copy this file there
+# unchanged; all environment-specific values are injected via the three env
+# files below (copied from ../env/*.env.example and filled in with real
+# secrets — never commit real values).
+#
+#   docker compose --env-file .env -f compose.yaml pull
+#   docker compose --env-file .env -f compose.yaml up -d
+#
+# Resource limits below match the Synology infra report's measured budget
+# exactly (§2: CPU/RAM headroom on an 8GB box that is already running media +
+# home-automation services) — do not raise them without Atlas re-checking
+# sizing against current NAS load.
+
+name: vesture-prod
+
+networks:
+  default:
+    name: vesture-prod_default
+
+volumes: {}
+
+services:
+  vesture-postgres:
+    image: postgres:16.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vesture}
+      POSTGRES_USER: ${POSTGRES_USER:-vesture}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    # No `ports:` — internal-only, reached by vesture-api/vesture-auth over
+    # this project's bridge network by container name. Never publish 5432;
+    # DSM's own system PostgreSQL already owns host port 5432 for Synology
+    # Photos and must not be touched.
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=128MB"
+      - "-c"
+      - "effective_cache_size=512MB"
+      - "-c"
+      - "work_mem=4MB"
+      - "-c"
+      - "max_connections=20"
+    volumes:
+      - ${VESTURE_PROD_ROOT:-/volume1/docker/vesture-prod}/postgres-data:/var/lib/postgresql/data
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vesture} -d ${POSTGRES_DB:-vesture}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  vesture-auth:
+    image: supabase/gotrue:v2.170.0
+    restart: unless-stopped
+    depends_on:
+      vesture-postgres:
+        condition: service_healthy
+    env_file:
+      - ${VESTURE_PROD_ROOT:-/volume1/docker/vesture-prod}/gotrue.env
+    # No published port — only vesture-auth-proxy talks to this container
+    # (by service name, over the internal network). Neither the mobile app
+    # nor this backend ever reach bare GoTrue directly; see
+    # gotrue-proxy.conf's top-of-file comment for why.
+    mem_limit: 128m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9999/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # Rewrites `/auth/v1/*` down to bare GoTrue's real routes — required
+  # because @supabase/supabase-js (used by both this backend and the mobile
+  # app) always calls `${SUPABASE_URL}/auth/v1/...`. See
+  # gotrue-proxy.conf's top-of-file comment. The public auth hostname
+  # (Cloudflare Tunnel ingress) must point here, at host port 9999 — not at
+  # vesture-auth directly — and this backend's own SUPABASE_URL
+  # (api.env) must be the internal container address + container port:
+  # http://vesture-auth-proxy:8080 (NOT :9999 — 9999 is only the host-side
+  # publish mapping below; the container itself listens on 8080).
+  vesture-auth-proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      vesture-auth:
+        condition: service_started
+    volumes:
+      - ../docker/gotrue-proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:9999:8080"
+    mem_limit: 32m
+    cpus: 0.1
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  vesture-api:
+    image: ${VESTURE_API_IMAGE:-ghcr.io/REPLACE_ME/vesture-api:latest}
+    restart: unless-stopped
+    depends_on:
+      vesture-postgres:
+        condition: service_healthy
+      vesture-auth-proxy:
+        condition: service_started
+    env_file:
+      - ${VESTURE_PROD_ROOT:-/volume1/docker/vesture-prod}/api.env
+    environment:
+      # Node's old-space cap must stay under the 256MB container limit —
+      # see ../docs/HANDOFF.md §2 for the sizing rationale.
+      NODE_OPTIONS: "--max-old-space-size=192"
+    ports:
+      - "127.0.0.1:3000:4000"
+    volumes:
+      - ${VESTURE_PROD_ROOT:-/volume1/docker/vesture-prod}/uploads:/app/uploads
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

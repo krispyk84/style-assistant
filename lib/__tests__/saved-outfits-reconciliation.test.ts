@@ -38,21 +38,32 @@ vi.mock('@/lib/api/api-client', () => ({ createApiClient: vi.fn() }));
 
 const getCurrentUserId = vi.fn();
 const fetchSavedOutfitsForReconciliation = vi.fn();
-const createSavedOutfitViaRpc = vi.fn();
-const updateSavedOutfitViaRpc = vi.fn();
-const deleteSavedOutfitViaRpc = vi.fn();
+const createSavedOutfitViaBackend = vi.fn();
+const updateSavedOutfitViaBackend = vi.fn();
+const deleteSavedOutfitViaBackend = vi.fn();
 vi.mock('@/lib/supabase-data', () => ({
+  // getCurrentUserId is a generic session helper shared by every domain
+  // (lib/domain-reconciliation-runner.ts, lib/sync-metadata-storage.ts) —
+  // unrelated to which table a domain's create/update/delete calls go to,
+  // so it stays sourced from here even after the self-hosting migration
+  // moved saved-outfits/week-plan off direct-Supabase table access.
   getCurrentUserId: () => getCurrentUserId(),
+}));
+
+vi.mock('@/lib/saved-outfits-sync', () => ({
   fetchSavedOutfitsForReconciliation: () => fetchSavedOutfitsForReconciliation(),
-  createSavedOutfitViaRpc: (...args: unknown[]) => createSavedOutfitViaRpc(...args),
-  updateSavedOutfitViaRpc: (...args: unknown[]) => updateSavedOutfitViaRpc(...args),
-  deleteSavedOutfitViaRpc: (...args: unknown[]) => deleteSavedOutfitViaRpc(...args),
-  // Inert stand-ins: reconciliation-adapters.ts imports these for the OTHER
-  // three domains' adapters at module load time. Never invoked by these
-  // tests (only savedOutfitAdapter is exercised).
-  createWeekPlanItemViaRpc: vi.fn(),
-  updateWeekPlanItemViaRpc: vi.fn(),
-  deleteWeekPlanItemViaRpc: vi.fn(),
+  createSavedOutfitViaBackend: (...args: unknown[]) => createSavedOutfitViaBackend(...args),
+  updateSavedOutfitViaBackend: (...args: unknown[]) => updateSavedOutfitViaBackend(...args),
+  deleteSavedOutfitViaBackend: (...args: unknown[]) => deleteSavedOutfitViaBackend(...args),
+}));
+
+// Inert stand-in: reconciliation-adapters.ts imports these for the
+// week-plan adapter at module load time. Never invoked by these tests
+// (only savedOutfitAdapter is exercised).
+vi.mock('@/lib/week-plan-sync', () => ({
+  createWeekPlanItemViaBackend: vi.fn(),
+  updateWeekPlanItemViaBackend: vi.fn(),
+  deleteWeekPlanItemViaBackend: vi.fn(),
 }));
 
 const SYNC_METADATA_KEY = 'style-assistant/sync-metadata/user-1';
@@ -63,21 +74,21 @@ beforeEach(() => {
   vi.resetModules();
   getCurrentUserId.mockReset().mockResolvedValue('user-1');
   fetchSavedOutfitsForReconciliation.mockReset().mockResolvedValue([]);
-  createSavedOutfitViaRpc.mockReset();
-  updateSavedOutfitViaRpc.mockReset();
-  deleteSavedOutfitViaRpc.mockReset();
+  createSavedOutfitViaBackend.mockReset();
+  updateSavedOutfitViaBackend.mockReset();
+  deleteSavedOutfitViaBackend.mockReset();
 });
 
 const INPUT = { anchorItemDescription: 'test', anchorItems: [{ id: 'anchor-primary', description: 'test', image: null, uploadedImage: null }] } as unknown as import('@/types/look-request').CreateLookInput;
 const RECOMMENDATION = { tier: 'business', sketchImageUrl: null } as unknown as import('@/types/look-request').LookRecommendation;
 
 describe('reconcileSavedOutfits — K2 (known local creation)', () => {
-  it('a fresh local save is pushed via createSavedOutfitViaRpc and metadata converges to non-dirty', async () => {
+  it('a fresh local save is pushed via createSavedOutfitViaBackend and metadata converges to non-dirty', async () => {
     const { saveSavedOutfit, buildSavedOutfitId } = await import('@/lib/saved-outfits-storage');
     const { getMetadata } = await import('@/lib/sync-metadata-storage');
     const { reconcileSavedOutfits } = await import('@/lib/saved-outfits-reconciliation');
 
-    createSavedOutfitViaRpc.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
+    createSavedOutfitViaBackend.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
 
     await saveSavedOutfit(INPUT, RECOMMENDATION, 'req-1', 0);
     const id = buildSavedOutfitId('req-1', 'business', 0);
@@ -85,8 +96,8 @@ describe('reconcileSavedOutfits — K2 (known local creation)', () => {
 
     const summary = await reconcileSavedOutfits();
 
-    expect(createSavedOutfitViaRpc).toHaveBeenCalledTimes(1);
-    expect(createSavedOutfitViaRpc.mock.calls[0]![0]).toMatchObject({ id, requestId: 'req-1' });
+    expect(createSavedOutfitViaBackend).toHaveBeenCalledTimes(1);
+    expect(createSavedOutfitViaBackend.mock.calls[0]![0]).toMatchObject({ id, requestId: 'req-1' });
     expect(await getMetadata('saved-outfits', id)).toEqual({ lastSeenVersion: 1, isDeleted: false, isDirty: false });
     expect(summary.success).toBe(1);
     expect(summary.dirtyRemaining).toBe(0);
@@ -104,7 +115,7 @@ describe('reconcileSavedOutfits — K2 (known local creation)', () => {
     // device wrote — proving the earlier create actually succeeded and only
     // the acknowledgement was lost (e.g. app killed between RPC success and
     // metadata write).
-    createSavedOutfitViaRpc.mockResolvedValue({
+    createSavedOutfitViaBackend.mockResolvedValue({
       status: 'create_conflict',
       version: 3,
       deletedAt: null,
@@ -128,7 +139,7 @@ describe('reconcileSavedOutfits — K2 (known local creation)', () => {
     await saveSavedOutfit(INPUT, RECOMMENDATION, 'req-3', 0);
     const id = buildSavedOutfitId('req-3', 'business', 0);
 
-    createSavedOutfitViaRpc.mockResolvedValue({
+    createSavedOutfitViaBackend.mockResolvedValue({
       status: 'create_conflict',
       version: 3,
       deletedAt: null,
@@ -163,7 +174,7 @@ describe('reconcileSavedOutfits — K1 (unknown-ancestry legacy state)', () => {
 
     const summary = await reconcileSavedOutfits();
 
-    expect(createSavedOutfitViaRpc).not.toHaveBeenCalled();
+    expect(createSavedOutfitViaBackend).not.toHaveBeenCalled();
     expect(summary.deferred).toBe(1);
     expect(summary.dirtyRemaining).toBe(0); // no metadata existed, so nothing was "dirty" to begin with
     expect(await getMetadata('saved-outfits', 'legacy-1:business')).toBeNull();
@@ -188,7 +199,7 @@ describe('reconcileSavedOutfits — Phase 3B same-version legacy compatibility d
 
     const summary = await reconcileSavedOutfits();
 
-    expect(createSavedOutfitViaRpc).not.toHaveBeenCalled();
+    expect(createSavedOutfitViaBackend).not.toHaveBeenCalled();
     expect(summary.success).toBe(1);
     expect(summary.sameVersionDrift).toBe(1);
     expect(await getMetadata('saved-outfits', id)).toEqual({ lastSeenVersion: 3, isDeleted: false, isDirty: false });
@@ -221,10 +232,10 @@ describe('reconcileSavedOutfits — deletion (CAS + Case G preservation)', () =>
     await markDeleted('saved-outfits', id);
     await removeOneSavedOutfitLocal(id);
 
-    deleteSavedOutfitViaRpc.mockResolvedValue({ status: 'applied', version: 2, deletedAt: '2026-01-02T00:00:00Z', content: null });
+    deleteSavedOutfitViaBackend.mockResolvedValue({ status: 'applied', version: 2, deletedAt: '2026-01-02T00:00:00Z', content: null });
     const summary = await reconcileSavedOutfits();
 
-    expect(deleteSavedOutfitViaRpc).toHaveBeenCalledWith(id, 1);
+    expect(deleteSavedOutfitViaBackend).toHaveBeenCalledWith(id, 1);
     expect(summary.success).toBe(1);
     expect(await getMetadata('saved-outfits', id)).toEqual({ lastSeenVersion: 2, isDeleted: true, isDirty: false });
   });
@@ -250,7 +261,7 @@ describe('reconcileSavedOutfits — deletion (CAS + Case G preservation)', () =>
 
     const summary = await reconcileSavedOutfits();
 
-    expect(deleteSavedOutfitViaRpc).not.toHaveBeenCalled();
+    expect(deleteSavedOutfitViaBackend).not.toHaveBeenCalled();
     expect(summary.conflicts).toBe(1);
     expect(summary.dirtyRemaining).toBe(1);
     expect(await getMetadata('saved-outfits', id)).toEqual({ lastSeenVersion: 1, isDeleted: true, isDirty: true });
@@ -270,7 +281,7 @@ describe('reconcileSavedOutfits — per-record isolation', () => {
     await writeOneSavedOutfitLocal({ id: badId, requestId: 'req-bad', savedAt: '2026-01-01T00:00:00Z', input: INPUT, recommendation: RECOMMENDATION });
     await markActive('saved-outfits', badId);
 
-    createSavedOutfitViaRpc.mockImplementation((outfit: { id: string }) => {
+    createSavedOutfitViaBackend.mockImplementation((outfit: { id: string }) => {
       if (outfit.id === badId) return Promise.reject(new Error('network down'));
       return Promise.resolve({ status: 'created', version: 1, deletedAt: null, content: null });
     });
@@ -296,13 +307,13 @@ describe('reconcileSavedOutfits — process-death / network-failure recovery', (
     await writeOneSavedOutfitLocal({ id, requestId: 'req-6', savedAt: '2026-01-01T00:00:00Z', input: INPUT, recommendation: RECOMMENDATION });
     await markActive('saved-outfits', id);
 
-    createSavedOutfitViaRpc.mockRejectedValue(new Error('offline'));
+    createSavedOutfitViaBackend.mockRejectedValue(new Error('offline'));
     const firstAttempt = await reconcileSavedOutfits();
     expect(firstAttempt.operationalFailures).toBe(1);
     expect((await getMetadata('saved-outfits', id))?.isDirty).toBe(true);
 
     // "Restart": network is back.
-    createSavedOutfitViaRpc.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
+    createSavedOutfitViaBackend.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
     const secondAttempt = await reconcileSavedOutfits();
 
     expect(secondAttempt.success).toBe(1);
@@ -327,14 +338,14 @@ describe('reconcileSavedOutfits — process-death / network-failure recovery', (
     // A sibling legacy record with unknown ancestry, sitting alongside it.
     await writeOneSavedOutfitLocal({ id: 'legacy-2:business', requestId: 'legacy-2', savedAt: '2020-01-01T00:00:00Z', input: INPUT, recommendation: RECOMMENDATION });
 
-    deleteSavedOutfitViaRpc.mockRejectedValue(new Error('offline'));
+    deleteSavedOutfitViaBackend.mockRejectedValue(new Error('offline'));
     const firstAttempt = await reconcileSavedOutfits();
     expect(firstAttempt.operationalFailures).toBe(1);
     expect(firstAttempt.deferred).toBe(1); // the legacy sibling, every pass
     expect((await getMetadata('saved-outfits', id))?.isDirty).toBe(true);
     expect(await getMetadata('saved-outfits', 'legacy-2:business')).toBeNull(); // never touched
 
-    deleteSavedOutfitViaRpc.mockResolvedValue({ status: 'applied', version: 2, deletedAt: '2026-01-01T00:00:00Z', content: null });
+    deleteSavedOutfitViaBackend.mockResolvedValue({ status: 'applied', version: 2, deletedAt: '2026-01-01T00:00:00Z', content: null });
     const secondAttempt = await reconcileSavedOutfits();
     expect(secondAttempt.success).toBe(1);
     expect(secondAttempt.deferred).toBe(1); // still untouched, still deferred — never a destructive write
@@ -358,7 +369,7 @@ describe('reconcileSavedOutfits — single-flight coalescing', () => {
       if (fetchCallCount === 1) await firstFetchGate;
       return [];
     });
-    createSavedOutfitViaRpc.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
+    createSavedOutfitViaBackend.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
 
     // Kick off run #1 — it blocks inside its own server-read fetch, so its
     // snapshot of local state/metadata is effectively taken "now", before
@@ -417,9 +428,9 @@ describe('reconcileSavedOutfits — server read failure (Phase 3B2 safety net)',
       operationalFailures: 0, sameVersionDrift: 0, versionLineageReset: 0,
       skippedReason: 'server-fetch-failed',
     });
-    expect(createSavedOutfitViaRpc).not.toHaveBeenCalled();
-    expect(updateSavedOutfitViaRpc).not.toHaveBeenCalled();
-    expect(deleteSavedOutfitViaRpc).not.toHaveBeenCalled();
+    expect(createSavedOutfitViaBackend).not.toHaveBeenCalled();
+    expect(updateSavedOutfitViaBackend).not.toHaveBeenCalled();
+    expect(deleteSavedOutfitViaBackend).not.toHaveBeenCalled();
     // The dirty flag this run should have tried to resolve is still exactly
     // as it was before the aborted run — no silent fallback wiped it out.
     expect(await getMetadata('saved-outfits', id)).toEqual({ lastSeenVersion: 1, isDeleted: false, isDirty: true });

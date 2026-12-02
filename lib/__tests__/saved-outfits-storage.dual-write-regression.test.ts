@@ -20,26 +20,40 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('@/lib/crashlytics', () => ({ recordError: vi.fn(), log: vi.fn() }));
 vi.mock('@/lib/api/api-client', () => ({ createApiClient: vi.fn() }));
 
+// Legacy architecture (direct-Supabase) — must never be called from the new
+// client path. Self-hosting migration: these functions no longer exist on
+// lib/supabase-data.ts at all (the saved-outfits/week-plan direct-Supabase
+// code was removed), so mocking them here only guards against a regression
+// that would have to reintroduce that dead module surface from scratch —
+// still worth keeping as a belt-and-suspenders invariant.
 const upsertSavedOutfitToSupabase = vi.fn().mockResolvedValue(undefined);
 const deleteSavedOutfitFromSupabase = vi.fn().mockResolvedValue(undefined);
 const getCurrentUserId = vi.fn().mockResolvedValue('user-1');
+vi.mock('@/lib/supabase-data', () => ({
+  upsertSavedOutfitToSupabase: (...args: unknown[]) => upsertSavedOutfitToSupabase(...args),
+  deleteSavedOutfitFromSupabase: (...args: unknown[]) => deleteSavedOutfitFromSupabase(...args),
+  getCurrentUserId: () => getCurrentUserId(),
+}));
+
+// Version-aware architecture (backend-mediated) — the only one the new path
+// may use.
 const fetchSavedOutfitsForReconciliation = vi.fn().mockResolvedValue([]);
 const createSavedOutfitViaRpc = vi.fn();
 const updateSavedOutfitViaRpc = vi.fn();
 const deleteSavedOutfitViaRpc = vi.fn();
-vi.mock('@/lib/supabase-data', () => ({
-  // Legacy architecture — must never be called from the new client path.
-  upsertSavedOutfitToSupabase: (...args: unknown[]) => upsertSavedOutfitToSupabase(...args),
-  deleteSavedOutfitFromSupabase: (...args: unknown[]) => deleteSavedOutfitFromSupabase(...args),
-  // Version-aware architecture — the only one the new path may use.
-  getCurrentUserId: () => getCurrentUserId(),
+vi.mock('@/lib/saved-outfits-sync', () => ({
   fetchSavedOutfitsForReconciliation: () => fetchSavedOutfitsForReconciliation(),
-  createSavedOutfitViaRpc: (...args: unknown[]) => createSavedOutfitViaRpc(...args),
-  updateSavedOutfitViaRpc: (...args: unknown[]) => updateSavedOutfitViaRpc(...args),
-  deleteSavedOutfitViaRpc: (...args: unknown[]) => deleteSavedOutfitViaRpc(...args),
-  createWeekPlanItemViaRpc: vi.fn(),
-  updateWeekPlanItemViaRpc: vi.fn(),
-  deleteWeekPlanItemViaRpc: vi.fn(),
+  createSavedOutfitViaBackend: (...args: unknown[]) => createSavedOutfitViaRpc(...args),
+  updateSavedOutfitViaBackend: (...args: unknown[]) => updateSavedOutfitViaRpc(...args),
+  deleteSavedOutfitViaBackend: (...args: unknown[]) => deleteSavedOutfitViaRpc(...args),
+}));
+
+// Inert stand-in: reconciliation-adapters.ts imports these for the
+// week-plan adapter at module load time. Never invoked here.
+vi.mock('@/lib/week-plan-sync', () => ({
+  createWeekPlanItemViaBackend: vi.fn(),
+  updateWeekPlanItemViaBackend: vi.fn(),
+  deleteWeekPlanItemViaBackend: vi.fn(),
 }));
 
 beforeEach(() => {

@@ -1,6 +1,6 @@
 import { weekPlanAdapter } from '@/lib/reconciliation-adapters';
 import { createSingleFlightRunner, reconcileDomainRecords, type ReconciliationRunSummary } from '@/lib/domain-reconciliation-runner';
-import { fetchWeekPlanForReconciliation } from '@/lib/supabase-data';
+import { fetchWeekPlanForReconciliation } from '@/lib/week-plan-sync';
 import { isFutureWeekDay, loadWeekPlan } from '@/lib/week-plan-storage';
 
 // Phase 3A2 (sync redesign) — WEEK-PLAN ONLY. Mirrors

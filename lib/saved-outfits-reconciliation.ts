@@ -1,6 +1,6 @@
 import { savedOutfitAdapter } from '@/lib/reconciliation-adapters';
 import { createSingleFlightRunner, reconcileDomainRecords, type ReconciliationRunSummary } from '@/lib/domain-reconciliation-runner';
-import { fetchSavedOutfitsForReconciliation } from '@/lib/supabase-data';
+import { fetchSavedOutfitsForReconciliation } from '@/lib/saved-outfits-sync';
 import { loadSavedOutfits } from '@/lib/saved-outfits-storage';
 
 // Phase 3A1 (sync redesign) — SAVED-OUTFITS ONLY. This is the one and only

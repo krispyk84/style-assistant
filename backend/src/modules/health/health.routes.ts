@@ -1,6 +1,7 @@
 import { Router } from 'express';
 
 import { env } from '../../config/env.js';
+import { prisma } from '../../db/prisma.js';
 import { sendSuccess } from '../../lib/api-response.js';
 
 export const healthRouter = Router();
@@ -35,3 +36,30 @@ healthRouter.get('/health', (_request, response) =>
     syncCapabilities: SYNC_CAPABILITIES,
   })
 );
+
+// Self-hosting migration: /health above is liveness-only (process up or
+// not) — fine for a container HEALTHCHECK, but the NAS's own 30-min
+// health-check (see ../../../../self-hosting/docs/HANDOFF.md §Monitoring)
+// wants to know whether the backend can actually reach Postgres, since on
+// the NAS (unlike Render+managed Supabase) a Postgres outage is a real,
+// independently-possible failure mode of the same host. A failed query
+// here means "not ready to serve traffic," which is a different signal
+// from "the process crashed" — kept as a separate route rather than
+// folded into /health so a liveness probe never flaps on a transient DB
+// hiccup a readiness probe is meant to catch instead.
+healthRouter.get('/health/ready', async (_request, response) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    return sendSuccess(response, { status: 'ready', database: 'reachable' });
+  } catch (error) {
+    return sendSuccess(
+      response,
+      {
+        status: 'not_ready',
+        database: 'unreachable',
+        error: error instanceof Error ? error.message : String(error),
+      },
+      503
+    );
+  }
+});

@@ -2,6 +2,7 @@ import { OutfitTier, Prisma } from '@prisma/client';
 
 import { prisma } from '../../db/prisma.js';
 import type { GenerateOutfitsRequest, OutfitPieceDto, OutfitResponse, OutfitTierSlug } from '../../contracts/outfits.contracts.js';
+import { outfitHistorySyncRepository } from '../outfit-history-sync/outfit-history-sync.repository.js';
 
 type WeatherContextValue = NonNullable<GenerateOutfitsRequest['weatherContext']>;
 
@@ -319,14 +320,14 @@ export const outfitsRepository = {
    * client-managed tables with no Prisma model, but live in the same Postgres
    * database this connection already talks to.
    */
+  // Self-hosting migration: this used to be a raw `$queryRaw` against
+  // `saved_outfits`/`week_plan` table names that never existed in this
+  // database (they lived only in Supabase's directly-accessed Postgres —
+  // see outfit-history-sync.repository.ts's top-of-file comment) — so this
+  // protection check was silently a no-op in production. Now delegates to
+  // the real Prisma-backed tables those domains were migrated onto.
   async findProtectedRequestIds(requestIds: string[]): Promise<Set<string>> {
-    if (requestIds.length === 0) return new Set();
-    const rows = await prisma.$queryRaw<{ request_id: string }[]>`
-      SELECT DISTINCT request_id FROM saved_outfits WHERE request_id IN (${Prisma.join(requestIds)})
-      UNION
-      SELECT DISTINCT request_id FROM week_plan WHERE request_id IN (${Prisma.join(requestIds)})
-    `;
-    return new Set(rows.map((row) => row.request_id));
+    return outfitHistorySyncRepository.findProtectedRequestIds(requestIds);
   },
 
   async deleteOutfitsByRequestIds(requestIds: string[]): Promise<number> {

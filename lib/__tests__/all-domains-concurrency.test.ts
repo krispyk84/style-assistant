@@ -27,19 +27,25 @@ vi.mock('@/lib/api/api-client', () => ({ createApiClient: vi.fn() }));
 
 const getCurrentUserId = vi.fn().mockResolvedValue('user-1');
 const fetchSavedOutfitsForReconciliation = vi.fn().mockResolvedValue([]);
-const createSavedOutfitViaRpc = vi.fn();
+const createSavedOutfitViaBackend = vi.fn();
 const fetchWeekPlanForReconciliation = vi.fn().mockResolvedValue([]);
-const createWeekPlanItemViaRpc = vi.fn();
+const createWeekPlanItemViaBackend = vi.fn();
 vi.mock('@/lib/supabase-data', () => ({
   getCurrentUserId: () => getCurrentUserId(),
+}));
+
+vi.mock('@/lib/saved-outfits-sync', () => ({
   fetchSavedOutfitsForReconciliation: () => fetchSavedOutfitsForReconciliation(),
-  createSavedOutfitViaRpc: (...args: unknown[]) => createSavedOutfitViaRpc(...args),
-  updateSavedOutfitViaRpc: vi.fn(),
-  deleteSavedOutfitViaRpc: vi.fn(),
+  createSavedOutfitViaBackend: (...args: unknown[]) => createSavedOutfitViaBackend(...args),
+  updateSavedOutfitViaBackend: vi.fn(),
+  deleteSavedOutfitViaBackend: vi.fn(),
+}));
+
+vi.mock('@/lib/week-plan-sync', () => ({
   fetchWeekPlanForReconciliation: () => fetchWeekPlanForReconciliation(),
-  createWeekPlanItemViaRpc: (...args: unknown[]) => createWeekPlanItemViaRpc(...args),
-  updateWeekPlanItemViaRpc: vi.fn(),
-  deleteWeekPlanItemViaRpc: vi.fn(),
+  createWeekPlanItemViaBackend: (...args: unknown[]) => createWeekPlanItemViaBackend(...args),
+  updateWeekPlanItemViaBackend: vi.fn(),
+  deleteWeekPlanItemViaBackend: vi.fn(),
 }));
 
 const fetchClosetOutfitFavouritesForReconciliation = vi.fn();
@@ -62,9 +68,9 @@ beforeEach(() => {
   vi.resetModules();
   getCurrentUserId.mockClear().mockResolvedValue('user-1');
   fetchSavedOutfitsForReconciliation.mockReset().mockResolvedValue([]);
-  createSavedOutfitViaRpc.mockReset();
+  createSavedOutfitViaBackend.mockReset();
   fetchWeekPlanForReconciliation.mockReset().mockResolvedValue([]);
-  createWeekPlanItemViaRpc.mockReset();
+  createWeekPlanItemViaBackend.mockReset();
   fetchClosetOutfitFavouritesForReconciliation.mockReset();
   createClosetOutfitFavouriteViaRpc.mockReset();
   fetchClosetOutfitWeekPlanForReconciliation.mockReset().mockResolvedValue([]);
@@ -104,8 +110,8 @@ describe('all four domains — full-system concurrency (Phase 3A4 §27)', () => 
     await markActive('closet-outfit-week-plan', dayKey);
 
     // saved-outfits and week-plan: succeed immediately.
-    createSavedOutfitViaRpc.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
-    createWeekPlanItemViaRpc.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
+    createSavedOutfitViaBackend.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
+    createWeekPlanItemViaBackend.mockResolvedValue({ status: 'created', version: 1, deletedAt: null, content: null });
     // closet-outfit-favourites: deliberately slow — its server read blocks
     // on a gate this test controls, simulating a run still in flight long
     // after the other three domains have already finished.
@@ -140,8 +146,8 @@ describe('all four domains — full-system concurrency (Phase 3A4 §27)', () => 
     expect(closetWeekPlanSummary.operationalFailures).toBe(1);
     // The failure in closet-outfit-week-plan never touched the others'
     // RPC calls or outcomes.
-    expect(createSavedOutfitViaRpc).toHaveBeenCalledTimes(1);
-    expect(createWeekPlanItemViaRpc).toHaveBeenCalledTimes(1);
+    expect(createSavedOutfitViaBackend).toHaveBeenCalledTimes(1);
+    expect(createWeekPlanItemViaBackend).toHaveBeenCalledTimes(1);
 
     // Now release the slow favourites run and confirm it independently
     // converges too — nothing about the other three finishing first or the
