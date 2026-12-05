@@ -24,7 +24,7 @@ import {
   incrementClosetItemAnchorCount,
 } from '@/lib/db/repositories/closet-items.repository';
 import { toFrontendClosetItem } from '@/lib/db/mappers/closet-item-mapper';
-import { pathFromUri, deleteImage } from '@/lib/images/local-image-store';
+import { pathFromUri, imageUriFor, deleteImage } from '@/lib/images/local-image-store';
 import { analyzeClosetItemLocally, classifyItemKindLocally, matchClosetItemsLocally, localImageToDataUrl } from '@/lib/closet-ai/closet-ai-service';
 import { generateClosetItemSketchLocally } from '@/lib/closet-ai/closet-sketch-service';
 import { recordAiUsage } from '@/lib/ai/usage-tracker';
@@ -171,7 +171,15 @@ export const localFirstClosetService: ClosetService = {
         { title: request.title, category: request.category, lensShape: request.lensShape, frameColor: request.frameColor },
         recordAiUsage,
       );
-      sketchJobs.set(jobId, { sketchStatus: 'ready', sketchImageUrl: saved.imagePath });
+      // saved.imagePath is a relative storage key (lib/images/local-image-store.ts),
+      // not a displayable URI -- every other path in this file resolves
+      // through imageUriFor() before handing a path to the UI (see
+      // lib/db/mappers/closet-item-mapper.ts's identical conversion for the
+      // load path); this is the one spot that didn't, so a newly generated
+      // sketch reported "ready" with nothing rendering in the Save to Closet
+      // preview (a relative key like "closet-item-sketch/x.jpg" isn't a
+      // valid <Image> source).
+      sketchJobs.set(jobId, { sketchStatus: 'ready', sketchImageUrl: imageUriFor(saved.imagePath) });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error.';
       console.error('[closet-sketch] generation failed', error);
