@@ -44,6 +44,7 @@ const config: ExpoConfig = {
     './plugins/with-development-team',
     './plugins/with-closet-share-extension',
     'expo-router',
+    'expo-sqlite',
     '@react-native-firebase/app',
     '@react-native-firebase/crashlytics',
     'expo-apple-authentication',
