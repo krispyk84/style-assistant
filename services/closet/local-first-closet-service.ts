@@ -173,7 +173,9 @@ export const localFirstClosetService: ClosetService = {
       );
       sketchJobs.set(jobId, { sketchStatus: 'ready', sketchImageUrl: saved.imagePath });
     } catch (error) {
-      sketchJobs.set(jobId, { sketchStatus: 'failed', sketchImageUrl: null });
+      const message = error instanceof Error ? error.message : 'Unknown error.';
+      console.error('[closet-sketch] generation failed', error);
+      sketchJobs.set(jobId, { sketchStatus: 'failed', sketchImageUrl: null, sketchErrorMessage: message });
     }
 
     return { success: true, data: { jobId }, error: null };

@@ -217,6 +217,8 @@ export type GenerateClosetSketchResponse = {
 export type GetClosetSketchResponse = {
   sketchStatus: 'pending' | 'ready' | 'failed';
   sketchImageUrl: string | null;
+  /** Local-first (BYOK) only -- the real failure reason, surfaced instead of a generic message so a BYOK problem (missing/invalid key, model access, rate limit) is distinguishable from a transient failure. */
+  sketchErrorMessage?: string;
 };
 
 export type SecondOpinionRequest = {
