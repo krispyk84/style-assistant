@@ -172,6 +172,36 @@ locally-loaded tag instead of a `ghcr.io/...` reference.
   NAS bind mount at the same storage key, and rewrites each row's stored
   URL from the old domain to the new one. Has a `--dry-run` mode; run that
   first.
+- `backend/scripts/migrate-remaining-images.ts` — the three fields the
+  script above does NOT cover: `ClosetItem.uploadedImageUrl` (97 rows on
+  the public R2 bucket, no blob), `UploadedImage.publicUrl` (392 R2 + 368
+  Render rows; blob-first via `imageData`), and `SavedTrip.days` (a Json
+  column walked recursively for embedded sketch URLs). Same conventions
+  (`NEW_BASE_URL`, `LOCAL_DIR`, `DATABASE_URL`, `--dry-run`), plus
+  `R2_BASE_URL` and `RENDER_BASE_URLS` (comma-separated, both Render
+  domains by default). Memory-safe by design — cursor pagination, one blob
+  at a time, never a bulk `findMany` with blobs (the first migration died
+  on a Node OOM at a 192 MB heap doing exactly that); no container memory
+  bump is needed to run it. Dry-run uses HEAD + `octet_length`, so it
+  downloads nothing and loads no blob. Run it inside the prod API
+  container, where `DATABASE_URL` is already in the environment:
+  ```bash
+  # On the NAS, as root — copy the script in (re-copy backend/src too if
+  # the container was ever recreated, it is not in the image):
+  docker cp backend/scripts/migrate-remaining-images.ts vesture-prod-vesture-api-1:/app/scripts/
+  docker exec vesture-prod-vesture-api-1 chown node:node /app/scripts/migrate-remaining-images.ts
+  # Dry run first, then the real run:
+  docker exec -e NEW_BASE_URL=https://api.hamasni.ca vesture-prod-vesture-api-1 \
+    /app/node_modules/.bin/tsx /app/scripts/migrate-remaining-images.ts --dry-run
+  docker exec -e NEW_BASE_URL=https://api.hamasni.ca vesture-prod-vesture-api-1 \
+    /app/node_modules/.bin/tsx /app/scripts/migrate-remaining-images.ts
+  ```
+  (Running outside the container instead: `DATABASE_URL=$(grep
+  '^DATABASE_URL=' /volume1/docker/vesture-prod/api.env | cut -d= -f2-)`
+  — read it from the env file at runtime, never paste the password into a
+  command or a doc.) Expect some Render rows to fail as unrecoverable
+  (files gone from Render's ephemeral disk, no blob); R2 rows should
+  almost all succeed — the bucket is public and was verified reachable.
 - `generate-gotrue-jwt-keys.mjs` — mints the anon/service_role JWTs each
   environment's `GOTRUE_JWT_SECRET` implies (needed by both
   `api.{prod,dev}.env.example`'s `SUPABASE_ANON_KEY` and

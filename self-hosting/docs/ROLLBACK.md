@@ -15,8 +15,12 @@ requires confirming this *before* go-live, not after something breaks.
 ```bash
 # As root on the NAS:
 cd /volume1/docker/vesture-prod
-# Point VESTURE_API_IMAGE in .env at the previous known-good tag, e.g.
-#   VESTURE_API_IMAGE=ghcr.io/<owner>/vesture-api:<previous-sha>
+# Point VESTURE_API_IMAGE in .env at the previous known-good LOCAL tag, e.g.
+#   VESTURE_API_IMAGE=vesture-api:prod-20261204
+# (The image was built directly on the NAS, not pushed to GHCR — there is
+# no ghcr.io tag to pull. The rollback target is the local tag
+# vesture-api:prod-20261204, created Dec 5 2026 from the deployed image.
+# Confirm it exists before go-live with: docker images vesture-api)
 docker compose up -d vesture-api
 ```
 
