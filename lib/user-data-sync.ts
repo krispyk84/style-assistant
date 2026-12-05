@@ -8,11 +8,6 @@ import {
 } from '@/lib/supabase-data';
 
 const CLOSET_KEY = 'style-assistant/closet-items';
-const OUTFITS_KEY = 'style-assistant/saved-outfits';
-const WEEK_KEY = 'style-assistant/week-plan';
-const SESSION_KEY = 'style-assistant/session';
-const CLOSET_OUTFIT_FAVOURITES_KEY = 'style-assistant/closet-outfit-favourites';
-const CLOSET_OUTFIT_WEEK_PLAN_KEY = 'style-assistant/closet-outfit-week-plan';
 
 // Every other AsyncStorage key any part of the app writes to. None of these
 // are namespaced by user id, so without this sweep they silently carry over
@@ -43,14 +38,25 @@ const OTHER_PER_USER_KEYS = [
   // versions shouldn't be forgotten just because someone signed out).
 ];
 
-/** Wipes all per-user local data. Call on sign-out so the next user starts clean. */
+/**
+ * Wipes all per-user local data. Call on sign-out so the next user starts
+ * clean.
+ *
+ * Local-first migration: saved-outfits, week-plan, both closet-outfit
+ * favourites/week-plan domains, and profile now all live entirely in
+ * lib/db (SQLite) -- that database IS the source of truth with no
+ * supabaseUserId scoping (the device IS the account, same as
+ * profiles.repository.ts's own doc comment), so none of them are wiped on
+ * sign-out anymore; their old AsyncStorage keys have been removed from
+ * this list entirely (nothing writes to them any more, so leaving them
+ * here would just be a no-op). `closet` (plain closet items) is the only
+ * entry still on the legacy per-user AsyncStorage model, since its
+ * local-first service is the primary path but api-/mock-closet-service.ts
+ * (lib/closet-storage.ts) remain live fallback code.
+ */
 export async function clearAllLocalUserData(): Promise<void> {
   await Promise.all(
-    [
-      CLOSET_KEY, OUTFITS_KEY, WEEK_KEY, SESSION_KEY,
-      CLOSET_OUTFIT_FAVOURITES_KEY, CLOSET_OUTFIT_WEEK_PLAN_KEY,
-      ...OTHER_PER_USER_KEYS,
-    ].map((key) => AsyncStorage.removeItem(key)),
+    [CLOSET_KEY, ...OTHER_PER_USER_KEYS].map((key) => AsyncStorage.removeItem(key)),
   );
 }
 

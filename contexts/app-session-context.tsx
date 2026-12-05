@@ -6,7 +6,6 @@ export type AppSessionValue = {
   appInstanceKey: number;
   hasCompletedOnboarding: boolean;
   isHydrated: boolean;
-  isReconnecting: boolean;
   isSaving: boolean;
   profile: Profile;
   errorMessage: string | null;
