@@ -1,0 +1,466 @@
+// On-device port of backend/src/modules/trips/trips.service.ts's
+// generateTripOutfits/regenerateDay/generateDayVariants/updateDayAccessories,
+// as part of the local-first migration's Trips phase.
+//
+// Structurally parallel to Create a Look: one trip -> N days, each
+// independently generated/regenerated via its own AI call. Unlike Create a
+// Look, there is no on-device persistence step here at all — progressive
+// generation state lives entirely in lib/trip-outfits-storage.ts
+// (AsyncStorage, already local, already pure), exactly as it does against
+// the real backend today. This file only ever talks to OpenAI (direct) and
+// the closet repository (for fullCloset mode); it writes nothing to SQLite.
+//
+// Two backend integrations are deliberately NOT wired here, matching every
+// other domain ported so far: style guide retrieval (always undefined) and
+// fragrance recommendations (always [] — no on-device fragrance repository
+// exists yet).
+
+import { openAiClient } from '@/lib/ai/openai-client';
+import type { OnUsage } from '@/lib/ai/openai-client';
+import { resolveModelConfig } from '@/lib/ai/model-config';
+import { localImageToDataUrl } from '@/lib/closet-ai/closet-ai-service';
+import { imageUriFor } from '@/lib/images/local-image-store';
+import { getProfile } from '@/lib/db/repositories/profiles.repository';
+import { getClosetItems } from '@/lib/db/repositories/closet-items.repository';
+import type { AnyVestureDb } from '@/lib/db/repositories/closet-items.repository';
+import {
+  buildVariantCandidates,
+  classifyItemsBySlot,
+  applyHatBagToggles,
+} from '@/domain/closet/closet-outfit-builder';
+import {
+  FORMALITY_RANK,
+  resolveGarmentGroup,
+  GROUP_TO_SLOTS,
+  TIER_FORMALITY_TARGET,
+  TRIP_DAY_TYPE_FORMALITY_TARGET,
+  tierForFormalityRank,
+} from '@/domain/closet/closet-taxonomy';
+import type { ClosetOutfitSlotShortlists } from '@/domain/ai-prompts/closet-outfits.prompts';
+import {
+  buildTripOutfitsPrompt,
+  buildTripDayShapePrompt,
+  buildTripDayChoiceSystemPrompt,
+  buildRegenerateDayPrompt,
+  buildTripDayVariantsChoiceUserPrompt,
+} from '@/domain/ai-prompts/trips.prompts';
+import {
+  toIndexItem,
+  enforceOuterwearCap,
+  enforceFootwearCap,
+  parseShoesCap,
+  dayTypeToFormalityTier,
+  mapDaySlotsToDto,
+  pickAnchorForDay,
+  chooseFullClosetDay,
+  type AskForTripDayChoice,
+  type TripBuilderItem,
+} from '@/domain/trips/trips-closet-only';
+import {
+  tripOutfitsResponseSchema,
+  tripDayShapeResponseSchema,
+  tripDayChoiceResponseSchema,
+  regenerateDayResponseSchema,
+  buildTripDayVariantsChoiceJsonSchema,
+} from '@/domain/trips/trips.schemas';
+import type {
+  GenerateTripDayVariantsRequest,
+  GenerateTripDayVariantsResponse,
+  GenerateTripOutfitsRequest,
+  GenerateTripOutfitsResponse,
+  RegenerateTripDayRequest,
+  TripOutfitDayDto,
+  UpdateTripDayAccessoriesRequest,
+  UpdateTripDayAccessoriesResponse,
+} from '@/domain/contracts/trips.contracts';
+
+type ProfileRow = Awaited<ReturnType<typeof getProfile>>;
+
+function resolveAnchorImageDataUrl(imageUrl: string): string | null {
+  if (imageUrl.startsWith('data:')) return imageUrl;
+  return localImageToDataUrl(imageUriFor(imageUrl));
+}
+
+function makeAskForDayChoice(onUsage?: OnUsage): AskForTripDayChoice {
+  return async ({ jsonSchema, instructions, userPrompt }) => {
+    try {
+      const modelConfig = await resolveModelConfig();
+      return await openAiClient.createStructuredResponse({
+        schema: tripDayChoiceResponseSchema,
+        jsonSchema,
+        instructions,
+        userContent: [{ type: 'input_text' as const, text: userPrompt }],
+        model: modelConfig.textModel,
+        feature: 'trip-generation',
+        onUsage,
+      });
+    } catch (error) {
+      console.warn('[trip-day-generation] trip day choice failed — falling back to a safe default pick', error);
+      return null;
+    }
+  };
+}
+
+async function buildTripAnchorImageUserContent(
+  request: GenerateTripOutfitsRequest,
+): Promise<Array<{ type: 'input_text'; text: string } | { type: 'input_image'; image_url: string; detail?: 'low' | 'high' | 'auto' }>> {
+  const anchors = request.anchors ?? [];
+  const content: Array<{ type: 'input_text'; text: string } | { type: 'input_image'; image_url: string; detail?: 'low' | 'high' | 'auto' }> = [];
+  for (const anchor of anchors) {
+    if (!anchor.imageUrl) continue;
+    const dataUrl = resolveAnchorImageDataUrl(anchor.imageUrl);
+    if (!dataUrl) continue;
+    content.push({ type: 'input_text', text: `Anchor image reference: [${anchor.category}] ${anchor.label}` });
+    content.push({ type: 'input_image', image_url: dataUrl, detail: 'high' });
+  }
+  return content;
+}
+
+async function generateFullClosetTripOutfits(
+  request: GenerateTripOutfitsRequest,
+  profile: ProfileRow,
+  database: AnyVestureDb,
+  onUsage?: OnUsage,
+): Promise<GenerateTripOutfitsResponse> {
+  const { instructions, userContent, jsonSchema } = buildTripDayShapePrompt(request, profile, undefined);
+  const modelConfig = await resolveModelConfig();
+  const shapeResult = await openAiClient.createStructuredResponse({
+    schema: tripDayShapeResponseSchema,
+    jsonSchema,
+    instructions,
+    userContent,
+    model: modelConfig.textModel,
+    feature: 'trip-generation',
+    onUsage,
+  });
+
+  const closetItems = await getClosetItems(database);
+  const itemsById = new Map(closetItems.map((item) => [item.id, item]));
+
+  const jacketsCap = Number(request.jacketsCount ?? '1');
+  const shoesCap = parseShoesCap(request.shoesCount);
+  let usedOuterwearTitles = request.usedOuterwear ?? [];
+  let usedFootwearTitles = request.usedFootwear ?? [];
+
+  const closetAnchorItems = (request.anchors ?? [])
+    .filter((anchor) => anchor.source === 'closet' && anchor.closetItemId && itemsById.has(anchor.closetItemId))
+    .map((anchor) => itemsById.get(anchor.closetItemId!)!)
+    .filter((item) => {
+      const group = resolveGarmentGroup(item);
+      return group !== 'hat' && group !== 'bag';
+    });
+  const usedAnchorItemIds = new Set(request.usedAnchorItemIds ?? []);
+
+  const days: TripOutfitDayDto[] = [];
+  for (const shape of shapeResult.days) {
+    const formalityOverride =
+      request.formalityTier && request.generateOnlyDayIndex === shape.dayIndex ? request.formalityTier : null;
+    const resolvedTier = formalityOverride ?? shape.formalityTier;
+    const targetFormalityRank = TIER_FORMALITY_TARGET[resolvedTier] ?? FORMALITY_RANK['Smart Casual'];
+    const pinnedItem = pickAnchorForDay({ dayIndex: shape.dayIndex, targetFormalityRank, closetAnchorItems, usedAnchorItemIds });
+    if (pinnedItem) usedAnchorItemIds.add(pinnedItem.id);
+
+    const chosen = await chooseFullClosetDay({
+      index: shape.dayIndex,
+      closetItems,
+      dayType: shape.dayType,
+      formalityTier: resolvedTier,
+      destination: request.destination,
+      climateLabel: request.climateLabel,
+      avgHighC: request.avgHighC,
+      avgLowC: request.avgLowC,
+      usedOuterwearTitles,
+      usedFootwearTitles,
+      jacketsCap,
+      shoesCap,
+      pinnedItem,
+      specialNeeds: request.specialNeeds,
+      askForDayChoice: makeAskForDayChoice(onUsage),
+      buildInstructions: buildTripDayChoiceSystemPrompt,
+    });
+    usedOuterwearTitles = chosen.usedOuterwearTitles;
+    usedFootwearTitles = chosen.usedFootwearTitles;
+
+    days.push({
+      id: `${request.tripId}-day-${shape.dayIndex}`,
+      tripId: request.tripId,
+      dayIndex: shape.dayIndex,
+      date: shape.date,
+      title: chosen.title,
+      dayType: shape.dayType,
+      formalityTier: resolvedTier,
+      rationale: chosen.rationale,
+      contextTags: shape.contextTags,
+      ...mapDaySlotsToDto(chosen.bySlot, chosen.accessoryItems, resolvedTier),
+      fragranceRecommendations: [],
+    });
+  }
+
+  return { tripId: request.tripId, days };
+}
+
+async function regenerateFullClosetDay(
+  request: RegenerateTripDayRequest,
+  database: AnyVestureDb,
+  onUsage?: OnUsage,
+): Promise<TripOutfitDayDto> {
+  const closetItems = await getClosetItems(database);
+
+  const previousTitles = new Set(
+    [...request.previousPieces, ...(request.previousShoes ? [request.previousShoes] : [])].map((t) => t.toLowerCase()),
+  );
+  const excludeItemIds = new Set(
+    closetItems.filter((item) => previousTitles.has(item.title.toLowerCase())).map((item) => item.id),
+  );
+
+  const resolvedTier =
+    request.formalityTier ?? tierForFormalityRank(TRIP_DAY_TYPE_FORMALITY_TARGET[request.dayType] ?? FORMALITY_RANK['Smart Casual']);
+
+  const chosen = await chooseFullClosetDay({
+    index: 0,
+    closetItems,
+    dayType: request.dayType,
+    formalityTier: resolvedTier,
+    destination: request.destination,
+    climateLabel: request.climateLabel,
+    avgHighC: request.avgHighC,
+    avgLowC: request.avgLowC,
+    excludeItemIds,
+    usedOuterwearTitles: [],
+    usedFootwearTitles: [],
+    jacketsCap: Number.MAX_SAFE_INTEGER,
+    shoesCap: Number.MAX_SAFE_INTEGER,
+    askForDayChoice: makeAskForDayChoice(onUsage),
+    buildInstructions: buildTripDayChoiceSystemPrompt,
+  });
+
+  return {
+    id: `${request.tripId}-day-${request.dayIndex}-r${Date.now()}`,
+    tripId: request.tripId,
+    dayIndex: request.dayIndex,
+    date: request.date,
+    title: chosen.title,
+    dayType: request.dayType,
+    formalityTier: resolvedTier,
+    rationale: chosen.rationale,
+    contextTags: [],
+    ...mapDaySlotsToDto(chosen.bySlot, chosen.accessoryItems, resolvedTier),
+  };
+}
+
+export async function generateTripOutfitsLocally(
+  request: GenerateTripOutfitsRequest,
+  database: AnyVestureDb,
+  onUsage?: OnUsage,
+): Promise<GenerateTripOutfitsResponse> {
+  const profile = await getProfile(database);
+
+  if (request.anchorMode === 'fullCloset') {
+    return generateFullClosetTripOutfits(request, profile, database, onUsage);
+  }
+
+  const { instructions, userContent, jsonSchema } = buildTripOutfitsPrompt(request, profile, undefined);
+  const anchorImageContent = await buildTripAnchorImageUserContent(request);
+  const modelConfig = await resolveModelConfig();
+
+  const result = await openAiClient.createStructuredResponse({
+    schema: tripOutfitsResponseSchema,
+    jsonSchema,
+    instructions,
+    userContent: [...userContent, ...anchorImageContent],
+    model: modelConfig.textModel,
+    feature: 'trip-generation',
+    onUsage,
+  });
+
+  const jacketsCap = Number(request.jacketsCount ?? '1');
+  let usedOuterwear = request.usedOuterwear ?? [];
+  const shoesCap = parseShoesCap(request.shoesCount);
+  let usedFootwear = request.usedFootwear ?? [];
+
+  const days: TripOutfitDayDto[] = result.days.map((day) => {
+    const { pieces, usedOuterwear: nextUsedOuterwear } = enforceOuterwearCap(day.pieces, usedOuterwear, jacketsCap);
+    usedOuterwear = nextUsedOuterwear;
+    const { shoes, usedFootwear: nextUsedFootwear } = enforceFootwearCap(day.shoes, usedFootwear, shoesCap);
+    usedFootwear = nextUsedFootwear;
+
+    return {
+      ...day,
+      pieces,
+      shoes,
+      id: `${request.tripId}-day-${day.dayIndex}`,
+      tripId: request.tripId,
+      bag: day.bag ?? null,
+      accessories: day.accessories ?? [],
+      closetItemIds: undefined,
+      fragranceRecommendations: [],
+    };
+  });
+
+  return { tripId: request.tripId, days };
+}
+
+export async function regenerateTripDayLocally(
+  request: RegenerateTripDayRequest,
+  database: AnyVestureDb,
+  onUsage?: OnUsage,
+): Promise<TripOutfitDayDto> {
+  if (request.isFullCloset) {
+    return regenerateFullClosetDay(request, database, onUsage);
+  }
+
+  const profile = await getProfile(database);
+  const { instructions, userContent, jsonSchema } = buildRegenerateDayPrompt(request, profile, undefined);
+  const modelConfig = await resolveModelConfig();
+
+  const result = await openAiClient.createStructuredResponse({
+    schema: regenerateDayResponseSchema,
+    jsonSchema,
+    instructions,
+    userContent,
+    model: modelConfig.textModel,
+    feature: 'trip-generation',
+    onUsage,
+  });
+
+  return {
+    ...result.day,
+    id: `${request.tripId}-day-${request.dayIndex}-r${Date.now()}`,
+    tripId: request.tripId,
+    bag: result.day.bag ?? null,
+    accessories: result.day.accessories ?? [],
+    closetItemIds: undefined,
+  };
+}
+
+export async function generateTripDayVariantsLocally(
+  request: GenerateTripDayVariantsRequest,
+  database: AnyVestureDb,
+  onUsage?: OnUsage,
+): Promise<GenerateTripDayVariantsResponse> {
+  const closetItems = await getClosetItems(database);
+  const itemsById = new Map(closetItems.map((item) => [item.id, item]));
+
+  const validKeepIds = request.keepItemIds.filter((id) => itemsById.has(id));
+  const validSwapIds = request.swapItemIds.filter((id) => itemsById.has(id));
+  if (validSwapIds.length === 0) {
+    throw new Error('Select 1 or 2 items from this day to swap.');
+  }
+
+  const resolvedTier =
+    request.formalityTier ?? tierForFormalityRank(TRIP_DAY_TYPE_FORMALITY_TARGET[request.dayType] ?? FORMALITY_RANK['Smart Casual']);
+  const targetFormalityRank = TIER_FORMALITY_TARGET[resolvedTier] ?? FORMALITY_RANK['Smart Casual'];
+  const excludeIds = new Set([...validKeepIds, ...validSwapIds]);
+
+  const slots: string[] = [];
+  const idsBySlot: Record<string, string[]> = {};
+  const swapShortlists: ClosetOutfitSlotShortlists = {};
+
+  for (const swapId of validSwapIds) {
+    const originalItem = itemsById.get(swapId)!;
+    const group = resolveGarmentGroup(originalItem);
+    const slot = group ? GROUP_TO_SLOTS[group]?.[0] : undefined;
+    if (!slot) continue;
+    const candidates = buildVariantCandidates(originalItem, closetItems, targetFormalityRank, excludeIds);
+    if (candidates.length === 0) continue;
+    slots.push(slot);
+    idsBySlot[slot] = candidates.map((item) => item.id);
+    swapShortlists[slot] = candidates.map(toIndexItem);
+  }
+
+  if (slots.length === 0) {
+    throw new Error('Your closet does not have another item in the same category to swap in.');
+  }
+
+  const keepItems = validKeepIds.map((id) => toIndexItem(itemsById.get(id)!));
+
+  const userPrompt = buildTripDayVariantsChoiceUserPrompt({
+    dayIndex: request.dayIndex,
+    dayType: request.dayType,
+    keepItems,
+    swapShortlists,
+    destination: request.destination,
+    climateLabel: request.climateLabel,
+    avgHighC: request.avgHighC,
+  });
+
+  const modelConfig = await resolveModelConfig();
+  const aiResult = await openAiClient.createStructuredResponse({
+    schema: tripDayChoiceResponseSchema,
+    jsonSchema: buildTripDayVariantsChoiceJsonSchema({ slots, requiredSlots: slots, idsBySlot, accessoryIds: [], maxCount: 5 }),
+    instructions: buildTripDayChoiceSystemPrompt(),
+    userContent: [{ type: 'input_text' as const, text: userPrompt }],
+    model: modelConfig.textModel,
+    feature: 'trip-generation',
+    onUsage,
+  });
+
+  const validIdSets = new Map(Object.entries(idsBySlot).map(([slot, ids]) => [slot, new Set(ids)]));
+  const seenKeys = new Set<string>();
+  const variants: TripOutfitDayDto[] = [];
+
+  for (const day of aiResult.days) {
+    const chosenEntries = Object.entries(day.chosenIds).filter((entry): entry is [string, string] => entry[1] !== null);
+    const valid = chosenEntries.length > 0 && chosenEntries.every(([slot, id]) => validIdSets.get(slot)?.has(id));
+    if (!valid) continue;
+
+    const swapIds = chosenEntries.map(([, id]) => id);
+    if (new Set(swapIds).size !== swapIds.length) continue;
+
+    const itemIds = [...validKeepIds, ...swapIds];
+    const key = [...itemIds].sort().join('|');
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+
+    const { bySlot, accessoryItems } = classifyItemsBySlot(itemIds, itemsById);
+    variants.push({
+      id: `${request.tripId}-day-${request.dayIndex}-v${Date.now()}-${variants.length}`,
+      tripId: request.tripId,
+      dayIndex: request.dayIndex,
+      date: request.date,
+      title: day.title,
+      dayType: request.dayType,
+      formalityTier: resolvedTier,
+      rationale: day.rationale,
+      contextTags: [],
+      ...mapDaySlotsToDto(bySlot, accessoryItems, resolvedTier),
+    });
+  }
+
+  if (variants.length === 0) {
+    throw new Error('Could not generate variants for that day. Please try again.');
+  }
+
+  return { variants };
+}
+
+export async function updateTripDayAccessoriesLocally(
+  request: UpdateTripDayAccessoriesRequest,
+  database: AnyVestureDb,
+): Promise<UpdateTripDayAccessoriesResponse> {
+  const closetItems = await getClosetItems(database);
+  const itemsById = new Map(closetItems.map((item) => [item.id, item]));
+
+  const validItemIds = request.itemIds.filter((id) => itemsById.has(id));
+  if (validItemIds.length < 2) {
+    throw new Error('This day no longer matches your closet.');
+  }
+
+  const tier =
+    request.formalityTier ?? tierForFormalityRank(TRIP_DAY_TYPE_FORMALITY_TARGET[request.dayType] ?? FORMALITY_RANK['Smart Casual']);
+  const targetFormalityRank = TIER_FORMALITY_TARGET[tier] ?? FORMALITY_RANK['Smart Casual'];
+  const itemIds = applyHatBagToggles({
+    itemIds: validItemIds,
+    itemsById,
+    closetItems,
+    tier,
+    targetFormalityRank,
+    includeHat: request.includeHat,
+    includeBag: request.includeBag,
+  });
+
+  const { bySlot, accessoryItems } = classifyItemsBySlot(itemIds, itemsById);
+  return mapDaySlotsToDto(bySlot, accessoryItems, tier);
+}
+
+export { dayTypeToFormalityTier };
