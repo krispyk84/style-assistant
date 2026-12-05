@@ -38,6 +38,7 @@ import { getProfile } from '@/lib/db/repositories/profiles.repository';
 import type { ProfileRow } from '@/lib/db/repositories/profiles.repository';
 import { getClosetItems } from '@/lib/db/repositories/closet-items.repository';
 import type { AnyVestureDb } from '@/lib/db/repositories/closet-items.repository';
+import { loadOwnedFragrancesLocally, scoreLoadedFragrancesLocally } from '@/lib/fragrances-ai/load-owned-fragrances';
 import {
   upsertGeneratedOutfit,
   findGeneratedOutfit,
@@ -153,6 +154,7 @@ export async function generateOutfitsLocally(
   const anchorItems = getNormalizedAnchorItems(input);
   const profile = await getProfile(database);
   const vibeKeywords = input.vibeKeywords?.trim() || null;
+  const ownedFragrances = await loadOwnedFragrancesLocally(database);
 
   const closetItems = input.closetOnly ? await getClosetItems(database) : [];
   const itemsById = new Map((closetItems as ClosetOnlyItem[]).map((item) => [item.id, item]));
@@ -280,7 +282,13 @@ export async function generateOutfitsLocally(
         variantIndex: 0,
         closetItemIds: 'closetItemIds' in recommendation ? recommendation.closetItemIds : undefined,
         framework: 'framework' in recommendation ? recommendation.framework : undefined,
-        fragranceRecommendations: [],
+        fragranceRecommendations: scoreLoadedFragrancesLocally(ownedFragrances, {
+          season: input.weatherContext?.season,
+          temperatureC: input.weatherContext?.temperatureC,
+          formalityTier: tier,
+          outfitVibe: recommendation.primaryVibe,
+          varietyLevel: input.fragranceVariety,
+        }),
       };
     }),
   };

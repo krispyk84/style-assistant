@@ -23,6 +23,7 @@ import { imageUriFor } from '@/lib/images/local-image-store';
 import { getProfile } from '@/lib/db/repositories/profiles.repository';
 import { getClosetItems } from '@/lib/db/repositories/closet-items.repository';
 import type { AnyVestureDb } from '@/lib/db/repositories/closet-items.repository';
+import { loadOwnedFragrancesLocally, scoreLoadedFragrancesLocally } from '@/lib/fragrances-ai/load-owned-fragrances';
 import {
   buildVariantCandidates,
   classifyItemsBySlot,
@@ -142,6 +143,9 @@ async function generateFullClosetTripOutfits(
   let usedOuterwearTitles = request.usedOuterwear ?? [];
   let usedFootwearTitles = request.usedFootwear ?? [];
 
+  // Loaded once, scored once per day below.
+  const ownedFragrances = await loadOwnedFragrancesLocally(database);
+
   const closetAnchorItems = (request.anchors ?? [])
     .filter((anchor) => anchor.source === 'closet' && anchor.closetItemId && itemsById.has(anchor.closetItemId))
     .map((anchor) => itemsById.get(anchor.closetItemId!)!)
@@ -192,7 +196,13 @@ async function generateFullClosetTripOutfits(
       rationale: chosen.rationale,
       contextTags: shape.contextTags,
       ...mapDaySlotsToDto(chosen.bySlot, chosen.accessoryItems, resolvedTier),
-      fragranceRecommendations: [],
+      fragranceRecommendations: scoreLoadedFragrancesLocally(ownedFragrances, {
+        season: request.dressSeason === 'summer' || request.dressSeason === 'tropical' ? 'summer' : request.dressSeason === 'winter' ? 'winter' : undefined,
+        temperatureC: request.avgHighC,
+        formalityTier: resolvedTier,
+        outfitVibe: chosen.primaryVibe,
+        varietyLevel: request.fragranceVariety,
+      }),
     });
   }
 
@@ -278,6 +288,10 @@ export async function generateTripOutfitsLocally(
   const shoesCap = parseShoesCap(request.shoesCount);
   let usedFootwear = request.usedFootwear ?? [];
 
+  // Loaded once, scored once per day below — never influences the garment
+  // pieces already resolved above, purely additive.
+  const ownedFragrances = await loadOwnedFragrancesLocally(database);
+
   const days: TripOutfitDayDto[] = result.days.map((day) => {
     const { pieces, usedOuterwear: nextUsedOuterwear } = enforceOuterwearCap(day.pieces, usedOuterwear, jacketsCap);
     usedOuterwear = nextUsedOuterwear;
@@ -293,7 +307,13 @@ export async function generateTripOutfitsLocally(
       bag: day.bag ?? null,
       accessories: day.accessories ?? [],
       closetItemIds: undefined,
-      fragranceRecommendations: [],
+      fragranceRecommendations: scoreLoadedFragrancesLocally(ownedFragrances, {
+        season: request.dressSeason === 'summer' || request.dressSeason === 'tropical' ? 'summer' : request.dressSeason === 'winter' ? 'winter' : undefined,
+        temperatureC: request.avgHighC,
+        formalityTier: dayTypeToFormalityTier(day.dayType),
+        outfitVibe: day.primaryVibe,
+        varietyLevel: request.fragranceVariety,
+      }),
     };
   });
 
