@@ -28,6 +28,7 @@ import { pathFromUri, deleteImage } from '@/lib/images/local-image-store';
 import { analyzeClosetItemLocally, classifyItemKindLocally, matchClosetItemsLocally, localImageToDataUrl } from '@/lib/closet-ai/closet-ai-service';
 import { generateClosetItemSketchLocally } from '@/lib/closet-ai/closet-sketch-service';
 import { recordAiUsage } from '@/lib/ai/usage-tracker';
+import { randomUuid } from '@/lib/uuid';
 import { mockClosetService } from '@/services/closet/mock-closet-service';
 import type { ClosetService } from '@/services/closet/closet-service';
 import type {
@@ -68,7 +69,7 @@ export const localFirstClosetService: ClosetService = {
 
   async saveItem(request) {
     const now = new Date();
-    const id = crypto.randomUUID();
+    const id = randomUuid();
     const row = await createClosetItem(
       {
         id,
@@ -153,7 +154,7 @@ export const localFirstClosetService: ClosetService = {
   },
 
   async generateItemSketch(request): Promise<{ success: boolean; data: GenerateClosetSketchResponse | null; error: null }> {
-    const jobId = crypto.randomUUID();
+    const jobId = randomUuid();
     const imageUri = request.uploadedImageUrl ?? null;
     if (!imageUri) {
       sketchJobs.set(jobId, { sketchStatus: 'failed', sketchImageUrl: null });

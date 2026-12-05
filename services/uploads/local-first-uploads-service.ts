@@ -18,6 +18,7 @@
 import { File } from 'expo-file-system';
 import { saveImage, deleteImage, imageUriFor } from '@/lib/images/local-image-store';
 import { buildImageStorageKey, buildThumbnailStorageKey, extensionFromMimeType } from '@/lib/images/image-paths';
+import { randomUuid } from '@/lib/uuid';
 import type { ApiResponse, DeleteUploadResponse, UploadImageResponse } from '@/types/api';
 import type { UploadedImageCategory } from '@/types/media';
 import type { UploadsService } from '@/services/uploads/uploads-service';
@@ -42,9 +43,7 @@ export const localFirstUploadsService: UploadsService = {
   async uploadImage(input) {
     try {
       input.onProgress?.(0.1);
-      // crypto.randomUUID() is a built-in global on recent Hermes/React
-      // Native (confirmed available on Expo SDK 54) -- no extra dependency needed.
-      const id = crypto.randomUUID();
+      const id = randomUuid();
       const category = CATEGORY_MAP[input.category];
       const file = new File(input.image.uri);
       const bytes = file.bytesSync();

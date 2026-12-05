@@ -12,6 +12,7 @@
 
 import { db } from '@/lib/db/client';
 import { aiUsageEntries } from '@/lib/db/schema';
+import { randomUuid } from '@/lib/uuid';
 import type { UsageReport } from './openai-client';
 
 function monthKey(date: Date): string {
@@ -23,7 +24,7 @@ export function recordAiUsage(usage: UsageReport): void {
   void db
     .insert(aiUsageEntries)
     .values({
-      id: crypto.randomUUID(),
+      id: randomUuid(),
       monthKey: monthKey(now),
       feature: usage.feature,
       model: usage.model,
