@@ -20,26 +20,14 @@ import {
   type TieredOutfitGeneration,
 } from './outfits.schemas.js';
 import { buildClosetIndex } from '../closet/closet-index.js';
-import {
-  buildAccessoryShortlist,
-  buildFrameworkBreakdown,
-  buildOutfitSlotShortlists,
-  classifyItemsBySlot,
-  fillMissingRequiredSlots,
-  normalizeSuitDualRole,
-} from '../closet/closet-outfit-builder.js';
-import {
-  FORMALITY_RANK,
-  resolveGarmentGroup,
-  GROUP_TO_SLOTS,
-  requiredSlotsForTier,
-  TIER_FORMALITY_TARGET,
-  weatherGates,
-  type OutfitSlot,
-  type TierSlug,
-} from '../closet/closet-taxonomy.js';
+import { weatherGates } from '../closet/closet-taxonomy.js';
 import { closetRepository } from '../closet/closet.repository.js';
-import type { ClosetOutfitIndexItem, ClosetOutfitSlotShortlists } from '../../ai/prompts/closet-outfits.prompts.js';
+import {
+  buildTierRoleShortlists,
+  resolveClosetOnlyRecommendation,
+  type TierRoleIdSets,
+} from '@vesture/domain/outfits/closet-only-resolution.js';
+import type { ClosetOutfitSlotShortlists } from '../../ai/prompts/closet-outfits.prompts.js';
 import { buildGenerateOutfitsInstructions, buildGenerateOutfitsUserPrompt, buildRegenerateTierInstructions, buildRegenerateTierUserPrompt } from '../../ai/prompts/outfits.prompts.js';
 import {
   buildOutfitGenerationStyleGuideQuery,
@@ -106,272 +94,19 @@ function profileToSubject(profile: ProfileLike): SubjectRenderingInput {
   };
 }
 
+
 // ── closetOnly helpers ─────────────────────────────────────────────────────────
-// Item selection for closetOnly is shortlist-constrained, not free-invented:
-// per-tier, per-slot shortlists (closet-outfit-builder.ts) are injected into
-// the SAME rich generation prompt (female framework, trendiness, seasonal
-// trends, vibe keywords, business-tier defaults all stay exactly as they are
-// for the freeform path) — only the source of real items changes. The model
-// still makes every styling judgment; it just picks ids from a pre-vetted,
-// formality-correct pool instead of describing invented pieces.
+// Local-first migration: the actual resolution logic (shortlist building,
+// suit dual-role normalization, required-accessory-slot backfill, id ->
+// synthesized-piece resolution) moved to domain/outfits/closet-only-resolution.ts,
+// shared with the on-device app's own "Create a Look" port -- previously
+// ~250 lines inline here. Re-exported so every existing import of these
+// names from THIS file (e.g. __tests__/closet-only-accessories.characterization.test.ts)
+// keeps working unchanged.
+export { buildTierRoleShortlists, resolveClosetOnlyRecommendation, type TierRoleIdSets };
 
 export type BuilderItem = Awaited<ReturnType<typeof closetRepository.getItems>>[number];
 
-// Exported for characterization tests only (see __tests__/closet-only-accessories.characterization.test.ts) —
-// no behavior change, just visibility into the closet-only accessory resolution this module already performs.
-function toIndexItem(item: BuilderItem): ClosetOutfitIndexItem {
-  return {
-    id: item.id,
-    name: item.title,
-    category: item.category,
-    color_family: item.colorFamily ?? null,
-    formality: item.formality ?? null,
-    silhouette: item.silhouette ?? null,
-    season: item.season ?? null,
-    material: item.material ?? null,
-    brand: item.brand || null,
-  };
-}
-
-const TIER_DEFAULT_FORMALITY: Record<string, string> = {
-  business: 'Formal',
-  'smart-casual': 'Refined Casual',
-  casual: 'Casual',
-};
-
-// Synthesizes an outfitPieceSchema-shaped object from a real closet item —
-// this (not the model) is what determines display_name/metadata for
-// closetOnly recommendations, which is what makes phantom pieces (narrated
-// text with no backing real item) structurally impossible.
-function synthesizePiece(item: BuilderItem, tier: OutfitTierSlug) {
-  return {
-    display_name: item.title,
-    metadata: {
-      category: item.category as any,
-      color: item.colorFamily || 'Neutral',
-      material: item.material ?? null,
-      formality: (item.formality ?? TIER_DEFAULT_FORMALITY[tier] ?? 'Smart Casual') as any,
-    },
-  };
-}
-
-export type TierRoleIdSets = { keyPieces: Set<string>; shoes: Set<string>; accessories: Set<string> };
-
-/**
- * Builds this tier's per-slot shortlists, grouped into the three roles the
- * closetOnly schema exposes (keyPieces/shoes/accessories), plus the prompt-
- * ready shortlist block. hat/bag are only offered when the user opted in via
- * includeHat/includeBag (pre-generation checkboxes on Create a Look, not a
- * post-generation toggle).
- */
-export function buildTierRoleShortlists(params: {
-  closetItems: BuilderItem[];
-  tier: OutfitTierSlug;
-  includeThermalLayer: boolean;
-  includeOuterwear: boolean;
-  includeHat: boolean;
-  includeBag: boolean;
-}): { forPrompt: ClosetOutfitSlotShortlists; idSets: TierRoleIdSets } {
-  const targetFormalityRank = TIER_FORMALITY_TARGET[params.tier] ?? FORMALITY_RANK['Refined Casual'];
-  const shortlists = buildOutfitSlotShortlists({
-    closetItems: params.closetItems,
-    targetFormalityRank,
-    tier: params.tier,
-    includeThermalLayer: params.includeThermalLayer,
-    includeOuterwear: params.includeOuterwear,
-    includeHat: params.includeHat,
-    includeBag: params.includeBag,
-  });
-
-  const forPrompt: ClosetOutfitSlotShortlists = {};
-  const idSets: TierRoleIdSets = { keyPieces: new Set(), shoes: new Set(), accessories: new Set() };
-  const accessorySlots = new Set<OutfitSlot>(['watch', 'sunglasses', 'hat', 'bag']);
-
-  for (const slot of Object.keys(shortlists) as OutfitSlot[]) {
-    const items = shortlists[slot];
-    if (!items?.length) continue;
-    forPrompt[slot] = items.map(toIndexItem);
-    const ids = items.map((item) => item.id);
-    if (slot === 'footwear') ids.forEach((id) => idSets.shoes.add(id));
-    else if (accessorySlots.has(slot)) ids.forEach((id) => idSets.accessories.add(id));
-    else ids.forEach((id) => idSets.keyPieces.add(id)); // bottoms/primaryTop/secondaryTop/thermalLayer/outerwear
-  }
-
-  // "Additional Accessories" — belt/scarf/tie/socks — folded into the same
-  // accessories role as watch/sunglasses/hat/bag (the closetOnly schema
-  // doesn't split this out into its own field the way trips/closet-outfits do).
-  const additionalAccessories = buildAccessoryShortlist(params.closetItems, targetFormalityRank);
-  if (additionalAccessories.length) {
-    forPrompt.accessory = additionalAccessories.map(toIndexItem);
-    additionalAccessories.forEach((item) => idSets.accessories.add(item.id));
-  }
-
-  return { forPrompt, idSets };
-}
-
-function isSuit(item: BuilderItem | undefined): boolean {
-  return !!item && resolveGarmentGroup(item) === 'suit';
-}
-
-const KEY_PIECE_SLOTS: OutfitSlot[] = ['bottoms', 'primaryTop', 'secondaryTop', 'thermalLayer', 'outerwear'];
-
-/**
- * Enforces the outfit framework on the flat keyPieces bucket (which has no
- * per-role schema keys the way trips/closet-outfits' chosenIds map does):
- * classifies each chosen id by the slot its garment group fills, keeps at
- * most one item per slot (a suit wins over an already-placed separate
- * trousers/blazer for bottoms/secondaryTop — one physical piece fills both
- * at once; any other second pick for an already-filled slot is a real model
- * error, not a suit, and is dropped), then force-fills bottoms/primaryTop
- * always and secondaryTop additionally for business if still missing.
- * thermalLayer/outerwear stay independent of the suit and of each other.
- */
-function normalizeKeyPieceRoles(
-  keyPieceIds: string[],
-  itemsById: Map<string, BuilderItem>,
-  tier: OutfitTierSlug,
-  targetFormalityRank: number,
-  closetItems: BuilderItem[],
-): string[] {
-  const items = keyPieceIds.map((id) => itemsById.get(id)).filter((item): item is BuilderItem => Boolean(item));
-  const bySlot: Partial<Record<OutfitSlot, BuilderItem>> = {};
-
-  for (const item of items) {
-    const group = resolveGarmentGroup(item);
-    const slot = group ? GROUP_TO_SLOTS[group]?.[0] : undefined;
-    if (!slot || !KEY_PIECE_SLOTS.includes(slot)) continue;
-    if (!bySlot[slot] || (isSuit(item) && !isSuit(bySlot[slot]))) {
-      bySlot[slot] = item;
-    }
-  }
-  normalizeSuitDualRole(bySlot);
-
-  // Derived from the same canonical requiredSlotsForTier() trips/closet-outfits
-  // use, filtered to the slots this function is scoped to (KEY_PIECE_SLOTS) —
-  // footwear/watch/sunglasses are guaranteed separately (see resolveRole calls
-  // below), and hat/bag stay strictly opt-in, matching the other two engines.
-  const requiredSlots = requiredSlotsForTier(tier as TierSlug).filter((slot) => KEY_PIECE_SLOTS.includes(slot));
-  fillMissingRequiredSlots({ bySlot, closetItems, requiredSlots, tier: tier as TierSlug, targetFormalityRank });
-  normalizeSuitDualRole(bySlot);
-
-  return [...new Set(Object.values(bySlot).map((item) => (item as BuilderItem).id))];
-}
-
-// watch/sunglasses are TIER_SLOT_RULES' only `required: true` slots that live
-// inside the closet-only schema's merged accessoryIds bucket (alongside the
-// genuinely-optional hat/bag/belt/scarf/tie/socks) rather than as their own
-// schema fields the way trips.service.ts/closet-outfits.service.ts expose
-// them — so, unlike those two engines, the model here can return an empty
-// accessoryIds array and silently omit a watch or sunglasses item even when
-// one is eligible in the closet. fillRequiredAccessorySlots closes that gap
-// using the SAME canonical primitives (requiredSlotsForTier +
-// fillMissingRequiredSlots) already used to guarantee keyPieces slots above —
-// not a new special-cased rule, just applying the existing shared "required
-// slot, only if an eligible item exists, never fail generation otherwise"
-// contract to the two accessory slots that were incorrectly left out of it.
-// hat/bag/belt/scarf/tie/socks are untouched — they were never in
-// requiredSlotsForTier's output and stay exactly as optional as before.
-const ACCESSORY_REQUIRED_SLOTS: OutfitSlot[] = ['watch', 'sunglasses'];
-
-function fillRequiredAccessorySlots(
-  accessoryIds: string[],
-  idSets: TierRoleIdSets,
-  itemsById: Map<string, BuilderItem>,
-  tier: OutfitTierSlug,
-  targetFormalityRank: number,
-): string[] {
-  const requiredAccessorySlots = requiredSlotsForTier(tier as TierSlug).filter((slot): slot is OutfitSlot =>
-    ACCESSORY_REQUIRED_SLOTS.includes(slot),
-  );
-  if (requiredAccessorySlots.length === 0) return accessoryIds;
-
-  // Classify the model's own accessory picks by slot first, so an
-  // already-chosen watch/sunglasses item is recognized and never
-  // second-guessed or duplicated by the fallback below.
-  const bySlot: Partial<Record<OutfitSlot, BuilderItem>> = {};
-  for (const id of accessoryIds) {
-    const item = itemsById.get(id);
-    if (!item) continue;
-    const group = resolveGarmentGroup(item);
-    const slot = group ? GROUP_TO_SLOTS[group]?.[0] : undefined;
-    if (slot && ACCESSORY_REQUIRED_SLOTS.includes(slot)) bySlot[slot] = item;
-  }
-
-  // Scoped to idSets.accessories (this tier's already-shortlisted, formality-
-  // filtered candidates) — fillMissingRequiredSlots only ever fills a slot
-  // when a candidate actually exists in that pool; if the closet has no
-  // eligible watch/sunglasses at all, this is a no-op and generation still
-  // succeeds with that slot left empty, exactly like every other slot.
-  const eligibleClosetItems = [...idSets.accessories]
-    .map((id) => itemsById.get(id))
-    .filter((item): item is BuilderItem => Boolean(item));
-  fillMissingRequiredSlots({
-    bySlot,
-    closetItems: eligibleClosetItems,
-    requiredSlots: requiredAccessorySlots,
-    tier: tier as TierSlug,
-    targetFormalityRank,
-  });
-
-  const filledIds = Object.values(bySlot).map((item) => (item as BuilderItem).id);
-  return [...new Set([...accessoryIds, ...filledIds])];
-}
-
-/**
- * Resolves the model's chosen ids back into real items and synthesizes
- * outfitPieceSchema-shaped pieces — the result converges with the freeform
- * path's shape so mapOutfitRecommendation/downstream code needs no changes.
- * Falls back to this tier's own first available id per required role if the
- * model's picks don't validate (never leaves keyPieces/shoes empty), and
- * normalizeKeyPieceRoles enforces one-per-slot + the tier's required roles.
- * fillRequiredAccessorySlots gives watch/sunglasses the same guarantee
- * whenever the closet has an eligible item, without making hat/bag/belt/
- * scarf/tie/socks required (they stay purely optional).
- */
-export function resolveClosetOnlyRecommendation(
-  recommendation: ClosetOnlyOutfitRecommendation,
-  idSets: TierRoleIdSets,
-  itemsById: Map<string, BuilderItem>,
-  closetItems: BuilderItem[],
-): TieredOutfitGeneration['recommendations'][number] {
-  const resolveRole = (ids: string[], validIds: Set<string>, required: boolean): string[] => {
-    const valid = ids.filter((id) => validIds.has(id) && itemsById.has(id));
-    if (valid.length > 0) return valid;
-    if (required && validIds.size > 0) return [[...validIds][0]!];
-    return [];
-  };
-
-  const targetFormalityRank = TIER_FORMALITY_TARGET[recommendation.tier] ?? FORMALITY_RANK['Refined Casual'];
-  const keyPieceIds = normalizeKeyPieceRoles(
-    resolveRole(recommendation.keyPieceIds, idSets.keyPieces, true),
-    itemsById,
-    recommendation.tier,
-    targetFormalityRank,
-    closetItems,
-  );
-  const shoeIds = resolveRole(recommendation.shoeIds, idSets.shoes, true);
-  const rawAccessoryIds = resolveRole(recommendation.accessoryIds, idSets.accessories, false);
-  const accessoryIds = fillRequiredAccessorySlots(rawAccessoryIds, idSets, itemsById, recommendation.tier, targetFormalityRank);
-  const closetItemIds = [...keyPieceIds, ...shoeIds, ...accessoryIds];
-  const { bySlot: framedBySlot, accessoryItems: framedAccessoryItems } = classifyItemsBySlot(closetItemIds, itemsById);
-
-  return {
-    tier: recommendation.tier,
-    title: recommendation.title,
-    anchorItem: recommendation.anchorItem,
-    anchorPiece: recommendation.anchorPiece,
-    keyPieces: keyPieceIds.map((id) => synthesizePiece(itemsById.get(id)!, recommendation.tier)),
-    shoes: shoeIds.map((id) => synthesizePiece(itemsById.get(id)!, recommendation.tier)),
-    accessories: accessoryIds.map((id) => synthesizePiece(itemsById.get(id)!, recommendation.tier)),
-    fitNotes: recommendation.fitNotes,
-    whyItWorks: recommendation.whyItWorks,
-    stylingDirection: recommendation.stylingDirection,
-    detailNotes: recommendation.detailNotes,
-    closetItemIds,
-    framework: buildFrameworkBreakdown({ tier: recommendation.tier, bySlot: framedBySlot, accessoryItems: framedAccessoryItems }),
-    primaryVibe: recommendation.primaryVibe,
-  };
-}
 
 export const outfitsService = {
   async inferStylistTier(stylistBrief: string, supabaseUserId: string) {
