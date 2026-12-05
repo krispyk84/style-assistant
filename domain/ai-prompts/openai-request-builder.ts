@@ -70,7 +70,17 @@ export function buildImageRequestBody(params: {
 }
 
 export function buildImageWithRefRequestBody(params: {
-  model: string;
+  /** The top-level Responses API model -- a chat-capable orchestrator (e.g. gpt-4o-mini), NOT an image model. */
+  orchestratorModel: string;
+  /**
+   * The image_generation tool's own `model` field -- missing from this
+   * request body until now, meaning every ref-conditioned call had been
+   * silently relying on whatever undocumented default OpenAI applies when
+   * it's omitted, rather than actually requesting Flare/Sunburst. OpenAI's
+   * own docs example explicitly sets this field
+   * ({ "type": "image_generation", "model": "gpt-image-2.5-sunburst" }).
+   */
+  imageModel: string;
   prompt: string;
   styleRefImageUrls: string[];
   size: string;
@@ -78,7 +88,7 @@ export function buildImageWithRefRequestBody(params: {
   outputFormat: string;
 }): object {
   return {
-    model: params.model,
+    model: params.orchestratorModel,
     input: [
       {
         role: 'user',
@@ -91,6 +101,7 @@ export function buildImageWithRefRequestBody(params: {
     tools: [
       {
         type: 'image_generation',
+        model: params.imageModel,
         size: params.size,
         quality: params.quality,
         output_format: params.outputFormat,

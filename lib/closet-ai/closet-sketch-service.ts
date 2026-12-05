@@ -14,6 +14,18 @@
 // user, and if the app is killed mid-generation the user just retries,
 // exactly as they would for any other interrupted action. The caller
 // awaits this function directly and gets the final image back.
+//
+// This generates INDIVIDUAL garment/accessory sketches only -- the
+// "garment" half of lib/ai/model-config.ts's model split
+// (garmentSketchModel/garmentSketchQuality, gpt-image-2.6-flare/medium by
+// default). Full outfit illustrations (model-config.ts's
+// outfitSketchModel/outfitSketchQuality, gpt-image-2.6-sunburst/high by
+// default) aren't generated on-device yet -- generateOutfits and friends
+// are still delegated to mockClosetService in local-first-closet-service.ts
+// pending a later migration phase -- but the config already exists so that
+// path can read it the moment it's built, same as the backend's own
+// tier-sketch.service.ts (full outfit sketches) already does via
+// OPENAI_OUTFIT_SKETCH_MODEL.
 
 import { z } from 'zod';
 import { openAiClient } from '@/lib/ai/openai-client';
@@ -29,26 +41,7 @@ import {
 } from '@/domain/ai-prompts/closet-vision.prompts';
 import { buildClosetItemSketchPrompt, type ClosetItemSketchInput } from '@/domain/ai-prompts/closet-item-sketch.prompts';
 import { footwearDescriptionSchema, enhancedGarmentDescriptionSchema } from '@/domain/closet/closet-analyze-match.schemas';
-import { loadAppSettings } from '@/lib/app-settings-storage';
-
-// 'gpt-image-1-mini' (the backend's OPENAI_OUTFIT_SKETCH_MODEL schema
-// default) turned out not to be a real callable model on a real OpenAI
-// account -- confirmed directly on-device ("HTTP 400, invalid_value: The
-// model 'gpt-image-1-mini' does not exist."). A schema default is not
-// proof of what's actually configured in the live backend's own .env
-// (not accessible from this checkout to verify), so rather than guess
-// again, this now defaults to 'gpt-image-1' (OpenAI's standard image
-// model, not an account/catalog-specific variant) and is overridable from
-// Settings -- BYOK means model availability genuinely varies by account
-// and drifts over time, so a hardcoded name with no escape hatch is the
-// wrong design even once this particular value is confirmed correct.
-const DEFAULT_OUTFIT_SKETCH_MODEL = 'gpt-image-1';
-const DEFAULT_SKETCH_QUALITY = 'medium' as const;
-
-async function resolveSketchModel(): Promise<string> {
-  const settings = await loadAppSettings();
-  return settings.sketchModelOverride?.trim() || DEFAULT_OUTFIT_SKETCH_MODEL;
-}
+import { resolveModelConfig } from '@/lib/ai/model-config';
 
 const FOOTWEAR_CATEGORY_KEYWORDS = [
   'shoe', 'shoes', 'sneaker', 'sneakers', 'boot', 'boots', 'loafer', 'loafers',
@@ -218,13 +211,14 @@ export async function generateClosetItemSketchLocally(
   }
 
   const prompt = buildClosetItemSketchPrompt(sketchInput);
-  const model = await resolveSketchModel();
+  const modelConfig = await resolveModelConfig();
 
   const generatedImage = await openAiClient.generateImage({
     prompt,
-    model,
+    model: modelConfig.garmentSketchModel,
+    fallbackModels: modelConfig.imageModelFallbacks,
     size,
-    quality: DEFAULT_SKETCH_QUALITY,
+    quality: modelConfig.garmentSketchQuality,
     outputFormat: 'jpeg',
     feature: 'closet-sketch',
     logContext: { itemId },

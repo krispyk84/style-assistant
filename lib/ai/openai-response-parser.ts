@@ -61,6 +61,24 @@ export function parseStructuredResponse<TSchema extends z.ZodTypeAny>(
 const RETRYABLE_IMAGE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
 const CONTENT_POLICY_ERROR_CODES = new Set(['content_policy_violation', 'moderation_blocked', 'image_generation_user_error']);
 
+/**
+ * A retired/invalid model name gets its own error code
+ * (OPENAI_IMAGE_MODEL_UNAVAILABLE), distinct from the generic
+ * OPENAI_IMAGE_FAILED -- this is what lets generateImage's fallback-chain
+ * loop tell "this specific model is gone, try the next one" apart from
+ * "this request failed for some other reason, don't retry with a
+ * different model." Confirmed shapes: a 404 with error.code
+ * "model_not_found", or (observed directly on a real retired model,
+ * 'gpt-image-1-mini') a 400 with error.code "invalid_value" and a message
+ * like "The model 'x' does not exist."
+ */
+function isModelUnavailable(status: number, errorCode: string | undefined, errorMessage: unknown): boolean {
+  if (status === 404) return true;
+  if (errorCode === 'model_not_found') return true;
+  if (status === 400 && errorCode === 'invalid_value' && typeof errorMessage === 'string' && /does not exist/i.test(errorMessage)) return true;
+  return false;
+}
+
 export function parseImageResponse(raw: RawHttpResponse, logContext?: Record<string, unknown>): { imageBase64: string } {
   const payload = raw.payload as any;
 
@@ -68,11 +86,12 @@ export function parseImageResponse(raw: RawHttpResponse, logContext?: Record<str
     const errorCode = payload?.error?.code as string | undefined;
     const errorMessage = payload?.error?.message ?? payload?.error ?? 'Unknown OpenAI image generation error';
     const isContentPolicy = errorCode ? CONTENT_POLICY_ERROR_CODES.has(errorCode) : false;
-    const retryable = !isContentPolicy && RETRYABLE_IMAGE_STATUS_CODES.has(raw.status);
+    const modelUnavailable = !isContentPolicy && isModelUnavailable(raw.status, errorCode, errorMessage);
+    const retryable = !isContentPolicy && !modelUnavailable && RETRYABLE_IMAGE_STATUS_CODES.has(raw.status);
 
     console.error(
       isContentPolicy ? '[openai] image generation rejected by content policy' : '[openai] image generation failed',
-      { ...logContext, statusCode: raw.status, errorCode, error: errorMessage, retryable, contentPolicy: isContentPolicy },
+      { ...logContext, statusCode: raw.status, errorCode, error: errorMessage, retryable, contentPolicy: isContentPolicy, modelUnavailable },
     );
 
     // The message includes the raw status/code/text from OpenAI itself
@@ -82,6 +101,9 @@ export function parseImageResponse(raw: RawHttpResponse, logContext?: Record<str
     const detail = `(HTTP ${raw.status}${errorCode ? `, ${errorCode}` : ''}: ${typeof errorMessage === 'string' ? errorMessage : JSON.stringify(errorMessage)})`;
     if (isContentPolicy) {
       throw new AiRequestError('OPENAI_IMAGE_CONTENT_POLICY', `The AI provider flagged this request and could not generate a sketch for it. ${detail}`, false);
+    }
+    if (modelUnavailable) {
+      throw new AiRequestError('OPENAI_IMAGE_MODEL_UNAVAILABLE', `The configured image model is unavailable. ${detail}`, false);
     }
     throw new AiRequestError('OPENAI_IMAGE_FAILED', `The AI provider could not generate the sketch. ${detail}`, retryable);
   }
@@ -106,11 +128,15 @@ export function parseImageWithRefResponse(raw: RawHttpResponse): { imageBase64: 
   const payload = raw.payload as any;
 
   if (!raw.ok) {
-    console.error('[openai] image generation (with style ref) failed', {
-      statusCode: raw.status,
-      error: payload?.error?.message ?? payload?.error ?? 'Unknown OpenAI image generation error',
-    });
-    throw new AiRequestError('OPENAI_IMAGE_FAILED', 'The AI provider could not generate the sketch.');
+    const errorCode = payload?.error?.code as string | undefined;
+    const errorMessage = payload?.error?.message ?? payload?.error ?? 'Unknown OpenAI image generation error';
+    const modelUnavailable = isModelUnavailable(raw.status, errorCode, errorMessage);
+    const detail = `(HTTP ${raw.status}${errorCode ? `, ${errorCode}` : ''}: ${typeof errorMessage === 'string' ? errorMessage : JSON.stringify(errorMessage)})`;
+    console.error('[openai] image generation (with style ref) failed', { statusCode: raw.status, errorCode, error: errorMessage, modelUnavailable });
+    if (modelUnavailable) {
+      throw new AiRequestError('OPENAI_IMAGE_MODEL_UNAVAILABLE', `The configured image model is unavailable. ${detail}`, false);
+    }
+    throw new AiRequestError('OPENAI_IMAGE_FAILED', `The AI provider could not generate the sketch. ${detail}`);
   }
 
   const output = Array.isArray(payload?.output) ? payload.output : [];

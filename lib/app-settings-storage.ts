@@ -14,16 +14,25 @@ export type AppSettings = {
   /** Appearance mode: 'light', 'dark', or 'system'. Default: 'system'. */
   appearanceMode?: 'light' | 'dark' | 'system';
   /**
-   * BYOK model overrides (lib/ai/openai-client.ts) -- OpenAI's model
-   * catalog changes over time and varies by account, so a hardcoded
+   * BYOK model configuration overrides (lib/ai/model-config.ts) -- OpenAI's
+   * model catalog changes over time and varies by account, so a hardcoded
    * default baked into the app can go stale (confirmed directly: the
-   * shipped default for sketch generation turned out not to be a real
-   * callable model on a real account). Empty/unset means "use the app's
-   * built-in default."
+   * shipped default for closet item sketches, 'gpt-image-1-mini', turned
+   * out to already be retired by the time a real device hit it). Each
+   * field empty/unset means "use the app's built-in default." See
+   * model-config.ts for the actual defaults and resolution logic.
    */
-  sketchModelOverride?: string;
+  garmentSketchModelOverride?: string;
+  garmentSketchQualityOverride?: ImageQuality;
+  outfitSketchModelOverride?: string;
+  outfitSketchQualityOverride?: ImageQuality;
   textModelOverride?: string;
+  /** Comma-separated, tried in order after the primary model when it's reported retired/unavailable. */
+  imageModelFallbacksOverride?: string;
 };
+
+/** OpenAI's current Images API quality tiers (gpt-image-2.5/2.6 models). */
+export type ImageQuality = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'auto';
 
 const DEFAULT_SETTINGS: AppSettings = {
   closetMatchSensitivity: 50,

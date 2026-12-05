@@ -24,8 +24,8 @@ import { enhancedGarmentDescriptionSchema, footwearDescriptionSchema } from './c
 // ─────────────────────────────────────────────────────────────────────────────
 // ROUTING
 //
-//   generateClosetItemSketch  →  OpenAI gpt-image-1-mini  (this file)
-//   generateOutfitSketch      →  OpenAI gpt-image-1-mini  (tier-sketch.service.ts)
+//   generateClosetItemSketch  →  env.OPENAI_GARMENT_SKETCH_MODEL  (this file)
+//   generateOutfitSketch      →  env.OPENAI_OUTFIT_SKETCH_MODEL   (tier-sketch.service.ts)
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── Category routing keywords ─────────────────────────────────────────────────
@@ -250,9 +250,9 @@ async function generateClosetItemSketch(
 
   const generatedImage = await openAiClient.generateImage({
     prompt,
-    model: env.OPENAI_OUTFIT_SKETCH_MODEL,
+    model: env.OPENAI_GARMENT_SKETCH_MODEL,
     size,
-    quality: env.OPENAI_OUTFIT_SKETCH_QUALITY,
+    quality: env.OPENAI_GARMENT_SKETCH_QUALITY,
     outputFormat: 'jpeg',
     supabaseUserId,
     feature: 'closet-sketch',

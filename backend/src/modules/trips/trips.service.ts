@@ -1124,7 +1124,7 @@ async function generateDaySketch(
       prompt,
       model: env.OPENAI_OUTFIT_SKETCH_MODEL,
       size: '1024x1536',
-      quality: (env.OPENAI_OUTFIT_SKETCH_QUALITY as 'low' | 'medium' | 'high' | 'auto') ?? 'low',
+      quality: env.OPENAI_OUTFIT_SKETCH_QUALITY,
       outputFormat: 'jpeg',
       supabaseUserId: params.supabaseUserId,
       feature: 'trip-sketch',

@@ -9,6 +9,7 @@ import { useTheme, type AppearanceMode } from '@/contexts/theme-context';
 import { useClosetExport } from './useClosetExport';
 import { useLogout } from './useLogout';
 import { useSettings } from './useSettings';
+import { BUILTIN_MODEL_DEFAULTS } from '@/lib/ai/model-config';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -33,7 +34,11 @@ export function SettingsScreen() {
     isCheckingSupabaseDirect, supabaseDirectMessage, checkSupabaseDirectStatus, checkPayloadSize, cleanupLegacySketches,
     authEventLogMessage, viewAuthEventLog, resetAuthEventLog,
     hasOpenAiApiKey, openAiApiKeyDraft, setOpenAiApiKeyDraft, openAiApiKeyMessage, saveOpenAiApiKeyDraft, removeOpenAiApiKey,
-    sketchModelOverride, setSketchModelOverride, sketchModelMessage, saveSketchModelOverride,
+    garmentModel, setGarmentModel, garmentQuality, setGarmentQuality,
+    outfitModel, setOutfitModel, outfitQuality, setOutfitQuality,
+    textModel, setTextModel, imageFallbacks, setImageFallbacks,
+    modelConfigMessage, saveModelConfig, resetModelConfigToDefaults,
+    isValidatingModels, modelValidationMessage, validateModels,
   } = useSettings();
   const { isExporting, exportMessage, exportCloset } = useClosetExport();
   const { handleLogout } = useLogout();
@@ -45,6 +50,16 @@ export function SettingsScreen() {
     borderWidth: 1,
     gap: spacing.md,
     padding: spacing.lg,
+  } as const;
+
+  const fieldInputStyle = {
+    backgroundColor: theme.colors.card,
+    borderColor: theme.colors.border,
+    borderRadius: 12,
+    borderWidth: 1,
+    color: theme.colors.text,
+    fontSize: 14,
+    padding: spacing.sm,
   } as const;
 
   return (
@@ -288,45 +303,138 @@ export function SettingsScreen() {
           ) : null}
         </View>
 
-        {/* Sketch model override (BYOK — local-first migration) */}
+        {/* AI model configuration (BYOK — local-first migration) */}
         <View style={cardStyle}>
           <View style={{ gap: spacing.xs }}>
-            <AppText variant="sectionTitle">Sketch Model Override</AppText>
+            <AppText variant="sectionTitle">AI Model Configuration</AppText>
             <AppText tone="muted">
-              OpenAI's model catalog and your account's access to it can change. If closet sketch generation fails with a "model does not exist" error, enter the exact model name that works for your account. Leave blank to use the app default (gpt-image-1).
+              OpenAI's model catalog and your account's access to it can change over time. Every field below is optional — leave blank to use the app's built-in default (shown as a placeholder). Use "Validate Models" to check the currently configured models against your account before relying on them.
             </AppText>
           </View>
-          <TextInput
-            value={sketchModelOverride}
-            onChangeText={setSketchModelOverride}
-            placeholder="gpt-image-1"
-            placeholderTextColor={theme.colors.subtleText}
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={{
-              backgroundColor: theme.colors.card,
-              borderColor: theme.colors.border,
-              borderRadius: 12,
-              borderWidth: 1,
-              color: theme.colors.text,
-              fontSize: 14,
-              padding: spacing.sm,
-            }}
-          />
+
+          <View style={{ gap: spacing.xs }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Garment / Accessory Sketch</AppText>
+            <TextInput
+              value={garmentModel}
+              onChangeText={setGarmentModel}
+              placeholder={BUILTIN_MODEL_DEFAULTS.garmentSketchModel}
+              placeholderTextColor={theme.colors.subtleText}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={fieldInputStyle}
+            />
+            <TextInput
+              value={garmentQuality}
+              onChangeText={setGarmentQuality}
+              placeholder={`quality: ${BUILTIN_MODEL_DEFAULTS.garmentSketchQuality} (low/medium/high/xhigh/max/auto)`}
+              placeholderTextColor={theme.colors.subtleText}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={fieldInputStyle}
+            />
+          </View>
+
+          <View style={{ gap: spacing.xs }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Full Outfit Sketch</AppText>
+            <TextInput
+              value={outfitModel}
+              onChangeText={setOutfitModel}
+              placeholder={BUILTIN_MODEL_DEFAULTS.outfitSketchModel}
+              placeholderTextColor={theme.colors.subtleText}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={fieldInputStyle}
+            />
+            <TextInput
+              value={outfitQuality}
+              onChangeText={setOutfitQuality}
+              placeholder={`quality: ${BUILTIN_MODEL_DEFAULTS.outfitSketchQuality} (low/medium/high/xhigh/max/auto)`}
+              placeholderTextColor={theme.colors.subtleText}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={fieldInputStyle}
+            />
+          </View>
+
+          <View style={{ gap: spacing.xs }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Text / Analysis Model</AppText>
+            <TextInput
+              value={textModel}
+              onChangeText={setTextModel}
+              placeholder={BUILTIN_MODEL_DEFAULTS.textModel}
+              placeholderTextColor={theme.colors.subtleText}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={fieldInputStyle}
+            />
+          </View>
+
+          <View style={{ gap: spacing.xs }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Fallback Models (comma-separated, tried in order)</AppText>
+            <TextInput
+              value={imageFallbacks}
+              onChangeText={setImageFallbacks}
+              placeholder={BUILTIN_MODEL_DEFAULTS.imageModelFallbacks.join(', ')}
+              placeholderTextColor={theme.colors.subtleText}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={fieldInputStyle}
+            />
+          </View>
+
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Pressable
+              onPress={() => void saveModelConfig()}
+              style={{
+                alignItems: 'center',
+                backgroundColor: theme.colors.accent,
+                borderRadius: 16,
+                flex: 1,
+                justifyContent: 'center',
+                minHeight: 48,
+                paddingHorizontal: spacing.md,
+              }}>
+              <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Save</AppText>
+            </Pressable>
+            <Pressable
+              onPress={() => void resetModelConfigToDefaults()}
+              style={{
+                alignItems: 'center',
+                backgroundColor: theme.colors.subtleSurface,
+                borderColor: theme.colors.border,
+                borderRadius: 16,
+                borderWidth: 1,
+                justifyContent: 'center',
+                minHeight: 48,
+                paddingHorizontal: spacing.md,
+              }}>
+              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Reset</AppText>
+            </Pressable>
+          </View>
+          {modelConfigMessage ? (
+            <AppText tone="muted" style={{ fontSize: 12 }}>{modelConfigMessage}</AppText>
+          ) : null}
+
           <Pressable
-            onPress={() => void saveSketchModelOverride()}
+            disabled={isValidatingModels}
+            onPress={() => void validateModels()}
             style={{
               alignItems: 'center',
-              backgroundColor: theme.colors.accent,
+              backgroundColor: theme.colors.subtleSurface,
+              borderColor: theme.colors.border,
               borderRadius: 16,
+              borderWidth: 1,
               justifyContent: 'center',
               minHeight: 48,
+              opacity: isValidatingModels ? 0.6 : 1,
               paddingHorizontal: spacing.md,
             }}>
-            <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Save</AppText>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+              {isValidatingModels ? 'Checking your account…' : 'Validate Models'}
+            </AppText>
           </Pressable>
-          {sketchModelMessage ? (
-            <AppText tone="muted" style={{ fontSize: 12 }}>{sketchModelMessage}</AppText>
+          {modelValidationMessage ? (
+            <AppText tone="muted" style={{ fontSize: 12 }}>{modelValidationMessage}</AppText>
           ) : null}
         </View>
 

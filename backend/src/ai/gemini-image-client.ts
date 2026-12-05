@@ -34,8 +34,9 @@ export type GenerateImageInput = {
  * Endpoint: POST generativelanguage.googleapis.com/v1beta/models/{model}:generateContent
  * Auth: Google AI Studio API key (GEMINI_API_KEY)
  *
- * Not currently called by any sketch path (all sketches use OpenAI gpt-image-1-mini,
- * see backend/src/ai/openai-client.ts). Kept for the Haircut Planner feature, which
+ * Not currently called by any sketch path (all sketches use OpenAI GPT
+ * Image models, see env.OPENAI_GARMENT_SKETCH_MODEL/OPENAI_OUTFIT_SKETCH_MODEL
+ * and backend/src/ai/openai-client.ts). Kept for the Haircut Planner feature, which
  * will repurpose this multi-image-input request shape to condition on a user's
  * uploaded headshot rather than the static style refs.
  */

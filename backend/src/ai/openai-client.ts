@@ -36,19 +36,31 @@ type CreateStructuredResponseInput<TSchema extends z.ZodTypeAny> = {
 type GenerateImageInput = {
   prompt: string;
   size?: '1024x1024' | '768x1024' | '1024x1536' | '1536x1024' | 'auto';
-  quality?: 'low' | 'medium' | 'high' | 'auto';
+  quality?: 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'auto';
   outputFormat?: 'png' | 'jpeg' | 'webp';
   supabaseUserId?: string;
   feature?: AiFeature;
-  /** Override the default OPENAI_IMAGE_MODEL for this call (e.g. gpt-image-1-mini for outfit sketches). */
+  /** Override the default OPENAI_IMAGE_MODEL for this call (e.g. OPENAI_GARMENT_SKETCH_MODEL/OPENAI_OUTFIT_SKETCH_MODEL). */
   model?: string;
-  /** Override calcImageCost when the model has different pricing than IMAGE_COST_TABLE (e.g. gpt-image-1-mini). */
+  /**
+   * Tried in order after `model` fails with OPENAI_IMAGE_MODEL_UNAVAILABLE
+   * (a retired/invalid model id -- see openai-response-parser.ts). Defaults
+   * to env.OPENAI_IMAGE_MODEL_FALLBACKS. Does not help with an
+   * account-access/verification failure, which fails identically for
+   * every model in the chain.
+   */
+  fallbackModels?: string[];
+  /** Override calcImageCost when the model has different pricing than IMAGE_COST_TABLE. */
   costUsd?: number;
   /** When provided (1 or more), uses the Responses API with multimodal input for style-reference conditioning — the model sees these images alongside the prompt. Each must be an https:// URL. */
   styleRefImageUrls?: string[];
   /** Merged into failure log lines so a sketch's root-cause log can be correlated with its job-status log (e.g. { requestId, tier } or { jobId }). */
   logContext?: Record<string, unknown>;
 };
+
+function parseModelList(raw: string): string[] {
+  return raw.split(',').map((s) => s.trim()).filter(Boolean);
+}
 
 // ── Transport ─────────────────────────────────────────────────────────────────
 // Executes a JSON POST and returns the raw response shape for the parser.
@@ -113,6 +125,8 @@ export const openAiClient = {
 
   async generateImage(input: GenerateImageInput) {
     const model = input.model ?? env.OPENAI_IMAGE_MODEL;
+    const fallbackModels = (input.fallbackModels ?? parseModelList(env.OPENAI_IMAGE_MODEL_FALLBACKS)).filter((m) => m !== model);
+    const candidateModels = [model, ...fallbackModels];
     const size = input.size ?? '1024x1536';
     const quality = input.quality ?? 'medium';
     const outputFormat = input.outputFormat ?? 'jpeg';
@@ -120,64 +134,95 @@ export const openAiClient = {
       && input.styleRefImageUrls.length > 0
       && input.styleRefImageUrls.every((url) => url.startsWith('https://'));
 
-    const result = await withRetry(
-      {
-        // Retries only kick in for transient failures (429/500/502/503) — see
-        // parseImageResponse's retryable classification. Content-policy rejections
-        // and other permanent failures still fail on the first attempt.
-        maxRetries: MAX_RETRIES,
-        timeoutMs: useStyleRef ? env.OPENAI_IMAGE_REF_TIMEOUT_MS : env.OPENAI_TIMEOUT_MS,
-        feature: input.feature,
-        timeoutCode: 'OPENAI_IMAGE_TIMEOUT',
-        timeoutMessage: 'The AI provider timed out while generating the sketch.',
-        unavailableCode: 'OPENAI_IMAGE_UNAVAILABLE',
-        unavailableMessage: 'The AI provider is currently unavailable for sketches.',
-      },
-      (signal) => useStyleRef
-        ? dispatch(
-            `${env.OPENAI_BASE_URL}/v1/responses`,
-            buildImageWithRefRequestBody({
-              model: env.OPENAI_IMAGE_REF_MODEL, // The image_generation TOOL needs a model that supports it — gpt-4o-mini (OPENAI_RESPONSES_MODEL) does not; image models like gpt-image-1 aren't valid here either, since this is a chat-completion-style Responses API call
-              prompt: input.prompt,
-              styleRefImageUrls: input.styleRefImageUrls!,
-              size,
-              quality,
-              outputFormat,
-            }),
-            signal,
-          ).then((raw) => parseImageWithRefResponse(raw))
-        : dispatch(
-            `${env.OPENAI_BASE_URL}/v1/images/generations`,
-            buildImageRequestBody({
-              model,
-              prompt: input.prompt,
-              size,
-              quality,
-              outputFormat,
-            }),
-            signal,
-          ).then((raw) => parseImageResponse(raw, input.logContext)),
-    );
+    let result: Awaited<ReturnType<typeof parseImageResponse>> | Awaited<ReturnType<typeof parseImageWithRefResponse>> | undefined;
+    let resolvedModel = model;
+
+    // Tries each candidate model in order, moving to the next only when the
+    // failure is specifically "this model id doesn't exist/was retired"
+    // (OPENAI_IMAGE_MODEL_UNAVAILABLE) -- any other failure (content policy,
+    // timeout, transient unavailability already exhausted by withRetry's own
+    // retries) propagates immediately without trying a different model.
+    for (let i = 0; i < candidateModels.length; i++) {
+      const candidateModel = candidateModels[i];
+      try {
+        result = await withRetry(
+          {
+            // Retries only kick in for transient failures (429/500/502/503) — see
+            // parseImageResponse's retryable classification. Content-policy rejections
+            // and other permanent failures still fail on the first attempt.
+            maxRetries: MAX_RETRIES,
+            timeoutMs: useStyleRef ? env.OPENAI_IMAGE_REF_TIMEOUT_MS : env.OPENAI_TIMEOUT_MS,
+            feature: input.feature,
+            timeoutCode: 'OPENAI_IMAGE_TIMEOUT',
+            timeoutMessage: 'The AI provider timed out while generating the sketch.',
+            unavailableCode: 'OPENAI_IMAGE_UNAVAILABLE',
+            unavailableMessage: 'The AI provider is currently unavailable for sketches.',
+          },
+          (signal) => useStyleRef
+            ? dispatch(
+                `${env.OPENAI_BASE_URL}/v1/responses`,
+                buildImageWithRefRequestBody({
+                  orchestratorModel: env.OPENAI_IMAGE_REF_MODEL, // The image_generation TOOL's top-level chat orchestrator — gpt-4o-mini (OPENAI_RESPONSES_MODEL) does not support this; image models aren't valid here either, since this is a chat-completion-style Responses API call
+                  imageModel: candidateModel, // The tool's own model (what actually renders the image) — see openai-request-builder.ts's header comment for why this field was missing before
+                  prompt: input.prompt,
+                  styleRefImageUrls: input.styleRefImageUrls!,
+                  size,
+                  quality,
+                  outputFormat,
+                }),
+                signal,
+              ).then((raw) => parseImageWithRefResponse(raw))
+            : dispatch(
+                `${env.OPENAI_BASE_URL}/v1/images/generations`,
+                buildImageRequestBody({
+                  model: candidateModel,
+                  prompt: input.prompt,
+                  size,
+                  quality,
+                  outputFormat,
+                }),
+                signal,
+              ).then((raw) => parseImageResponse(raw, input.logContext)),
+        );
+        resolvedModel = candidateModel;
+        if (i > 0) {
+          logger.warn(
+            { feature: input.feature, unavailableModel: model, fallbackModel: candidateModel, ...input.logContext },
+            'OpenAI image generation fell back to a different model',
+          );
+        }
+        break;
+      } catch (error) {
+        const isModelUnavailable = error instanceof HttpError && error.code === 'OPENAI_IMAGE_MODEL_UNAVAILABLE';
+        if (isModelUnavailable && i < candidateModels.length - 1) {
+          continue;
+        }
+        throw error;
+      }
+    }
+    if (!result) {
+      // Unreachable in practice (the loop above always either returns via
+      // `result` or throws), but keeps TypeScript's control-flow analysis
+      // honest without a non-null assertion below.
+      throw new HttpError(502, 'OPENAI_IMAGE_FAILED', 'The AI provider could not generate the sketch.');
+    }
 
     if (input.supabaseUserId && input.feature) {
       if (useStyleRef) {
-        // The reference-image path calls a completely different model
-        // (env.OPENAI_IMAGE_REF_MODEL, e.g. gpt-4o-mini) via the Responses
-        // API's image_generation tool — a categorically different, more
-        // expensive billing shape than a plain gpt-image-1-mini call, so it
-        // must never be costed off the plain size/quality table, and
-        // `model` above (input.model ?? env.OPENAI_IMAGE_MODEL) is the
-        // WRONG model to record here since it was never actually used for
-        // this dispatch.
+        // The reference-image path's image is rendered by the
+        // image_generation tool's own model (resolvedModel) via the
+        // Responses API — a categorically different, more expensive
+        // billing shape than a plain direct-generation call, so it must
+        // never be costed off the plain size/quality table alone.
         const refResult = result as unknown as { inputTokens: number; outputTokens: number };
         const conversationCost = calcTextCost(refResult.inputTokens, refResult.outputTokens);
         // The image_generation tool's own image-output cost isn't itemized
         // in this usage object — OpenAI bills the generated image separately
         // at the underlying image model's rates, which aren't identified in
-        // the response. Using the accurate gpt-image-1-mini per-image price
-        // as the closest available proxy is still far more accurate than the
-        // flat, wrong-model constant this used to charge unconditionally.
-        const imageCost = calcImageCost('gpt-image-1-mini', size, quality);
+        // the response. Using resolvedModel's own per-image price as the
+        // closest available proxy is still far more accurate than a flat,
+        // wrong-model constant.
+        const imageCost = calcImageCost(resolvedModel, size, quality);
         usageService.record({
           supabaseUserId: input.supabaseUserId,
           feature: input.feature,
@@ -190,14 +235,14 @@ export const openAiClient = {
         usageService.record({
           supabaseUserId: input.supabaseUserId,
           feature: input.feature,
-          model,
+          model: resolvedModel,
           costUsd: input.costUsd,
         });
       } else {
         trackImageUsage({
           supabaseUserId: input.supabaseUserId,
           feature: input.feature,
-          model,
+          model: resolvedModel,
           size,
           quality,
         });

@@ -38,9 +38,41 @@ const envSchema = z.object({
    * to wait longer on genuine failures.
    */
   OPENAI_IMAGE_REF_TIMEOUT_MS: z.coerce.number().int().positive().default(180000),
-  OPENAI_IMAGE_MODEL: z.string().min(1).default('gpt-image-1'),
-  OPENAI_OUTFIT_SKETCH_MODEL: z.string().min(1).default('gpt-image-1-mini'),
-  OPENAI_OUTFIT_SKETCH_QUALITY: z.enum(['low', 'medium', 'high', 'auto']).default('medium'),
+  /**
+   * Generic image-model default, used only as the ultimate fallback by
+   * openai-client.ts's generateImage() if a caller ever omits `model`
+   * entirely -- every current call site passes one of the two models
+   * below explicitly, so this is a defensive default rather than a value
+   * actually exercised today.
+   */
+  OPENAI_IMAGE_MODEL: z.string().min(1).default('gpt-image-2.6-flare'),
+  /**
+   * Individual garment/accessory sketches (closet item sketches, paired
+   * closet items). 'gpt-image-1-mini' was retired alongside 'gpt-image-1'
+   * (both shut down 2026-10-23) -- gpt-image-2.6-flare is OpenAI's current
+   * fast/everyday-generation model, the natural replacement for this use
+   * case's cost/speed profile.
+   */
+  OPENAI_GARMENT_SKETCH_MODEL: z.string().min(1).default('gpt-image-2.6-flare'),
+  OPENAI_GARMENT_SKETCH_QUALITY: z.enum(['low', 'medium', 'high', 'xhigh', 'max', 'auto']).default('medium'),
+  /**
+   * Full outfit illustrations and personalized outfit visualizations
+   * (outfit tier sketches, trip day outfits, closet-outfit sketches) --
+   * gpt-image-2.6-sunburst is OpenAI's current detail/consistency-focused
+   * model, matching this use case's need for coherent multi-garment
+   * composition over raw speed.
+   */
+  OPENAI_OUTFIT_SKETCH_MODEL: z.string().min(1).default('gpt-image-2.6-sunburst'),
+  OPENAI_OUTFIT_SKETCH_QUALITY: z.enum(['low', 'medium', 'high', 'xhigh', 'max', 'auto']).default('high'),
+  /**
+   * Comma-separated, tried in order (after the call's own primary model)
+   * when a model is reported unavailable/retired
+   * (OPENAI_IMAGE_MODEL_UNAVAILABLE -- see openai-response-parser.ts).
+   * Not a cure-all: this only recovers from "this exact model id no
+   * longer exists," not from an account-specific access/verification
+   * issue, which would fail identically on every model in the chain.
+   */
+  OPENAI_IMAGE_MODEL_FALLBACKS: z.string().default('gpt-image-2.6-flare,gpt-image-2.6-sunburst,gpt-image-2.5-flare,gpt-image-2.5-sunburst'),
   OPENAI_BASE_URL: z.string().url().default('https://api.openai.com'),
   OPENAI_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
   /** Speech-to-text for the "Ask a Stylist" voice brief — same OpenAI account/key as every other call in this file, just a different endpoint (/v1/audio/transcriptions). */
@@ -63,8 +95,9 @@ const envSchema = z.object({
   AWS_S3_ENDPOINT: z.string().url().optional(),
   AWS_S3_PUBLIC_BASE_URL: z.string().url().optional(),
   // Gemini image client — not used by any sketch path (those are all OpenAI
-  // gpt-image-1-mini). Kept for the Haircut Planner feature, which conditions
-  // on a user's uploaded photo via Gemini's multi-image-input generateContent API.
+  // GPT Image models, see OPENAI_GARMENT_SKETCH_MODEL/OPENAI_OUTFIT_SKETCH_MODEL
+  // above). Kept for the Haircut Planner feature, which conditions on a
+  // user's uploaded photo via Gemini's multi-image-input generateContent API.
   GEMINI_IMAGE_MODEL: z.string().default('gemini-2.5-flash-image'),
   GEMINI_API_KEY: z.string().optional(),
   // Gemini text client (seasonal-trends.service.ts) — separate from the image

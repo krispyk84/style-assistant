@@ -111,8 +111,9 @@ export const tierSketchService = {
       '[sketch] Anchor + subject brief resolved for tier sketches'
     );
 
-    // Stagger the start of each tier's request — firing all 3 gpt-image-1-mini calls
-    // in the same instant is a self-inflicted source of 429 rate-limit failures.
+    // Stagger the start of each tier's request — firing all 3 image-generation
+    // calls (env.OPENAI_OUTFIT_SKETCH_MODEL) in the same instant is a
+    // self-inflicted source of 429 rate-limit failures.
     const STAGGER_MS = 400;
     await Promise.all(
       outfit.recommendations.map(async (recommendation, index) => {

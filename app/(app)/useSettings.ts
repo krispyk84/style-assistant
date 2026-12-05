@@ -14,6 +14,10 @@ import { seasonalTrendsService } from '@/services/seasonal-trends';
 import type { FashionGender } from '@/types/api';
 import type { Hemisphere } from '@/types/weather';
 import { getOpenAiApiKey, setOpenAiApiKey, clearOpenAiApiKey } from '@/lib/ai/api-key-store';
+import { openAiClient } from '@/lib/ai/openai-client';
+import { resolveModelConfig, type ImageQuality } from '@/lib/ai/model-config';
+
+const VALID_QUALITIES: ImageQuality[] = ['low', 'medium', 'high', 'xhigh', 'max', 'auto'];
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -44,17 +48,87 @@ export function useSettings() {
   const [openAiApiKeyDraft, setOpenAiApiKeyDraft] = useState('');
   const [openAiApiKeyMessage, setOpenAiApiKeyMessage] = useState<string | null>(null);
 
-  // Sketch model override (lib/closet-ai/closet-sketch-service.ts) -- an
-  // escape hatch, not a secret, since OpenAI's model catalog varies by
-  // account and drifts over time (the shipped default turned out not to
-  // be a real callable model on a real account). Empty = use the app's
-  // built-in default.
-  const [sketchModelOverride, setSketchModelOverride] = useState('');
-  const [sketchModelMessage, setSketchModelMessage] = useState<string | null>(null);
+  // AI model configuration (lib/ai/model-config.ts) -- an escape hatch,
+  // not a secret, since OpenAI's model catalog varies by account and
+  // drifts over time (the shipped default for closet sketches,
+  // 'gpt-image-1-mini', turned out to already be retired on a real
+  // account). Every field empty = use the app's built-in default (shown
+  // as the placeholder).
+  const [garmentModel, setGarmentModel] = useState('');
+  const [garmentQuality, setGarmentQuality] = useState('');
+  const [outfitModel, setOutfitModel] = useState('');
+  const [outfitQuality, setOutfitQuality] = useState('');
+  const [textModel, setTextModel] = useState('');
+  const [imageFallbacks, setImageFallbacks] = useState('');
+  const [modelConfigMessage, setModelConfigMessage] = useState<string | null>(null);
+  const [isValidatingModels, setIsValidatingModels] = useState(false);
+  const [modelValidationMessage, setModelValidationMessage] = useState<string | null>(null);
 
-  async function saveSketchModelOverride() {
-    await saveAppSettings({ sketchModelOverride: sketchModelOverride.trim() });
-    setSketchModelMessage(sketchModelOverride.trim() ? 'Saved.' : 'Cleared — using the app default.');
+  async function saveModelConfig() {
+    const trimmedGarmentQuality = garmentQuality.trim();
+    const trimmedOutfitQuality = outfitQuality.trim();
+    if (trimmedGarmentQuality && !VALID_QUALITIES.includes(trimmedGarmentQuality as ImageQuality)) {
+      setModelConfigMessage(`Garment quality must be one of: ${VALID_QUALITIES.join(', ')}.`);
+      return;
+    }
+    if (trimmedOutfitQuality && !VALID_QUALITIES.includes(trimmedOutfitQuality as ImageQuality)) {
+      setModelConfigMessage(`Outfit quality must be one of: ${VALID_QUALITIES.join(', ')}.`);
+      return;
+    }
+    await saveAppSettings({
+      garmentSketchModelOverride: garmentModel.trim(),
+      garmentSketchQualityOverride: (trimmedGarmentQuality || undefined) as ImageQuality | undefined,
+      outfitSketchModelOverride: outfitModel.trim(),
+      outfitSketchQualityOverride: (trimmedOutfitQuality || undefined) as ImageQuality | undefined,
+      textModelOverride: textModel.trim(),
+      imageModelFallbacksOverride: imageFallbacks.trim(),
+    });
+    setModelConfigMessage('Saved.');
+  }
+
+  async function resetModelConfigToDefaults() {
+    setGarmentModel('');
+    setGarmentQuality('');
+    setOutfitModel('');
+    setOutfitQuality('');
+    setTextModel('');
+    setImageFallbacks('');
+    await saveAppSettings({
+      garmentSketchModelOverride: '',
+      garmentSketchQualityOverride: undefined,
+      outfitSketchModelOverride: '',
+      outfitSketchQualityOverride: undefined,
+      textModelOverride: '',
+      imageModelFallbacksOverride: '',
+    });
+    setModelConfigMessage('Reset to built-in defaults.');
+  }
+
+  /**
+   * Hits GET /v1/models with the stored API key and checks the currently
+   * resolved (override-or-default) models against it -- surfaces a
+   * retired/unavailable model from Settings directly, instead of only
+   * discovering it the next time a real sketch generation fails.
+   */
+  async function validateModels() {
+    setIsValidatingModels(true);
+    setModelValidationMessage(null);
+    try {
+      const [available, config] = await Promise.all([openAiClient.listModels(), resolveModelConfig()]);
+      const availableSet = new Set(available);
+      const toCheck: Array<{ label: string; id: string }> = [
+        { label: 'Garment/accessory sketch', id: config.garmentSketchModel },
+        { label: 'Full outfit sketch', id: config.outfitSketchModel },
+        { label: 'Text/analysis', id: config.textModel },
+        ...config.imageModelFallbacks.map((id, i) => ({ label: `Fallback ${i + 1}`, id })),
+      ];
+      setModelValidationMessage(
+        toCheck.map(({ label, id }) => `${availableSet.has(id) ? '✓' : '✗'} ${label}: ${id}`).join('\n'),
+      );
+    } catch (error) {
+      setModelValidationMessage(`Error: ${error instanceof Error ? error.message : 'Unknown error.'}`);
+    }
+    setIsValidatingModels(false);
   }
 
   useEffect(() => {
@@ -84,7 +158,12 @@ export function useSettings() {
       setSensitivity(s.closetMatchSensitivity);
       setTrendiness(s.trendiness);
       setFragranceVariety(s.fragranceVariety);
-      setSketchModelOverride(s.sketchModelOverride ?? '');
+      setGarmentModel(s.garmentSketchModelOverride ?? '');
+      setGarmentQuality(s.garmentSketchQualityOverride ?? '');
+      setOutfitModel(s.outfitSketchModelOverride ?? '');
+      setOutfitQuality(s.outfitSketchQualityOverride ?? '');
+      setTextModel(s.textModelOverride ?? '');
+      setImageFallbacks(s.imageModelFallbacksOverride ?? '');
     });
   }, []);
 
@@ -252,6 +331,10 @@ export function useSettings() {
     isCheckingSupabaseDirect, supabaseDirectMessage, checkSupabaseDirectStatus, checkPayloadSize, cleanupLegacySketches,
     authEventLogMessage, viewAuthEventLog, resetAuthEventLog,
     hasOpenAiApiKey, openAiApiKeyDraft, setOpenAiApiKeyDraft, openAiApiKeyMessage, saveOpenAiApiKeyDraft, removeOpenAiApiKey,
-    sketchModelOverride, setSketchModelOverride, sketchModelMessage, saveSketchModelOverride,
+    garmentModel, setGarmentModel, garmentQuality, setGarmentQuality,
+    outfitModel, setOutfitModel, outfitQuality, setOutfitQuality,
+    textModel, setTextModel, imageFallbacks, setImageFallbacks,
+    modelConfigMessage, saveModelConfig, resetModelConfigToDefaults,
+    isValidatingModels, modelValidationMessage, validateModels,
   };
 }

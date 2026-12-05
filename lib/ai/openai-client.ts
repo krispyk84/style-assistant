@@ -23,15 +23,20 @@ import { parseStructuredResponse, parseImageResponse, parseImageWithRefResponse,
 import { withRetry, MAX_RETRIES } from './openai-retry-handler';
 import { AiRequestError } from './ai-request-error';
 import { getOpenAiApiKey } from './api-key-store';
+import { resolveModelConfig } from './model-config';
 
 const OPENAI_BASE_URL = 'https://api.openai.com';
 const OPENAI_TIMEOUT_MS = 60_000;
 const OPENAI_IMAGE_TIMEOUT_MS = 120_000;
 const OPENAI_IMAGE_REF_TIMEOUT_MS = 180_000;
 
-export const DEFAULT_RESPONSES_MODEL = 'gpt-4o-mini';
-export const DEFAULT_IMAGE_MODEL = 'gpt-image-1';
-export const DEFAULT_OUTFIT_SKETCH_MODEL = 'gpt-image-1-mini';
+// DEFAULT_IMAGE_MODEL / DEFAULT_OUTFIT_SKETCH_MODEL were removed -- model
+// selection is centralized in lib/ai/model-config.ts now, overridable from
+// Settings without a code change (see that file's header comment for why).
+// DEFAULT_IMAGE_REF_MODEL stays here: it's the Responses API's top-level
+// chat orchestrator for reference-conditioned generation (a text-capable
+// model, not an image model), so it isn't subject to the same
+// retirement risk and isn't part of the image-model configuration surface.
 export const DEFAULT_IMAGE_REF_MODEL = 'gpt-4o-mini';
 
 export type UsageReport = { feature: string; model: string; inputTokens?: number; outputTokens?: number };
@@ -76,10 +81,12 @@ type CreateStructuredResponseInput<TSchema extends z.ZodTypeAny> = {
 type GenerateImageInput = {
   prompt: string;
   size?: '1024x1024' | '768x1024' | '1024x1536' | '1536x1024' | 'auto';
-  quality?: 'low' | 'medium' | 'high' | 'auto';
+  quality?: 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'auto';
   outputFormat?: 'png' | 'jpeg' | 'webp';
   feature?: string;
   model?: string;
+  /** Tried in order after `model` fails with OPENAI_IMAGE_MODEL_UNAVAILABLE (a retired/invalid model id). Defaults to model-config.ts's resolved fallback list. */
+  fallbackModels?: string[];
   styleRefImageUrls?: string[];
   logContext?: Record<string, unknown>;
   onUsage?: OnUsage;
@@ -90,7 +97,7 @@ export const openAiClient = {
     input: CreateStructuredResponseInput<TSchema>,
   ): Promise<z.infer<TSchema>> {
     const apiKey = await requireApiKey();
-    const model = input.model ?? DEFAULT_RESPONSES_MODEL;
+    const model = input.model ?? (await resolveModelConfig()).textModel;
 
     const result = await withRetry(
       {
@@ -120,42 +127,83 @@ export const openAiClient = {
 
   async generateImage(input: GenerateImageInput): Promise<{ mimeType: string; base64: string }> {
     const apiKey = await requireApiKey();
-    const model = input.model ?? DEFAULT_IMAGE_MODEL;
+    const resolvedConfig = await resolveModelConfig();
+    const model = input.model ?? resolvedConfig.garmentSketchModel;
+    const fallbackModels = (input.fallbackModels ?? resolvedConfig.imageModelFallbacks).filter((m) => m !== model);
+    const candidateModels = [model, ...fallbackModels];
     const size = input.size ?? '1024x1536';
     const quality = input.quality ?? 'medium';
     const outputFormat = input.outputFormat ?? 'jpeg';
     const useStyleRef = Array.isArray(input.styleRefImageUrls) && input.styleRefImageUrls.length > 0 && input.styleRefImageUrls.every((url) => url.startsWith('https://'));
 
-    const result = await withRetry(
-      {
-        maxRetries: MAX_RETRIES,
-        timeoutMs: useStyleRef ? OPENAI_IMAGE_REF_TIMEOUT_MS : OPENAI_IMAGE_TIMEOUT_MS,
-        feature: input.feature,
-        timeoutCode: 'OPENAI_IMAGE_TIMEOUT',
-        timeoutMessage: 'The AI provider timed out while generating the sketch.',
-        unavailableCode: 'OPENAI_IMAGE_UNAVAILABLE',
-        unavailableMessage: 'The AI provider is currently unavailable for sketches.',
-      },
-      (signal) =>
-        useStyleRef
-          ? dispatch(
-              `${OPENAI_BASE_URL}/v1/responses`,
-              buildImageWithRefRequestBody({ model: DEFAULT_IMAGE_REF_MODEL, prompt: input.prompt, styleRefImageUrls: input.styleRefImageUrls!, size, quality, outputFormat }),
-              signal,
-              apiKey,
-            ).then((raw) => parseImageWithRefResponse(raw))
-          : dispatch(
-              `${OPENAI_BASE_URL}/v1/images/generations`,
-              buildImageRequestBody({ model, prompt: input.prompt, size, quality, outputFormat }),
-              signal,
-              apiKey,
-            ).then((raw) => parseImageResponse(raw, input.logContext)),
-    );
+    let result: Awaited<ReturnType<typeof parseImageResponse>> | Awaited<ReturnType<typeof parseImageWithRefResponse>> | undefined;
+    let resolvedModel = model;
+
+    // Tries each candidate model in order, moving to the next only when the
+    // failure is specifically "this model id doesn't exist/was retired"
+    // (OPENAI_IMAGE_MODEL_UNAVAILABLE) -- any other failure (content
+    // policy, timeout, transient unavailability already exhausted by
+    // withRetry's own retries) propagates immediately without trying a
+    // different model.
+    for (let i = 0; i < candidateModels.length; i++) {
+      const candidateModel = candidateModels[i];
+      try {
+        result = await withRetry(
+          {
+            maxRetries: MAX_RETRIES,
+            timeoutMs: useStyleRef ? OPENAI_IMAGE_REF_TIMEOUT_MS : OPENAI_IMAGE_TIMEOUT_MS,
+            feature: input.feature,
+            timeoutCode: 'OPENAI_IMAGE_TIMEOUT',
+            timeoutMessage: 'The AI provider timed out while generating the sketch.',
+            unavailableCode: 'OPENAI_IMAGE_UNAVAILABLE',
+            unavailableMessage: 'The AI provider is currently unavailable for sketches.',
+          },
+          (signal) =>
+            useStyleRef
+              ? dispatch(
+                  `${OPENAI_BASE_URL}/v1/responses`,
+                  buildImageWithRefRequestBody({
+                    orchestratorModel: DEFAULT_IMAGE_REF_MODEL,
+                    imageModel: candidateModel,
+                    prompt: input.prompt,
+                    styleRefImageUrls: input.styleRefImageUrls!,
+                    size,
+                    quality,
+                    outputFormat,
+                  }),
+                  signal,
+                  apiKey,
+                ).then((raw) => parseImageWithRefResponse(raw))
+              : dispatch(
+                  `${OPENAI_BASE_URL}/v1/images/generations`,
+                  buildImageRequestBody({ model: candidateModel, prompt: input.prompt, size, quality, outputFormat }),
+                  signal,
+                  apiKey,
+                ).then((raw) => parseImageResponse(raw, input.logContext)),
+        );
+        resolvedModel = candidateModel;
+        if (i > 0) {
+          console.warn('[openai] image generation fell back to a different model', { feature: input.feature, unavailableModel: model, fallbackModel: candidateModel });
+        }
+        break;
+      } catch (error) {
+        const isModelUnavailable = error instanceof AiRequestError && error.code === 'OPENAI_IMAGE_MODEL_UNAVAILABLE';
+        if (isModelUnavailable && i < candidateModels.length - 1) {
+          continue;
+        }
+        throw error;
+      }
+    }
+    if (!result) {
+      // Unreachable in practice (the loop above always either returns via
+      // `result` or throws), but keeps TypeScript's control-flow analysis
+      // honest without a non-null assertion below.
+      throw new AiRequestError('OPENAI_IMAGE_FAILED', 'The AI provider could not generate the sketch.');
+    }
 
     if (input.feature) {
-      const usedModel = useStyleRef ? DEFAULT_IMAGE_REF_MODEL : model;
       const tokenUsage = 'inputTokens' in result ? result : {};
-      input.onUsage?.({ feature: input.feature, model: usedModel, ...tokenUsage });
+      input.onUsage?.({ feature: input.feature, model: resolvedModel, ...tokenUsage });
     }
 
     return {
@@ -167,5 +215,24 @@ export const openAiClient = {
       // whose availability under Hermes shouldn't be assumed.
       base64: result.imageBase64,
     };
+  },
+
+  /**
+   * Lists the model ids actually available to the stored API key/account
+   * via GET /v1/models -- lets Settings show "✓ available" / "✗ not
+   * found" against the configured models instead of only discovering a
+   * problem the next time a real sketch generation fails.
+   */
+  async listModels(): Promise<string[]> {
+    const apiKey = await requireApiKey();
+    const response = await fetch(`${OPENAI_BASE_URL}/v1/models`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !Array.isArray(payload?.data)) {
+      const message = payload?.error?.message ?? payload?.error ?? 'Unknown OpenAI error';
+      throw new AiRequestError('OPENAI_MODELS_LIST_FAILED', `Could not list available models. (HTTP ${response.status}: ${message})`);
+    }
+    return payload.data.map((m: { id: string }) => m.id).filter((id: unknown): id is string => typeof id === 'string');
   },
 };

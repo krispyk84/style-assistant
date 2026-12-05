@@ -194,7 +194,7 @@ export function buildAccessorySketchPrompt(input: { itemDescription: string }) {
 }
 
 /**
- * Product-only prompt for sunglasses intended for OpenAI gpt-image-1.
+ * Product-only prompt for sunglasses intended for an OpenAI GPT Image model.
  */
 export function buildSunglassesOpenAiPrompt(input: {
   itemDescription: string;

@@ -57,6 +57,38 @@ describe('parseImageResponse', () => {
       expect((error as AiRequestError).retryable).toBe(true);
     }
   });
+
+  it('classifies a 404 model_not_found as OPENAI_IMAGE_MODEL_UNAVAILABLE, not retryable', () => {
+    const raw = { ok: false, status: 404, payload: { error: { code: 'model_not_found', message: 'No such model' } } };
+    try {
+      parseImageResponse(raw);
+      expect.unreachable();
+    } catch (error) {
+      expect((error as AiRequestError).code).toBe('OPENAI_IMAGE_MODEL_UNAVAILABLE');
+      expect((error as AiRequestError).retryable).toBe(false);
+    }
+  });
+
+  it('classifies a 400 invalid_value "does not exist" as OPENAI_IMAGE_MODEL_UNAVAILABLE (the exact shape seen on a real retired model)', () => {
+    const raw = { ok: false, status: 400, payload: { error: { code: 'invalid_value', message: "The model 'gpt-image-1-mini' does not exist." } } };
+    try {
+      parseImageResponse(raw);
+      expect.unreachable();
+    } catch (error) {
+      expect((error as AiRequestError).code).toBe('OPENAI_IMAGE_MODEL_UNAVAILABLE');
+      expect((error as AiRequestError).message).toContain("does not exist");
+    }
+  });
+
+  it('does not classify an ordinary 400 invalid_value as model-unavailable', () => {
+    const raw = { ok: false, status: 400, payload: { error: { code: 'invalid_value', message: 'size must be one of 1024x1024, ...' } } };
+    try {
+      parseImageResponse(raw);
+      expect.unreachable();
+    } catch (error) {
+      expect((error as AiRequestError).code).toBe('OPENAI_IMAGE_FAILED');
+    }
+  });
 });
 
 describe('parseImageWithRefResponse', () => {

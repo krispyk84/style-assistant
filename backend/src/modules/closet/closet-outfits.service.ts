@@ -80,7 +80,7 @@ async function loadSeasonalTrends(supabaseUserId: string, hemisphere?: Hemispher
 const MIN_WARDROBE_SIZE = 10;
 const TARGET_OUTFIT_COUNT = 5;
 // Bounds actual concurrent generations (not just start times) — each
-// gpt-image-1-mini call holds a full image buffer in memory for its
+// image-generation call holds a full image buffer in memory for its
 // duration; too much real concurrency across requests is what tripped the
 // server's memory limit on the trend-sketch side, so this mirrors that fix.
 const SKETCH_GENERATION_CONCURRENCY = 3;

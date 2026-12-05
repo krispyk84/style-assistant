@@ -41,9 +41,9 @@ async function generateSketch(id: string, color: ColorSwatchSketchInput) {
     const prompt = buildColorSwatchSketchPrompt(color);
     const generatedImage = await openAiClient.generateImage({
       prompt,
-      model: env.OPENAI_OUTFIT_SKETCH_MODEL,
+      model: env.OPENAI_GARMENT_SKETCH_MODEL,
       size: '1024x1536',
-      quality: env.OPENAI_OUTFIT_SKETCH_QUALITY,
+      quality: env.OPENAI_GARMENT_SKETCH_QUALITY,
       outputFormat: 'jpeg',
       supabaseUserId: SYSTEM_USAGE_SUPABASE_ID,
       feature: 'color-swatch-sketch',

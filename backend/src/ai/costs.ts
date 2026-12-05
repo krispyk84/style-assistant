@@ -1,6 +1,14 @@
 // gpt-4o-mini: $0.15 / 1M input tokens, $0.60 / 1M output tokens (verified current as of 2026-09)
-// gpt-image-1 / gpt-image-1-mini: per-image cost varies by size × quality — verified
-// against OpenAI's published pricing (developers.openai.com/api/docs/pricing) 2026-09.
+// gpt-image-1 / gpt-image-1-mini were retired 2026-10-23 and replaced by
+// gpt-image-2.6-flare/sunburst (and the 2.5 generation before them) --
+// per-image cost is token-based ($5/M text input, $8/M image input, $30/M
+// image output tokens, same rate for 2.5 and 2.6). The 1024x1024 figures
+// below are from OpenAI's published per-quality output-token counts; the
+// 1024x1536/1536x1024 figures are ESTIMATED by applying the same ~1.4x
+// scaling factor the old gpt-image-1-mini table showed between those
+// sizes (OpenAI doesn't publish a non-square breakdown) -- this is a
+// display estimate for the in-app usage dashboard, not a billing source
+// of truth; verify against the OpenAI dashboard if precision matters.
 
 export type AiFeature =
   | 'outfit-generation'
@@ -34,39 +42,38 @@ export type AiFeature =
 const TEXT_INPUT_COST_PER_TOKEN = 0.15 / 1_000_000;
 const TEXT_OUTPUT_COST_PER_TOKEN = 0.60 / 1_000_000;
 
-// Per-image USD prices indexed by `${size}:${quality}`, one table per model —
-// this app almost always uses gpt-image-1-mini (env.OPENAI_OUTFIT_SKETCH_MODEL)
-// but env.OPENAI_IMAGE_MODEL's own default is the full-price gpt-image-1, so a
-// future/misconfigured call site needs its own correct table rather than
-// silently pricing a 4-5x-more-expensive image at mini rates.
+// Per-image USD prices indexed by `${size}:${quality}`, one table per model
+// — shared by every GPT Image 2.5/2.6 variant (Flare and Sunburst both
+// bill at the same per-token rate -- the model only changes
+// speed/consistency, not price).
+const GPT_IMAGE_2_COST_TABLE = {
+  '1024x1024:low':    0.006,
+  '1024x1024:medium': 0.013,
+  '1024x1024:high':   0.053,
+  '1024x1024:xhigh':  0.094,
+  '1024x1024:max':    0.211,
+  '1024x1536:low':    0.008,
+  '1024x1536:medium': 0.018,
+  '1024x1536:high':   0.074,
+  '1024x1536:xhigh':  0.131,
+  '1024x1536:max':    0.295,
+  '1536x1024:low':    0.008,
+  '1536x1024:medium': 0.018,
+  '1536x1024:high':   0.074,
+  '1536x1024:xhigh':  0.131,
+  '1536x1024:max':    0.295,
+};
 const IMAGE_COST_TABLE_BY_MODEL: Record<string, Record<string, number>> = {
-  'gpt-image-1-mini': {
-    '1024x1024:low':    0.005,
-    '1024x1024:medium': 0.011,
-    '1024x1024:high':   0.036,
-    '1024x1536:low':    0.006,
-    '1024x1536:medium': 0.015,
-    '1024x1536:high':   0.052,
-    '1536x1024:low':    0.006,
-    '1536x1024:medium': 0.015,
-    '1536x1024:high':   0.052,
-  },
-  'gpt-image-1': {
-    '1024x1024:low':    0.011,
-    '1024x1024:medium': 0.042,
-    '1024x1024:high':   0.167,
-    '1024x1536:low':    0.016,
-    '1024x1536:medium': 0.063,
-    '1024x1536:high':   0.250,
-    '1536x1024:low':    0.016,
-    '1536x1024:medium': 0.063,
-    '1536x1024:high':   0.250,
-  },
+  'gpt-image-2.6-flare': GPT_IMAGE_2_COST_TABLE,
+  'gpt-image-2.6-sunburst': GPT_IMAGE_2_COST_TABLE,
+  'gpt-image-2.5-flare': GPT_IMAGE_2_COST_TABLE,
+  'gpt-image-2.5-sunburst': GPT_IMAGE_2_COST_TABLE,
 };
 // Used only when the model itself isn't in the table above (unrecognized
-// override) — the mini 1024x1536 medium price, since that's this app's
-// overwhelmingly common real case.
-const IMAGE_COST_FALLBACK = 0.015;
+// override) — the 1024x1536 medium price, since that's this app's
+// overwhelmingly common real case (both garment and outfit sketches
+// render in that aspect ratio).
+const IMAGE_COST_FALLBACK = 0.018;
 
 export function calcTextCost(inputTokens: number, outputTokens: number): number {
   return inputTokens * TEXT_INPUT_COST_PER_TOKEN + outputTokens * TEXT_OUTPUT_COST_PER_TOKEN;
