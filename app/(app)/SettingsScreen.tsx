@@ -9,6 +9,7 @@ import { useTheme, type AppearanceMode } from '@/contexts/theme-context';
 import { useClosetExport } from './useClosetExport';
 import { useLogout } from './useLogout';
 import { useSettings } from './useSettings';
+import { useMigrateCloset } from './useMigrateCloset';
 import { BUILTIN_MODEL_DEFAULTS } from '@/lib/ai/model-config';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -41,6 +42,7 @@ export function SettingsScreen() {
     isValidatingModels, modelValidationMessage, validateModels,
   } = useSettings();
   const { isExporting, exportMessage, exportCloset } = useClosetExport();
+  const { isMigrating, migrationMessage, migrateClosetFromCloud } = useMigrateCloset();
   const { handleLogout } = useLogout();
 
   const cardStyle = {
@@ -435,6 +437,37 @@ export function SettingsScreen() {
           </Pressable>
           {modelValidationMessage ? (
             <AppText tone="muted" style={{ fontSize: 12 }}>{modelValidationMessage}</AppText>
+          ) : null}
+        </View>
+
+        {/* Import closet from cloud (local-first migration, Phase 4) */}
+        <View style={cardStyle}>
+          <View style={{ gap: spacing.xs }}>
+            <AppText variant="sectionTitle">Import Closet from Cloud</AppText>
+            <AppText tone="muted">
+              One-time migration: pulls your existing closet items and their photos/sketches from the cloud backend into this device's local storage. Safe to run more than once — anything already imported is left untouched, never re-downloaded or duplicated.
+            </AppText>
+          </View>
+          <Pressable
+            disabled={isMigrating}
+            onPress={() => void migrateClosetFromCloud()}
+            style={{
+              alignItems: 'center',
+              backgroundColor: theme.colors.subtleSurface,
+              borderColor: theme.colors.border,
+              borderRadius: 16,
+              borderWidth: 1,
+              justifyContent: 'center',
+              minHeight: 48,
+              opacity: isMigrating ? 0.6 : 1,
+              paddingHorizontal: spacing.md,
+            }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+              {isMigrating ? 'Importing…' : 'Import Closet from Cloud'}
+            </AppText>
+          </Pressable>
+          {migrationMessage ? (
+            <AppText tone="muted" style={{ fontSize: 12 }}>{migrationMessage}</AppText>
           ) : null}
         </View>
 
