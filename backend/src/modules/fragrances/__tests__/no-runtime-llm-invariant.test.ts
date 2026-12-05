@@ -5,15 +5,22 @@ import { describe, it, expect } from 'vitest';
 
 // ── Static proof of the "zero runtime LLM dependency" invariant ─────────────
 //
-// The deterministic recommender (fragrance-recommendation.service.ts) must
-// NEVER import anything from ai/ or any *.service.ts that itself touches
-// openai-client.ts — profiling and sketch generation only ever happen once,
-// at ingestion. This test makes that invariant mechanically checkable rather
-// than relying on code review alone: it greps the pure module's own import
-// statements and fails if any of them reach into the AI layer.
+// The deterministic recommender must NEVER import anything from ai/ or any
+// *.service.ts that itself touches openai-client.ts — profiling and sketch
+// generation only ever happen once, at ingestion. This test makes that
+// invariant mechanically checkable rather than relying on code review
+// alone: it greps the pure module's own import statements and fails if any
+// of them reach into the AI layer.
+//
+// Phase 1 of the local-first migration moved the real implementation to
+// domain/fragrances/fragrance-recommendation.ts (backend/src/modules/
+// fragrances/fragrance-recommendation.service.ts is now just a one-line
+// re-export shim, `export * from '@vesture/domain/...'`, which is itself
+// a non-relative specifier) — this test now checks the real domain file
+// directly, which is where the invariant actually needs to hold.
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const PURE_MODULE_PATH = join(__dirname, '../fragrance-recommendation.service.ts');
+const PURE_MODULE_PATH = join(__dirname, '../../../../../domain/fragrances/fragrance-recommendation.ts');
 const INTEGRATION_MODULE_PATH = join(__dirname, '../fragrance-recommendation-integration.ts');
 
 function importSpecifiers(source: string): string[] {

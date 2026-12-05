@@ -20,6 +20,7 @@
     "smoke:build": "node scripts/smoke-build.mjs"
   },
   "dependencies": {
+    "@vesture/domain": "file:../domain",
     "@aws-sdk/client-s3": "^3.1024.0",
     "@prisma/client": "^5.22.0",
     "@supabase/supabase-js": "^2.109.0",
