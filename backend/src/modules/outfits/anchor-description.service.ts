@@ -8,29 +8,13 @@ import {
 import type { OutfitResponse } from '../../contracts/outfits.contracts.js';
 import { anchorSketchDescriptionSchema } from './anchor-description.schemas.js';
 import { extractTextBasedAntiDrift } from './anchor-drift-negatives.js';
+// Relocated to domain/ai-prompts/sketch-anchor-color.ts during the
+// local-first migration (Phase 1, round 2) — that's where these types are
+// actually consumed (the sketch prompt builder); re-exported here so every
+// existing backend import of them (e.g. tier-sketch.service.ts) is unaffected.
+import type { AnchorColorMetadata, AnchorColorSwatch } from '@vesture/domain/ai-prompts/sketch-anchor-color.js';
 
-// ── Color metadata types ──────────────────────────────────────────────────────
-
-export type AnchorColorSwatch = {
-  hex: string;
-  name: string;
-  placement: string;
-};
-
-/**
- * Structured color description extracted directly from the anchor image by vision.
- * This is the ground-truth color data that flows through to the sketch prompt.
- * The hex is sampled from the image — not derived from a static dictionary.
- */
-export type AnchorColorMetadata = {
-  dominantColorHex: string;
-  dominantColorName: string;
-  lightnessTone: 'very light' | 'light' | 'medium' | 'dark' | 'very dark';
-  temperatureTone: 'warm' | 'neutral' | 'cool';
-  isMultiColor: boolean;
-  secondaryColors: AnchorColorSwatch[];
-  colorPattern: string | null;
-};
+export type { AnchorColorMetadata, AnchorColorSwatch };
 
 export type AnchorSketchInfo = {
   description: string;
