@@ -33,6 +33,7 @@ export function SettingsScreen() {
     isCheckingSupabaseDirect, supabaseDirectMessage, checkSupabaseDirectStatus, checkPayloadSize, cleanupLegacySketches,
     authEventLogMessage, viewAuthEventLog, resetAuthEventLog,
     hasOpenAiApiKey, openAiApiKeyDraft, setOpenAiApiKeyDraft, openAiApiKeyMessage, saveOpenAiApiKeyDraft, removeOpenAiApiKey,
+    sketchModelOverride, setSketchModelOverride, sketchModelMessage, saveSketchModelOverride,
   } = useSettings();
   const { isExporting, exportMessage, exportCloset } = useClosetExport();
   const { handleLogout } = useLogout();
@@ -284,6 +285,48 @@ export function SettingsScreen() {
           </View>
           {openAiApiKeyMessage ? (
             <AppText tone="muted" style={{ fontSize: 12 }}>{openAiApiKeyMessage}</AppText>
+          ) : null}
+        </View>
+
+        {/* Sketch model override (BYOK — local-first migration) */}
+        <View style={cardStyle}>
+          <View style={{ gap: spacing.xs }}>
+            <AppText variant="sectionTitle">Sketch Model Override</AppText>
+            <AppText tone="muted">
+              OpenAI's model catalog and your account's access to it can change. If closet sketch generation fails with a "model does not exist" error, enter the exact model name that works for your account. Leave blank to use the app default (gpt-image-1).
+            </AppText>
+          </View>
+          <TextInput
+            value={sketchModelOverride}
+            onChangeText={setSketchModelOverride}
+            placeholder="gpt-image-1"
+            placeholderTextColor={theme.colors.subtleText}
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={{
+              backgroundColor: theme.colors.card,
+              borderColor: theme.colors.border,
+              borderRadius: 12,
+              borderWidth: 1,
+              color: theme.colors.text,
+              fontSize: 14,
+              padding: spacing.sm,
+            }}
+          />
+          <Pressable
+            onPress={() => void saveSketchModelOverride()}
+            style={{
+              alignItems: 'center',
+              backgroundColor: theme.colors.accent,
+              borderRadius: 16,
+              justifyContent: 'center',
+              minHeight: 48,
+              paddingHorizontal: spacing.md,
+            }}>
+            <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Save</AppText>
+          </Pressable>
+          {sketchModelMessage ? (
+            <AppText tone="muted" style={{ fontSize: 12 }}>{sketchModelMessage}</AppText>
           ) : null}
         </View>
 

@@ -13,6 +13,16 @@ export type AppSettings = {
   lastUsedSize?: string;
   /** Appearance mode: 'light', 'dark', or 'system'. Default: 'system'. */
   appearanceMode?: 'light' | 'dark' | 'system';
+  /**
+   * BYOK model overrides (lib/ai/openai-client.ts) -- OpenAI's model
+   * catalog changes over time and varies by account, so a hardcoded
+   * default baked into the app can go stale (confirmed directly: the
+   * shipped default for sketch generation turned out not to be a real
+   * callable model on a real account). Empty/unset means "use the app's
+   * built-in default."
+   */
+  sketchModelOverride?: string;
+  textModelOverride?: string;
 };
 
 const DEFAULT_SETTINGS: AppSettings = {

@@ -44,6 +44,19 @@ export function useSettings() {
   const [openAiApiKeyDraft, setOpenAiApiKeyDraft] = useState('');
   const [openAiApiKeyMessage, setOpenAiApiKeyMessage] = useState<string | null>(null);
 
+  // Sketch model override (lib/closet-ai/closet-sketch-service.ts) -- an
+  // escape hatch, not a secret, since OpenAI's model catalog varies by
+  // account and drifts over time (the shipped default turned out not to
+  // be a real callable model on a real account). Empty = use the app's
+  // built-in default.
+  const [sketchModelOverride, setSketchModelOverride] = useState('');
+  const [sketchModelMessage, setSketchModelMessage] = useState<string | null>(null);
+
+  async function saveSketchModelOverride() {
+    await saveAppSettings({ sketchModelOverride: sketchModelOverride.trim() });
+    setSketchModelMessage(sketchModelOverride.trim() ? 'Saved.' : 'Cleared — using the app default.');
+  }
+
   useEffect(() => {
     void getOpenAiApiKey().then((key) => setHasOpenAiApiKey(Boolean(key)));
   }, []);
@@ -71,6 +84,7 @@ export function useSettings() {
       setSensitivity(s.closetMatchSensitivity);
       setTrendiness(s.trendiness);
       setFragranceVariety(s.fragranceVariety);
+      setSketchModelOverride(s.sketchModelOverride ?? '');
     });
   }, []);
 
@@ -238,5 +252,6 @@ export function useSettings() {
     isCheckingSupabaseDirect, supabaseDirectMessage, checkSupabaseDirectStatus, checkPayloadSize, cleanupLegacySketches,
     authEventLogMessage, viewAuthEventLog, resetAuthEventLog,
     hasOpenAiApiKey, openAiApiKeyDraft, setOpenAiApiKeyDraft, openAiApiKeyMessage, saveOpenAiApiKeyDraft, removeOpenAiApiKey,
+    sketchModelOverride, setSketchModelOverride, sketchModelMessage, saveSketchModelOverride,
   };
 }

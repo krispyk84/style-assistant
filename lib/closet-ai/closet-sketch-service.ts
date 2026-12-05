@@ -29,9 +29,26 @@ import {
 } from '@/domain/ai-prompts/closet-vision.prompts';
 import { buildClosetItemSketchPrompt, type ClosetItemSketchInput } from '@/domain/ai-prompts/closet-item-sketch.prompts';
 import { footwearDescriptionSchema, enhancedGarmentDescriptionSchema } from '@/domain/closet/closet-analyze-match.schemas';
+import { loadAppSettings } from '@/lib/app-settings-storage';
 
-const DEFAULT_OUTFIT_SKETCH_MODEL = 'gpt-image-1-mini';
+// 'gpt-image-1-mini' (the backend's OPENAI_OUTFIT_SKETCH_MODEL schema
+// default) turned out not to be a real callable model on a real OpenAI
+// account -- confirmed directly on-device ("HTTP 400, invalid_value: The
+// model 'gpt-image-1-mini' does not exist."). A schema default is not
+// proof of what's actually configured in the live backend's own .env
+// (not accessible from this checkout to verify), so rather than guess
+// again, this now defaults to 'gpt-image-1' (OpenAI's standard image
+// model, not an account/catalog-specific variant) and is overridable from
+// Settings -- BYOK means model availability genuinely varies by account
+// and drifts over time, so a hardcoded name with no escape hatch is the
+// wrong design even once this particular value is confirmed correct.
+const DEFAULT_OUTFIT_SKETCH_MODEL = 'gpt-image-1';
 const DEFAULT_SKETCH_QUALITY = 'medium' as const;
+
+async function resolveSketchModel(): Promise<string> {
+  const settings = await loadAppSettings();
+  return settings.sketchModelOverride?.trim() || DEFAULT_OUTFIT_SKETCH_MODEL;
+}
 
 const FOOTWEAR_CATEGORY_KEYWORDS = [
   'shoe', 'shoes', 'sneaker', 'sneakers', 'boot', 'boots', 'loafer', 'loafers',
@@ -201,10 +218,11 @@ export async function generateClosetItemSketchLocally(
   }
 
   const prompt = buildClosetItemSketchPrompt(sketchInput);
+  const model = await resolveSketchModel();
 
   const generatedImage = await openAiClient.generateImage({
     prompt,
-    model: DEFAULT_OUTFIT_SKETCH_MODEL,
+    model,
     size,
     quality: DEFAULT_SKETCH_QUALITY,
     outputFormat: 'jpeg',
