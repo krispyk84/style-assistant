@@ -73,8 +73,21 @@ their accounts and data must remain intact").
 
 ## 3. Dump and restore the Prisma-managed `public` schema
 
+**Correction (found 2026-12-05, after a production cutover surfaced it):
+this step's source is NOT the Supabase Cloud project's database.** Prisma's
+`public` schema (`OutfitResult`, `TierResult`, `ClosetItem`, every model in
+`backend/prisma/schema.prisma`) lives on the backend's OWN Postgres — in
+production, a Render-hosted instance (`style_assistant_db`), confirmed
+genuinely separate from the Supabase Cloud project's database (see
+`supabase/migrations/20260907010000_phase1a_version_aware_rpcs.sql`'s header
+comment: a `prisma migrate deploy` run against the Supabase project's
+connection string fails with `P3018 ... relation "saved_outfits" does not
+exist` in reverse, proving there is no path between them). Use the
+backend's actual `DATABASE_URL` (from `backend/.env` / Render's dashboard)
+as the source here — **not** the Supabase dashboard's connection string:
+
 ```bash
-pg_dump "$SOURCE_SUPABASE_DATABASE_URL" \
+pg_dump "$SOURCE_BACKEND_DATABASE_URL" \
   --schema=public \
   --no-owner --no-privileges \
   --file=public-schema-dump.sql
@@ -92,9 +105,28 @@ DATABASE_URL="$TARGET_DATABASE_URL" npx prisma migrate deploy
 ```
 
 This should report "No pending migrations" if the dump was taken from a
-production database that was itself fully migrated. If it applies anything,
-stop and investigate before proceeding — that means the source and this
-repo's migration history have diverged.
+production database that was itself fully migrated. If it applies anything
+material (not just the two `SavedOutfitSync`/`WeekPlanSync` tables from
+step 3.5 below, if that step hasn't run yet), stop and investigate before
+proceeding — that means the source and this repo's migration history have
+diverged.
+
+## 3.5. Backfill `SavedOutfitSync`/`WeekPlanSync` from Supabase Cloud
+
+The legacy `saved_outfits`/`week_plan` tables are a THIRD data source,
+separate from both of the above: they live in the Supabase Cloud project's
+own `public` schema (reached only via PostgREST from the frontend, never by
+Prisma), and nothing in step 3 touches them. The app stopped writing to
+them at the self-hosting cutover (moved onto the new `SavedOutfitSync`/
+`WeekPlanSync` Prisma models instead), but nothing ever copied their
+existing rows across — step 3's `public` schema dump, now correctly sourced
+from the backend's own Postgres, never contained them either.
+
+Run `../../backend/scripts/backfill-saved-outfit-week-plan-sync.ts` once,
+after step 3, with the Supabase Cloud project's direct connection string as
+`SOURCE_SUPABASE_DATABASE_URL` and the target as `DATABASE_URL` — see that
+script's header for exact usage and its `--dry-run` mode. Safe to re-run;
+it only inserts rows missing from the target, never overwrites.
 
 ## 4. Why sessions don't survive, and what does
 
