@@ -1,0 +1,126 @@
+// On-device port of backend/src/ai/openai-response-parser.ts, for the BYOK
+// direct-device-to-OpenAI path (architecture assessment §6, Option A).
+// Logic preserved faithfully, including the non-obvious parts (content-
+// policy vs. transient-failure classification, the image_generation_call
+// output-array search instead of assuming index 0) -- this is exactly the
+// "real defensive logic worth preserving, not discarding" the assessment
+// doc calls out. Uses console.warn/error instead of the backend's pino
+// logger, and AiRequestError instead of HttpError -- see
+// ai-request-error.ts's header comment for why this is a deliberate,
+// documented duplication rather than a shared module.
+
+import { z } from 'zod';
+import { AiRequestError } from './ai-request-error';
+
+export type RawHttpResponse = {
+  ok: boolean;
+  status: number;
+  payload: unknown;
+};
+
+export function extractOutputText(payload: unknown): string | null {
+  const content = (payload as any)?.choices?.[0]?.message?.content;
+  if (typeof content === 'string' && content.trim()) {
+    return content;
+  }
+  return null;
+}
+
+export function parseStructuredResponse<TSchema extends z.ZodTypeAny>(
+  raw: RawHttpResponse,
+  schema: TSchema,
+): { data: z.infer<TSchema>; inputTokens: number; outputTokens: number } {
+  const payload = raw.payload as any;
+
+  if (!raw.ok) {
+    const openAiError = payload?.error?.message ?? JSON.stringify(payload?.error) ?? 'Unknown OpenAI error';
+    console.error('[openai] Responses API request failed', { statusCode: raw.status, responseId: payload?.id, error: openAiError });
+    throw new AiRequestError('OPENAI_REQUEST_FAILED', 'The AI provider could not complete the request.');
+  }
+
+  const outputText = extractOutputText(raw.payload);
+  if (!outputText) {
+    console.error('[openai] response did not include structured output text', { responseId: payload?.id });
+    throw new AiRequestError('OPENAI_INVALID_RESPONSE', 'The AI provider returned an empty response.');
+  }
+
+  const parsed = JSON.parse(outputText);
+  const validated = schema.safeParse(parsed);
+
+  if (!validated.success) {
+    console.error('[openai] response did not match the expected schema', { responseId: payload?.id, issues: validated.error.flatten() });
+    throw new AiRequestError('OPENAI_SCHEMA_MISMATCH', 'The AI provider returned an unexpected response shape.');
+  }
+
+  const inputTokens: number = payload?.usage?.prompt_tokens ?? 0;
+  const outputTokens: number = payload?.usage?.completion_tokens ?? 0;
+
+  return { data: validated.data, inputTokens, outputTokens };
+}
+
+const RETRYABLE_IMAGE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
+const CONTENT_POLICY_ERROR_CODES = new Set(['content_policy_violation', 'moderation_blocked', 'image_generation_user_error']);
+
+export function parseImageResponse(raw: RawHttpResponse, logContext?: Record<string, unknown>): { imageBase64: string } {
+  const payload = raw.payload as any;
+
+  if (!raw.ok) {
+    const errorCode = payload?.error?.code as string | undefined;
+    const errorMessage = payload?.error?.message ?? payload?.error ?? 'Unknown OpenAI image generation error';
+    const isContentPolicy = errorCode ? CONTENT_POLICY_ERROR_CODES.has(errorCode) : false;
+    const retryable = !isContentPolicy && RETRYABLE_IMAGE_STATUS_CODES.has(raw.status);
+
+    console.error(
+      isContentPolicy ? '[openai] image generation rejected by content policy' : '[openai] image generation failed',
+      { ...logContext, statusCode: raw.status, errorCode, error: errorMessage, retryable, contentPolicy: isContentPolicy },
+    );
+
+    if (isContentPolicy) {
+      throw new AiRequestError('OPENAI_IMAGE_CONTENT_POLICY', 'The AI provider flagged this request and could not generate a sketch for it.', false);
+    }
+    throw new AiRequestError('OPENAI_IMAGE_FAILED', 'The AI provider could not generate the sketch.', retryable);
+  }
+
+  const imageBase64 = payload?.data?.[0]?.b64_json;
+  if (typeof imageBase64 !== 'string' || !imageBase64) {
+    console.error('[openai] image generation response did not include image data', { ...logContext, payload });
+    throw new AiRequestError('OPENAI_IMAGE_INVALID', 'The AI provider returned an invalid sketch response.', true);
+  }
+
+  return { imageBase64 };
+}
+
+/**
+ * Parses the Responses API format used when 1+ reference images are passed.
+ * The generated image comes back as an "image_generation_call" item inside
+ * the `output` array -- NOT necessarily at index 0 (the model can emit a
+ * preceding reasoning/message item first) -- search rather than assume
+ * position.
+ */
+export function parseImageWithRefResponse(raw: RawHttpResponse): { imageBase64: string; inputTokens: number; outputTokens: number } {
+  const payload = raw.payload as any;
+
+  if (!raw.ok) {
+    console.error('[openai] image generation (with style ref) failed', {
+      statusCode: raw.status,
+      error: payload?.error?.message ?? payload?.error ?? 'Unknown OpenAI image generation error',
+    });
+    throw new AiRequestError('OPENAI_IMAGE_FAILED', 'The AI provider could not generate the sketch.');
+  }
+
+  const output = Array.isArray(payload?.output) ? payload.output : [];
+  const imageItem =
+    output.find((item: any) => item?.type === 'image_generation_call' && typeof item?.result === 'string' && item.result) ??
+    output.find((item: any) => typeof item?.result === 'string' && item.result);
+  const imageBase64 = imageItem?.result;
+
+  if (typeof imageBase64 !== 'string' || !imageBase64) {
+    console.error('[openai] Responses API image generation did not include image data', { payload });
+    throw new AiRequestError('OPENAI_IMAGE_INVALID', 'The AI provider returned an invalid sketch response.');
+  }
+
+  const inputTokens: number = payload?.usage?.input_tokens ?? 0;
+  const outputTokens: number = payload?.usage?.output_tokens ?? 0;
+
+  return { imageBase64, inputTokens, outputTokens };
+}

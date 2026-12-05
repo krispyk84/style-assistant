@@ -1,0 +1,40 @@
+// Maps between a local closetItems row (lib/db/schema.ts) and the app's
+// existing frontend ClosetItem type (types/closet.ts) -- so every existing
+// rendering component (<Image source={{ uri: item.uploadedImageUrl }}>,
+// etc.) keeps working unchanged. A local image path is resolved to an
+// absolute file:// URI via lib/images/local-image-store.ts's imageUriFor,
+// which React Native's <Image> already supports natively, same as an
+// https:// URL.
+
+import { imageUriFor } from '@/lib/images/local-image-store';
+import type { ClosetItem } from '@/types/closet';
+import type { ClosetItemRow } from '../repositories/closet-items.repository';
+
+export function toFrontendClosetItem(row: ClosetItemRow): ClosetItem {
+  return {
+    id: row.id,
+    title: row.title,
+    brand: row.brand,
+    size: row.size,
+    category: row.category,
+    uploadedImageUrl: row.uploadedImagePath ? imageUriFor(row.uploadedImagePath) : null,
+    sketchImageUrl: row.sketchImagePath ? imageUriFor(row.sketchImagePath) : null,
+    sketchStatus: row.sketchStatus as ClosetItem['sketchStatus'],
+    savedAt: row.savedAt.toISOString(),
+    subcategory: row.subcategory,
+    primaryColor: row.primaryColor,
+    colorFamily: row.colorFamily as ClosetItem['colorFamily'],
+    material: row.material,
+    formality: row.formality,
+    silhouette: row.silhouette as ClosetItem['silhouette'],
+    season: row.season,
+    weight: row.weight,
+    pattern: row.pattern,
+    notes: row.notes,
+    fitStatus: row.fitStatus as ClosetItem['fitStatus'],
+    lensShape: row.lensShape as ClosetItem['lensShape'],
+    frameColor: row.frameColor as ClosetItem['frameColor'],
+    anchorCount: row.timesAnchored,
+    matchCount: row.matchCount,
+  };
+}

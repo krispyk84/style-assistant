@@ -1,4 +1,4 @@
-import { Pressable, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
@@ -32,6 +32,7 @@ export function SettingsScreen() {
     isCheckingCloudBackup, cloudBackupMessage, checkCloudBackupStatus,
     isCheckingSupabaseDirect, supabaseDirectMessage, checkSupabaseDirectStatus, checkPayloadSize, cleanupLegacySketches,
     authEventLogMessage, viewAuthEventLog, resetAuthEventLog,
+    hasOpenAiApiKey, openAiApiKeyDraft, setOpenAiApiKeyDraft, openAiApiKeyMessage, saveOpenAiApiKeyDraft, removeOpenAiApiKey,
   } = useSettings();
   const { isExporting, exportMessage, exportCloset } = useClosetExport();
   const { handleLogout } = useLogout();
@@ -218,6 +219,71 @@ export function SettingsScreen() {
           ) : null}
           {monthlyAiCost !== null ? (
             <AppText tone="subtle" style={{ fontSize: 12 }}>AI usage this month: ${monthlyAiCost.toFixed(2)}</AppText>
+          ) : null}
+        </View>
+
+        {/* OpenAI API key (BYOK — local-first migration) */}
+        <View style={cardStyle}>
+          <View style={{ gap: spacing.xs }}>
+            <AppText variant="sectionTitle">OpenAI API Key</AppText>
+            <AppText tone="muted">
+              Vesture's AI features (closet analysis, sketch generation, outfit matching) now call OpenAI directly from your device using your own API key, instead of going through a server. Stored on-device only, in the Keychain.
+            </AppText>
+            <AppText tone="subtle" style={{ fontSize: 12 }}>
+              {hasOpenAiApiKey ? 'A key is currently saved.' : 'No key saved yet — AI features will not work until one is added.'}
+            </AppText>
+          </View>
+          <TextInput
+            value={openAiApiKeyDraft}
+            onChangeText={setOpenAiApiKeyDraft}
+            placeholder="sk-..."
+            placeholderTextColor={theme.colors.subtleText}
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry
+            style={{
+              backgroundColor: theme.colors.card,
+              borderColor: theme.colors.border,
+              borderRadius: 12,
+              borderWidth: 1,
+              color: theme.colors.text,
+              fontSize: 14,
+              padding: spacing.sm,
+            }}
+          />
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Pressable
+              onPress={() => void saveOpenAiApiKeyDraft()}
+              style={{
+                alignItems: 'center',
+                backgroundColor: theme.colors.accent,
+                borderRadius: 16,
+                flex: 1,
+                justifyContent: 'center',
+                minHeight: 48,
+                paddingHorizontal: spacing.md,
+              }}>
+              <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Save Key</AppText>
+            </Pressable>
+            {hasOpenAiApiKey ? (
+              <Pressable
+                onPress={() => void removeOpenAiApiKey()}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: theme.colors.subtleSurface,
+                  borderColor: theme.colors.border,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  justifyContent: 'center',
+                  minHeight: 48,
+                  paddingHorizontal: spacing.md,
+                }}>
+                <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Remove</AppText>
+              </Pressable>
+            ) : null}
+          </View>
+          {openAiApiKeyMessage ? (
+            <AppText tone="muted" style={{ fontSize: 12 }}>{openAiApiKeyMessage}</AppText>
           ) : null}
         </View>
 

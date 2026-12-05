@@ -14,6 +14,7 @@ import { AppSessionProvider } from '@/contexts/app-session-provider';
 import { useAppSession } from '@/hooks/use-app-session';
 import { ScreenTracker } from '@/lib/analytics';
 import { installShareHandoffListener, useShareHandoffRouter } from '@/lib/share-handoff';
+import { useVestureMigrations } from '@/lib/db/useVestureMigrations';
 
 // Subscribe to incoming share-handoff URLs once per JS instance. The listener
 // also handles the cold-start URL via Linking.getInitialURL.
@@ -172,6 +173,24 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => voi
 export default function RootLayout() {
   // [BOOT-DIAG] First render — providers are about to mount.
   console.log('[BOOT] RootLayout rendering');
+
+  // Local-first migration: applies lib/db/migrations/*.sql to the on-device
+  // SQLite database on first launch (and any time a new migration ships).
+  // Gated here, before anything else mounts, because every screen now
+  // reads/writes through lib/db — a screen querying before the schema
+  // exists would just fail. A failure here throws, which the ErrorBoundary
+  // above already catches and displays; there's no sensible way to run
+  // this app with a local database that failed to initialize, so this is
+  // not treated as a soft/ignorable failure the way e.g. Firebase's
+  // dev-variant init failure is.
+  const migrations = useVestureMigrations();
+  if (migrations.error) {
+    throw migrations.error;
+  }
+  if (!migrations.success) {
+    return null; // keeps the native splash screen up (see NativeSplashController) until ready
+  }
+
   return (
     <AppThemeProvider>
       <AuthProvider>

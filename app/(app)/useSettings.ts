@@ -13,6 +13,7 @@ import { usageService } from '@/services/usage';
 import { seasonalTrendsService } from '@/services/seasonal-trends';
 import type { FashionGender } from '@/types/api';
 import type { Hemisphere } from '@/types/weather';
+import { getOpenAiApiKey, setOpenAiApiKey, clearOpenAiApiKey } from '@/lib/ai/api-key-store';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -33,6 +34,37 @@ export function useSettings() {
   const [isCheckingSupabaseDirect, setIsCheckingSupabaseDirect] = useState(false);
   const [supabaseDirectMessage, setSupabaseDirectMessage] = useState<string | null>(null);
   const [authEventLogMessage, setAuthEventLogMessage] = useState<string | null>(null);
+
+  // BYOK (architecture assessment §6/§7) -- the key is read from Keychain
+  // on mount so the field shows whether one is already saved, but the
+  // field itself is never pre-filled with the actual key value (shown as
+  // a masked placeholder instead) to avoid putting it in plain view/React
+  // state any longer than the user is actively editing it.
+  const [hasOpenAiApiKey, setHasOpenAiApiKey] = useState(false);
+  const [openAiApiKeyDraft, setOpenAiApiKeyDraft] = useState('');
+  const [openAiApiKeyMessage, setOpenAiApiKeyMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    void getOpenAiApiKey().then((key) => setHasOpenAiApiKey(Boolean(key)));
+  }, []);
+
+  async function saveOpenAiApiKeyDraft() {
+    const trimmed = openAiApiKeyDraft.trim();
+    if (!trimmed) {
+      setOpenAiApiKeyMessage('Enter a key first.');
+      return;
+    }
+    await setOpenAiApiKey(trimmed);
+    setHasOpenAiApiKey(true);
+    setOpenAiApiKeyDraft('');
+    setOpenAiApiKeyMessage('Saved.');
+  }
+
+  async function removeOpenAiApiKey() {
+    await clearOpenAiApiKey();
+    setHasOpenAiApiKey(false);
+    setOpenAiApiKeyMessage('Removed.');
+  }
 
   useEffect(() => {
     void loadAppSettings().then((s) => {
@@ -205,5 +237,6 @@ export function useSettings() {
     isCheckingCloudBackup, cloudBackupMessage, checkCloudBackupStatus,
     isCheckingSupabaseDirect, supabaseDirectMessage, checkSupabaseDirectStatus, checkPayloadSize, cleanupLegacySketches,
     authEventLogMessage, viewAuthEventLog, resetAuthEventLog,
+    hasOpenAiApiKey, openAiApiKeyDraft, setOpenAiApiKeyDraft, openAiApiKeyMessage, saveOpenAiApiKeyDraft, removeOpenAiApiKey,
   };
 }

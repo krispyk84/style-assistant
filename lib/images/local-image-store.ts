@@ -67,19 +67,10 @@ export type SavedImage = {
  * at render time, kept separate so a future Documents-directory migration
  * doesn't require rewriting every stored path).
  */
-export async function saveImage(
-  category: ImageCategory,
-  id: string,
-  bytes: Uint8Array,
-  mimeType: string,
-): Promise<SavedImage> {
+async function finishSave(category: ImageCategory, id: string, mimeType: string, file: File): Promise<SavedImage> {
   const extension = extensionFromMimeType(mimeType);
   const imagePath = buildImageStorageKey(category, id, extension);
   const thumbnailPath = buildThumbnailStorageKey(category, id, extension);
-
-  ensureDirFor(imagePath);
-  const file = new File(absoluteUri(imagePath));
-  file.write(bytes);
 
   const manipulated = await ImageManipulator.manipulateAsync(
     file.uri,
@@ -91,6 +82,41 @@ export async function saveImage(
   manipulatedFile.copy(thumbnailFile);
 
   return { imagePath, thumbnailPath, mimeType };
+}
+
+export async function saveImage(
+  category: ImageCategory,
+  id: string,
+  bytes: Uint8Array,
+  mimeType: string,
+): Promise<SavedImage> {
+  const extension = extensionFromMimeType(mimeType);
+  const imagePath = buildImageStorageKey(category, id, extension);
+  ensureDirFor(imagePath);
+  const file = new File(absoluteUri(imagePath));
+  file.write(bytes);
+  return finishSave(category, id, mimeType, file);
+}
+
+/**
+ * Same as saveImage, but for base64-encoded bytes -- the shape OpenAI's
+ * image-generation responses arrive in (lib/ai/openai-client.ts). Writing
+ * the base64 string directly via expo-file-system's `{ encoding: 'base64' }`
+ * avoids depending on a global atob/Buffer polyfill whose availability
+ * under Hermes shouldn't be assumed.
+ */
+export async function saveImageBase64(
+  category: ImageCategory,
+  id: string,
+  base64: string,
+  mimeType: string,
+): Promise<SavedImage> {
+  const extension = extensionFromMimeType(mimeType);
+  const imagePath = buildImageStorageKey(category, id, extension);
+  ensureDirFor(imagePath);
+  const file = new File(absoluteUri(imagePath));
+  file.write(base64, { encoding: 'base64' });
+  return finishSave(category, id, mimeType, file);
 }
 
 /**
@@ -114,7 +140,21 @@ export function deleteImage(imagePath: string | null | undefined, thumbnailPath:
   }
 }
 
-/** Resolves a stored relative path (lib/db/schema.ts's *ImagePath columns) to an absolute file:// URI usable by <Image source={{ uri }}>. */
+/** Resolves a stored relative path (lib/db/schema.ts's *ImagePath columns) to an absolute file:// URI usable by <Image source={{ uri }}>. Idempotent -- passes an already-absolute URI through unchanged. */
 export function imageUriFor(storagePath: string): string {
+  if (storagePath.startsWith('file://')) return storagePath;
   return absoluteUri(storagePath);
+}
+
+/**
+ * Inverse of imageUriFor -- strips this module's own images-root prefix
+ * back to a relative storage key, for a caller that received an already-
+ * resolved URI (e.g. from services/uploads's local-first implementation,
+ * whose UploadedImageAsset.publicUrl is absolute) and needs to persist the
+ * relative form instead. Returns the input unchanged if it isn't under
+ * this module's root at all (defensive -- never silently corrupt an
+ * unrelated URI).
+ */
+export function pathFromUri(uri: string): string {
+  return uri.startsWith(IMAGES_ROOT) ? uri.slice(IMAGES_ROOT.length) : uri;
 }
