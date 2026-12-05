@@ -35,7 +35,7 @@ export function parseStructuredResponse<TSchema extends z.ZodTypeAny>(
   if (!raw.ok) {
     const openAiError = payload?.error?.message ?? JSON.stringify(payload?.error) ?? 'Unknown OpenAI error';
     console.error('[openai] Responses API request failed', { statusCode: raw.status, responseId: payload?.id, error: openAiError });
-    throw new AiRequestError('OPENAI_REQUEST_FAILED', 'The AI provider could not complete the request.');
+    throw new AiRequestError('OPENAI_REQUEST_FAILED', `The AI provider could not complete the request. (HTTP ${raw.status}: ${openAiError})`);
   }
 
   const outputText = extractOutputText(raw.payload);
@@ -75,10 +75,15 @@ export function parseImageResponse(raw: RawHttpResponse, logContext?: Record<str
       { ...logContext, statusCode: raw.status, errorCode, error: errorMessage, retryable, contentPolicy: isContentPolicy },
     );
 
+    // The message includes the raw status/code/text from OpenAI itself
+    // (not just a generic string) -- under BYOK there's no server-side log
+    // to check afterward, so the on-device error message IS the
+    // diagnostic; this is the only way to actually see why a call failed.
+    const detail = `(HTTP ${raw.status}${errorCode ? `, ${errorCode}` : ''}: ${typeof errorMessage === 'string' ? errorMessage : JSON.stringify(errorMessage)})`;
     if (isContentPolicy) {
-      throw new AiRequestError('OPENAI_IMAGE_CONTENT_POLICY', 'The AI provider flagged this request and could not generate a sketch for it.', false);
+      throw new AiRequestError('OPENAI_IMAGE_CONTENT_POLICY', `The AI provider flagged this request and could not generate a sketch for it. ${detail}`, false);
     }
-    throw new AiRequestError('OPENAI_IMAGE_FAILED', 'The AI provider could not generate the sketch.', retryable);
+    throw new AiRequestError('OPENAI_IMAGE_FAILED', `The AI provider could not generate the sketch. ${detail}`, retryable);
   }
 
   const imageBase64 = payload?.data?.[0]?.b64_json;
