@@ -11,6 +11,7 @@ import { useLogout } from './useLogout';
 import { useSettings } from './useSettings';
 import { useMigrateCloset } from './useMigrateCloset';
 import { useMigrateFavouritesAndWeekPlan } from './useMigrateFavouritesAndWeekPlan';
+import { useMigrateProfile } from './useMigrateProfile';
 import { BUILTIN_MODEL_DEFAULTS } from '@/lib/ai/model-config';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -45,6 +46,7 @@ export function SettingsScreen() {
   const { isExporting, exportMessage, exportCloset } = useClosetExport();
   const { isMigrating, migrationMessage, migrateClosetFromCloud } = useMigrateCloset();
   const { isMigrating: isMigratingFavourites, migrationMessage: favouritesMigrationMessage, migrateFavouritesAndWeekPlanFromCloud } = useMigrateFavouritesAndWeekPlan();
+  const { isMigrating: isMigratingProfile, migrationMessage: profileMigrationMessage, migrateProfileFromCloud } = useMigrateProfile();
   const { handleLogout } = useLogout();
 
   const cardStyle = {
@@ -501,6 +503,37 @@ export function SettingsScreen() {
           </Pressable>
           {favouritesMigrationMessage ? (
             <AppText tone="muted" style={{ fontSize: 12 }}>{favouritesMigrationMessage}</AppText>
+          ) : null}
+        </View>
+
+        {/* Import profile from cloud (local-first migration) */}
+        <View style={cardStyle}>
+          <View style={{ gap: spacing.xs }}>
+            <AppText variant="sectionTitle">Import Profile from Cloud</AppText>
+            <AppText tone="muted">
+              One-time migration: pulls your existing profile from the cloud backend into this device's local storage. Safe to run more than once — if this device already has a profile, nothing is overwritten.
+            </AppText>
+          </View>
+          <Pressable
+            disabled={isMigratingProfile}
+            onPress={() => void migrateProfileFromCloud()}
+            style={{
+              alignItems: 'center',
+              backgroundColor: theme.colors.subtleSurface,
+              borderColor: theme.colors.border,
+              borderRadius: 16,
+              borderWidth: 1,
+              justifyContent: 'center',
+              minHeight: 48,
+              opacity: isMigratingProfile ? 0.6 : 1,
+              paddingHorizontal: spacing.md,
+            }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+              {isMigratingProfile ? 'Importing…' : 'Import Profile from Cloud'}
+            </AppText>
+          </Pressable>
+          {profileMigrationMessage ? (
+            <AppText tone="muted" style={{ fontSize: 12 }}>{profileMigrationMessage}</AppText>
           ) : null}
         </View>
 
