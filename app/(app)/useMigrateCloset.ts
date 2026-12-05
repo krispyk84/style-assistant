@@ -14,26 +14,9 @@
 import { useState } from 'react';
 import { createApiClient } from '@/lib/api/api-client';
 import { db } from '@/lib/db/client';
-import { saveImage } from '@/lib/images/local-image-store';
-import { migrateClosetItems, type DownloadImage, type SaveImage } from '@/lib/migration/migrate-closet-items';
+import { migrateClosetItems } from '@/lib/migration/migrate-closet-items';
+import { downloadImage, saveImageDep } from '@/lib/migration/migration-image-deps';
 import type { GetClosetItemsResponse } from '@/types/api';
-
-const downloadImage: DownloadImage = async (url) => {
-  try {
-    const response = await fetch(url);
-    if (!response.ok) return null;
-    const arrayBuffer = await response.arrayBuffer();
-    const mimeType = response.headers.get('content-type') ?? 'image/jpeg';
-    return { bytes: new Uint8Array(arrayBuffer), mimeType };
-  } catch {
-    return null;
-  }
-};
-
-const saveImageDep: SaveImage = async (category, id, bytes, mimeType) => {
-  const saved = await saveImage(category, id, bytes, mimeType);
-  return { imagePath: saved.imagePath, thumbnailPath: saved.thumbnailPath };
-};
 
 export function useMigrateCloset() {
   const [isMigrating, setIsMigrating] = useState(false);

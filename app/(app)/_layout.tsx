@@ -305,6 +305,7 @@ export default function AppTabsLayout() {
         {/* ── Hidden: settings artifacts — not tabs ───────────────────────── */}
         <Tabs.Screen name="useClosetExport"           options={{ href: null }} />
         <Tabs.Screen name="useMigrateCloset"          options={{ href: null }} />
+        <Tabs.Screen name="useMigrateFavouritesAndWeekPlan" options={{ href: null }} />
       </Tabs>
 
       {isSplashMounted ? (

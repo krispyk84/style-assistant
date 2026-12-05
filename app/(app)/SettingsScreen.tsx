@@ -10,6 +10,7 @@ import { useClosetExport } from './useClosetExport';
 import { useLogout } from './useLogout';
 import { useSettings } from './useSettings';
 import { useMigrateCloset } from './useMigrateCloset';
+import { useMigrateFavouritesAndWeekPlan } from './useMigrateFavouritesAndWeekPlan';
 import { BUILTIN_MODEL_DEFAULTS } from '@/lib/ai/model-config';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -43,6 +44,7 @@ export function SettingsScreen() {
   } = useSettings();
   const { isExporting, exportMessage, exportCloset } = useClosetExport();
   const { isMigrating, migrationMessage, migrateClosetFromCloud } = useMigrateCloset();
+  const { isMigrating: isMigratingFavourites, migrationMessage: favouritesMigrationMessage, migrateFavouritesAndWeekPlanFromCloud } = useMigrateFavouritesAndWeekPlan();
   const { handleLogout } = useLogout();
 
   const cardStyle = {
@@ -468,6 +470,37 @@ export function SettingsScreen() {
           </Pressable>
           {migrationMessage ? (
             <AppText tone="muted" style={{ fontSize: 12 }}>{migrationMessage}</AppText>
+          ) : null}
+        </View>
+
+        {/* Import favourites + week plan from cloud (local-first migration) */}
+        <View style={cardStyle}>
+          <View style={{ gap: spacing.xs }}>
+            <AppText variant="sectionTitle">Import Favourites & Week Plan from Cloud</AppText>
+            <AppText tone="muted">
+              One-time migration: pulls your existing favourited outfits and week plan — both from Create a Look and Generate 5 Outfits — into this device's local storage. Safe to run more than once — anything already imported is left untouched.
+            </AppText>
+          </View>
+          <Pressable
+            disabled={isMigratingFavourites}
+            onPress={() => void migrateFavouritesAndWeekPlanFromCloud()}
+            style={{
+              alignItems: 'center',
+              backgroundColor: theme.colors.subtleSurface,
+              borderColor: theme.colors.border,
+              borderRadius: 16,
+              borderWidth: 1,
+              justifyContent: 'center',
+              minHeight: 48,
+              opacity: isMigratingFavourites ? 0.6 : 1,
+              paddingHorizontal: spacing.md,
+            }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+              {isMigratingFavourites ? 'Importing…' : 'Import Favourites & Week Plan from Cloud'}
+            </AppText>
+          </Pressable>
+          {favouritesMigrationMessage ? (
+            <AppText tone="muted" style={{ fontSize: 12 }}>{favouritesMigrationMessage}</AppText>
           ) : null}
         </View>
 
