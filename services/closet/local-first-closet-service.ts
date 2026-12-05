@@ -4,15 +4,15 @@
 // via lib/ai/openai-client.ts using the user's own BYOK key
 // (lib/ai/api-key-store.ts) instead of the backend.
 //
-// Ported so far: full CRUD, analyzeItem, classifyItemKind, matchItems,
-// item sketch generation (synchronous on-device, no job/poll -- see
+// Fully ported: CRUD, analyzeItem, classifyItemKind, matchItems, item +
+// paired-item sketch generation, helpMePick, generateOutfits,
+// generateOutfitVariations, updateOutfitAccessories, setOutfitFeedback --
+// all synchronous on-device (no job/poll -- see
 // lib/closet-ai/closet-sketch-service.ts's header comment for why).
-// Delegated to mockClosetService, not yet ported: createPairedItem,
-// helpMePick, generateOutfits, generateOutfitVariations,
-// updateOutfitAccessories, setOutfitFeedback -- the closet-OUTFIT
-// generation surface (domain/closet/closet-outfit-builder.ts +
-// domain/ai-prompts/closet-outfits.prompts.ts are already in domain/ from
-// Phase 1, ready for whoever ports this next; same pattern as this file).
+// Delegated to mockClosetService, not yet ported: analyseCloset (the
+// Wardrobe Score feature -- a separate AI flow built on
+// domain/wardrobe-score/*, out of scope for this closet-outfit-generation
+// cutover).
 
 import { db } from '@/lib/db/client';
 import {
@@ -23,10 +23,14 @@ import {
   softDeleteClosetItem,
   incrementClosetItemAnchorCount,
 } from '@/lib/db/repositories/closet-items.repository';
+import type { ClosetItemRow } from '@/lib/db/repositories/closet-items.repository';
+import { setOutfitFeedback as setOutfitFeedbackRow } from '@/lib/db/repositories/closet-outfit-feedback.repository';
 import { toFrontendClosetItem } from '@/lib/db/mappers/closet-item-mapper';
 import { pathFromUri, imageUriFor, deleteImage } from '@/lib/images/local-image-store';
 import { analyzeClosetItemLocally, classifyItemKindLocally, matchClosetItemsLocally, localImageToDataUrl } from '@/lib/closet-ai/closet-ai-service';
-import { generateClosetItemSketchLocally } from '@/lib/closet-ai/closet-sketch-service';
+import { generateClosetItemSketchLocally, generateClosetItemPairSketchLocally, type ClosetItemPairSource } from '@/lib/closet-ai/closet-sketch-service';
+import { helpMePickLocally } from '@/lib/closet-ai/closet-help-me-pick-service';
+import { generateOutfitsLocally, generateOutfitVariationsLocally, updateOutfitAccessoriesLocally } from '@/lib/closet-ai/closet-outfit-generation-service';
 import { recordAiUsage } from '@/lib/ai/usage-tracker';
 import { randomUuid } from '@/lib/uuid';
 import { mockClosetService } from '@/services/closet/mock-closet-service';
@@ -38,6 +42,35 @@ import type {
   GetClosetSketchResponse,
 } from '@/types/api';
 import type { ClosetItem } from '@/types/closet';
+
+// Mirrors backend/src/modules/closet/closet.service.ts's local constants
+// (not shared with lib/closet-match-taxonomy.ts either, there or here) --
+// used only to pick a sensible default title/category when pairing a
+// blazer with trousers into a suit.
+const BLAZER_CATEGORIES = new Set(['Blazer', 'Sports Jacket']);
+const TROUSER_CATEGORIES = new Set(['Trousers']);
+
+function toPairSketchSource(item: ClosetItemRow): ClosetItemPairSource {
+  return {
+    title: item.title,
+    category: item.category,
+    primaryColor: item.primaryColor,
+    colorFamily: item.colorFamily,
+    material: item.material,
+    pattern: item.pattern,
+    silhouette: item.silhouette,
+    imageUri: item.sketchImagePath
+      ? imageUriFor(item.sketchImagePath)
+      : item.uploadedImagePath
+        ? imageUriFor(item.uploadedImagePath)
+        : null,
+  };
+}
+
+/** Converts a thrown business-rule Error (e.g. "add at least 10 items") into the ApiResponse error shape every generation method below shares -- the frontend only ever reads `.message`, not `.code`, for these flows. */
+function toErrorResponse(code: string, error: unknown) {
+  return { success: false as const, data: null, error: { code, message: error instanceof Error ? error.message : 'Something went wrong. Please try again.' } };
+}
 
 // In-memory "job" map for generateItemSketch/getItemSketch's existing
 // poll-based interface (components/closet/useSaveToClosetSubmit.ts) --
@@ -205,5 +238,87 @@ export const localFirstClosetService: ClosetService = {
     // ranking left to feed) -- accepted as a no-op rather than adding a
     // repository function with no current reader.
     return { success: true, data: { recorded: true }, error: null };
+  },
+
+  async createPairedItem([id1, id2]) {
+    const [item1, item2] = await Promise.all([getClosetItemById(id1, db), getClosetItemById(id2, db)]);
+    if (!item1 || !item2) {
+      return { success: false, data: null, error: { code: 'NOT_FOUND', message: 'One or both items were not found.' } };
+    }
+
+    const isSuitPair =
+      (BLAZER_CATEGORIES.has(item1.category) && TROUSER_CATEGORIES.has(item2.category)) ||
+      (BLAZER_CATEGORIES.has(item2.category) && TROUSER_CATEGORIES.has(item1.category));
+    const suitColor = item1.primaryColor || item1.colorFamily || item2.primaryColor || item2.colorFamily;
+    const title = isSuitPair && suitColor ? `${suitColor} Suit` : `${item1.title} & ${item2.title}`;
+    const category = isSuitPair ? 'Suit' : item1.category;
+
+    const id = randomUuid();
+    const now = new Date();
+
+    try {
+      const saved = await generateClosetItemPairSketchLocally(
+        id,
+        [toPairSketchSource(item1), toPairSketchSource(item2)],
+        isSuitPair ? suitColor : null,
+        recordAiUsage,
+      );
+      const row = await createClosetItem(
+        { id, title, brand: '', size: '', category, sketchImagePath: saved.imagePath, sketchStatus: 'ready', savedAt: now, createdAt: now, updatedAt: now },
+        db,
+      );
+      return { success: true, data: toFrontendClosetItem(row), error: null };
+    } catch (error) {
+      console.error('[closet] paired item sketch generation failed', error);
+      const row = await createClosetItem(
+        { id, title, brand: '', size: '', category, sketchStatus: 'failed', savedAt: now, createdAt: now, updatedAt: now },
+        db,
+      );
+      return { success: true, data: toFrontendClosetItem(row), error: null };
+    }
+  },
+
+  async helpMePick(request) {
+    try {
+      const result = await helpMePickLocally(request, db, recordAiUsage);
+      return { success: true, data: result, error: null };
+    } catch (error) {
+      return toErrorResponse('HELP_ME_PICK_FAILED', error);
+    }
+  },
+
+  async generateOutfits(request) {
+    try {
+      const result = await generateOutfitsLocally(request, db, recordAiUsage);
+      return { success: true, data: result, error: null };
+    } catch (error) {
+      return toErrorResponse('CLOSET_OUTFITS_INVALID', error);
+    }
+  },
+
+  async generateOutfitVariations(request) {
+    try {
+      const result = await generateOutfitVariationsLocally(request, db, recordAiUsage);
+      return { success: true, data: result, error: null };
+    } catch (error) {
+      return toErrorResponse('CLOSET_OUTFITS_INVALID', error);
+    }
+  },
+
+  async updateOutfitAccessories(request) {
+    try {
+      const result = await updateOutfitAccessoriesLocally(request, db, recordAiUsage);
+      return { success: true, data: result, error: null };
+    } catch (error) {
+      return toErrorResponse('CLOSET_OUTFITS_INVALID', error);
+    }
+  },
+
+  async setOutfitFeedback(request) {
+    const updated = await setOutfitFeedbackRow(request.feedbackId, request.feedback, db);
+    if (!updated) {
+      return { success: false, data: null, error: { code: 'OUTFIT_FEEDBACK_NOT_FOUND', message: 'No generated outfit exists for the provided id.' } };
+    }
+    return { success: true, data: { feedbackId: request.feedbackId, feedback: request.feedback }, error: null };
   },
 };

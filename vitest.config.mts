@@ -26,6 +26,11 @@ export default defineConfig({
       'components/**/__tests__/**/*.test.{ts,tsx}',
       'contexts/**/__tests__/**/*.test.{ts,tsx}',
       'services/**/__tests__/**/*.test.{ts,tsx}',
+      // domain/ is shared with the backend (via its own file: dependency,
+      // see domain/package.json), but has no vitest config of its own --
+      // the frontend is the natural place to run its tests since it
+      // already resolves @/domain/... imports directly (no symlink hop).
+      'domain/**/__tests__/**/*.test.{ts,tsx}',
     ],
     exclude: ['backend/**', 'node_modules/**', 'node_modules.nosync/**', 'ios/**', 'android/**'],
   },

@@ -134,7 +134,15 @@ export const openAiClient = {
     const size = input.size ?? '1024x1536';
     const quality = input.quality ?? 'medium';
     const outputFormat = input.outputFormat ?? 'jpeg';
-    const useStyleRef = Array.isArray(input.styleRefImageUrls) && input.styleRefImageUrls.length > 0 && input.styleRefImageUrls.every((url) => url.startsWith('https://'));
+    // Accepts https:// (web-hosted) or data: (base64, e.g. a local closet
+    // item image encoded via localImageToDataUrl) -- on-device reference
+    // images are local files, never https, so an https-only check here
+    // would make style-ref-conditioned generation impossible to ever use
+    // from this client. The Responses API's input_image.image_url field
+    // itself documents both as valid (OpenAI API reference, image
+    // generation guide) -- this was a self-imposed restriction, not an
+    // OpenAI limitation.
+    const useStyleRef = Array.isArray(input.styleRefImageUrls) && input.styleRefImageUrls.length > 0 && input.styleRefImageUrls.every((url) => url.startsWith('https://') || url.startsWith('data:'));
 
     let result: Awaited<ReturnType<typeof parseImageResponse>> | Awaited<ReturnType<typeof parseImageWithRefResponse>> | undefined;
     let resolvedModel = model;

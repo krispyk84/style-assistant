@@ -1,0 +1,389 @@
+// On-device port of backend/src/modules/closet/closet-outfits.service.ts's
+// generateOutfits/generateOutfitVariations/updateOutfitAccessories, as part
+// of the local-first migration's closet outfit-generation cutover. Reuses
+// domain/closet/closet-outfit-builder.ts (shortlists, hat/bag toggles,
+// framework display), domain/closet/closet-outfit-resolution.ts (choice
+// resolution, footwear guarantee), domain/closet/closet-outfit-schemas.ts
+// (response schema + dynamic JSON schema builders), and
+// domain/ai-prompts/closet-outfits.prompts.ts (system/user prompts) --
+// all already shared with the backend, see each file's own header comment.
+//
+// Two backend integrations are deliberately NOT wired here yet, since
+// neither has an on-device data source to draw from:
+//   - Seasonal fashion trends (always passed as `null` -- the prompt
+//     builder already handles this gracefully, same as a backend account
+//     with no trend profile generated yet).
+//   - Fragrance recommendations (always omitted -- the field is optional
+//     on ClosetGeneratedOutfit; wire in once fragrances has its own
+//     local-first port).
+// Both are real, intentional scope boundaries, not oversights -- see the
+// local-first migration's Closet-domain research notes.
+//
+// Outfit sketches are generated SEQUENTIALLY, not with the backend's
+// bounded concurrency (runWithConcurrencyLimit) -- that existed to protect
+// a shared server process's memory under concurrent requests from
+// multiple users; neither applies to one device generating its own single
+// request. Simpler, and the retry handler already absorbs the occasional
+// 429 from bursting multiple requests at one key.
+
+import { openAiClient } from '@/lib/ai/openai-client';
+import type { OnUsage } from '@/lib/ai/openai-client';
+import { resolveModelConfig } from '@/lib/ai/model-config';
+import { randomUuid } from '@/lib/uuid';
+import { imageUriFor } from '@/lib/images/local-image-store';
+import {
+  buildOutfitSlotShortlists,
+  buildAccessoryShortlist,
+  buildVariantCandidates,
+  applyHatBagToggles,
+  classifyItemsBySlot,
+  buildFrameworkBreakdown,
+} from '@/domain/closet/closet-outfit-builder';
+import {
+  FORMALITY_RANK,
+  GROUP_TO_SLOTS,
+  requiredSlotsForTier,
+  resolveGarmentGroup,
+  TIER_FORMALITY_TARGET,
+  tierForFormalityRank,
+  weatherGates,
+  type OutfitSlot,
+  type TierSlug,
+} from '@/domain/closet/closet-taxonomy';
+import { resolveChoiceOutfits, ensureFootwearPresent } from '@/domain/closet/closet-outfit-resolution';
+import { closetOutfitsChoiceResponseSchema, buildClosetOutfitsChoiceJsonSchema, buildClosetOutfitVariationsChoiceJsonSchema } from '@/domain/closet/closet-outfit-schemas';
+import {
+  buildClosetOutfitsChoiceSystemPrompt,
+  buildClosetOutfitsChoiceUserPrompt,
+  buildClosetOutfitVariationsChoiceUserPrompt,
+  type ClosetOutfitIndexItem,
+  type ClosetOutfitSlotShortlists,
+} from '@/domain/ai-prompts/closet-outfits.prompts';
+import { generateClosetOutfitSketchLocally } from './closet-outfit-sketch-service';
+import { toFrontendClosetItem } from '@/lib/db/mappers/closet-item-mapper';
+import { getClosetItems } from '@/lib/db/repositories/closet-items.repository';
+import type { AnyVestureDb, ClosetItemRow } from '@/lib/db/repositories/closet-items.repository';
+import { createOutfitFeedbackRows, getRecentlyUsedItemIds, getPreferenceItemIds } from '@/lib/db/repositories/closet-outfit-feedback.repository';
+import type {
+  ClosetGeneratedOutfit,
+  GenerateClosetOutfitsRequest,
+  GenerateClosetOutfitVariationsRequest,
+  UpdateClosetOutfitAccessoriesRequest,
+} from '@/types/api';
+
+const MIN_WARDROBE_SIZE = 10;
+const TARGET_OUTFIT_COUNT = 5;
+const RECENT_OUTFITS_FOR_VARIETY = 10;
+
+function toIndexItem(item: ClosetItemRow): ClosetOutfitIndexItem {
+  return {
+    id: item.id,
+    name: item.title,
+    category: item.category,
+    color_family: item.colorFamily ?? null,
+    formality: item.formality ?? null,
+    silhouette: item.silhouette ?? null,
+    season: item.season ?? null,
+    material: item.material ?? null,
+    brand: item.brand || null,
+  };
+}
+
+async function loadVarietyContext(itemsById: Map<string, ClosetItemRow>, database: AnyVestureDb) {
+  const [recentIds, preference] = await Promise.all([
+    getRecentlyUsedItemIds(RECENT_OUTFITS_FOR_VARIETY, database),
+    getPreferenceItemIds(database),
+  ]);
+  const toNamed = (ids: string[]) =>
+    ids
+      .map((id) => itemsById.get(id))
+      .filter((item): item is ClosetItemRow => Boolean(item))
+      .map((item) => ({ id: item.id, name: item.title }));
+  return {
+    recentlyUsedItems: toNamed(recentIds),
+    preference: { loved: toNamed(preference.loved), hated: toNamed(preference.hated) },
+  };
+}
+
+/** Generates a resolved outfit's sketch, converting any failure into sketchStatus 'failed' rather than aborting the whole batch -- same resilience the backend's own try/catch around generateOutfitSketch provides. */
+async function attachSketch(
+  outfit: { id: string; title: string; whyItWorks: string; items: ReturnType<typeof toFrontendClosetItem>[]; framework: ClosetGeneratedOutfit['framework']; feedbackId: string },
+  onUsage?: OnUsage,
+): Promise<ClosetGeneratedOutfit> {
+  try {
+    const sketch = await generateClosetOutfitSketchLocally(outfit.id, { title: outfit.title, items: outfit.items }, onUsage);
+    return {
+      ...outfit,
+      feedback: null,
+      sketchJobId: randomUuid(),
+      sketchStatus: 'ready',
+      sketchImageUrl: imageUriFor(sketch.imagePath),
+    };
+  } catch (error) {
+    console.error('[closet-outfit] sketch generation failed', { outfitId: outfit.id, error });
+    return { ...outfit, feedback: null, sketchJobId: randomUuid(), sketchStatus: 'failed', sketchImageUrl: null };
+  }
+}
+
+export async function generateOutfitsLocally(
+  request: GenerateClosetOutfitsRequest,
+  database: AnyVestureDb,
+  onUsage?: OnUsage,
+): Promise<{ outfits: ClosetGeneratedOutfit[] }> {
+  const allItems = await getClosetItems(database);
+  if (allItems.length < MIN_WARDROBE_SIZE) {
+    throw new Error(`Add at least ${MIN_WARDROBE_SIZE} closet items before generating full outfits.`);
+  }
+  const itemsById = new Map(allItems.map((item) => [item.id, item]));
+
+  const variety = await loadVarietyContext(itemsById, database);
+  const seasonalTrends = null; // see header comment
+
+  const temperatureC = request.weatherContext?.apparentTemperatureC ?? request.weatherContext?.temperatureC ?? null;
+  const targetFormalityRank = TIER_FORMALITY_TARGET[request.formality] ?? FORMALITY_RANK['Refined Casual'];
+  const tier = tierForFormalityRank(targetFormalityRank);
+  const { includeThermalLayer, includeOuterwear } = weatherGates(temperatureC, tier);
+
+  const shortlists = buildOutfitSlotShortlists({
+    closetItems: allItems,
+    targetFormalityRank,
+    tier,
+    includeThermalLayer,
+    includeOuterwear,
+  });
+  const accessoryShortlist = buildAccessoryShortlist(allItems, targetFormalityRank);
+
+  const slots = Object.keys(shortlists).filter((slot) => (shortlists[slot as keyof typeof shortlists]?.length ?? 0) > 0);
+  if (!slots.includes('footwear') || !slots.includes('bottoms') || !slots.includes('primaryTop')) {
+    throw new Error('Your closet needs footwear, bottoms, and a top to build a complete outfit.');
+  }
+
+  const requiredSlots = requiredSlotsForTier(tier).filter((slot) => slots.includes(slot));
+
+  const shortlistsForPrompt: ClosetOutfitSlotShortlists = {};
+  const idsBySlot: Record<string, string[]> = {};
+  for (const slot of slots) {
+    const items = shortlists[slot as keyof typeof shortlists]!;
+    shortlistsForPrompt[slot] = items.map(toIndexItem);
+    idsBySlot[slot] = items.map((item) => item.id);
+  }
+
+  const userPrompt = buildClosetOutfitsChoiceUserPrompt({
+    shortlists: shortlistsForPrompt,
+    optionalSlots: new Set(slots.filter((slot) => !requiredSlots.includes(slot as OutfitSlot))),
+    accessoryShortlist: accessoryShortlist.map(toIndexItem),
+    formality: request.formality,
+    weatherSummary: request.weatherContext?.summary,
+    weatherStylingHint: request.weatherContext?.stylingHint,
+    season: request.weatherContext?.season,
+    temperatureC,
+    weatherCode: request.weatherContext?.weatherCode,
+    trendiness: request.trendiness,
+    additionalDetails: request.additionalDetails,
+    variety,
+    seasonalTrends,
+  });
+
+  const modelConfig = await resolveModelConfig();
+
+  const aiResult = await openAiClient.createStructuredResponse({
+    schema: closetOutfitsChoiceResponseSchema,
+    jsonSchema: buildClosetOutfitsChoiceJsonSchema({
+      slots,
+      requiredSlots,
+      idsBySlot,
+      accessoryIds: accessoryShortlist.map((item) => item.id),
+      count: TARGET_OUTFIT_COUNT,
+    }),
+    instructions: buildClosetOutfitsChoiceSystemPrompt(),
+    userContent: [{ type: 'input_text', text: userPrompt }],
+    model: modelConfig.textModel,
+    feature: 'outfit-generation',
+    onUsage,
+  });
+
+  const resolved = resolveChoiceOutfits({
+    outfits: aiResult.outfits,
+    idsBySlot,
+    validAccessoryIds: new Set(accessoryShortlist.map((item) => item.id)),
+    fixedItemIds: [],
+    itemsById,
+    idPrefix: 'outfit',
+    tier,
+    mapItem: toFrontendClosetItem,
+  });
+
+  if (resolved.length === 0) {
+    throw new Error('Could not assemble outfits from your closet. Please try again.');
+  }
+  ensureFootwearPresent(resolved, allItems, tier, targetFormalityRank, toFrontendClosetItem);
+
+  const feedbackRows = await createOutfitFeedbackRows(
+    resolved.map((outfit) => ({ title: outfit.title, itemIds: outfit.items.map((item) => item.id) })),
+    request.formality,
+    database,
+  );
+
+  const outfits: ClosetGeneratedOutfit[] = [];
+  for (let i = 0; i < resolved.length; i++) {
+    const outfit = resolved[i]!;
+    outfits.push(await attachSketch({ ...outfit, feedbackId: feedbackRows[i]!.id }, onUsage));
+  }
+
+  return { outfits };
+}
+
+export async function generateOutfitVariationsLocally(
+  request: GenerateClosetOutfitVariationsRequest,
+  database: AnyVestureDb,
+  onUsage?: OnUsage,
+): Promise<{ outfits: ClosetGeneratedOutfit[] }> {
+  const allItems = await getClosetItems(database);
+  if (allItems.length < MIN_WARDROBE_SIZE) {
+    throw new Error(`Add at least ${MIN_WARDROBE_SIZE} closet items before generating full outfits.`);
+  }
+  const itemsById = new Map(allItems.map((item) => [item.id, item]));
+
+  const validBaseIds = request.baseItemIds.filter((id) => itemsById.has(id));
+  if (validBaseIds.length < 2) {
+    throw new Error('The selected outfit no longer matches your closet.');
+  }
+  const swapItemIds = request.swapItemIds.filter((id) => validBaseIds.includes(id));
+  if (swapItemIds.length === 0) {
+    throw new Error('Select 1 or 2 items from the outfit to swap.');
+  }
+  const keepItemIds = validBaseIds.filter((id) => !swapItemIds.includes(id));
+
+  const temperatureC = request.weatherContext?.apparentTemperatureC ?? request.weatherContext?.temperatureC ?? null;
+  const targetFormalityRank = TIER_FORMALITY_TARGET[request.formality] ?? FORMALITY_RANK['Refined Casual'];
+
+  const excludeIds = new Set(validBaseIds);
+  const slots: string[] = [];
+  const idsBySlot: Record<string, string[]> = {};
+  const swapShortlists: ClosetOutfitSlotShortlists = {};
+
+  for (const swapId of swapItemIds) {
+    const originalItem = itemsById.get(swapId)!;
+    const group = resolveGarmentGroup(originalItem);
+    const slot = group ? GROUP_TO_SLOTS[group]?.[0] : undefined;
+    if (!slot) continue;
+    const candidates = buildVariantCandidates(originalItem, allItems, targetFormalityRank, excludeIds);
+    if (candidates.length === 0) continue;
+    slots.push(slot);
+    idsBySlot[slot] = candidates.map((item) => item.id);
+    swapShortlists[slot] = candidates.map(toIndexItem);
+  }
+
+  if (slots.length === 0) {
+    throw new Error('Your closet does not have another item in the same category to swap in.');
+  }
+
+  const keepItems = keepItemIds.map((id) => toIndexItem(itemsById.get(id)!));
+
+  const userPrompt = buildClosetOutfitVariationsChoiceUserPrompt({
+    keepItems,
+    swapShortlists,
+    formality: request.formality,
+    weatherSummary: request.weatherContext?.summary,
+    weatherStylingHint: request.weatherContext?.stylingHint,
+    season: request.weatherContext?.season,
+    temperatureC,
+    weatherCode: request.weatherContext?.weatherCode,
+    trendiness: request.trendiness,
+    additionalDetails: request.additionalDetails,
+    seasonalTrends: null,
+  });
+
+  const modelConfig = await resolveModelConfig();
+
+  const aiResult = await openAiClient.createStructuredResponse({
+    schema: closetOutfitsChoiceResponseSchema,
+    jsonSchema: buildClosetOutfitVariationsChoiceJsonSchema({
+      slots,
+      requiredSlots: slots,
+      idsBySlot,
+      accessoryIds: [],
+      maxCount: TARGET_OUTFIT_COUNT,
+    }),
+    instructions: buildClosetOutfitsChoiceSystemPrompt(),
+    userContent: [{ type: 'input_text', text: userPrompt }],
+    model: modelConfig.textModel,
+    feature: 'outfit-generation',
+    onUsage,
+  });
+
+  const resolved = resolveChoiceOutfits({
+    outfits: aiResult.outfits,
+    idsBySlot,
+    validAccessoryIds: new Set(),
+    fixedItemIds: keepItemIds,
+    itemsById,
+    idPrefix: 'outfit-variant',
+    tier: tierForFormalityRank(targetFormalityRank),
+    mapItem: toFrontendClosetItem,
+  });
+
+  if (resolved.length === 0) {
+    throw new Error('Could not generate variations for that outfit. Please try again.');
+  }
+
+  const feedbackRows = await createOutfitFeedbackRows(
+    resolved.map((outfit) => ({ title: outfit.title, itemIds: outfit.items.map((item) => item.id) })),
+    request.formality,
+    database,
+  );
+
+  const outfits: ClosetGeneratedOutfit[] = [];
+  for (let i = 0; i < resolved.length; i++) {
+    const outfit = resolved[i]!;
+    outfits.push(await attachSketch({ ...outfit, feedbackId: feedbackRows[i]!.id }, onUsage));
+  }
+
+  return { outfits };
+}
+
+export async function updateOutfitAccessoriesLocally(
+  request: UpdateClosetOutfitAccessoriesRequest,
+  database: AnyVestureDb,
+  onUsage?: OnUsage,
+): Promise<{ outfit: ClosetGeneratedOutfit }> {
+  const allItems = await getClosetItems(database);
+  const itemsById = new Map(allItems.map((item) => [item.id, item]));
+
+  const validItemIds = request.itemIds.filter((id) => itemsById.has(id));
+  if (validItemIds.length < 2) {
+    throw new Error('This outfit no longer matches your closet.');
+  }
+
+  const targetFormalityRank = TIER_FORMALITY_TARGET[request.formality] ?? FORMALITY_RANK['Refined Casual'];
+  const tier = tierForFormalityRank(targetFormalityRank);
+
+  const itemIds = applyHatBagToggles({
+    itemIds: validItemIds,
+    itemsById,
+    closetItems: allItems,
+    tier,
+    targetFormalityRank,
+    includeHat: request.includeHat,
+    includeBag: request.includeBag,
+  });
+
+  const items = itemIds.map((id) => toFrontendClosetItem(itemsById.get(id)!));
+  const [feedbackRow] = await createOutfitFeedbackRows([{ title: request.title, itemIds }], request.formality, database);
+
+  const { bySlot: framedBySlot, accessoryItems: framedAccessoryItems } = classifyItemsBySlot(itemIds, itemsById);
+
+  const outfit = await attachSketch(
+    {
+      id: `outfit-${itemIds.join('-')}`,
+      title: request.title,
+      whyItWorks: request.whyItWorks,
+      items,
+      framework: buildFrameworkBreakdown({ tier, bySlot: framedBySlot, accessoryItems: framedAccessoryItems }),
+      feedbackId: feedbackRow!.id,
+    },
+    onUsage,
+  );
+
+  return { outfit };
+}

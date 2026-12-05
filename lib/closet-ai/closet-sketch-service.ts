@@ -15,17 +15,14 @@
 // exactly as they would for any other interrupted action. The caller
 // awaits this function directly and gets the final image back.
 //
-// This generates INDIVIDUAL garment/accessory sketches only -- the
-// "garment" half of lib/ai/model-config.ts's model split
-// (garmentSketchModel/garmentSketchQuality, gpt-image-2.6-flare/medium by
-// default). Full outfit illustrations (model-config.ts's
-// outfitSketchModel/outfitSketchQuality, gpt-image-2.6-sunburst/high by
-// default) aren't generated on-device yet -- generateOutfits and friends
-// are still delegated to mockClosetService in local-first-closet-service.ts
-// pending a later migration phase -- but the config already exists so that
-// path can read it the moment it's built, same as the backend's own
-// tier-sketch.service.ts (full outfit sketches) already does via
-// OPENAI_OUTFIT_SKETCH_MODEL.
+// This generates INDIVIDUAL garment/accessory sketches (plus paired-item
+// "sets", see generateClosetItemPairSketchLocally below) -- the "garment"
+// half of lib/ai/model-config.ts's model split (garmentSketchModel/
+// garmentSketchQuality, gpt-image-2.6-flare/medium by default). Full
+// outfit illustrations (outfitSketchModel/outfitSketchQuality,
+// gpt-image-2.6-sunburst/high by default) are a separate service --
+// closet-outfit-sketch-service.ts -- since they use a different prompt
+// builder and need the user's profile (subject rendering brief).
 
 import { z } from 'zod';
 import { openAiClient } from '@/lib/ai/openai-client';
@@ -40,8 +37,10 @@ import {
   GARMENT_DESCRIPTION_USER_TEXT,
 } from '@/domain/ai-prompts/closet-vision.prompts';
 import { buildClosetItemSketchPrompt, type ClosetItemSketchInput } from '@/domain/ai-prompts/closet-item-sketch.prompts';
+import { buildClosetItemPairSketchPrompt, type ClosetItemPairPiece } from '@/domain/ai-prompts/closet-item-pair-sketch.prompts';
 import { footwearDescriptionSchema, enhancedGarmentDescriptionSchema } from '@/domain/closet/closet-analyze-match.schemas';
 import { resolveModelConfig } from '@/lib/ai/model-config';
+import { localImageToDataUrl } from './closet-ai-service';
 
 const FOOTWEAR_CATEGORY_KEYWORDS = [
   'shoe', 'shoes', 'sneaker', 'sneakers', 'boot', 'boots', 'loafer', 'loafers',
@@ -221,6 +220,58 @@ export async function generateClosetItemSketchLocally(
     quality: modelConfig.garmentSketchQuality,
     outputFormat: 'jpeg',
     feature: 'closet-sketch',
+    logContext: { itemId },
+    onUsage,
+  });
+
+  return saveImageBase64('closet-item-sketch', itemId, generatedImage.base64, generatedImage.mimeType);
+}
+
+// ── Paired-item sketch (createPairedItem) ────────────────────────────────────
+// On-device port of backend/src/modules/closet/closet.service.ts's
+// generatePairedItemSketch. Same garment model/quality as individual item
+// sketches (Flare) -- a two-piece "set" is still an individual-item-style
+// illustration (isolated product shot, no figure), not a worn outfit.
+
+export type ClosetItemPairSource = ClosetItemPairPiece & {
+  /** A local file:// URI (uploaded photo or existing sketch) if this item has one usable as a style reference. */
+  imageUri?: string | null;
+};
+
+export async function generateClosetItemPairSketchLocally(
+  itemId: string,
+  pieces: [ClosetItemPairSource, ClosetItemPairSource],
+  matchColor: string | null | undefined,
+  onUsage?: OnUsage,
+): Promise<GeneratedClosetSketch> {
+  // Grounds the generation in the two items' own existing artwork where
+  // available -- lib/ai/openai-client.ts's generateImage accepts data:
+  // URLs for style refs (see its own comment for why this needed fixing),
+  // so a local file's bytes work here exactly like the backend's https
+  // storage URLs did.
+  const styleRefImageUrls = pieces
+    .map((piece) => (piece.imageUri ? localImageToDataUrl(piece.imageUri) : null))
+    .filter((url): url is string => Boolean(url));
+
+  const [piece1, piece2] = pieces;
+  const prompt = buildClosetItemPairSketchPrompt({
+    setTitle: piece1.title === piece2.title ? piece1.title : `${piece1.title} & ${piece2.title}`,
+    items: pieces,
+    hasReferenceImages: styleRefImageUrls.length > 0,
+    matchColor,
+  });
+
+  const modelConfig = await resolveModelConfig();
+
+  const generatedImage = await openAiClient.generateImage({
+    prompt,
+    model: modelConfig.garmentSketchModel,
+    fallbackModels: modelConfig.imageModelFallbacks,
+    size: '1024x1536',
+    quality: modelConfig.garmentSketchQuality,
+    outputFormat: 'jpeg',
+    feature: 'closet-sketch',
+    styleRefImageUrls: styleRefImageUrls.length > 0 ? styleRefImageUrls : undefined,
     logContext: { itemId },
     onUsage,
   });
