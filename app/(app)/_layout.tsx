@@ -302,6 +302,9 @@ export default function AppTabsLayout() {
         {/* ── Hidden: fragrance closet artifacts — not tabs ───────────────── */}
         <Tabs.Screen name="FragranceClosetSection"    options={{ href: null }} />
         <Tabs.Screen name="useFragranceClosetData"    options={{ href: null }} />
+        {/* ── Hidden: settings artifacts — not tabs ───────────────────────── */}
+        <Tabs.Screen name="useClosetExport"           options={{ href: null }} />
+        <Tabs.Screen name="useMigrateCloset"          options={{ href: null }} />
       </Tabs>
 
       {isSplashMounted ? (
