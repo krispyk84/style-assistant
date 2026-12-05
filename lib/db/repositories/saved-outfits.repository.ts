@@ -35,3 +35,41 @@ export async function createSavedOutfit(row: NewSavedOutfitRow, database: AnyVes
 export async function softDeleteSavedOutfit(id: string, database: AnyVestureDb): Promise<void> {
   await database.update(savedOutfits).set({ deletedAt: new Date() }).where(eq(savedOutfits.id, id));
 }
+
+/** Only rows for one generation surface ('create-a-look' | 'closet-only') -- see schema.ts's `source` column comment. */
+export async function getSavedOutfitsBySource(source: string, database: AnyVestureDb): Promise<SavedOutfitRow[]> {
+  return database
+    .select()
+    .from(savedOutfits)
+    .where(and(eq(savedOutfits.source, source), isNull(savedOutfits.deletedAt)))
+    .orderBy(desc(savedOutfits.savedAt));
+}
+
+/**
+ * Replaces any existing row with the same id (the legacy AsyncStorage
+ * array's "filter out the old entry, prepend the new one" semantics) --
+ * also correctly un-deletes a row that was previously soft-deleted and is
+ * now being saved again under the same id (a re-save of the same
+ * requestId+tier after an earlier removal), since the update clause
+ * explicitly clears deletedAt rather than leaving a stale tombstone in place.
+ */
+export async function upsertSavedOutfit(row: NewSavedOutfitRow, database: AnyVestureDb): Promise<SavedOutfitRow> {
+  const rows = await database
+    .insert(savedOutfits)
+    .values(row)
+    .onConflictDoUpdate({
+      target: savedOutfits.id,
+      set: {
+        requestId: row.requestId,
+        source: row.source,
+        input: row.input,
+        recommendation: row.recommendation,
+        savedAt: row.savedAt,
+        deletedAt: null,
+      },
+    })
+    .returning();
+  const upserted = rows[0];
+  if (!upserted) throw new Error('upsertSavedOutfit: insert returned no row');
+  return upserted;
+}

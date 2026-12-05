@@ -1,19 +1,14 @@
 import { useRef, useState } from 'react';
 
 import { useUndoableRemove } from '@/hooks/use-undoable-remove';
-import { logAuthEvent } from '@/lib/auth-event-log';
 import { deleteSavedClosetOutfit, loadSavedClosetOutfits, type SavedClosetOutfit } from '@/lib/closet-outfit-storage';
 import {
   deleteSavedOutfit,
   loadSavedOutfits,
   replaceSavedOutfits,
 } from '@/lib/saved-outfits-storage';
-import { fetchSavedOutfitsFromSupabase } from '@/lib/supabase-data';
-import { withTimeout } from '@/lib/with-timeout';
 import { outfitsService } from '@/services/outfits';
 import type { SavedOutfit } from '@/types/style';
-
-const CLOUD_FALLBACK_TIMEOUT_MS = 10000;
 
 // ── Hook ───────────────────────────────────────────────────────────────────────
 
@@ -39,28 +34,7 @@ export function useFavouritesData() {
 
     void (async () => {
       try {
-        let saved = await loadSavedOutfits();
-
-        // Local storage is only ever populated by the one-shot sync that
-        // runs on SIGNED_IN (lib/user-data-sync.ts) — if that attempt hit a
-        // transient network hiccup, local storage stays empty for the rest
-        // of the session with no other retry. Treat an empty local result
-        // as possibly stale rather than authoritative: fall back to asking
-        // the cloud directly, and self-heal local storage if it has data.
-        if (saved.length === 0) {
-          void logAuthEvent('favourites-load: local empty, trying cloud fallback', null);
-          try {
-            const cloudSaved = await withTimeout(fetchSavedOutfitsFromSupabase(), CLOUD_FALLBACK_TIMEOUT_MS, 'saved-outfits cloud fallback');
-            if (cloudSaved.length > 0) {
-              saved = await replaceSavedOutfits(cloudSaved);
-              void logAuthEvent(`favourites-load: cloud fallback pulled ${cloudSaved.length}`, null);
-            } else {
-              void logAuthEvent('favourites-load: cloud fallback returned 0', null);
-            }
-          } catch (error) {
-            void logAuthEvent(`favourites-load: cloud fallback ERROR — ${error instanceof Error ? error.message : String(error)}`, null);
-          }
-        }
+        const saved = await loadSavedOutfits();
 
         if (!isMounted) return;
         setFavourites(saved);

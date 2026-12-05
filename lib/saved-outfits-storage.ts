@@ -1,13 +1,29 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+// Local-first migration: favourited "Create a Look" (tier/trip-generation)
+// outfits now live in lib/db's savedOutfits table (source='create-a-look'),
+// not AsyncStorage -- this file keeps its exact public function
+// names/signatures so every existing call site (app/(app)/useFavouritesData.ts,
+// useHomeData.ts, useWeekPlan.ts, useWeekPlanActions.ts, useHistoryActions.ts,
+// app/results/*) needed zero changes beyond this file's own internals.
+//
+// The old dual-write/reconciliation machinery (markActive/markDeleted,
+// the fire-and-forget reconcileSavedOutfits() trigger, the "reconciliation-
+// only" single-record helpers) is gone -- this database IS the source of
+// truth now, there is no remote copy left to reconcile against for this
+// domain (see lib/db/schema.ts's header comment, point #4).
 
+import { db } from '@/lib/db/client';
+import {
+  getSavedOutfitsBySource,
+  upsertSavedOutfit,
+  softDeleteSavedOutfit,
+} from '@/lib/db/repositories/saved-outfits.repository';
+import type { SavedOutfitRow } from '@/lib/db/repositories/saved-outfits.repository';
 import { appConfig } from '@/constants/config';
-import { recordError } from '@/lib/crashlytics';
 import { stripLegacySketchImageData } from '@/lib/outfit-utils';
-import { markActive, markDeleted } from '@/lib/sync-metadata-storage';
 import type { CreateLookInput, LookAnchorItem, LookRecommendation } from '@/types/look-request';
 import type { SavedOutfit } from '@/types/style';
 
-const STORAGE_KEY = 'style-assistant/saved-outfits';
+const SOURCE = 'create-a-look';
 
 // generation 0 uses the legacy format for backward compatibility with existing saved outfits.
 // generation > 0 appends :gN to create a distinct slot per regeneration.
@@ -57,146 +73,63 @@ function normalizeSavedOutfit(savedOutfit: SavedOutfit): SavedOutfit {
   };
 }
 
+function toFrontend(row: SavedOutfitRow): SavedOutfit {
+  return normalizeSavedOutfit({
+    id: row.id,
+    requestId: row.requestId,
+    savedAt: row.savedAt.toISOString(),
+    input: row.input as CreateLookInput,
+    recommendation: row.recommendation as LookRecommendation,
+  });
+}
+
 export async function loadSavedOutfits(): Promise<SavedOutfit[]> {
-  const rawValue = await AsyncStorage.getItem(STORAGE_KEY);
-
-  if (!rawValue) {
-    return [];
-  }
-
-  try {
-    const parsed = JSON.parse(rawValue);
-
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-
-    return parsed
-      .filter((item): item is SavedOutfit => {
-        return (
-          typeof item === 'object' &&
-          item !== null &&
-          typeof item.id === 'string' &&
-          typeof item.requestId === 'string' &&
-          typeof item.savedAt === 'string' &&
-          typeof item.input === 'object' &&
-          item.input !== null &&
-          typeof item.recommendation === 'object' &&
-          item.recommendation !== null
-        );
-      })
-      .map(normalizeSavedOutfit)
-      .sort((left, right) => right.savedAt.localeCompare(left.savedAt));
-  } catch {
-    return [];
-  }
+  const rows = await getSavedOutfitsBySource(SOURCE, db);
+  return rows.map(toFrontend);
 }
 
 export async function saveSavedOutfit(input: CreateLookInput, recommendation: LookRecommendation, requestId: string, generation = 0) {
-  const savedOutfits = await loadSavedOutfits();
   const id = buildSavedOutfitId(requestId, recommendation.tier, generation);
-  const nextSavedOutfit: SavedOutfit = {
-    id,
-    requestId,
-    savedAt: new Date().toISOString(),
-    input,
-    recommendation: {
-      ...stripLegacySketchImageData(recommendation),
-      sketchImageUrl: buildStableSavedSketchUri(requestId, recommendation.tier)
-        ?? recommendation.sketchImageUrl ?? null,
-    },
+  const now = new Date();
+  const normalizedRecommendation = {
+    ...stripLegacySketchImageData(recommendation),
+    sketchImageUrl: buildStableSavedSketchUri(requestId, recommendation.tier) ?? recommendation.sketchImageUrl ?? null,
   };
 
-  const nextSavedOutfits = [nextSavedOutfit, ...savedOutfits.filter((item) => item.id !== id)];
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(nextSavedOutfits));
-  // Phase 1B.1: awaited, not fire-and-forget, and not caught here — covers
-  // both a brand-new id and an intentional re-save of a previously-deleted
-  // id (reachable again if the same requestId+tier is saved after having
-  // been deleted). Awaiting (rather than firing-and-forgetting) makes the
-  // metadata state deterministically consistent with this save by the time
-  // the caller sees it succeed — in particular, so a stale tombstone from
-  // an earlier deletion of this same id is reliably cleared rather than
-  // possibly surviving a process kill mid-write, which would otherwise
-  // leave "domain object active" contradicting "metadata says deleted."
-  // Left uncaught so a genuine failure here surfaces to the caller instead
-  // of silently diverging from the domain object, which was already
-  // written above.
-  await markActive('saved-outfits', id);
-  // Phase 3A1: saved-outfits' ONLY server mutation architecture is now the
-  // version-aware reconciliation engine/executor — the legacy unconditional
-  // upsertSavedOutfitToSupabase call that used to run here is gone (running
-  // both would be an uncoordinated dual write; see
-  // docs/sync-phase2a-reconciliation-spec.md's Phase 3 section). Local
-  // persist above already completed the user-visible save; this is a
-  // best-effort trailing sync — failure leaves isDirty=true (already
-  // durable from markActive above) for the next lifecycle reconciliation
-  // pass to retry, so it is never awaited and never blocks the save.
-  // Dynamic import avoids a real module cycle: saved-outfits-reconciliation
-  // -> reconciliation-adapters -> this file.
-  void import('@/lib/saved-outfits-reconciliation')
-    .then(({ reconcileSavedOutfits }) => reconcileSavedOutfits())
-    .catch((error) => recordError(error, 'saved_outfits_reconcile_after_save'));
-  return normalizeSavedOutfit(nextSavedOutfit);
+  await upsertSavedOutfit(
+    { id, requestId, source: SOURCE, input, recommendation: normalizedRecommendation, savedAt: now, deletedAt: null },
+    db,
+  );
+
+  return normalizeSavedOutfit({ id, requestId, savedAt: now.toISOString(), input, recommendation: normalizedRecommendation });
 }
 
 export async function deleteSavedOutfit(savedOutfitId: string) {
-  // Phase 1B.1: tombstone persisted FIRST, awaited, and uncaught. If we
-  // cannot durably record deletion intent, the deletion must not proceed —
-  // the domain object below is never touched, and this function's promise
-  // rejects so the caller never observes a successful deletion whose
-  // tombstone didn't actually persist. This is the fix for the gap
-  // identified in Phase 1B's report: the previous fire-and-forget ordering
-  // let the domain object be removed and the caller see success before the
-  // tombstone write had necessarily completed, so an app kill in that
-  // window could lose deletion intent entirely and irrecoverably. Tombstone-
-  // first instead means the only reachable partial-failure state is
-  // "tombstone recorded, domain object still present" — safely recoverable
-  // (a retry is idempotent; the record simply looks not-yet-deleted, never
-  // silently un-deleted).
-  await markDeleted('saved-outfits', savedOutfitId);
-
-  const savedOutfits = await loadSavedOutfits();
-  const nextSavedOutfits = savedOutfits.filter((item) => item.id !== savedOutfitId);
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(nextSavedOutfits));
-  // Phase 3A1: same replacement as saveSavedOutfit above — the legacy
-  // unconditional physical deleteSavedOutfitFromSupabase call is gone from
-  // this path; the version-aware reconciliation engine/executor now owns
-  // the server-side deletion (CAS soft delete for acknowledged outfits,
-  // compatibility-era deferral for unknown-ancestry legacy ones). Best-
-  // effort, never awaited, never blocks — the tombstone above is already
-  // durable.
-  void import('@/lib/saved-outfits-reconciliation')
-    .then(({ reconcileSavedOutfits }) => reconcileSavedOutfits())
-    .catch((error) => recordError(error, 'saved_outfits_reconcile_after_delete'));
-  return nextSavedOutfits;
+  await softDeleteSavedOutfit(savedOutfitId, db);
+  return loadSavedOutfits();
 }
 
+/**
+ * Bulk-persists an already-loaded, already-mutated list -- used only for
+ * useFavouritesData.ts's "hydrate any outfit whose sketch was pending at
+ * save time" background refresh, not for any reconciliation/cloud-pull
+ * purpose (that whole pattern is gone, see this file's header comment).
+ */
 export async function replaceSavedOutfits(savedOutfits: SavedOutfit[]) {
-  const normalizedSavedOutfits = savedOutfits.map(normalizeSavedOutfit);
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(normalizedSavedOutfits));
-  return normalizedSavedOutfits;
-}
-
-// ── Phase 2B2 reconciliation-only single-record helpers ────────────────
-// Deliberately separate from saveSavedOutfit/deleteSavedOutfit above: those
-// also fire the legacy cloud write and touch sync metadata, which the
-// reconciliation executor must never do (it owns both of those itself, via
-// the domain adapter's other functions). These do ONLY the local
-// AsyncStorage read-modify-write, nothing else. No current caller.
-
-export async function readOneSavedOutfitLocal(id: string): Promise<SavedOutfit | null> {
-  const all = await loadSavedOutfits();
-  return all.find((item) => item.id === id) ?? null;
-}
-
-export async function writeOneSavedOutfitLocal(content: SavedOutfit): Promise<void> {
-  const all = await loadSavedOutfits();
-  const next = [content, ...all.filter((item) => item.id !== content.id)];
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-}
-
-export async function removeOneSavedOutfitLocal(id: string): Promise<void> {
-  const all = await loadSavedOutfits();
-  const next = all.filter((item) => item.id !== id);
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  const normalized = savedOutfits.map(normalizeSavedOutfit);
+  for (const outfit of normalized) {
+    await upsertSavedOutfit(
+      {
+        id: outfit.id,
+        requestId: outfit.requestId,
+        source: SOURCE,
+        input: outfit.input,
+        recommendation: outfit.recommendation,
+        savedAt: new Date(outfit.savedAt),
+        deletedAt: null,
+      },
+      db,
+    );
+  }
+  return normalized;
 }
