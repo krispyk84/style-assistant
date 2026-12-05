@@ -62,9 +62,18 @@ type FieldSpec = {
 // — keep this list in sync with the schema; a field left off here is
 // silently not migrated (reported as a leftover old-domain URL by
 // ./find-unmigrated-urls.ts, which is the backstop for exactly that).
+// NOTE on TierResult.sketchImageUrl: it is deliberately NOT in this list.
+// Unlike every other field here, it is never set to a `/media/...` URL —
+// tier-sketch.service.ts always sets it to the app's own stable route
+// (`${BASE_URL}/outfits/:requestId/sketch/:tier`), which is
+// environment-agnostic by design and needs no rewrite. That route serves
+// bytes from TierResult.sketchImageData directly; an entry here matching
+// on `/media/` would silently match zero rows and migrate nothing. See
+// ./verify-saved-sketch-availability.ts for the actual risk surface on
+// this model (rows whose blob is missing and whose sketchStorageKey-based
+// fallback file may not exist on local disk).
 const FIELD_SPECS: FieldSpec[] = [
   { model: 'outfitRequest', idField: 'id', urlField: 'anchorImageUrl' },
-  { model: 'tierResult', idField: 'id', urlField: 'sketchImageUrl', blobField: 'sketchImageData' },
   { model: 'closetItem', idField: 'id', urlField: 'uploadedImageUrl' },
   { model: 'closetItem', idField: 'id', urlField: 'sketchImageUrl', blobField: 'sketchImageData' },
   { model: 'closetSketchJob', idField: 'id', urlField: 'sketchImageUrl', blobField: 'sketchImageData' },

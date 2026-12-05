@@ -242,3 +242,57 @@ locally-loaded tag instead of a `ghcr.io/...` reference.
    but **must be checked against the source Supabase Cloud project's own
    Auth version** before the real data migration (§6's step 1) — restoring
    a newer `auth` schema into an older GoTrue breaks it.
+
+## 8. Found post-cutover (2026-12-05): saved-outfit/week-plan sketches partially broken
+
+After the production app was pointed at the self-hosted stack, some
+Favourites/Week-plan sketches rendered "Sketch unavailable" while others
+displayed fine — these same outfits displayed correctly on Render/Supabase
+Cloud immediately before the cutover.
+
+**Root cause**: saved outfits and week-plan entries never render from
+their stored `recommendation.sketchImageUrl`. The frontend
+(`lib/saved-outfits-storage.ts`, `lib/week-plan-storage.ts`) rebuilds each
+sketch's URI at load time as `${apiBaseUrl}/outfits/{requestId}/sketch/{tier}`
+using the app's *current* API base — a live route
+(`backend/src/modules/outfits/outfits.routes.ts`) that looks up
+`OutfitResult` by `requestId`, then `TierResult` by `(outfitResultId,
+tier)`, and serves bytes from `TierResult.sketchImageData` (a DB blob) if
+present, else 302-redirects to `/media/<sketchStorageKey>` with no further
+fallback. So whether a saved outfit's sketch renders depends entirely on
+whether that row's data made it into this environment's Postgres intact —
+**this is a data-migration-completeness question, not an application
+bug**. (Separately, `migrate-images-to-local-disk.ts`'s `tierResult` field
+spec was dead code — `TierResult.sketchImageUrl` is never `/media/`-shaped,
+so that entry matched zero rows and has been removed; it was never the
+mechanism this route depends on anyway.)
+
+**Diagnostic, read-only, safe to run directly against prod**:
+`backend/scripts/verify-saved-sketch-availability.ts`. Scans every
+non-deleted `SavedOutfitSync`/`WeekPlanSync` row, resolves its
+`OutfitResult`/`TierResult`, and reports exactly how many are healthy
+(blob present), at-risk (blob missing, depends on a local-disk file that
+may not exist), or broken (missing row entirely, or no blob and no
+storage key). Run it the same way `migrate-remaining-images.ts` is run
+(§6) — copy into the running `vesture-api` container and `docker exec`
+with `DATABASE_URL` already in its environment, or run it externally with
+`DATABASE_URL` read from the env file:
+```bash
+docker cp backend/scripts/verify-saved-sketch-availability.ts vesture-prod-vesture-api-1:/app/scripts/
+docker exec vesture-prod-vesture-api-1 /app/node_modules/.bin/tsx /app/scripts/verify-saved-sketch-availability.ts
+```
+Its output (counts + sample `requestId`s per category) will show whether
+this is isolated to specific rows (partial/stale `pg_dump` snapshot — most
+likely, since this worked on Supabase Cloud moments before cutover) or
+systemic (restore didn't complete for `TierResult`/`OutfitResult` at all).
+Whichever it is, the fix is re-running or completing the official data
+migration (§6) against a **current** Supabase Cloud snapshot for the
+affected rows — not a code change. If some rows are genuinely gone from
+Supabase Cloud too (unlikely given they worked pre-cutover, but possible),
+recovering them would need `migrate-remaining-images.ts`-style HTTP
+recovery from Render before Render is ever decommissioned.
+
+**Immediate mitigation available**: the production app's `.env` is
+untouched; Render/Supabase Cloud remain fully live, so the mobile app can
+be rebuilt pointed back at them (`npm run deploy` with no env overrides)
+at any time while this is investigated.
