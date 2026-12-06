@@ -1,13 +1,13 @@
 import { Redirect, router, Tabs } from 'expo-router';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Animated, Easing, Image, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MoreBottomSheet } from '@/components/more/more-bottom-sheet';
 import { AppIcon } from '@/components/ui/app-icon';
 import { BrandSplash } from '@/components/ui/brand-splash';
 import { AppText } from '@/components/ui/app-text';
-import { HOME_HEADER_LOGO_RECT_CONSTANTS } from '@/app/(app)/home-header-logo-constants';
+import { HOME_HEADER_WORDMARK_CONSTANTS, SPLASH_WORDMARK_SIZE } from '@/app/(app)/home-header-logo-constants';
 import { spacing, theme as staticTheme } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/contexts/theme-context';
@@ -21,10 +21,6 @@ import { useLogout } from './useLogout';
 // network shouldn't be able to trap the user on the splash screen forever.
 const HOME_READY_TIMEOUT_MS = 8000;
 const SPLASH_FADE_OUT_MS = 900;
-// The splash logo's own box: BrandSplash centers it (height 220, capped at
-// maxWidth 220) in the middle of the screen.
-const SPLASH_LOGO_SIZE = 220;
-const SPLASH_LOGO_HORIZONTAL_PADDING = spacing.xl;
 
 const TAB_ICON_SIZE = 22;
 
@@ -95,20 +91,21 @@ export default function AppTabsLayout() {
   // landing spot always exactly matches HomeScreen's actual header layout by
   // construction — a cross-component runtime measurement here previously
   // landed the animation in the wrong place.
-  const splashLogoSize = Math.min(SPLASH_LOGO_SIZE, windowWidth - SPLASH_LOGO_HORIZONTAL_PADDING * 2);
-  const splashLogoRect = {
-    x: (windowWidth - splashLogoSize) / 2,
-    y: (windowHeight - splashLogoSize) / 2,
-    width: splashLogoSize,
-    height: splashLogoSize,
-  };
-  const homeLogoRect = {
-    x: (windowWidth - HOME_HEADER_LOGO_RECT_CONSTANTS.width) / 2,
-    y: insets.top + HOME_HEADER_LOGO_RECT_CONSTANTS.topPadding
-      + (HOME_HEADER_LOGO_RECT_CONSTANTS.rowHeight - HOME_HEADER_LOGO_RECT_CONSTANTS.height) / 2,
-    width: HOME_HEADER_LOGO_RECT_CONSTANTS.width,
-    height: HOME_HEADER_LOGO_RECT_CONSTANTS.height,
-  };
+  //
+  // Text-based (not an image rect) since the Wordmark component replaced
+  // the old gold crest logo.png -- both the splash and the Home header
+  // center the wordmark horizontally within a symmetrically-padded full-
+  // width container, so the horizontal center is windowWidth/2 at BOTH
+  // endpoints and needs no interpolation at all. Only fontSize and the
+  // vertical center move; "box height" below is a generous line-height
+  // allowance so the animated container can vertically center the text
+  // via flexbox rather than computing glyph metrics by hand.
+  const splashCenterY = windowHeight / 2;
+  const splashBoxHeight = SPLASH_WORDMARK_SIZE * 1.4;
+  const splashTop = splashCenterY - splashBoxHeight / 2;
+  const homeCenterY = insets.top + HOME_HEADER_WORDMARK_CONSTANTS.topPadding + HOME_HEADER_WORDMARK_CONSTANTS.rowHeight / 2;
+  const homeBoxHeight = HOME_HEADER_WORDMARK_CONSTANTS.fontSize * 1.4;
+  const homeTop = homeCenterY - homeBoxHeight / 2;
 
   useEffect(() => {
     if (!user) {
@@ -322,12 +319,22 @@ export default function AppTabsLayout() {
           pointerEvents="none"
           style={{
             position: 'absolute',
-            left: shrinkProgress.interpolate({ inputRange: [0, 1], outputRange: [splashLogoRect.x, homeLogoRect.x] }),
-            top: shrinkProgress.interpolate({ inputRange: [0, 1], outputRange: [splashLogoRect.y, homeLogoRect.y] }),
-            width: shrinkProgress.interpolate({ inputRange: [0, 1], outputRange: [splashLogoRect.width, homeLogoRect.width] }),
-            height: shrinkProgress.interpolate({ inputRange: [0, 1], outputRange: [splashLogoRect.height, homeLogoRect.height] }),
+            left: 0,
+            right: 0,
+            alignItems: 'center',
+            justifyContent: 'center',
+            top: shrinkProgress.interpolate({ inputRange: [0, 1], outputRange: [splashTop, homeTop] }),
+            height: shrinkProgress.interpolate({ inputRange: [0, 1], outputRange: [splashBoxHeight, homeBoxHeight] }),
           }}>
-          <Image fadeDuration={0} source={require('../../logo.png')} style={{ height: '100%', resizeMode: 'contain', width: '100%' }} />
+          <Animated.Text
+            style={{
+              color: theme.colors.text,
+              fontFamily: staticTheme.fonts.sans,
+              fontWeight: '500',
+              fontSize: shrinkProgress.interpolate({ inputRange: [0, 1], outputRange: [SPLASH_WORDMARK_SIZE, HOME_HEADER_WORDMARK_CONSTANTS.fontSize] }),
+            }}>
+            vesture.
+          </Animated.Text>
         </Animated.View>
       ) : null}
     </View>

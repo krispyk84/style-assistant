@@ -1,13 +1,15 @@
-import { Image, View } from 'react-native';
+import { View } from 'react-native';
 import { useEffect, useState } from 'react';
 
 import { spacing, theme } from '@/constants/theme';
 import { AppText } from '@/components/ui/app-text';
+import { Wordmark } from '@/components/ui/wordmark';
+import { SPLASH_WORDMARK_SIZE } from '@/app/(app)/home-header-logo-constants';
 
 type BrandSplashProps = {
   subtitle?: string;
   messages?: string[];
-  /** Hides this instance's own logo — used once the root layout's shrink-transition overlay logo has taken over, so there's no doubled logo. */
+  /** Hides this instance's own wordmark — used once the root layout's shrink-transition overlay wordmark has taken over, so there's no doubled wordmark. */
   hideLogo?: boolean;
 };
 
@@ -36,17 +38,9 @@ export function BrandSplash({ subtitle, messages, hideLogo }: BrandSplashProps) 
         justifyContent: 'center',
         paddingHorizontal: spacing.xl,
       }}>
-      {/* Logo centered on its own — text is out of flow so it cannot shift the logo. */}
-      <View style={{ height: 220, maxWidth: 220, opacity: hideLogo ? 0 : 1, width: '100%' }}>
-        <Image
-          fadeDuration={0}
-          source={require('../../logo.png')}
-          style={{
-            height: '100%',
-            resizeMode: 'contain',
-            width: '100%',
-          }}
-        />
+      {/* Wordmark centered on its own — subtitle text below is out of flow so it cannot shift it. */}
+      <View style={{ opacity: hideLogo ? 0 : 1 }}>
+        <Wordmark size={SPLASH_WORDMARK_SIZE} />
       </View>
       {activeSubtitle ? (
         <View

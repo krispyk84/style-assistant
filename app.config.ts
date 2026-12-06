@@ -94,14 +94,21 @@ const config: ExpoConfig = {
     [
       'expo-splash-screen',
       {
-        image: './logo.png',
-        // Matches BrandSplash's rendered logo size exactly (height:220,
-        // maxWidth:220, same 990:415 source aspect ratio resolves to an
-        // effective 220-wide render) and the app's real background colour
-        // (theme.colors.background) — any mismatch between the native
-        // launch splash and the JS BrandSplash it hands off to shows up as
-        // a visible pop/flicker at that handoff instant.
-        imageWidth: 220,
+        // Generated wordmark asset (domain/ai-prompts doesn't apply here --
+        // see the repo-root generation script this was produced with:
+        // Helvetica Neue Medium "vesture.", rendered at 3x for retina
+        // crispness) -- the native OS-level launch screen can't render the
+        // Wordmark component directly (it draws before any JS loads), so
+        // this is the one place the wordmark still needs a static image.
+        image: './assets/images/splash-wordmark.png',
+        // imageWidth chosen so the rendered text width matches BrandSplash's
+        // live Wordmark at SPLASH_WORDMARK_SIZE (32) as closely as possible
+        // (944x372 source, text occupies ~74.6% of that canvas width,
+        // "vesture." at fontSize 32 measures ~117pt wide -> 117 / 0.746) --
+        // any mismatch between the native launch splash and the JS
+        // BrandSplash it hands off to shows up as a visible pop/flicker at
+        // that handoff instant.
+        imageWidth: 157,
         resizeMode: 'contain',
         backgroundColor: '#FFFFFF',
       },
