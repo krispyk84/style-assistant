@@ -39,8 +39,7 @@ export function OnboardingStepGender({ selected, onSelect }: Props) {
         <AppText
           style={{
             color: selected === 'non-binary' ? theme.colors.accent : theme.colors.subtleText,
-            fontFamily: theme.fonts.sans,
-            fontWeight: selected === 'non-binary' ? '600' : '400',
+            fontFamily: selected === 'non-binary' ? theme.fonts.sansMedium : theme.fonts.sans,
             fontSize: 14,
             textDecorationLine: 'underline',
           }}>

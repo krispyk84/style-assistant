@@ -1,5 +1,7 @@
 import type { Theme } from '@react-navigation/native';
 
+import { FONTS, fontFamilies } from './theme';
+
 export type AppTheme = {
   dark: boolean;
   colors: {
@@ -16,6 +18,8 @@ export type AppTheme = {
     danger: string;
     dangerSurface: string;
     overlay: string;
+    /** Swiss Vermilion -- Vesture's one signature brand color (DESIGN.md's "Signature accent color" section). A punctuation mark, not a theme: the wordmark's final period and a small number of deliberate functional accents (active filter underline, today's date). Never a background/surface/button fill, and never confused with `danger` (semantic error color) despite both being in the red family. */
+    brandAccent: string;
   };
   fonts: {
     sans: string;
@@ -24,30 +28,24 @@ export type AppTheme = {
   };
 };
 
-// Native iOS system font ('System' is React Native's special-cased alias
-// for San Francisco on iOS / Roboto on Android) -- see DESIGN.md "Why no
-// custom typeface" for the rationale. `serif` is kept as a key (not
-// removed) only because AppTheme/buildNavTheme's shape is consumed in a
-// few places expecting it to exist -- it now points at the same system
-// font as everything else, not a distinct display face. Weight is carried
-// by a separate `fontWeight` style property wherever these are used
-// (React Native has no way to bake weight into the 'System' family string
-// itself) -- see components/ui/app-text.tsx's variantStyles for the
-// canonical weight pairing per token.
-const FONTS = {
-  sans: 'System',
-  sansMedium: 'System',
-  serif: 'System',
-} as const;
+// Switzer -- see constants/theme.ts for the full rationale and the
+// per-weight `fontFamilies` tokens new code should prefer. This triad is
+// re-exported through AppTheme/buildNavTheme for the ~170 existing call
+// sites that read `theme.fonts.sans` / `sansMedium` / `serif` via
+// useTheme() rather than the static import.
+export { FONTS };
 
 // Vesture Editorial Redesign -- see DESIGN.md. Monochromatic chrome by
 // design: `accent` is intentionally equal to `text` (near-black / near-
 // white), not a brand color -- every "accent" surface in the app (active
-// tab, primary button fill, links) becomes a neutral ink color rather
-// than a color statement. The only remaining color in the interface is
-// `danger` (semantic, errors/destructive actions only) and whatever real
-// photography/garment color appears in content -- the chrome itself
-// carries none.
+// tab, primary button fill, links) stays a neutral ink color, never a
+// color statement. `danger` is the semantic exception (errors/destructive
+// actions only). `brandAccent` (Swiss Vermilion) is a second, deliberately
+// separate exception -- Vesture's signature color, reserved for the
+// wordmark's period and a handful of precise functional accents, never
+// for chrome, buttons, or backgrounds. The chosen dark-mode value is a
+// touch lighter/warmer than the light-mode value for contrast against a
+// near-black background, following the same light/dark `danger` pattern.
 
 export const lightTheme: AppTheme = {
   dark: false,
@@ -65,6 +63,7 @@ export const lightTheme: AppTheme = {
     danger: '#FF3B30',
     dangerSurface: '#FFF1F0',
     overlay: 'rgba(0, 0, 0, 0.5)',
+    brandAccent: '#C83B32',
   },
   fonts: FONTS,
 };
@@ -85,6 +84,10 @@ export const darkTheme: AppTheme = {
     danger: '#FF453A',
     dangerSurface: '#3A1210',
     overlay: 'rgba(0, 0, 0, 0.7)',
+    // Lightened ~8% over the light-mode value -- #C83B32 at full saturation
+    // reads slightly muddy against a near-black background; this keeps the
+    // same hue/character while clearing a comfortable contrast margin.
+    brandAccent: '#D9534A',
   },
   fonts: FONTS,
 };
@@ -102,9 +105,9 @@ export function buildNavTheme(appTheme: AppTheme): Theme {
     },
     fonts: {
       regular: { fontFamily: FONTS.sans, fontWeight: '400' },
-      medium: { fontFamily: FONTS.sansMedium, fontWeight: '500' },
+      medium: { fontFamily: fontFamilies.medium, fontWeight: '500' },
       bold: { fontFamily: FONTS.sansMedium, fontWeight: '600' },
-      heavy: { fontFamily: FONTS.serif, fontWeight: '700' },
+      heavy: { fontFamily: fontFamilies.bold, fontWeight: '700' },
     },
   };
 }

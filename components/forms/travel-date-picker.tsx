@@ -208,8 +208,7 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
             style={{
               fontSize: 13,
               color: textColor,
-              fontFamily: theme.fonts.sans,
-              fontWeight: isSelected ? '600' : '400',
+              fontFamily: isSelected ? theme.fonts.sansMedium : theme.fonts.sans,
             }}>
             {day}
           </AppText>
@@ -253,8 +252,7 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
         <AppText
           style={{
             color: dep ? theme.colors.text : theme.colors.subtleText,
-            fontFamily: theme.fonts.sans,
-            fontWeight: dep ? '600' : '400',
+            fontFamily: dep ? theme.fonts.sansMedium : theme.fonts.sans,
             fontSize: 14,
           }}>
           {dep ? formatDisplayDate(dep) : 'Select dates'}

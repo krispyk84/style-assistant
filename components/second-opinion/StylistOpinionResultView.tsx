@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 
 import { AppText } from '@/components/ui/app-text';
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { spacing, theme } from '@/constants/theme';
+import { fontFamilies, spacing, theme } from '@/constants/theme';
 import { STYLISTS } from '@/lib/stylists';
 import type { SecondOpinionResponse } from '@/types/api';
 
@@ -52,7 +52,7 @@ export function StylistOpinionResultView({ result, onReset }: StylistOpinionResu
           borderWidth: 1,
           padding: spacing.md,
         }}>
-        <AppText tone="muted" style={{ fontStyle: 'italic', lineHeight: 24 }}>
+        <AppText tone="muted" style={{ fontFamily: fontFamilies.italic, lineHeight: 24 }}>
           &quot;{result.perspective}&quot;
         </AppText>
       </View>

@@ -5,6 +5,7 @@ import { AppText } from '@/components/ui/app-text';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { formatTemperatureRange } from '@/lib/temperature-format';
+import { getLocalDayKey } from '@/lib/week-plan-storage';
 import type { WeekForecastDay } from '@/services/weather/current-weather-service';
 import type { TemperatureUnit } from '@/types/profile';
 
@@ -28,9 +29,19 @@ function parseDayKey(dayKey: string): Date {
 export function WeekDateColumn({ dayKey }: { dayKey: string }) {
   const { theme } = useTheme();
   const date = parseDayKey(dayKey);
+  // Swiss Vermilion's one Week-screen application (DESIGN.md's "Signature
+  // accent color" section) -- today's date number only, nothing else in
+  // the row. A precise functional marker, not a themed day.
+  const isToday = dayKey === getLocalDayKey(new Date());
   return (
     <View style={{ alignItems: 'center', width: DATE_COLUMN_WIDTH }}>
-      <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 20, lineHeight: 24 }}>
+      <AppText
+        style={{
+          color: isToday ? theme.colors.brandAccent : theme.colors.text,
+          fontFamily: theme.fonts.sansMedium,
+          fontSize: 20,
+          lineHeight: 24,
+        }}>
         {date.getDate()}
       </AppText>
       <AppText tone="muted" style={{ fontSize: 12 }}>

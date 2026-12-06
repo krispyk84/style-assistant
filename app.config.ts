@@ -46,6 +46,19 @@ const config: ExpoConfig = {
     'expo-router',
     'expo-sqlite',
     'expo-secure-store',
+    [
+      'expo-font',
+      {
+        fonts: [
+          './assets/fonts/switzer/Switzer-Light.otf',
+          './assets/fonts/switzer/Switzer-Regular.otf',
+          './assets/fonts/switzer/Switzer-Italic.otf',
+          './assets/fonts/switzer/Switzer-Medium.otf',
+          './assets/fonts/switzer/Switzer-Semibold.otf',
+          './assets/fonts/switzer/Switzer-Bold.otf',
+        ],
+      },
+    ],
     '@react-native-firebase/app',
     '@react-native-firebase/crashlytics',
     'expo-apple-authentication',

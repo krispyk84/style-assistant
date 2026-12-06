@@ -7,7 +7,7 @@ import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, View
 
 import { AppText } from '@/components/ui/app-text';
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { spacing, theme } from '@/constants/theme';
+import { fontFamilies, spacing, theme } from '@/constants/theme';
 import { STYLISTS, type StylistId } from '@/lib/stylists';
 import { closetService } from '@/services/closet';
 import type { useHelpMePick } from './useHelpMePick';
@@ -420,7 +420,7 @@ function ResultCard({ result, onUseItem, onPickAgain, onClose }: ResultCardProps
         )}
         <View style={{ gap: spacing.xs, padding: spacing.md }}>
           <AppText variant="sectionTitle">{result.itemTitle}</AppText>
-          <AppText tone="muted" style={{ fontSize: 13, fontStyle: 'italic' }}>&ldquo;{result.reason}&rdquo;</AppText>
+          <AppText tone="muted" style={{ fontSize: 13, fontFamily: fontFamilies.italic }}>&ldquo;{result.reason}&rdquo;</AppText>
         </View>
       </View>
 

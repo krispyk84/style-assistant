@@ -105,8 +105,7 @@ export function WeatherForecastModal({ visible, onClose }: WeatherForecastModalP
                 style={{
                   flex: 1,
                   fontSize: 15,
-                  fontFamily: theme.fonts.sans,
-                  fontWeight: index === 0 ? '600' : '400',
+                  fontFamily: index === 0 ? theme.fonts.sansMedium : theme.fonts.sans,
                 }}>
                 {formatDayKey(day.dayKey, index)}
               </AppText>

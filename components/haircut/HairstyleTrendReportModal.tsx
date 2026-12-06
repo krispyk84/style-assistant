@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing, theme } from '@/constants/theme';
+import { fontFamilies, spacing, theme } from '@/constants/theme';
 import type { HaircutTrendStyle } from '@/types/api';
 
 type HairstyleTrendReportModalProps = {
@@ -61,7 +61,7 @@ export function HairstyleTrendReportModal({ visible, isLoading, isGenerating, st
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ gap: spacing.md, padding: spacing.lg, paddingBottom: insets.bottom + spacing.xl }}>
             {isStale ? (
-              <AppText tone="subtle" style={{ fontSize: 12, fontStyle: 'italic' }}>
+              <AppText tone="subtle" style={{ fontSize: 12, fontFamily: fontFamilies.italic }}>
                 Showing last season&apos;s report while this season&apos;s is being refreshed.
               </AppText>
             ) : null}

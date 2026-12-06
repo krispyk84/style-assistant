@@ -6,7 +6,7 @@ import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, View
 
 import { AppText } from '@/components/ui/app-text';
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { spacing, theme } from '@/constants/theme';
+import { fontFamilies, spacing, theme } from '@/constants/theme';
 import { STYLISTS } from '@/lib/stylists';
 import type { ClosetAnalyseRecommendation, ClosetAnalyseStylist } from '@/types/api';
 import type { useClosetAnalyzer } from './useClosetAnalyzer';
@@ -390,7 +390,7 @@ function StylistSection({ stylistId, data }: StylistSectionProps) {
 
       {/* Recommendations */}
       {!data.has_recommendations ? (
-        <AppText style={{ fontSize: 13, fontStyle: 'italic', color: theme.colors.mutedText }}>
+        <AppText style={{ fontSize: 13, fontFamily: fontFamilies.italic, color: theme.colors.mutedText }}>
           &ldquo;{data.no_gap_message}&rdquo;
         </AppText>
       ) : (
@@ -417,7 +417,7 @@ function StylistNote({ eyebrow, body }: { eyebrow: string; body: string }) {
         style={{ color: theme.colors.mutedText, fontSize: 10, letterSpacing: 1.2 }}>
         {eyebrow}
       </AppText>
-      <AppText style={{ color: theme.colors.text, fontSize: 13, fontStyle: 'italic', lineHeight: 19 }}>
+      <AppText style={{ color: theme.colors.text, fontSize: 13, fontFamily: fontFamilies.italic, lineHeight: 19 }}>
         &ldquo;{body}&rdquo;
       </AppText>
     </View>
@@ -443,7 +443,7 @@ function RecommendationCard({ index, rec }: { index: number; rec: ClosetAnalyseR
         </AppText>
         <AppText variant="sectionTitle" style={{ flex: 1, textTransform: 'capitalize' }}>{rec.piece_name}</AppText>
       </View>
-      <AppText style={{ fontSize: 13, fontStyle: 'italic', color: theme.colors.mutedText }}>
+      <AppText style={{ fontSize: 13, fontFamily: fontFamilies.italic, color: theme.colors.mutedText }}>
         &ldquo;{rec.reason}&rdquo;
       </AppText>
       {rec.versatility_tags.length > 0 ? (

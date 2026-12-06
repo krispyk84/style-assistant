@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { FullscreenNavArrows } from '@/components/ui/fullscreen-nav-arrows';
-import { spacing, theme } from '@/constants/theme';
+import { fontFamilies, spacing, theme } from '@/constants/theme';
 import { hapticThumbsClear, hapticThumbsDown, hapticThumbsUp } from '@/lib/haptics';
 import { formatTierLabel } from '@/lib/outfit-utils';
 import type { SeasonalColorEntry, SeasonalTrendReportEntry, TrendFeedbackValue } from '@/types/api';
@@ -142,7 +142,7 @@ export function FashionTrendReportModal({
               onSelectSketch={(name) => setFullscreenItem({ kind: 'color', name })}
             />
             {isStale ? (
-              <AppText tone="subtle" style={{ fontSize: 12, fontStyle: 'italic' }}>
+              <AppText tone="subtle" style={{ fontSize: 12, fontFamily: fontFamilies.italic }}>
                 Showing last season&apos;s report while this season&apos;s is being refreshed.
               </AppText>
             ) : null}

@@ -10,6 +10,7 @@ import { ToastProvider } from '@/components/ui/toast-provider';
 import { AuthProvider } from '@/contexts/auth-context';
 import { AppThemeProvider, useTheme } from '@/contexts/theme-context';
 import { buildNavTheme } from '@/constants/themes';
+import { fontFamilies } from '@/constants/theme';
 import { AppSessionProvider } from '@/contexts/app-session-provider';
 import { useAppSession } from '@/hooks/use-app-session';
 import { ScreenTracker } from '@/lib/analytics';
@@ -83,7 +84,7 @@ function AppNavigation() {
           headerStyle: { backgroundColor: navTheme.colors.background },
           headerTintColor: navTheme.colors.text,
           headerTitleStyle: {
-            fontFamily: 'AvenirNext-DemiBold',
+            fontFamily: fontFamilies.semibold,
             fontSize: 16,
           },
         }}>

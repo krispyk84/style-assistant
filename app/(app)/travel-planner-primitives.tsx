@@ -85,8 +85,7 @@ export function ChipGrid({ options, values, onChange, onAddCustom }: ChipGridPro
             <AppText
               style={{
                 color: active ? theme.colors.inverseText : theme.colors.subtleText,
-                fontFamily: theme.fonts.sans,
-                fontWeight: active ? '600' : '400',
+                fontFamily: active ? theme.fonts.sansMedium : theme.fonts.sans,
                 fontSize: 13,
               }}>
               {opt}

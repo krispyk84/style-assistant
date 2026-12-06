@@ -2,7 +2,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { radius, spacing, theme } from '@/constants/theme';
+import { radius, spacing, theme, typography } from '@/constants/theme';
 
 // ── OptionalItemRow ───────────────────────────────────────────────────────────
 
@@ -79,7 +79,7 @@ export function ActionPill({ label, icon, onPress, disabled = false, loading = f
       ) : icon ? (
         <AppIcon color={theme.colors.text} name={icon} size={16} />
       ) : null}
-      <AppText style={loading ? { color: theme.colors.accent } : undefined}>{label}</AppText>
+      <AppText style={[typography.button, loading ? { color: theme.colors.accent } : undefined]}>{label}</AppText>
     </Pressable>
   );
 }

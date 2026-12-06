@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing, theme } from '@/constants/theme';
+import { fontFamilies, spacing, theme } from '@/constants/theme';
 import type { ClosetGeneratedOutfit } from '@/types/api';
 import type { ClosetItem } from '@/types/closet';
 import { CLOSET_SILHOUETTE_OPTIONS } from '@/types/closet';
@@ -49,7 +49,7 @@ export function ClosetOutfitDetailModal({ visible, outfit, onClose }: ClosetOutf
           <View style={{ flex: 1, gap: 2 }}>
             <AppText variant="sectionTitle">{outfit?.title}</AppText>
             {outfit?.whyItWorks ? (
-              <AppText tone="muted" style={{ fontSize: 13, fontStyle: 'italic' }}>{outfit.whyItWorks}</AppText>
+              <AppText tone="muted" style={{ fontSize: 13, fontFamily: fontFamilies.italic }}>{outfit.whyItWorks}</AppText>
             ) : null}
           </View>
           <Pressable hitSlop={12} onPress={onClose}>

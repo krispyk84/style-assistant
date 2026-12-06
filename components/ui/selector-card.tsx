@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react';
 import { Image, type ImageSourcePropType, Pressable, View } from 'react-native';
 
-import { spacing, theme } from '@/constants/theme';
+import { fontFamilies, spacing, theme } from '@/constants/theme';
 import { AppText } from '@/components/ui/app-text';
 
 type SelectorCardProps = {
@@ -59,8 +59,7 @@ export function SelectorCard({
         <AppText
           style={{
             color: selected ? theme.colors.accent : theme.colors.text,
-            fontFamily: theme.fonts.sans,
-            fontWeight: selected ? '600' : '400',
+            fontFamily: selected ? theme.fonts.sansMedium : theme.fonts.sans,
             fontSize: 13,
             textAlign: 'center',
             textTransform: 'capitalize',
@@ -77,7 +76,7 @@ function DefaultPlaceholder({ label }: { label: string }) {
     <AppText
       style={{
         color: theme.colors.subtleText,
-        fontFamily: theme.fonts.serif, fontWeight: '700',
+        fontFamily: fontFamilies.bold,
         fontSize: 36,
         opacity: 0.4,
         textTransform: 'uppercase',

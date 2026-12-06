@@ -10,7 +10,7 @@ import { useFocusEffect } from 'expo-router';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
-import { spacing, theme as staticTheme } from '@/constants/theme';
+import { fontFamilies, spacing, theme as staticTheme } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { wardrobeScoreService } from '@/services/wardrobe-score';
 import type {
@@ -271,7 +271,7 @@ function TrendRelevanceCard({ data }: { data: TrendRelevanceScore }) {
       )}
 
       {data.styleGuidesSummary && (
-        <AppText style={{ fontSize: 13, lineHeight: 19, color: theme.colors.mutedText, fontStyle: 'italic' }}>
+        <AppText style={{ fontSize: 13, lineHeight: 19, color: theme.colors.mutedText, fontFamily: fontFamilies.italic }}>
           &quot;{data.styleGuidesSummary}&quot;
         </AppText>
       )}

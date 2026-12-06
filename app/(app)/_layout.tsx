@@ -1,6 +1,6 @@
 import { Redirect, router, Tabs } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Animated, Easing, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CreateSheet } from '@/components/create/CreateSheet';
@@ -11,7 +11,7 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { BrandSplash } from '@/components/ui/brand-splash';
 import { AppText } from '@/components/ui/app-text';
 import { HOME_HEADER_WORDMARK_CONSTANTS, SPLASH_WORDMARK_SIZE } from '@/app/(app)/home-header-logo-constants';
-import { radius, spacing, theme as staticTheme } from '@/constants/theme';
+import { fontFamilies, radius, spacing, theme as staticTheme, typography } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/contexts/theme-context';
 import { useAppSession } from '@/hooks/use-app-session';
@@ -225,10 +225,7 @@ export default function AppTabsLayout() {
             paddingBottom: 20,
             paddingTop: 8,
           },
-          tabBarLabelStyle: {
-            fontFamily: staticTheme.fonts.sansMedium,
-            fontSize: 11,
-          },
+          tabBarLabelStyle: typography.navigation,
           sceneStyle: {
             backgroundColor: theme.colors.background,
           },
@@ -375,11 +372,11 @@ export default function AppTabsLayout() {
           <Animated.Text
             style={{
               color: theme.colors.text,
-              fontFamily: staticTheme.fonts.sans,
-              fontWeight: '500',
+              fontFamily: fontFamilies.medium,
               fontSize: shrinkProgress.interpolate({ inputRange: [0, 1], outputRange: [SPLASH_WORDMARK_SIZE, HOME_HEADER_WORDMARK_CONSTANTS.fontSize] }),
             }}>
-            vesture.
+            vesture
+            <Text style={{ color: theme.colors.brandAccent }}>.</Text>
           </Animated.Text>
         </Animated.View>
       ) : null}

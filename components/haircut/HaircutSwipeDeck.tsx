@@ -3,7 +3,7 @@ import { Dimensions, View } from 'react-native';
 import Swiper from 'react-native-deck-swiper';
 
 import { AppText } from '@/components/ui/app-text';
-import { spacing, theme } from '@/constants/theme';
+import { fontFamilies, spacing, theme } from '@/constants/theme';
 import { hapticSwipeDiscard, hapticSwipeLike } from '@/lib/haptics';
 import type { HaircutOption } from '@/types/api';
 
@@ -83,11 +83,11 @@ export function HaircutSwipeDeck({ options, onSwipedRight, onSwipedLeft, onSwipe
         overlayLabels={{
           left: {
             title: 'PASS',
-            style: { label: { color: theme.colors.danger, fontSize: 26, fontWeight: '700' }, wrapper: { alignItems: 'flex-end', justifyContent: 'flex-start', marginTop: 30, marginLeft: -30 } },
+            style: { label: { color: theme.colors.danger, fontFamily: fontFamilies.bold, fontSize: 26 }, wrapper: { alignItems: 'flex-end', justifyContent: 'flex-start', marginTop: 30, marginLeft: -30 } },
           },
           right: {
             title: 'LIKE',
-            style: { label: { color: theme.colors.accent, fontSize: 26, fontWeight: '700' }, wrapper: { alignItems: 'flex-start', justifyContent: 'flex-start', marginTop: 30, marginLeft: 30 } },
+            style: { label: { color: theme.colors.accent, fontFamily: fontFamilies.bold, fontSize: 26 }, wrapper: { alignItems: 'flex-start', justifyContent: 'flex-start', marginTop: 30, marginLeft: 30 } },
           },
         }}
       />

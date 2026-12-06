@@ -94,8 +94,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, d
               numberOfLines={1}
               style={{
                 color: isActive ? theme.colors.text : theme.colors.subtleText,
-                fontFamily: theme.fonts.sans,
-                fontWeight: isActive ? '600' : '400',
+                fontFamily: isActive ? theme.fonts.sansMedium : theme.fonts.sans,
                 fontSize: 14,
               }}>
               {displayLabels?.[option] ?? option.replaceAll('-', ' ')}

@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing, theme } from '@/constants/theme';
+import { fontFamilies, spacing, theme } from '@/constants/theme';
 import { TIMER_OPTIONS, useCameraCapture } from './useCameraCapture';
 
 export default function CameraCaptureScreen() {
@@ -90,7 +90,7 @@ export default function CameraCaptureScreen() {
           <Text
             style={{
               color: '#FFFFFF',
-              fontFamily: 'AvenirNext-DemiBold',
+              fontFamily: fontFamilies.semibold,
               fontSize: 120,
               lineHeight: 140,
               textAlign: 'center',

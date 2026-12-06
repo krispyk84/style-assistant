@@ -9,7 +9,7 @@ import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState, extendedFashionLoadingMessages } from '@/components/ui/loading-state';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
-import { spacing, theme } from '@/constants/theme';
+import { fontFamilies, spacing, theme } from '@/constants/theme';
 import { getShareDiagnostics } from '@/lib/share-handoff';
 import { STYLISTS, type StylistId } from '@/lib/stylists';
 import type {
@@ -454,7 +454,7 @@ function StylistTakeCard({ stylistId, body }: { stylistId: StylistId; body: stri
           <AppText tone="muted" style={{ fontSize: 11 }}>{stylist.title}</AppText>
         </View>
       </View>
-      <AppText style={{ color: theme.colors.text, fontSize: 14, fontStyle: 'italic', lineHeight: 21 }}>
+      <AppText style={{ color: theme.colors.text, fontSize: 14, fontFamily: fontFamilies.italic, lineHeight: 21 }}>
         &ldquo;{body}&rdquo;
       </AppText>
     </View>

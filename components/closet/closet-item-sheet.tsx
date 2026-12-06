@@ -212,7 +212,7 @@ export function ClosetItemSheet({
                   <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>
                     Match Confidence Score
                   </AppText>
-                  <AppText style={{ color: theme.colors.text, fontSize: 13, fontWeight: '600' }}>
+                  <AppText style={{ color: theme.colors.text, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
                     {confidencePercent}%
                   </AppText>
                 </View>

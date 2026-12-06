@@ -17,9 +17,21 @@ Reject, on sight:
 
 This is a **living document**: as each screen is actually rebuilt under this direction, its own entry goes in [Component patterns](#component-patterns) and [Screen status](#screen-status) below — this file documents what's true, not what's aspired to.
 
-## Why no custom typeface
+Two deliberate identity elements sit on top of the monochromatic foundation: **Switzer** (see [Typeface](#typeface)) as the one typographic voice everywhere, and **Swiss Vermilion** (see [Signature accent color](#signature-accent-color)) as a single, precisely-restrained brand color — approximately 2% of the interface, never a theme.
 
-Vesture uses the native system font (San Francisco on iOS) everywhere, including display text — a deliberate identity choice, not an oversight. A bespoke serif/sans pairing (the old "NewFit" AvenirNext+Didot combination) works against "native iOS simplicity." The `vesture.` wordmark (lowercase, trailing period, System font at a controlled weight/tracking — see [Wordmark](#wordmark)) is the one place brand identity lives outside body/heading text.
+## Typeface
+
+Vesture's typeface is **Switzer** — a contemporary Swiss grotesk from Fontshare (Indian Type Foundry), used everywhere: display text, body copy, buttons, navigation, the wordmark. This replaced the native system font (the previous direction, "native iOS simplicity" via San Francisco everywhere) once typography became a deliberate identity lever in its own right — Switzer's architectural precision and restraint reinforce the same Swiss-editorial direction the system font pass started, just with a real, ownable voice instead of borrowing the platform's.
+
+**Source and license**: [Fontshare](https://www.fontshare.com/fonts/switzer), ITF Free Font License (FFL) v2.0 — free for personal and commercial use, including embedding in mobile applications, no attribution required. The original font files and the full license text are retained in `assets/fonts/switzer/` (see that directory's own `README.md`) — never delete or re-license them without reading FFL v2.0 first.
+
+**Bundled weights** (static files, not the variable font — static is predictable and simpler for React Native's `fontFamily`-per-weight model): Light, Regular, Italic, Medium, Semibold, Bold. Thin/Extralight/Extrabold/Black exist in the source but aren't bundled — nothing in this system calls for them, and every unused weight is pure app-size cost.
+
+**Registration**: the `expo-font` config plugin in `app.config.ts` embeds all six files into the native iOS bundle at build time (`UIAppFonts` in Info.plist), not an async `useFonts()` JS hook. This means every weight is available to the native layer from process launch — no loading gate, no flash of the wrong font during startup, and it's why adding/changing a bundled font **requires a new native build** (`npm run deploy`), not just a JS bundle update — see the Deploy section in `CLAUDE.md`.
+
+**Internal family names** (verified with `fontTools` against the actual embedded PostScript names — never guess these from a filename): `Switzer-Light`, `Switzer-Regular`, `Switzer-Italic`, `Switzer-Medium`, `Switzer-Semibold`, `Switzer-Bold`. `constants/theme.ts` exports these as `fontFamilies.{light,regular,italic,medium,semibold,bold}` — reference that object directly in new code, never a raw string literal.
+
+**Weight is never synthesized.** Each Switzer weight is a distinct font file; setting `fontWeight` on top of a specific `fontFamily` does not make it bolder (unlike `'System'`, which doesn't exist as a separate file per weight). Pick the family for the weight you want — `fontFamilies.semibold`, not `fontFamilies.regular` + `fontWeight: '600'`. The same rule applies to italics: real `fontFamilies.italic`, never `fontStyle: 'italic'` on an upright family.
 
 ## Grid system
 
@@ -33,18 +45,42 @@ Vesture's grid is built from the spacing scale that already exists in `constants
 
 ## Typography
 
-`components/ui/app-text.tsx`'s `AppText` is the canonical text primitive. Hierarchy is built from **size, weight, and spacing — never from boxes, pills, or background fills.**
+`components/ui/app-text.tsx`'s `AppText` is the canonical text primitive — the **only** place font size/weight/line-height combinations are defined. Hierarchy is built from **size, weight, and spacing — never from boxes, pills, or background fills.** A role's numbers change in this one table, not at individual call sites; new screens pick the closest existing role rather than inventing a one-off size.
 
-| Variant | Size/Line height | Weight | Use |
+| Role (variant) | Size/Line height | Weight (family) | Tracking | Use |
+|---|---|---|---|---|
+| `editorialDisplay` (alias: `hero`) | 40/44 | Light | −0.4 | Home's outfit title, a screen-level editorial statement — once per screen, max |
+| `pageTitle` (alias: `heroSmall`) | 32/36 | Medium | −0.3 | Secondary screen header (Settings, "Your Week", ...) |
+| `sectionHeading` (aliases: `display`, `title`) | 24/30 | Medium | −0.2 | Card/section heading |
+| `subheading` | 20/26 | Medium | none | Between a section heading and an item title — available, not mandatory |
+| `itemTitle` (alias: `sectionTitle`) | 17/22 | Medium | none | A single item's name — garment, outfit, saved look |
+| `body` | 16/23 | Regular | none | Default reading text |
+| `secondaryBody` | 14/20 | Regular | none | Supporting copy — hints, descriptions, secondary rows |
+| `metadata` (alias: `meta`) | 12/16 | Regular | none | Small factual text — counts, timestamps, fine print |
+| `link` | 15/22, underlined | Medium | none | Inline text link |
+| `eyebrow` | 11, uppercase | Semibold | +0.8 | Category label — **restricted use, see below** |
+
+Two more roles exist outside `AppText` because they style a raw `Text`/native config, not a component (`constants/theme.ts`'s `typography` export):
+
+| Role | Size/Line height | Weight (family) | Use |
 |---|---|---|---|
-| `hero` | 34/40 | 700 | Home's outfit title, screen-level statement |
-| `heroSmall` | 28/34 | 700 | Secondary screen header |
-| `display` / `title` | 22/28 | 600 | Section/card heading |
-| `sectionTitle` | 17/22 | 600 | Sub-section heading |
-| `body` | 17/22 | 400 | Default reading text |
-| `link` | 15/22 | 500, underlined | Inline text link |
-| `meta` | 12, sentence case | 600 | Small label/caption |
-| `eyebrow` | 11, uppercase, tracked | 600 | Category label — **restricted use, see below** |
+| `typography.button` | 15/20 | Medium | `PrimaryButton`, `ActionPill` labels |
+| `typography.navigation` | 11/15 | Medium | Tab bar labels |
+
+The legacy variant names (`hero`, `heroSmall`, `display`, `title`, `sectionTitle`, `meta`) still work — they're aliases resolving to the roles above — but new code should use the semantic name. `display` and `title` are the same role: a deliberate merge of two historically-identical variants, not two separate sizes to pick between.
+
+### Tracking and kerning
+
+- Letter-spacing is reserved for the two largest display roles (a subtle *negative* tightening — the opposite of the old uppercase-eyebrow "dashboard" look) and the one restricted `eyebrow` exception (positive, for legibility at a tiny uppercase size). Every other role uses Switzer's natural spacing — no artificial tracking on body text, buttons, or navigation labels.
+- The wordmark (see [Wordmark](#wordmark)) uses its own formula (`size * 0.02`), independent of this table — it's a single short word at a controlled size, not a role reused elsewhere.
+
+### Weight discipline
+
+- **Prefer Regular and Medium** — the large majority of Vesture's text should be one of these two.
+- **Light is for `editorialDisplay` only** — a large standalone heading, never body text or anything small enough that a thin weight would hurt legibility.
+- **Semibold and Bold are reserved for meaningful emphasis** — a confidence score, a price, a genuinely critical callout. Not a default "make the heading pop" move; `sectionHeading`/`pageTitle` already carry enough weight at Medium.
+- **No more than two weights visible in a single viewport's worth of text** (e.g. Medium for a heading, Regular for the body) — a third weight reads as indecision, not emphasis.
+- **Never synthesize weight or italics.** Switzer's weights are separate font files (`fontFamilies.light/regular/medium/semibold/bold`, plus `fontFamilies.italic`) — setting `fontWeight` or `fontStyle: 'italic'` on top of the wrong family does nothing (or renders inconsistently across platforms). Pick the file for the weight/style you actually want.
 
 ### Uppercase discipline
 
@@ -62,9 +98,31 @@ The single biggest tell that a screen still reads as "generic dashboard" is uppe
 
 ### Hierarchy rules
 
-- Establish hierarchy through the size/weight table above, generous negative space, and alignment — not through adding a card, border, or background tint around "the important thing."
-- No more than two weights visible in a single viewport's worth of text (e.g. 600 for the heading, 400 for the body) — a third weight reads as indecision, not emphasis.
-- A headline earns `hero`/`heroSmall` only once per screen. Everything else is `display` or smaller — competing heroes flatten the hierarchy they're supposed to create.
+- Establish hierarchy through the role table above, generous negative space, and alignment — not through adding a card, border, or background tint around "the important thing."
+- A headline earns `editorialDisplay`/`pageTitle` only once per screen. Everything else is `sectionHeading` or smaller — competing heroes flatten the hierarchy they're supposed to create.
+- Numeric information (dates, measurements, prices) should align cleanly in place — don't let digit widths cause ragged columns in a list of otherwise-aligned rows.
+
+### Implementation examples and prohibited patterns
+
+```tsx
+// Correct — goes through the centralized system
+<AppText variant="sectionHeading">Travel wardrobe</AppText>
+<AppText variant="secondaryBody" tone="muted">3 looks planned</AppText>
+
+// Wrong — ad hoc size/weight/family at the call site, even if the
+// numbers happen to match a role above. The point isn't the number,
+// it's that a future change to that role should need one edit, not a
+// repo-wide find-and-replace.
+<Text style={{ fontFamily: 'Switzer-Medium', fontSize: 24, lineHeight: 30 }}>
+  Travel wardrobe
+</Text>
+```
+
+- **Prohibited**: a raw `fontFamily: 'Switzer-...'` string literal outside `constants/theme.ts` — always go through `fontFamilies`/`typography`/an `AppText` variant.
+- **Prohibited**: `fontWeight` or `fontStyle: 'italic'` layered on top of a Switzer family (see "Weight discipline" above) — it's a no-op or worse, not a bolder/italic render.
+- **Prohibited**: a new bespoke `fontSize`/`lineHeight` pairing invented at a call site when an existing role is a close enough fit — extend the role table instead if every screen needs something a role doesn't yet cover.
+- **Approved exception**: the root `app/_layout.tsx` `ErrorBoundary` (the outermost crash screen, which can render before providers/fonts are guaranteed ready) and its stack-trace display (`fontFamily: 'Courier'`, deliberately monospace) stay on system fonts — robustness for a screen that exists because something else already went wrong outranks brand consistency there.
+- **Approved exception**: native OS-controlled surfaces (the keyboard, system alerts/action sheets, share sheets) render in the system font regardless — Vesture doesn't and can't restyle them, and shouldn't try to.
 
 ## Vertical rhythm
 
@@ -152,15 +210,14 @@ These get the same design attention as the "happy path" — a blank screen or a 
 
 ## Accessibility
 
-- Dynamic Type: text scales from the `AppText` variant table, not fixed pixel sizes — verify at larger accessibility sizes that layouts reflow rather than clip.
+- Dynamic Type: text scales from the `AppText` role table, not fixed pixel sizes — verify at larger accessibility sizes that layouts reflow rather than clip. Switzer's metrics scale the same way system-font Dynamic Type does; nothing in the font choice itself opts out of scaling.
 - VoiceOver: every icon-only control carries an `accessibilityLabel`; images that convey information (not pure decoration) get a meaningful label (e.g. "Today's outfit: navy suit"), decorative/full-bleed photography that's redundant with adjacent text is marked `accessible={false}`.
-- Contrast: `mutedText`/`subtleText` on `background`/`surface` must clear WCAG AA for their size; never drop below `subtleText`'s contrast for anything carrying real information (as opposed to a true decorative mark).
+- Contrast: `mutedText`/`subtleText` on `background`/`surface` must clear WCAG AA for their size; never drop below `subtleText`'s contrast for anything carrying real information (as opposed to a true decorative mark). `brandAccent` (Swiss Vermilion) clears 4.5:1 against both `background` values in light and dark — see [Signature accent color](#signature-accent-color).
+- Glyph coverage: Switzer's bundled weights cover standard Latin + accented characters, punctuation, currency symbols, and the `°` temperature glyph used throughout weather/measurement text — all verified render correctly. A genuinely unsupported character (e.g. an unusual script) falls back to the OS's own font substitution automatically; don't special-case this unless a real gap is found in testing.
 - Touch targets and reduce-motion: see [Interaction and motion](#interaction-and-motion).
 - Safe area: always via `AppScreen`'s existing `SafeAreaView edges` handling — no manual status-bar-height math.
 
 ## Color
-
-Unchanged from the existing token system — see the table below. The redesign's color work is **already done**; nothing in this expanded scope reopens it.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -172,13 +229,41 @@ Unchanged from the existing token system — see the table below. The redesign's
 | `text` | `#1C1C1E` | `#F5F5F7` | Primary text/icons |
 | `mutedText` | `#6E6E73` | `#98989D` | Secondary text |
 | `subtleText` | `#8E8E93` | `#636366` | Tertiary text, placeholders |
-| `accent` | `= text` | `= text` | **Intentionally equals `text`.** No brand color, app-wide, from one token. |
+| `accent` | `= text` | `= text` | **Intentionally equals `text`.** Chrome (buttons, active tab, links) stays a neutral ink color, not a color statement. |
 | `inverseText` | `#FFFFFF` | `#000000` | Text on an `accent`/`text`-filled surface |
-| `danger` | `#FF3B30` | `#FF453A` | The ONE semantic color exception — destructive actions and errors only |
+| `danger` | `#FF3B30` | `#FF453A` | Destructive actions and errors only — the one semantic-status color exception |
 | `dangerSurface` | `#FFF1F0` | `#3A1210` | Error banner/toast background |
 | `overlay` | `rgba(0,0,0,0.5)` | `rgba(0,0,0,0.7)` | Modal backdrop |
+| `brandAccent` | `#C83B32` | `#D9534A` | Swiss Vermilion — Vesture's signature brand color. See below; never a background/surface/button fill. |
 
 **Never hardcode a color, font, or radius value in a component — always reference a token.**
+
+### Signature accent color — Swiss Vermilion
+
+Vesture is approximately **98% monochromatic, 2% accent color** (excluding garment photography and outfit illustrations, which keep their real colors always). Swiss Vermilion (`brandAccent`) is the one deliberate exception to the monochromatic chrome rule — inspired by classic Swiss modernist graphic design, where a single disciplined use of color creates identity and tension against an otherwise neutral composition. Think the one red mark on an otherwise black-and-white Swiss transit poster, or the red second-hand on a Swiss railway clock: **a punctuation mark, not a theme.**
+
+**Primary application — the wordmark's period.** `vesture.`'s final period renders in `brandAccent`; the rest of the word stays `text`. This is the signature application and should remain the most prominent one — see [Wordmark](#wordmark).
+
+**Approved secondary applications** — evaluated individually, not applied as a rule:
+- Today's date in the Week planner's date column (`components/cards/week-row-primitives.tsx`'s `WeekDateColumn`) — the one shipped secondary application so far.
+- A thin underline beneath an active category filter.
+- A small active-state navigation indicator.
+- A small selection marker.
+- An occasional editorial accent drawing attention to one genuinely important thing.
+
+A secondary application is justified only when it visibly improves the composition or clarifies information hierarchy after an actual on-device look — **never add one reflexively just because a spot "could" take color.** When in doubt, leave the element monochromatic. Color is never the *sole* channel communicating selection, status, or functionality (e.g. the Week date above is still legible/positioned correctly without the color; it's a supplementary emphasis, not the only signal).
+
+**Prohibited applications** — these stay monochromatic without exception:
+- Primary/secondary button fills, the central Create button.
+- Backgrounds and surfaces of any kind (no tinted surfaces).
+- Headings and body typography (color conveys brand, not reading hierarchy).
+- Standard icons, navigation labels, borders/separators, cards/containers, form controls.
+- Decorative gradients, large colored icons, glows, or any treatment beyond a precise, small, flat application.
+- Garment colors or Vesture Editorial Realism illustration colors — real content colors are never altered to make room for the brand color.
+
+**Never confused with `danger`.** Both happen to sit in the red family, but they mean opposite things — `danger` is a semantic status color (errors, destructive actions) and must stay reachable for that meaning alone; `brandAccent` is a brand identity color with no status meaning. Never reuse one token for the other's job, even where the colors look superficially similar.
+
+**Contrast**: `#C83B32` (light) against `background`/`surface` white is 5.1:1; the dark-mode value `#D9534A` against `background` black is 5.3:1 and against `surface`/`card` (`#121212`/`#1C1C1E`) is 4.7:1/4.3:1 — all comfortably clear WCAG's 3:1 non-text/UI-component minimum, and the two headline pairings (full background) clear the stricter 4.5:1 text minimum too. The dark-mode value is intentionally lightened over the light-mode value (not reused as-is) specifically to hold that margin against a near-black background.
 
 ### Radius
 
@@ -198,7 +283,9 @@ There is no `xl`. Per [Surfaces](#surfaces--cards-are-not-the-default), the ques
 
 ## Wordmark
 
-`vesture.` — lowercase, System font, controlled weight (500–600, never `hero`-weight bold) and tight-but-readable letter-spacing, the trailing period baseline-aligned with the lowercase letters (not a separate oversized dot). Implemented as a typographic component (`AppText`-based), not an image asset — crisp at any size, and themes correctly between light/dark via the standard `text` token rather than a baked-in color. Used at brand moments only (splash, onboarding, Settings/About, centered in the Home header) — never as a body or heading face elsewhere.
+`vesture.` — lowercase, **Switzer Medium** (tried against Regular and Semibold; Medium reads as confident without tipping into heavy — see `fontFamilies.medium`), natural kerning with a light `size * 0.02` letter-spacing, the trailing period baseline-aligned with the lowercase letters at the same size (never enlarged, never separated out as a decorative dot). The period renders in **Swiss Vermilion** (`brandAccent`) — the wordmark's primary accent application, and the one place this color appears every time the brand mark does. Implemented as a typographic component (`components/ui/wordmark.tsx`'s `Wordmark`), not an image asset — crisp at any size, and themes correctly between light/dark (the lettering via the standard `text` token, the period via `brandAccent`, both resolved through `useTheme()` so both halves theme correctly without a baked-in color). Used at brand moments only (splash, onboarding, Settings/About, centered in the Home header) — never as a body or heading face elsewhere.
+
+The one place this component can't reach is the native OS-level launch screen (`app.config.ts`'s `expo-splash-screen` plugin), which requires a static image file before any JS runs — `assets/images/splash-wordmark.png`, regenerated to match (Switzer Medium, vermilion period, same `imageWidth`/proportions so the handoff to the live component shows no visible pop). Regenerate this asset with the same font/color whenever the wordmark's visual spec changes again; it does not update itself.
 
 ## Outfit sketch illustration style — "Vesture Editorial Realism"
 

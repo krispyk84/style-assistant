@@ -14,7 +14,7 @@ import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { Wordmark } from '@/components/ui/wordmark';
 import { useToast } from '@/components/ui/toast-provider';
-import { radius, spacing } from '@/constants/theme';
+import { fontFamilies, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { formatTemperature } from '@/lib/temperature-format';
 import { formatTierLabel } from '@/lib/outfit-utils';
@@ -244,7 +244,7 @@ export function HomeScreen() {
             live in the global Create sheet now, not as cards here. */}
         {!weatherLoading && weather?.stylingHint ? (
           <View style={{ borderLeftColor: theme.colors.border, borderLeftWidth: 2, paddingLeft: spacing.md }}>
-            <AppText tone="muted" style={{ fontStyle: 'italic', lineHeight: 22 }}>
+            <AppText tone="muted" style={{ fontFamily: fontFamilies.italic, lineHeight: 22 }}>
               &quot;{weather.stylingHint}&quot;
             </AppText>
           </View>
