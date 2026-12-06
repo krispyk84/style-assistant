@@ -182,6 +182,12 @@ export function HomeScreen() {
                               onPress: () => { hapticSaveSuccess(); showToast(`Wearing "${homeOutfit.outfit.title}" today.`); },
                             },
                           ],
+                          // Home's hero is a thumbnail only — no inline
+                          // garment breakdown here — so "Outfit details"
+                          // from the viewer genuinely navigates, reusing
+                          // the same href the hero's own title already
+                          // links to.
+                          detailHref: homeOutfit.outfit.detailHref ?? undefined,
                         },
                       ],
                     })
@@ -235,6 +241,7 @@ export function HomeScreen() {
                           onPress: () => { hapticSaveSuccess(); showToast(`Wearing "${o.title}" today.`); },
                         },
                       ],
+                      detailHref: o.detailHref ?? undefined,
                     }));
                   return (
                     <View key={outfit.id} style={{ width: heroWidth || undefined, height: heroHeight }}>

@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 
-import { buildLabeledPieces } from '@/components/cards/look-result-card-helpers';
 import { OutfitResultCard } from '@/components/cards/outfit-result-card';
 import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
 import { AppText } from '@/components/ui/app-text';
@@ -11,6 +10,7 @@ import { SkeletonOutfitCards } from '@/components/ui/skeleton';
 import { spacing } from '@/constants/theme';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { buildViewerDetailFromRecommendation } from '@/lib/immersive-viewer-helpers';
+import { buildTierHref } from '@/lib/look-route';
 import type { LookTierSlug } from '@/types/look-request';
 import type { SavedOutfit } from '@/types/style';
 import type { WeatherSeason } from '@/types/weather';
@@ -82,7 +82,8 @@ export function LooksHistoryTab({ data, tierFilter, seasonFilter, onAddToWeek }:
           id: card.id,
           imageUrl: card.recommendation.sketchImageUrl!,
           accessibilityLabel: card.recommendation.title,
-          detail: buildViewerDetailFromRecommendation(card.recommendation, buildLabeledPieces(card.recommendation, [])),
+          detail: buildViewerDetailFromRecommendation(card.recommendation),
+          detailHref: buildTierHref(card.recommendation.tier, card.requestId, card.input as SavedOutfit['input'], card.recommendation),
         })),
     [filtered],
   );

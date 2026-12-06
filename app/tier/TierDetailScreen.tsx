@@ -1,13 +1,17 @@
+import { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { anchorClosetItemIdFrom } from '@/components/cards/look-result-card-helpers';
 import { LookResultCard } from '@/components/cards/look-result-card';
+import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
 import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser-modal';
 import { AppScreen } from '@/components/ui/app-screen';
 import { ErrorState } from '@/components/ui/error-state';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { spacing } from '@/constants/theme';
+import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { trackClosetMatchThumbDown, trackClosetMatchThumbUp } from '@/lib/analytics';
+import { buildViewerDetailFromRecommendation } from '@/lib/immersive-viewer-helpers';
 import { buildSecondOpinionSubject } from '@/lib/outfit-utils';
 import { buildSelfieReviewHref } from '@/lib/look-route';
 import { useTierDetailActions } from './useTierDetailActions';
@@ -50,6 +54,29 @@ export function TierDetailScreen() {
     requestInput,
   });
 
+  const viewer = useImmersiveViewer();
+  const tierSlug = stableParams.tier ?? '';
+  const anchorUploadedImage = requestInput?.uploadedAnchorImage ?? null;
+  const anchorImageUrl = anchorUploadedImage?.publicUrl ?? requestInput?.anchorImage?.uri ?? null;
+  const anchorClosetItemId = anchorClosetItemIdFrom(anchorUploadedImage);
+
+  // A single-look session — unlike Results/MultiLookResults, Tier Detail
+  // has no sibling alternatives to swipe between, just this one already-
+  // planned outfit. "Outfit details" from the viewer dismisses back onto
+  // this exact screen rather than pushing a duplicate (openedFromLookIds).
+  const viewerLooks: ImmersiveViewerLook[] = useMemo(() => {
+    if (!liveRecommendation?.sketchImageUrl) return [];
+    return [{
+      id: tierSlug,
+      imageUrl: liveRecommendation.sketchImageUrl,
+      accessibilityLabel: liveRecommendation.title,
+      detail: buildViewerDetailFromRecommendation(liveRecommendation),
+      actions: [
+        { key: 'second-opinion', label: 'Second opinion', icon: 'chat' as const, onPress: () => setSecondOpinionVisible(true) },
+      ],
+    }];
+  }, [liveRecommendation, tierSlug, setSecondOpinionVisible]);
+
   // Early return placed after all hook calls to satisfy Rules of Hooks
   if (!matchedTier || !liveRecommendation) {
     console.warn(
@@ -67,11 +94,6 @@ export function TierDetailScreen() {
       </AppScreen>
     );
   }
-
-  const tierSlug = stableParams.tier ?? '';
-  const anchorUploadedImage = requestInput?.uploadedAnchorImage ?? null;
-  const anchorImageUrl = anchorUploadedImage?.publicUrl ?? requestInput?.anchorImage?.uri ?? null;
-  const anchorClosetItemId = anchorClosetItemIdFrom(anchorUploadedImage);
 
   return (
     <AppScreen scrollable avoidsKeyboard={false}>
@@ -103,6 +125,11 @@ export function TierDetailScreen() {
           anchorImageUrl={anchorImageUrl}
           anchorClosetItemId={anchorClosetItemId}
           metadataTags={matchedTier.bestFor.slice(0, 2)}
+          onViewImage={
+            viewerLooks.length
+              ? () => viewer.open({ looks: viewerLooks, initialIndex: 0, openedFromLookIds: [tierSlug] })
+              : undefined
+          }
         />
       </View>
 

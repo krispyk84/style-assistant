@@ -69,15 +69,15 @@ export function WeekDayCard({
   }
 
   // ── Planned — thumbnail, title/tier, compact weather + save, remove ──
+  const detailHref = buildTierHref(
+    assignment.recommendation.tier,
+    assignment.requestId,
+    assignment.input,
+    assignment.recommendation,
+  );
+
   return (
-    <Link
-      href={buildTierHref(
-        assignment.recommendation.tier,
-        assignment.requestId,
-        assignment.input,
-        assignment.recommendation,
-      )}
-      asChild>
+    <Link href={detailHref} asChild>
       <PressableScale
         style={[
           weekRowDividerStyle(theme.colors.border),
@@ -134,6 +134,12 @@ export function WeekDayCard({
                             whyItWorks: assignment.recommendation.whyItWorks,
                             fitNotes: assignment.recommendation.fitNotes,
                           },
+                          // This row's thumbnail is only a glimpse — no
+                          // inline garment breakdown on Week itself — so
+                          // "Outfit details" from the viewer genuinely
+                          // navigates there, reusing the exact href the
+                          // row itself already links to.
+                          detailHref,
                         },
                       ],
                     })

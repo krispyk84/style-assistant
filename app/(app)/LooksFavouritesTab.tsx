@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { ClosetOutfitCard } from '@/components/cards/closet-outfit-card';
-import { buildLabeledPieces } from '@/components/cards/look-result-card-helpers';
 import { OutfitResultCard } from '@/components/cards/outfit-result-card';
 import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
 import { AppText } from '@/components/ui/app-text';
@@ -12,6 +11,7 @@ import { SkeletonOutfitCards } from '@/components/ui/skeleton';
 import { spacing } from '@/constants/theme';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { buildViewerDetailFromRecommendation } from '@/lib/immersive-viewer-helpers';
+import { buildTierHref } from '@/lib/look-route';
 import type { LookTierSlug } from '@/types/look-request';
 import type { SavedOutfit } from '@/types/style';
 import type { WeatherSeason } from '@/types/weather';
@@ -56,8 +56,9 @@ export function LooksFavouritesTab({ data, tierFilter, seasonFilter, onAddToWeek
           id: result.id,
           imageUrl: result.recommendation.sketchImageUrl!,
           accessibilityLabel: result.recommendation.title,
-          detail: buildViewerDetailFromRecommendation(result.recommendation, buildLabeledPieces(result.recommendation, [])),
+          detail: buildViewerDetailFromRecommendation(result.recommendation),
           actions: [{ key: 'remove', label: 'Remove from favourites', icon: 'trash' as const, destructive: true, onPress: () => handleDelete(result.id) }],
+          detailHref: buildTierHref(result.recommendation.tier, result.requestId, result.input, result.recommendation),
         })),
     [filtered, handleDelete],
   );

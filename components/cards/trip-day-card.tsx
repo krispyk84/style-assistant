@@ -209,7 +209,6 @@ export function TripDayCard({
                       detail: {
                         title: day.title,
                         subtitle: DAY_TYPE_LABELS[day.dayType] ?? day.dayType,
-                        pieces: labeledPieces,
                         whyItWorks: day.rationale,
                       },
                       actions: [
@@ -218,6 +217,10 @@ export function TripDayCard({
                       ],
                     },
                   ],
+                  // This card already renders its own full pieces/rationale
+                  // right below — "Outfit details" from the viewer should
+                  // just dismiss back onto it, never push a duplicate.
+                  openedFromLookIds: [day.date],
                 })
             : undefined
         }

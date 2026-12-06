@@ -4,45 +4,34 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { PiecesGrid } from '@/components/outfit-anatomy/PiecesGrid';
 import { StylistsNote } from '@/components/outfit-anatomy/StylistsNote';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
-import type { LabeledPiece } from '@/lib/outfit-piece-display';
 
-// ── Outfit information + contextual actions ─────────────────────────────────
+// ── A light preview + navigation launcher, not a second Outfit Details ──────
 //
-// DESIGN.md's "The Anatomy of a Look" + "Immersive Outfit Viewer" sections:
-// folds "Outfit information" and "Contextual actions" into ONE sheet --
-// reached by swiping up on the image, tapping the bottom handle, or tapping
-// the top "..." control -- and, per Craft Pass 02, renders that information
-// through the SAME shared PiecesGrid/StylistsNote components every other
-// outfit surface uses, not a competing bespoke layout. Keeping a single
-// surface (rather than a separate info sheet AND a separate actions menu)
-// is the more minimal reading of "exceptionally restrained interface
-// elements" / "progressive disclosure." Built on the same core-Animated +
-// PanResponder sheet convention as CreateSheet/ProfileMenuSheet (not
-// Reanimated) -- it's a content sheet, not the continuous pinch/pan gesture
-// surface; consistency with every other sheet in the app matters more here
-// than using the newer primitives.
+// DESIGN.md's "Immersive Outfit Viewer" → "Bidirectional navigation"
+// section. Reached by swiping up on the image, tapping the bottom handle,
+// or tapping the top "..." control. Hierarchy: title → date/occasion →
+// "Outfit details" (a prominent, explicit navigation action to the real
+// canonical Outfit Details screen — components/outfit-anatomy/PiecesGrid)
+// → the caller's own contextual actions (e.g. "Wear this") → the stylist's
+// note, as a progressive-disclosure excerpt. This sheet no longer renders
+// the garment grid itself — an earlier version did, which meant the app had
+// two different "see the pieces" experiences with no link between them.
+// Built on the same core-Animated + PanResponder sheet convention as
+// CreateSheet/ProfileMenuSheet (not Reanimated) -- it's a content sheet,
+// not the continuous pinch/pan gesture surface; consistency with every
+// other sheet in the app matters more here than using the newer primitives.
 
 export type ImmersiveViewerDetail = {
   title?: string;
   subtitle?: string;
-  pieces?: LabeledPiece[];
   whyItWorks?: string;
   stylingDirection?: string;
   fitNotes?: string[];
-  /** The anchor piece's own uploaded photo, when the caller has it — see lib/outfit-anatomy.ts. */
-  anchorImageUrl?: string | null;
   /** Set only when the recommendation came from a named stylist persona (Ask a stylist). */
   stylistName?: string | null;
-  regeneratingMatches?: Set<string>;
-  matchFeedbackMap?: Record<string, 'up' | 'down' | null>;
-  onMatchThumbsUp?: (suggestion: string, matchedItemId: string) => void;
-  onMatchThumbsDown?: (suggestion: string, matchedItemId: string) => void;
-  /** Every piece is already a direct wardrobe reference (closet-only generation), not a fuzzy AI match — see PiecesGrid's isDirectWardrobeReference. */
-  isDirectWardrobeReference?: boolean;
 };
 
 export type ImmersiveViewerAction = {
@@ -56,10 +45,12 @@ export type ImmersiveViewerAction = {
 type Props = {
   detail?: ImmersiveViewerDetail;
   actions?: ImmersiveViewerAction[];
+  /** Navigates to the current look's own canonical Outfit Details screen (or simply dismisses, when the calling screen already shows it) — see immersive-outfit-viewer.tsx's resolveOutfitDetailsDestination wiring. Always provided by the viewer; this sheet just renders it prominently. */
+  onOutfitDetails: () => void;
   onClose: () => void;
 };
 
-export function ImmersiveViewerDetailSheet({ detail, actions, onClose }: Props) {
+export function ImmersiveViewerDetailSheet({ detail, actions, onOutfitDetails, onClose }: Props) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const backdropOpacity = useRef(new Animated.Value(0)).current;
@@ -100,10 +91,6 @@ export function ImmersiveViewerDetailSheet({ detail, actions, onClose }: Props) 
       },
     }),
   ).current;
-
-  const hasInfo = Boolean(
-    detail && (detail.pieces?.length || detail.whyItWorks || detail.stylingDirection || detail.fitNotes?.length),
-  );
 
   return (
     <>
@@ -152,16 +139,60 @@ export function ImmersiveViewerDetailSheet({ detail, actions, onClose }: Props) 
             </View>
           ) : null}
 
-          {detail?.pieces?.length ? (
-            <PiecesGrid
-              pieces={detail.pieces}
-              anchorImageUrl={detail.anchorImageUrl}
-              regeneratingMatches={detail.regeneratingMatches}
-              matchFeedbackMap={detail.matchFeedbackMap}
-              onMatchThumbsUp={detail.onMatchThumbsUp}
-              onMatchThumbsDown={detail.onMatchThumbsDown}
-              isDirectWardrobeReference={detail.isDirectWardrobeReference}
-            />
+          {/* "Outfit details" — the prominent, explicit path to the real
+              canonical Outfit Details screen (DESIGN.md's "Bidirectional
+              navigation"). Deliberately NOT routed through this sheet's own
+              dismiss() — the parent viewer owns a single coordinated
+              close(+optional push) sequence, see immersive-outfit-viewer.tsx. */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="View outfit details"
+            onPress={onOutfitDetails}
+            style={({ pressed }) => [
+              {
+                alignItems: 'center',
+                backgroundColor: theme.colors.text,
+                borderRadius: radius.sm,
+                flexDirection: 'row',
+                gap: spacing.sm,
+                justifyContent: 'center',
+                minHeight: 48,
+              },
+              { opacity: pressed ? 0.85 : 1 },
+            ]}>
+            <AppIcon name="shirt" size={16} color={theme.colors.inverseText} />
+            <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
+              Outfit details
+            </AppText>
+          </Pressable>
+
+          {actions?.length ? (
+            <View>
+              {actions.map((action, index) => (
+                <Pressable
+                  key={action.key}
+                  onPress={() => {
+                    dismiss();
+                    action.onPress();
+                  }}
+                  style={({ pressed }) => [
+                    {
+                      alignItems: 'center',
+                      borderTopColor: theme.colors.border,
+                      borderTopWidth: index === 0 ? 0 : 1,
+                      flexDirection: 'row',
+                      gap: spacing.md,
+                      paddingVertical: spacing.md,
+                    },
+                    { backgroundColor: pressed ? theme.colors.subtleSurface : 'transparent' },
+                  ]}>
+                  {action.icon ? (
+                    <AppIcon name={action.icon} size={18} color={action.destructive ? theme.colors.danger : theme.colors.text} />
+                  ) : null}
+                  <AppText style={action.destructive ? { color: theme.colors.danger } : undefined}>{action.label}</AppText>
+                </Pressable>
+              ))}
+            </View>
           ) : null}
 
           <StylistsNote
@@ -170,38 +201,6 @@ export function ImmersiveViewerDetailSheet({ detail, actions, onClose }: Props) 
             fitNotes={detail?.fitNotes}
             stylistName={detail?.stylistName}
           />
-
-          {actions?.length ? (
-            <View style={{ gap: 2, marginTop: hasInfo ? spacing.xs : 0 }}>
-              {hasInfo ? <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>Actions</AppText> : null}
-              <View>
-                {actions.map((action, index) => (
-                  <Pressable
-                    key={action.key}
-                    onPress={() => {
-                      dismiss();
-                      action.onPress();
-                    }}
-                    style={({ pressed }) => [
-                      {
-                        alignItems: 'center',
-                        borderTopColor: theme.colors.border,
-                        borderTopWidth: index === 0 ? 0 : 1,
-                        flexDirection: 'row',
-                        gap: spacing.md,
-                        paddingVertical: spacing.md,
-                      },
-                      { backgroundColor: pressed ? theme.colors.subtleSurface : 'transparent' },
-                    ]}>
-                    {action.icon ? (
-                      <AppIcon name={action.icon} size={18} color={action.destructive ? theme.colors.danger : theme.colors.text} />
-                    ) : null}
-                    <AppText style={action.destructive ? { color: theme.colors.danger } : undefined}>{action.label}</AppText>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          ) : null}
         </ScrollView>
       </Animated.View>
     </>

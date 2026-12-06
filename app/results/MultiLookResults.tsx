@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { LookResultCard } from '@/components/cards/look-result-card';
-import { anchorClosetItemIdFrom, buildLabeledPieces } from '@/components/cards/look-result-card-helpers';
+import { anchorClosetItemIdFrom } from '@/components/cards/look-result-card-helpers';
 import { LookRequestReviewCard } from '@/components/cards/look-request-review-card';
 import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
 import { AppScreen } from '@/components/ui/app-screen';
@@ -279,7 +279,9 @@ export function MultiLookResults({
   // Every ready slot, as one swipeable collection for the Immersive Outfit
   // Viewer (DESIGN.md's "Immersive Outfit Viewer" section) — mirrors
   // [requestId].tsx's own viewerLooks, keyed by requestId since every slot
-  // here shares the same tier.
+  // here shares the same tier. Every slot already renders its own full
+  // LookResultCard right here too, so "Outfit details" from the viewer
+  // dismisses back onto it rather than pushing a duplicate screen.
   const viewerLooks: ImmersiveViewerLook[] = useMemo(() => {
     return slots
       .filter((slot) => {
@@ -288,15 +290,11 @@ export function MultiLookResults({
       })
       .map((slot) => {
         const recommendation = slot.response!.recommendations.find((r) => r.tier === tier)!;
-        const labeledPieces = buildLabeledPieces(recommendation, closetItems, matchMaps[slot.requestId], parsedInput.anchorItemDescription, anchorClosetItemId);
         return {
           id: slot.requestId,
           imageUrl: recommendation.sketchImageUrl!,
           accessibilityLabel: recommendation.title,
-          detail: buildViewerDetailFromRecommendation(recommendation, labeledPieces, {
-            anchorImageUrl,
-            stylistName: stylist?.name ?? null,
-          }),
+          detail: buildViewerDetailFromRecommendation(recommendation, { stylistName: stylist?.name ?? null }),
           actions: [
             {
               key: 'save',
@@ -310,7 +308,7 @@ export function MultiLookResults({
         };
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slots, tier, closetItems, matchMaps, parsedInput, savedOutfitIds, stylist, anchorClosetItemId, anchorImageUrl]);
+  }, [slots, tier, savedOutfitIds, stylist]);
 
   // ── Handlers ───────────────────────────────────────────────────────────────
   // Save/assign/feedback bodies are shared with the single-response results
@@ -517,7 +515,7 @@ export function MultiLookResults({
                 onUseForTripDay={swapDayTitle ? () => void handleUseForTripDay(slot) : undefined}
                 onViewImage={() => {
                   const viewerIndex = viewerLooks.findIndex((look) => look.id === slot.requestId);
-                  if (viewerIndex >= 0) viewer.open({ looks: viewerLooks, initialIndex: viewerIndex });
+                  if (viewerIndex >= 0) viewer.open({ looks: viewerLooks, initialIndex: viewerIndex, openedFromLookIds: viewerLooks.map((look) => look.id) });
                 }}
               />
             </View>

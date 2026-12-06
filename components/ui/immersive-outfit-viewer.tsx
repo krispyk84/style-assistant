@@ -1,3 +1,4 @@
+import { router, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -24,10 +25,12 @@ import {
   type ImmersiveViewerDetail,
 } from '@/components/ui/immersive-viewer-detail-sheet';
 import { useReduceMotionEnabled, ZoomableImage } from '@/components/ui/zoomable-image';
+import { ZoomHintOverlay } from '@/components/ui/zoom-hint-overlay';
 import { motion, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { hapticSwipeDiscard, hapticSwipeLike } from '@/lib/haptics';
 import { estimateFooterHeightFallback, estimateHeaderHeightFallback } from '@/lib/immersive-viewer-layout';
+import { resolveOutfitDetailsDestination } from '@/lib/immersive-viewer-navigation';
 
 // ── Vesture's Immersive Outfit Viewer ────────────────────────────────────────
 //
@@ -87,6 +90,14 @@ export type ImmersiveViewerLook = {
   actions?: ImmersiveViewerAction[];
   isFavourite?: boolean;
   onToggleFavourite?: () => void;
+  /**
+   * Where "Outfit details" navigates for this specific look — its own
+   * canonical Outfit Details screen (e.g. `/tier/[tier]`), when the calling
+   * screen doesn't already show it. Omit when this look's id is included in
+   * the viewer session's own `openedFromLookIds` (the calling screen IS
+   * that details screen) — see lib/immersive-viewer-navigation.ts.
+   */
+  detailHref?: Href;
 };
 
 export type { ImmersiveViewerAction, ImmersiveViewerDetail } from '@/components/ui/immersive-viewer-detail-sheet';
@@ -96,6 +107,8 @@ type Props = {
   initialIndex: number;
   onClose: () => void;
   onIndexChange?: (index: number) => void;
+  /** See contexts/immersive-viewer-context.tsx's OpenOptions — ids the calling screen already presents in full. */
+  openedFromLookIds?: string[];
 };
 
 // Fixed regardless of the surrounding app's light/dark mode -- the chrome
@@ -160,6 +173,7 @@ function ImmersiveOutfitViewerBody({
   initialIndex,
   onClose,
   onIndexChange,
+  openedFromLookIds,
   reduceMotionEnabled,
 }: Props & { reduceMotionEnabled: boolean }) {
   const { theme } = useTheme();
@@ -170,6 +184,19 @@ function ImmersiveOutfitViewerBody({
   const [chromeVisible, setChromeVisible] = useState(true);
   const [detailVisible, setDetailVisible] = useState(false);
   const [zoomedPages, setZoomedPages] = useState<Set<number>>(new Set());
+
+  // Gesture-discovery hint lifecycle (DESIGN.md's "Gesture discoverability"):
+  // `hintReady` flips true once, after the entrance transition finishes —
+  // both flip only once per mount (a fresh mount = a fresh viewer session,
+  // the context unmounts/remounts the whole body on every open()), so
+  // nothing here needs to guard against replaying on a swipe, a sheet
+  // toggle, or an ordinary re-render. `hintCancelled` flips true the moment
+  // the user starts any real gesture of their own.
+  const [hintReady, setHintReady] = useState(false);
+  const [hintCancelled, setHintCancelled] = useState(false);
+  function cancelHint() {
+    setHintCancelled(true);
+  }
 
   // Measured, not assumed -- a sensible estimate (insets + the known
   // touch-target/typography sizes below) is used only for the first frame,
@@ -191,7 +218,9 @@ function ImmersiveOutfitViewerBody({
   const currentLook = looks[currentIndex];
   const isAnyZoomed = zoomedPages.size > 0;
 
-  // Entrance -- a coordinated fade+scale "bloom" (see header comment).
+  // Entrance -- a coordinated fade+scale "bloom" (see header comment). The
+  // gesture-discovery hint begins only once this has genuinely settled
+  // (`finished`), never layered on top of the entrance motion itself.
   useEffect(() => {
     Animated.parallel([
       Animated.timing(modalOpacity, { toValue: 1, duration: reduceMotionEnabled ? motion.duration.crossfade : motion.duration.detail, useNativeDriver: true }),
@@ -201,11 +230,16 @@ function ImmersiveOutfitViewerBody({
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
-    ]).start();
+    ]).start(({ finished }) => {
+      if (finished) setHintReady(true);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleClose = useCallback(() => {
+  // `afterClose` runs only once the close animation has genuinely finished
+  // -- e.g. "Outfit details" pushing a new route only after this modal is
+  // actually gone, never two competing navigation animations at once.
+  const handleClose = useCallback((afterClose?: () => void) => {
     Animated.parallel([
       Animated.timing(modalOpacity, { toValue: 0, duration: motion.duration.crossfade, useNativeDriver: true }),
       Animated.timing(modalScale, {
@@ -215,13 +249,38 @@ function ImmersiveOutfitViewerBody({
         useNativeDriver: true,
       }),
     ]).start(({ finished }) => {
-      if (finished) onClose();
+      if (finished) {
+        onClose();
+        afterClose?.();
+      }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onClose, reduceMotionEnabled]);
 
+  // "Outfit details" -- DESIGN.md's "Bidirectional navigation": either
+  // dismiss (the calling screen already shows this exact look's details
+  // behind the modal) or dismiss-then-push (anywhere else, or after
+  // swiping to a different alternative than the one that opened the
+  // viewer) -- see lib/immersive-viewer-navigation.ts for the full rule.
+  // Closes the local sheet instantly if it's open (no separate slide-down)
+  // since the whole modal is about to fade out as one coordinated motion.
+  function handleOutfitDetails() {
+    setDetailVisible(false);
+    const destination = resolveOutfitDetailsDestination({
+      lookId: currentLook.id,
+      detailHref: currentLook.detailHref,
+      openedFromLookIds,
+    });
+    if (destination.mode === 'navigate') {
+      handleClose(() => router.push(destination.href));
+    } else {
+      handleClose();
+    }
+  }
+
   function toggleChrome() {
     if (detailVisible) return; // the sheet owns chrome visibility while open
+    cancelHint();
     setChromeVisible((visible) => {
       const next = !visible;
       const duration = reduceMotionEnabled ? 0 : motion.duration.crossfade;
@@ -254,6 +313,7 @@ function ImmersiveOutfitViewerBody({
   }
 
   function setPageZoomed(index: number, zoomed: boolean) {
+    if (zoomed) cancelHint();
     setZoomedPages((current) => {
       const next = new Set(current);
       if (zoomed) next.add(index);
@@ -277,7 +337,6 @@ function ImmersiveOutfitViewerBody({
   const positionLabel = looks.length > 1
     ? `${String(currentIndex + 1).padStart(2, '0')} / ${String(looks.length).padStart(2, '0')}`
     : null;
-  const hasDetailOrActions = Boolean(currentLook.detail || currentLook.actions?.length);
   const footerTitle = currentLook.detail?.title;
   const footerSubtitle = currentLook.detail?.subtitle;
 
@@ -293,6 +352,7 @@ function ImmersiveOutfitViewerBody({
         pagingEnabled
         scrollEnabled={!isAnyZoomed}
         showsHorizontalScrollIndicator={false}
+        onScrollBeginDrag={cancelHint}
         onMomentumScrollEnd={handleMomentumScrollEnd}
         contentOffset={{ x: initialIndex * width, y: 0 }}
         style={StyleSheet.absoluteFill}>
@@ -311,13 +371,23 @@ function ImmersiveOutfitViewerBody({
             chromeProgress={chromeProgress}
             onZoomChange={(zoomed) => setPageZoomed(index, zoomed)}
             onSingleTap={toggleChrome}
-            onSwipeUp={() => setDetailVisible(true)}
-            onSwipeDown={handleClose}
+            onSwipeUp={() => { cancelHint(); setDetailVisible(true); }}
+            onSwipeDown={() => handleClose()}
+            onGestureBegin={cancelHint}
             onAccessibilityNext={index < looks.length - 1 ? () => goToIndex(index + 1) : undefined}
             onAccessibilityPrevious={index > 0 ? () => goToIndex(index - 1) : undefined}
           />
         ))}
       </ScrollView>
+
+      <ZoomHintOverlay
+        play={hintReady}
+        cancelled={hintCancelled}
+        centerX={width / 2}
+        centerY={headerHeight + (height - headerHeight - footerHeight) / 2}
+        reduceMotionEnabled={reduceMotionEnabled}
+        color={CHROME_INK}
+      />
 
       {/* A. Top controls -- pinned to the real safe-area top inset, never a
           hardcoded status-bar height or a percentage of screen height. */}
@@ -336,7 +406,7 @@ function ImmersiveOutfitViewerBody({
             paddingBottom: spacing.xs,
           },
         ]}>
-        <ChromeButton icon="close" accessibilityLabel="Close" onPress={handleClose} />
+        <ChromeButton icon="close" accessibilityLabel="Close" onPress={() => handleClose()} />
         {positionLabel ? (
           <View accessible accessibilityLabel={`Look ${currentIndex + 1} of ${looks.length}`}>
             <AppText style={{ color: CHROME_INK, fontSize: 12 }}>{positionLabel}</AppText>
@@ -353,60 +423,62 @@ function ImmersiveOutfitViewerBody({
               onPress={currentLook.onToggleFavourite}
             />
           ) : null}
-          {hasDetailOrActions ? (
-            <ChromeButton icon="more-horizontal" accessibilityLabel="More" onPress={() => setDetailVisible(true)} />
-          ) : null}
+          {/* Ellipsis -- a secondary path to the lightweight preview sheet
+              (swiping up reaches the same sheet). The footer below is the
+              primary, one-tap "Outfit details" path -- DESIGN.md's
+              "Bidirectional navigation" lists all three as equally valid
+              entry points. */}
+          <ChromeButton icon="more-horizontal" accessibilityLabel="More" onPress={() => { cancelHint(); setDetailVisible(true); }} />
         </View>
       </Animated.View>
 
       {/* C. Bottom controls -- a restrained footer, pinned above the real
-          safe-area bottom inset (home indicator). Only rendered when there
-          is real information or an action to show -- never a meaningless
-          empty affordance. */}
-      {hasDetailOrActions ? (
-        <Animated.View
-          onLayout={handleFooterLayout}
-          pointerEvents={chromeVisible ? 'box-none' : 'none'}
-          style={[
-            { position: 'absolute', bottom: 0, left: 0, right: 0 },
-            { opacity: chromeOpacity, paddingBottom: insets.bottom + spacing.sm },
-          ]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Show outfit details and actions"
-            onPress={() => setDetailVisible(true)}
-            style={{
-              alignItems: 'center',
-              flexDirection: 'row',
-              gap: spacing.md,
-              justifyContent: 'space-between',
-              paddingHorizontal: spacing.lg,
-              paddingTop: spacing.sm,
-            }}>
-            <View style={{ flex: 1, gap: 1 }}>
-              {footerTitle ? (
-                <AppText numberOfLines={1} style={{ color: CHROME_INK, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 15 }}>
-                  {footerTitle}
-                </AppText>
-              ) : null}
-              {footerSubtitle ? (
-                <AppText numberOfLines={1} style={{ color: CHROME_MUTED, fontSize: 12 }}>
-                  {footerSubtitle}
-                </AppText>
-              ) : null}
-            </View>
-            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
-              <AppText style={{ color: CHROME_MUTED, fontSize: 12 }}>Outfit details</AppText>
-              <AppIcon name="chevron-up" color={CHROME_MUTED} size={12} />
-            </View>
-          </Pressable>
-        </Animated.View>
-      ) : null}
+          safe-area bottom inset (home indicator), ALWAYS present -- "Outfit
+          details" is a permanent, one-tap action here, not conditional on
+          whether this particular look happened to carry extra data. */}
+      <Animated.View
+        onLayout={handleFooterLayout}
+        pointerEvents={chromeVisible ? 'box-none' : 'none'}
+        style={[
+          { position: 'absolute', bottom: 0, left: 0, right: 0 },
+          { opacity: chromeOpacity, paddingBottom: insets.bottom + spacing.sm },
+        ]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="View outfit details"
+          onPress={() => { cancelHint(); handleOutfitDetails(); }}
+          style={{
+            alignItems: 'center',
+            flexDirection: 'row',
+            gap: spacing.md,
+            justifyContent: 'space-between',
+            paddingHorizontal: spacing.lg,
+            paddingTop: spacing.sm,
+          }}>
+          <View style={{ flex: 1, gap: 1 }}>
+            {footerTitle ? (
+              <AppText numberOfLines={1} style={{ color: CHROME_INK, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 15 }}>
+                {footerTitle}
+              </AppText>
+            ) : null}
+            {footerSubtitle ? (
+              <AppText numberOfLines={1} style={{ color: CHROME_MUTED, fontSize: 12 }}>
+                {footerSubtitle}
+              </AppText>
+            ) : null}
+          </View>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
+            <AppText style={{ color: CHROME_MUTED, fontSize: 12 }}>Outfit details</AppText>
+            <AppIcon name="chevron-right" color={CHROME_MUTED} size={12} />
+          </View>
+        </Pressable>
+      </Animated.View>
 
       {detailVisible ? (
         <ImmersiveViewerDetailSheet
           detail={currentLook.detail}
           actions={currentLook.actions}
+          onOutfitDetails={handleOutfitDetails}
           onClose={() => setDetailVisible(false)}
         />
       ) : null}

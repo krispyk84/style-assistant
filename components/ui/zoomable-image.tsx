@@ -80,6 +80,8 @@ type ZoomableImageProps = {
   onSingleTap?: () => void;
   onSwipeUp?: () => void;
   onSwipeDown?: () => void;
+  /** Fires the moment a pinch or pan gesture BEGINS (before any zoom threshold is crossed) — used only to cancel the zoom-gesture discovery hint the instant the user starts a real gesture of their own. Never affects the gesture itself. */
+  onGestureBegin?: () => void;
   canvasColor: string;
   reduceMotionEnabled: boolean;
   /** The full page (gesture-surface) dimensions -- the viewer's measured window size, stable regardless of chrome visibility. */
@@ -112,6 +114,7 @@ export function ZoomableImage({
   chromeProgress,
   onAccessibilityNext,
   onAccessibilityPrevious,
+  onGestureBegin,
 }: ZoomableImageProps) {
   const width = fullWidth;
   const height = fullHeight;
@@ -166,6 +169,9 @@ export function ZoomableImage({
     () =>
       Gesture.Pinch()
         .enabled(active)
+        .onBegin(() => {
+          if (onGestureBegin) runOnJS(onGestureBegin)();
+        })
         .onUpdate((e) => {
           scale.value = Math.min(MAX_SCALE, Math.max(1, savedScale.value * e.scale));
         })
@@ -182,13 +188,16 @@ export function ZoomableImage({
           }
         }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [active, reduceMotionEnabled],
+    [active, reduceMotionEnabled, onGestureBegin],
   );
 
   const panGesture = useMemo(() => {
     const gesture = Gesture.Pan()
       .enabled(active)
       .maxPointers(1)
+      .onBegin(() => {
+        if (onGestureBegin) runOnJS(onGestureBegin)();
+      })
       .onUpdate((e) => {
         if (scale.value > ZOOM_ENGAGED_THRESHOLD) {
           translateX.value = clampTranslate(savedTranslateX.value + e.translationX, scale.value, width);
@@ -225,7 +234,7 @@ export function ZoomableImage({
     }
     return gesture;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, isZoomed, width, height, onSwipeUp, onSwipeDown, reduceMotionEnabled]);
+  }, [active, isZoomed, width, height, onSwipeUp, onSwipeDown, reduceMotionEnabled, onGestureBegin]);
 
   const doubleTapGesture = useMemo(
     () =>

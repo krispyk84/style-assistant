@@ -14,6 +14,17 @@ type OpenOptions = {
   looks: ImmersiveViewerLook[];
   initialIndex?: number;
   onIndexChange?: (index: number) => void;
+  /**
+   * Ids (matching `ImmersiveViewerLook.id`) that the CALLING screen already
+   * presents in full — its own canonical Outfit Details rendering, right
+   * there behind this modal (Results, Tier Detail, a Travel Planner day
+   * card). Only screens that already show full outfit details pass this.
+   * When the viewer's "Outfit details" action is used on one of these ids,
+   * it simply dismisses the viewer rather than pushing a duplicate screen
+   * on top of the one already showing it — see
+   * ImmersiveOutfitViewer's own header comment for the full rule.
+   */
+  openedFromLookIds?: string[];
 };
 
 type ImmersiveViewerContextValue = {
@@ -23,13 +34,13 @@ type ImmersiveViewerContextValue = {
 const ImmersiveViewerContext = createContext<ImmersiveViewerContextValue | null>(null);
 
 export function ImmersiveViewerProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<{ looks: ImmersiveViewerLook[]; initialIndex: number } | null>(null);
+  const [state, setState] = useState<{ looks: ImmersiveViewerLook[]; initialIndex: number; openedFromLookIds?: string[] } | null>(null);
   const onIndexChangeRef = useRef<((index: number) => void) | undefined>(undefined);
 
   const open = useCallback((options: OpenOptions) => {
     if (!options.looks.length) return;
     onIndexChangeRef.current = options.onIndexChange;
-    setState({ looks: options.looks, initialIndex: options.initialIndex ?? 0 });
+    setState({ looks: options.looks, initialIndex: options.initialIndex ?? 0, openedFromLookIds: options.openedFromLookIds });
   }, []);
 
   const close = useCallback(() => setState(null), []);
@@ -43,6 +54,7 @@ export function ImmersiveViewerProvider({ children }: { children: ReactNode }) {
         <ImmersiveOutfitViewer
           looks={state.looks}
           initialIndex={state.initialIndex}
+          openedFromLookIds={state.openedFromLookIds}
           onClose={close}
           onIndexChange={(index) => onIndexChangeRef.current?.(index)}
         />
