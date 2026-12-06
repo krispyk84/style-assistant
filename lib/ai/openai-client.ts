@@ -68,6 +68,24 @@ async function dispatch(url: string, body: object, signal: AbortSignal, apiKey: 
   return { ok: response.ok, status: response.status, payload };
 }
 
+// /v1/images/edits is multipart/form-data, not JSON -- confirmed against
+// OpenAI's current API reference; a developer-reported attempt at a JSON
+// body was rejected by the endpoint. No explicit Content-Type header: fetch
+// sets the multipart boundary itself from the FormData body. The image part
+// uses React Native's {uri, name, type} object form (not a Blob) -- the
+// same shape services/uploads/api-uploads-service.ts already uses for file
+// uploads, which the RN fetch polyfill reads directly off disk.
+async function dispatchMultipart(url: string, formData: FormData, signal: AbortSignal, apiKey: string): Promise<RawHttpResponse> {
+  const response = await fetch(url, {
+    method: 'POST',
+    signal,
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: formData as unknown as BodyInit,
+  });
+  const payload = await response.json().catch(() => null);
+  return { ok: response.ok, status: response.status, payload };
+}
+
 type CreateStructuredResponseInput<TSchema extends z.ZodTypeAny> = {
   schema: TSchema;
   jsonSchema: JsonSchemaConfig;
@@ -88,6 +106,23 @@ type GenerateImageInput = {
   /** Tried in order after `model` fails with OPENAI_IMAGE_MODEL_UNAVAILABLE (a retired/invalid model id). Defaults to model-config.ts's resolved fallback list. */
   fallbackModels?: string[];
   styleRefImageUrls?: string[];
+  logContext?: Record<string, unknown>;
+  onUsage?: OnUsage;
+};
+
+type EditImageInput = {
+  prompt: string;
+  /** A local file:// URI or absolute path to the real photo to edit — never base64; the multipart file part reads it directly off disk. */
+  imageUri: string;
+  imageMimeType?: string;
+  size?: '1024x1024' | '768x1024' | '1024x1536' | '1536x1024' | 'auto';
+  quality?: 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'auto';
+  outputFormat?: 'png' | 'jpeg' | 'webp';
+  /** OpenAI's edits-only parameter built specifically to preserve fine details (faces, logos) across an edit -- 'high' for anything involving a real person's face. */
+  inputFidelity?: 'high' | 'low';
+  feature?: string;
+  model?: string;
+  fallbackModels?: string[];
   logContext?: Record<string, unknown>;
   onUsage?: OnUsage;
 };
@@ -223,6 +258,85 @@ export const openAiClient = {
       // whose availability under Hermes shouldn't be assumed.
       base64: result.imageBase64,
     };
+  },
+
+  /**
+   * Edits a real existing photo in place via /v1/images/edits -- a
+   * genuinely different operation from generateImage's text-to-image
+   * (which always produces a brand-new illustration from a prompt alone).
+   * Used only by the Haircut try-on feature: taking a real uploaded
+   * headshot and changing the hairstyle (or re-rendering it from a
+   * different angle) while preserving the person's actual identity.
+   * `inputFidelity: 'high'` is OpenAI's purpose-built mechanism for this —
+   * confirmed current via their own "face preservation" cookbook example —
+   * not a workaround. Model-unavailable fallback mirrors generateImage's
+   * own loop exactly.
+   */
+  async editImage(input: EditImageInput): Promise<{ mimeType: string; base64: string }> {
+    const apiKey = await requireApiKey();
+    const resolvedConfig = await resolveModelConfig();
+    const model = input.model ?? resolvedConfig.outfitSketchModel;
+    const fallbackModels = (input.fallbackModels ?? resolvedConfig.imageModelFallbacks).filter((m) => m !== model);
+    const candidateModels = [model, ...fallbackModels];
+    const size = input.size ?? '1024x1536';
+    const quality = input.quality ?? 'high';
+    const outputFormat = input.outputFormat ?? 'jpeg';
+    const inputFidelity = input.inputFidelity ?? 'high';
+
+    let result: Awaited<ReturnType<typeof parseImageResponse>> | undefined;
+    let resolvedModel = model;
+
+    for (let i = 0; i < candidateModels.length; i++) {
+      const candidateModel = candidateModels[i];
+      try {
+        result = await withRetry(
+          {
+            maxRetries: MAX_RETRIES,
+            timeoutMs: OPENAI_IMAGE_REF_TIMEOUT_MS,
+            feature: input.feature,
+            timeoutCode: 'OPENAI_IMAGE_TIMEOUT',
+            timeoutMessage: 'The AI provider timed out while editing the photo.',
+            unavailableCode: 'OPENAI_IMAGE_UNAVAILABLE',
+            unavailableMessage: 'The AI provider is currently unavailable for photo edits.',
+          },
+          (signal) => {
+            const formData = new FormData();
+            formData.append('model', candidateModel);
+            formData.append('prompt', input.prompt);
+            formData.append('size', size);
+            formData.append('quality', quality);
+            formData.append('input_fidelity', inputFidelity);
+            formData.append('image', {
+              uri: input.imageUri,
+              name: `photo.${outputFormat === 'jpeg' ? 'jpg' : outputFormat}`,
+              type: input.imageMimeType ?? 'image/jpeg',
+            } as unknown as Blob);
+            return dispatchMultipart(`${OPENAI_BASE_URL}/v1/images/edits`, formData, signal, apiKey).then((raw) => parseImageResponse(raw, input.logContext));
+          },
+        );
+        resolvedModel = candidateModel;
+        if (i > 0) {
+          console.warn('[openai] image edit fell back to a different model', { feature: input.feature, unavailableModel: model, fallbackModel: candidateModel });
+        }
+        break;
+      } catch (error) {
+        const isModelUnavailable = error instanceof AiRequestError && error.code === 'OPENAI_IMAGE_MODEL_UNAVAILABLE';
+        if (isModelUnavailable && i < candidateModels.length - 1) {
+          continue;
+        }
+        throw error;
+      }
+    }
+    if (!result) {
+      throw new AiRequestError('OPENAI_IMAGE_FAILED', 'The AI provider could not edit the photo.');
+    }
+
+    if (input.feature) {
+      const tokenUsage = 'inputTokens' in result ? result : {};
+      input.onUsage?.({ feature: input.feature, model: resolvedModel, ...tokenUsage });
+    }
+
+    return { mimeType: `image/${outputFormat}`, base64: result.imageBase64 };
   },
 
   /**
