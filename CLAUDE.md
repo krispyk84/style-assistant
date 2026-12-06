@@ -4,7 +4,9 @@
 
 ## Design
 
-**`DESIGN.md`** is the single source of truth for Vesture's visual and interaction language — the Vesture Editorial Redesign (editorial minimalism, monochromatic chrome, immersive photography, native iOS typography). Read it before touching any UI code, design tokens (`constants/theme.ts`/`constants/themes.ts`), or AI sketch-generation prompts (`domain/ai-prompts/sketch-style-preamble.ts`).
+**`DESIGN.md`** is the single source of truth for Vesture's visual and interaction language — the Swiss Editorial design system (grid discipline, monochromatic chrome, immersive photography, native iOS typography, no default cards). It is a specification, not a suggestion: **every new screen, component, or modification to an existing one must comply with it** — grid/margins, typographic hierarchy, vertical rhythm, surface rules (card vs. no card), image composition, and the color/radius tokens. Read it in full before touching any UI code, design tokens (`constants/theme.ts`/`constants/themes.ts`), or AI sketch-generation prompts (`domain/ai-prompts/sketch-style-preamble.ts`, `domain/ai-prompts/closet-item-sketch.prompts.ts`).
+
+`docs/design-migration-tracker.md` is the per-screen status record for the ongoing migration to this system — update a screen's row in the same change that migrates it.
 
 ## Project
 

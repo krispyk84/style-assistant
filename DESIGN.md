@@ -1,65 +1,170 @@
-# Vesture Design System
+# Vesture Design System — Swiss Editorial
 
-> Referenced from `CLAUDE.md`. This is the single source of truth for Vesture's visual and interaction language — read it before touching any UI code. It documents the Vesture Editorial Redesign: editorial minimalism, monochromatic chrome, immersive photography, native iOS feel.
+> Referenced from `CLAUDE.md`. This is the single source of truth for Vesture's visual and interaction language — read it before touching any UI code. **This is a manifesto and a specification, not a style suggestion.** Every number here is a rule, not a default to override per screen.
 
-## Philosophy
+## Direction
 
-Vesture should feel like a personal styling studio and fashion magazine, not a wardrobe management dashboard. **The clothing, outfit sketches, and photography are the focal points. The interface recedes.**
+Vesture is the intersection of Josef Müller-Brockmann's grid discipline, Swiss modernist typography, Apple's interaction quality, and the restraint of COS/Jil Sander. It is a personal fashion editorial, not a wardrobe dashboard.
 
-A load-bearing distinction: **"monochromatic" describes the chrome, not the content.** Backgrounds, text, icons, buttons, and navigation carry no color at all — white/black/grey only. Garment photography and generated outfit illustrations carry full, natural color. The interface should never compete with what the user is actually looking at.
+**The clothing and the outfit illustrations are the content. Everything else is scaffolding, and scaffolding should be nearly invisible.** Every screen is judged by one question: does this composition make the wardrobe/outfit the obvious subject, with the interface receding behind it?
 
-Avoid: gradients (except a functional legibility scrim under text over imagery — never decorative), colorful dashboard widgets, excessive cards, unnecessary shadows, decorative AI iconography (sparkles, magic wands used as flourish rather than function), glass/blur used purely for decoration, oversized greetings, fake status bars in mockups, generic AI-generated interface patterns.
+Reject, on sight:
+- Any screen that reads as "a React Native app" — default card stacks, pill badges on everything, shadow-lifted tiles, a sea of small icons.
+- Gamified dashboards — rings, colorful stat tiles, badge collections.
+- Decorative AI iconography (sparkles/wands as flourish, not function).
+- Oversized greetings, fake status, generic AI-interface patterns.
+- Gradients except a functional legibility scrim under text over imagery.
+
+This is a **living document**: as each screen is actually rebuilt under this direction, its own entry goes in [Component patterns](#component-patterns) and [Screen status](#screen-status) below — this file documents what's true, not what's aspired to.
 
 ## Why no custom typeface
 
-Vesture previously used AvenirNext + Didot (the "NewFit" redesign). The Editorial Redesign drops both in favor of the native system font (San Francisco on iOS) everywhere, including hero/display text. This is a deliberate identity choice, not an oversight: "native iOS simplicity" was an explicit design goal, and a bespoke serif/sans pairing works against it. The `vesture.` wordmark (lowercase, trailing period) is the one place brand typography lives outside the system font — used at brand moments (splash, onboarding, About/Settings, and centered in the Home header), never as a body or heading face.
+Vesture uses the native system font (San Francisco on iOS) everywhere, including display text — a deliberate identity choice, not an oversight. A bespoke serif/sans pairing (the old "NewFit" AvenirNext+Didot combination) works against "native iOS simplicity." The `vesture.` wordmark (lowercase, trailing period, System font at a controlled weight/tracking — see [Wordmark](#wordmark)) is the one place brand identity lives outside body/heading text.
 
-## Tokens
+## Grid system
 
-All tokens live in `constants/theme.ts` (static light-mode default, used by components that don't call `useTheme()`) and `constants/themes.ts` (`lightTheme`/`darkTheme`, consumed via `useTheme()`). **Never hardcode a color, font, or radius value in a component — always reference a token.**
+Vesture's grid is built from the spacing scale that already exists in `constants/theme.ts` — formalized here as enforceable rules, not reinvented with new numbers.
 
-### Color
+- **Content margin**: `spacing.lg` (20pt) fixed left/right on every screen. This is already how `AppScreen` works — the rule is: **never override it per-screen**. A composition that wants more drama uses full-bleed imagery that breaks the margin deliberately (see below), not a screen that quietly uses a different margin.
+- **Base unit**: 4pt. Every spacing value in the scale (`xs:6, sm:10, md:16, lg:20, xl:28, xxl:36`) is a considered interval on that base, not arbitrary — use the token that matches the relationship you're expressing (see [Vertical rhythm](#vertical-rhythm)), never a bespoke pixel value.
+- **Grid columns**: the closet/garment grid is 3 columns with `spacing.sm` (10pt) gutters — the established, correct density for garment thumbnails at phone width. Any new image grid (e.g. a future "Lookbook" grid) uses this same 3-column/10pt-gutter system by default; a different density is a deliberate exception, documented at the point of use.
+- **Full-bleed break**: imagery that breaks the content margin (Home hero, outfit illustrations in large mode) extends to the physical screen edge — `0`, never a near-zero approximation. There is no "almost full-bleed."
+- **Alignment, not centering**: left-align text blocks and content groups by default. Centering is reserved for single short elements in genuinely symmetrical contexts (the wordmark, a button label, a modal's icon+message). A screen's eyebrow/title/body stack starts at the content margin and stays there — it does not re-center for "impact."
+
+## Typography
+
+`components/ui/app-text.tsx`'s `AppText` is the canonical text primitive. Hierarchy is built from **size, weight, and spacing — never from boxes, pills, or background fills.**
+
+| Variant | Size/Line height | Weight | Use |
+|---|---|---|---|
+| `hero` | 34/40 | 700 | Home's outfit title, screen-level statement |
+| `heroSmall` | 28/34 | 700 | Secondary screen header |
+| `display` / `title` | 22/28 | 600 | Section/card heading |
+| `sectionTitle` | 17/22 | 600 | Sub-section heading |
+| `body` | 17/22 | 400 | Default reading text |
+| `link` | 15/22 | 500, underlined | Inline text link |
+| `meta` | 12, sentence case | 600 | Small label/caption |
+| `eyebrow` | 11, uppercase, tracked | 600 | Category label — **restricted use, see below** |
+
+### Uppercase discipline
+
+The single biggest tell that a screen still reads as "generic dashboard" is uppercase labels stacked above every single block of content — `BUSINESS`, `TARGET TIER`, `STARTING PIECES`, `STYLING DNA`, `VIEW ITEM`. That pattern is now **the thing being corrected**, not the house style.
+
+- `eyebrow` (uppercase, tracked) is reserved for a genuine **category/taxonomy tag directly beside its subject** — a tier label next to a title, a tab's active section. It is never a section header standing alone above a block of content.
+- A section within a screen gets its structure from **a `sectionTitle` in sentence case**, from spacing, and from a hairline rule if genuinely needed — not from an uppercase eyebrow acting as a label.
+- When auditing an existing screen, every standalone uppercase eyebrow that isn't a true category tag next to its subject is a finding: replace it with sentence-case `sectionTitle`, or remove it if the content's position already makes its role obvious (progressive disclosure — see below).
+
+### Hierarchy rules
+
+- Establish hierarchy through the size/weight table above, generous negative space, and alignment — not through adding a card, border, or background tint around "the important thing."
+- No more than two weights visible in a single viewport's worth of text (e.g. 600 for the heading, 400 for the body) — a third weight reads as indecision, not emphasis.
+- A headline earns `hero`/`heroSmall` only once per screen. Everything else is `display` or smaller — competing heroes flatten the hierarchy they're supposed to create.
+
+## Vertical rhythm
+
+Three spacing intervals cover nearly everything — pick the one that matches the relationship, don't invent a fourth:
+
+- **`spacing.xs`–`spacing.sm` (6–10pt)**: between tightly related elements — a label and its value, an icon and its text.
+- **`spacing.lg` (20pt)**: between a heading and its body, between unrelated rows in a list.
+- **`spacing.xl`–`spacing.xxl` (28–36pt)**: between distinct sections of a screen — the boundary a reader should feel as "now we're talking about something else."
+
+A screen with uniform 16pt gaps everywhere has no rhythm — vary the interval deliberately to signal grouping, exactly like a Swiss grid uses unequal module spacing to show relationship, not just fill space evenly.
+
+## Image composition and cropping
+
+Imagery is Vesture's actual content; these rules exist to protect it.
+
+- **Never crop a garment's defining silhouette.** A `cover` crop is for trimming *backdrop*, not the subject — the prompt-level fix (sketches now fill ~85–90% of their own canvas) means a `cover` crop only removes a thin margin, never part of the outfit. If a crop would cut into a hem, collar, or shoe, the frame is wrong, not the crop mode.
+- **Full-bleed** (Home hero, large-mode outfit sketches): `resizeMode/contentFit: 'cover'`, radius `none`, no border — the image IS the screen edge.
+- **Thumbnails** (closet grid, horizontal strips): near-square, `radius.sm`–`radius.md`, `cover` — consistent crop behavior across every grid so browsing feels like one coherent archive, not mixed aspect ratios.
+- **Garment detail / single item**: match the container to the image's real aspect ratio where practical rather than forcing a mismatched frame (e.g. a 2:3 portrait render in a 3:4 box always leaves a visible gap under `contain`) — prefer `cover` over introducing letterboxing.
+- A caption or action never floats directly on top of image content without a legibility scrim — and the scrim is functional (just enough contrast to read text), never a decorative gradient treatment.
+
+## Surfaces — cards are not the default
+
+A card (filled/bordered rounded rectangle) is a **deliberate container for genuinely separable content**, not the default way to group anything.
+
+Before reaching for a card, ask: can this be expressed with whitespace, a hairline `border`-colored rule, and alignment instead? If yes, do that.
+
+Legitimate card use:
+- A discrete, tappable unit in a list/grid (an outfit result, a saved look) where the boundary IS the affordance.
+- A modal/sheet's own surface.
+- A genuinely self-contained aside (an info callout) that must visually interrupt the reading flow.
+
+Avoid:
+- Nesting a card inside a card.
+- A pill-shaped container around ordinary text that isn't a tag, chip, or button.
+- A shadow for depth that isn't `AppScreen`'s own floating-back-button pattern (functional, scroll-triggered) — decorative elevation is off the table.
+- Wrapping a whole section in a bordered box just to "separate" it from the section above — use `spacing.xl`+ and a `sectionTitle` instead.
+
+## Information density and progressive disclosure
+
+- Show the decision-relevant information first; defer explanation. A screen's first viewport should let the user act (confirm an outfit, pick a day) — rationale, secondary stats, and metadata are a scroll or a tap away, not stacked above the primary content.
+- Delete labels whose content is self-evident from position or type (an image doesn't need a "PHOTO" eyebrow above it; a price doesn't need a "PRICE" label if it's the only number in that row).
+- One primary action per screen/card, visually dominant; secondary actions are quieter (text-weight, not another filled pill) or tucked into a contextual menu/sheet.
+
+## Navigation architecture
+
+Current structure: 5 tabs — **Home, Week, Looks, Closet, More** (More opens a sheet: Travel Planner, Haircut Planner, Settings, sign out). This is kept as-is: 5 is within HIG's practical tab-bar limit, and each tab maps to a genuinely distinct top-level mode (today's look / the week ahead / the archive of past looks / the wardrobe itself / everything infrequent). A deeper IA change is not warranted by the visual redesign alone.
+
+- Infrequent, non-navigational actions (regenerate, delete, change photo) belong in a contextual sheet or inline menu at their point of use — never a new tab or a permanently visible toolbar.
+- Prefer a native sheet (modal, action sheet) for a focused sub-task over pushing a new full screen, when the task doesn't need its own back-stack entry.
+- Any new top-level feature is evaluated against "does this deserve a tab, or is it a card/entry point from Home or Closet" — default to the latter.
+
+## Component anatomy
+
+- **Buttons**: `accent`-filled pill for the one primary action; text-weight (no fill) for everything secondary. Never more than one filled pill visible in the same viewport.
+- **Lists**: hairline `border`-colored dividers between rows, not individual card boxes per row, unless the row is independently draggable/swipeable/tappable-as-a-unit (then it's a card, per [Surfaces](#surfaces--cards-are-not-the-default)).
+- **Tags/chips**: pill shape reserved for genuine filter/selection chips (tappable, stateful) — not for displaying static metadata that reads fine as plain text.
+- **Sheets**: `theme.colors.overlay` backdrop, `theme.colors.surface` fill, top corners only rounded (`radius.lg`), drag handle, no separate "header card" inside it.
+
+## Interaction and motion
+
+- Favor native primitives — `Pressable` with system-feeling opacity/scale feedback, native `Modal`/sheet transitions, `react-native-reanimated`/`Animated` for anything custom — never a library-look transition that doesn't match iOS's own feel.
+- Haptics on confirm/save and tab changes; not on every tap.
+- Touch targets: 44×44pt floor, including icon-only controls.
+- Transitions exist to orient the user (where did this content come from, where is it going), not to decorate. A swipe between alternative looks, an expand-into-detail push, a sheet's slide-up — all purposeful; nothing is animated purely for flourish.
+- Respect `AccessibilityInfo.isReduceMotionEnabled` — any non-essential transition (parallax, decorative scale/fade) degrades to an instant cut when the user has reduce-motion on; essential transitions (navigation push/pop, sheet present/dismiss) keep working, just without the extra flourish layered on top.
+
+## Empty, loading, and error states
+
+These get the same design attention as the "happy path" — a blank screen or a generic spinner is a finding, not acceptable filler.
+
+- **Empty**: state the situation plainly and offer the one obvious next action — never a decorative illustration standing in for real content, and never silence (an empty Home before any outfit exists is still a composed screen, not a placeholder).
+- **Loading**: `AnimatedLoadingBar`'s existing shimmer convention, sized to the content it's replacing (no layout jump when real content arrives) — never a generic centered spinner for content that has a known shape.
+- **Error/failed**: state what happened in plain language; when a real underlying reason is available (see `GeneratedSketchPanel`'s `failedDetail` pattern), show it as fine print rather than hiding it behind a generic message. Always offer retry where retry is meaningful.
+
+## Accessibility
+
+- Dynamic Type: text scales from the `AppText` variant table, not fixed pixel sizes — verify at larger accessibility sizes that layouts reflow rather than clip.
+- VoiceOver: every icon-only control carries an `accessibilityLabel`; images that convey information (not pure decoration) get a meaningful label (e.g. "Today's outfit: navy suit"), decorative/full-bleed photography that's redundant with adjacent text is marked `accessible={false}`.
+- Contrast: `mutedText`/`subtleText` on `background`/`surface` must clear WCAG AA for their size; never drop below `subtleText`'s contrast for anything carrying real information (as opposed to a true decorative mark).
+- Touch targets and reduce-motion: see [Interaction and motion](#interaction-and-motion).
+- Safe area: always via `AppScreen`'s existing `SafeAreaView edges` handling — no manual status-bar-height math.
+
+## Color
+
+Unchanged from the existing token system — see the table below. The redesign's color work is **already done**; nothing in this expanded scope reopens it.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
 | `background` | `#FFFFFF` | `#000000` | Screen background |
 | `surface` | `#FFFFFF` | `#121212` | Card/sheet fill (relies on `border`, not a fill-color shift, to read as distinct from `background`) |
 | `subtleSurface` | `#F7F7F7` | `#1C1C1E` | Secondary fill — inputs, inactive pills, thumbnail placeholders |
-| `card` | `#FFFFFF` | `#121212` | Same as `surface` today — kept as a separate token in case a future screen needs them to diverge |
+| `card` | `#FFFFFF` | `#121212` | Same as `surface` today — kept separate in case a future screen needs them to diverge |
 | `border` | `#E5E5EA` | `#2C2C2E` | Hairline dividers, card outlines — the PRIMARY way regions are separated, not fill color |
 | `text` | `#1C1C1E` | `#F5F5F7` | Primary text/icons |
 | `mutedText` | `#6E6E73` | `#98989D` | Secondary text |
 | `subtleText` | `#8E8E93` | `#636366` | Tertiary text, placeholders |
-| `accent` | `= text` | `= text` | **Intentionally equals `text`.** Buttons, active tab, links are neutral ink, not a brand color. This is how "no accent color" is achieved app-wide from one token. |
-| `inverseText` | `#FFFFFF` | `#000000` | Text on an `accent`/`text`-filled surface (e.g. a primary button's label) |
-| `danger` | `#FF3B30` | `#FF453A` | The ONE semantic color exception — destructive actions and errors only, matching iOS systemRed. Never decorative. |
+| `accent` | `= text` | `= text` | **Intentionally equals `text`.** No brand color, app-wide, from one token. |
+| `inverseText` | `#FFFFFF` | `#000000` | Text on an `accent`/`text`-filled surface |
+| `danger` | `#FF3B30` | `#FF453A` | The ONE semantic color exception — destructive actions and errors only |
 | `dangerSurface` | `#FFF1F0` | `#3A1210` | Error banner/toast background |
 | `overlay` | `rgba(0,0,0,0.5)` | `rgba(0,0,0,0.7)` | Modal backdrop |
 
-### Typography
-
-`components/ui/app-text.tsx`'s `AppText` component is the canonical text primitive — always prefer it over a raw `Text` with inline font styles. Variants (loosely mapped to Apple's HIG Dynamic Type scale):
-
-| Variant | Size/Line height | Weight | Use |
-|---|---|---|---|
-| `hero` | 34/40 | 700 | Screen-level header |
-| `heroSmall` | 28/34 | 700 | Secondary screen header |
-| `display` / `title` | 22/28 | 600 | Card/section heading — functionally identical today (an artifact of dropping the serif face that used to distinguish them); a future cleanup may consolidate the two variants |
-| `sectionTitle` | 17/22 | 600 | Section heading |
-| `body` | 17/22 | 400 | Default body text |
-| `link` | 15/22 | 500, underlined | Inline text link |
-| `meta` | 12, uppercase | 600 | Small label/tag |
-| `eyebrow` | 11, uppercase, tracked | 600 | Category label above a heading |
-
-**Every `fontFamily: theme.fonts.sansMedium` (or `.serif`) usage outside `AppText` must carry an explicit `fontWeight` alongside it** (`'600'` for `sansMedium`, `'700'` for `serif`-as-heading) — `'System'` carries no weight of its own the way the old font FILES did; weight is now a separate style property. This was swept across the codebase when the tokens changed; any new code must follow the same pairing.
-
-### Spacing
-
-`constants/theme.ts`'s `spacing` scale (unchanged from before — already consistent): `xs: 6, sm: 10, md: 16, lg: 20, xl: 28, xxl: 36`.
+**Never hardcode a color, font, or radius value in a component — always reference a token.**
 
 ### Radius
-
-New token, `constants/theme.ts`'s `radius` scale — **restrained use of rounded corners** per the redesign brief:
 
 | Token | Value | Use |
 |---|---|---|
@@ -70,45 +175,30 @@ New token, `constants/theme.ts`'s `radius` scale — **restrained use of rounded
 | `xl` | 24 | Prominent panels |
 | `pill` | 999 | Genuine pill shapes — buttons, chips, segmented controls |
 
-Existing components still carry their original ad-hoc literal radius values (17 distinct values were in use before this token existed) — migrating a screen to this scale happens as that screen is otherwise touched, not as a single blind rename.
-
 ### Icons
 
-`components/ui/app-icon.tsx` — a hand-drawn Streamline-style icon set (14×14 viewBox, stroke-based), kept over SF Symbols: there's no official Apple↔React Native SF Symbols bridge, and Expo's `expo-symbols` is still beta. Icon sizes used across the app: 14–16px inline/small, 18–22px standard UI, 24px+ for emphasis (tab bar, empty states). Icons are structural (navigation, actions, state) — never decorative. Sparkle/magic-wand glyphs are reserved for genuine AI-action affordances (e.g. "generate"), never used as flourish.
+`components/ui/app-icon.tsx` — hand-drawn Streamline-style (14×14 viewBox, stroke-based); kept over SF Symbols (no official bridge, `expo-symbols` still beta). 14–16px inline, 18–22px standard UI, 24px+ emphasis. Structural only — never decorative; sparkle/wand glyphs reserved for genuine AI-action affordances.
 
-### Image aspect ratios
+## Wordmark
 
-- **Home hero (today's outfit)**: full-bleed, edge-to-edge, ~60–75% of the content viewport (excludes status bar/tab bar chrome from that calculation). No radius.
-- **Outfit sketch panels elsewhere** (results, saved looks, trip days): large mode uses a tall portrait frame; should trend toward `resizeMode: 'cover'` and edge-to-edge framing rather than letterboxed `contain` inside a rounded panel, per "immersive, edge-to-edge" — a per-screen migration, see `components/generated/GeneratedSketchPanel.tsx`.
-- **Thumbnails** (closet grid, upcoming strip): square or near-square, `radius.sm`–`radius.md`.
-
-### Animation & interaction
-
-- Keep existing `AnimatedLoadingBar`/shimmer timing conventions (`components/generated/AnimatedLoadingBar.tsx`) — no changes here are part of the redesign.
-- Haptics: use sparingly, on confirm/save actions and tab changes — not on every tap.
-- Touch targets: minimum 44×44pt (HIG floor), even for small icon-only controls.
-- Dark mode: must be a genuine parallel treatment (true/near black, not a dimmed light theme) — always validate both via `useTheme()`, never assume light.
-
-## Implementation approach (decided, not revisited per-screen)
-
-No new styling dependency. Refine the existing hand-rolled `theme.ts`/plain-RN-Views approach:
-- **Shopify Restyle**: rejected — Shopify is sunsetting it as part of leaving React Native (Sept 2026).
-- **Expo UI** (real native SwiftUI components): rejected for now — stable only at Expo SDK 56+; this app is on SDK 54. Worth a separate conversation if/when the app upgrades, not bundled into this redesign.
-- **Expo Router native tabs**: rejected for now — only available as `expo-router/unstable-native-tabs` at this SDK; stable path needs SDK 58+. `expo-router/ui`'s headless tab primitives are the fallback if more native tab-bar fidelity is wanted without that risk.
-- **SF Symbols**: rejected — no official bridge; `expo-symbols` is still beta. Keep the hand-drawn icon set.
+`vesture.` — lowercase, System font, controlled weight (500–600, never `hero`-weight bold) and tight-but-readable letter-spacing, the trailing period baseline-aligned with the lowercase letters (not a separate oversized dot). Implemented as a typographic component (`AppText`-based), not an image asset — crisp at any size, and themes correctly between light/dark via the standard `text` token rather than a baked-in color. Used at brand moments only (splash, onboarding, Settings/About, centered in the Home header) — never as a body or heading face elsewhere.
 
 ## Outfit sketch illustration style — "Vesture Editorial Realism"
 
-Governs every AI-generated outfit illustration (tier results, trip days, closet-generated outfits). Lives in `domain/ai-prompts/sketch-style-preamble.ts`, shared by every sketch prompt builder that imports it.
+Governs every AI-generated outfit illustration (tier results, trip days, closet-generated outfits, paired closet-item sets). Lives in `domain/ai-prompts/sketch-style-preamble.ts` (outfit/figure sketches) and `domain/ai-prompts/closet-item-sketch.prompts.ts` (single/paired product sketches) — both share the same visual system.
 
 > A sophisticated, hand-rendered fine-art illustration — not a cartoon, not a flat vector, not a literal photograph. Confident linework beneath a restrained, subtly painterly finish; fabric rendered with real weight and drape, construction detail (lapels, stitching, buttons, texture) faithful to the actual garment. The figure stands in a natural, relaxed, confident pose, shown head to footwear, against a seamless near-white to very light neutral-grey studio backdrop — no paper grain, no decorative wash, no environment. Only a soft, natural grounding shadow beneath the feet. Consistent subject scale and framing, composed for an immersive edge-to-edge mobile display. No text, borders, logos, or watermarks.
 
 Two rendering tiers, by subject-identity source:
-1. **No headshot on file**: a generic figure, head included, matched to the profile's existing `hairColor`/`skinTone` fields — no identity to preserve, so plain text-to-image generation (`generateImage`) is sufficient.
-2. **Headshot on file**: the figure's face should resemble the user's actual uploaded headshot, generated via `/v1/images/edits` + `input_fidelity: 'high'` (the same mechanism the Haircut try-on feature already uses) — the headshot as the base image, the new outfit/scene as the edit prompt. Expect materially lower reliability than a haircut edit (a much larger transformation of pose/clothing/background/art-style, not a localized change) — always fall back to tier 1's generic treatment on failure, never surface a broken image.
+1. **No headshot on file** (current, shipped): a generic figure, head included, matched to the profile's existing `hairColor`/`skinTone` fields via `domain/closet/body-type-severity.ts`'s `buildSubjectRenderingBrief` — plain text-to-image generation (`generateImage`).
+2. **Headshot on file** (not yet built): the figure's face should resemble the user's actual uploaded headshot, generated via `/v1/images/edits` + `input_fidelity: 'high'` — the headshot as the base image, the new outfit/scene as the edit prompt. Expect materially lower reliability than a haircut edit (a much larger transformation of pose/clothing/background/art-style) — always fall back to tier 1 on failure, never surface a broken image.
 
-This replaced a prior, deliberately engineered **headless mannequin** approach (`HEADLESS_GUARD`) that avoided rendering a face at all, because uncontrolled face generation was unreliable without any identity signal. That constraint is now lifted in favor of an explicit identity signal (a real photo, or profile-matched generic traits) rather than removing the problem by removing the head.
+**Known open issue**: head-to-body proportion on tall/muscular profiles has had three rounds of prompt-level fixes (height ratio, shoulder-width anchor, proximity-boosted negative instructions) and still shows a visibly undersized head in real testing. Next lever to try is the model itself (`gpt-image-2.6-flare` vs. the current default `gpt-image-2.6-sunburst` for `outfitSketchModel`) rather than further prompt tuning — see `lib/ai/model-config.ts`.
 
 ## Component patterns
 
-(To be filled in as each pattern is built/touched during the redesign — garment galleries, outfit hero, category filters, navigation, buttons, sheets, stylist consultations, analytics, search, empty states, loading states, error handling. Until a pattern has its own entry here, follow the general principles above and the nearest existing component in `components/ui/`.)
+(Filled in as each pattern is actually rebuilt under this direction — garment galleries, outfit hero, category filters, navigation, buttons, sheets, stylist consultations, analytics, search, empty states, loading states, error handling. Until a pattern has its own entry here, follow the general principles above and the nearest already-migrated component.)
+
+## Screen status
+
+Tracked in `docs/design-migration-tracker.md` — the authoritative, per-screen record of what's been audited, redesigned, and verified on-device against this document. Update it as part of the same change that migrates a screen, not after the fact.

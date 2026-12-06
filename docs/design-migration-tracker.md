@@ -1,0 +1,50 @@
+# Design migration tracker — Swiss Editorial
+
+Authoritative per-screen record for the Swiss Editorial design transformation (see `DESIGN.md`). Update the row for a screen in the same change that migrates it — not after the fact. "Done" means: audited against `DESIGN.md`, rebuilt where it fell short, and verified on-device/simulator (not just `tsc`/tests passing).
+
+Status values: **Not started** / **In progress** / **Done** / **Kept as-is** (audited, already compliant or change not warranted — reason given).
+
+## Phase A — Audit
+
+Code-level audit (not a full screenshot inventory) against the expanded DESIGN.md, covering every secondary screen below. iOS Simulator (`Encore iPhone 17 Pro`) + `idb` set up for on-device visual verification going forward — `docs/design-baseline/auth-screen-wordmark.png` is the first confirmed on-device capture (the new `vesture.` wordmark + sentence-case buttons rendering correctly). Scripted simulator navigation past a sign-up form proved unreliable (dynamic error text shifts on-screen coordinates) — further visual verification for this migration relies on the real-device deploy loop (`npm run deploy`) with the user confirming on their own phone, same as the rest of this session.
+
+## Flagship (Phase C)
+
+| Screen | File(s) | Status | Notes |
+|---|---|---|---|
+| Home | `app/(app)/HomeScreen.tsx`, `useHomeData.ts`, `components/cards/HomeCards.tsx` | In progress | Outfit-selection logic preserved. Hero is now true full-bleed (negative-margin break-out, radius 0) sized to ~68% of the real viewport (safe-area/tab-bar aware, not a fixed pixel height); header now the typographic Wordmark, compact; added minimal date/occasion line in the hero and removed the pill-badge background; dropped the standalone "Current Context" eyebrow above Weather. Not yet device-verified (simulator sign-up flow blocked testing past Auth this session). |
+| Closet | `app/(app)/ClosetScreenView.tsx`, `useClosetData.ts`, `useClosetNavigation.ts`, `ClosetGrid.tsx` | Not started | |
+| Looks (Favourites/History) | `app/(app)/LooksScreen.tsx`, `LooksFavouritesTab.tsx`, `LooksHistoryTab.tsx` | Not started | |
+
+## Full application (Phase D)
+
+| Screen | File(s) | Status | Notes |
+|---|---|---|---|
+| Week | `app/(app)/WeekScreen.tsx`, `useWeekPlan.ts` | Not started | |
+| Week day card | `components/cards/WeekDayCard.tsx` | Done | Day name promoted from an 11px uppercase caption to a `title`-weight heading (the audit's #1 finding for this screen — "strong typographic date hierarchy" from the brief), matching the empty state; outfit title correctly demoted to secondary. |
+| Week day picker modal | `components/week/week-picker-modal.tsx` | Kept as-is (recent fix) | Short day names + smaller weather text already shipped this session. |
+| Travel Planner (shell + new trip) | `app/(app)/TravelPlannerScreen.tsx`, `TravelPlannerNewTripForm.tsx`, `TravelPlannerSavedTab.tsx` | Not started | |
+| Trip anchors / mode / results / packing list | `app/trip-mode.tsx`, `app/trip-anchors.tsx`, `app/TripResultsScreen.tsx`, `app/packing-list.tsx` | Not started | |
+| Create Look (anchor form) | `components/forms/CreateLookRequestFormView.tsx` | Not started | |
+| Look results (multi-look, tier detail) | `app/results/MultiLookResults.tsx`, `components/cards/LookResultCardView.tsx`, `components/cards/look-tier-detail-card.tsx` | In progress | Sketch error-surfacing + image-fill fixes shipped this session; visual composition not yet reviewed. |
+| Check a piece | `app/CheckPieceScreen.tsx` | Not started | |
+| Closet item detail/edit sheet | `components/closet/ClosetItemSheetView.tsx` | In progress | Image now fills frame (`cover`); sketch generate/regenerate added; full layout/typography audit pending. |
+| Save to closet / product import | `components/closet/SaveToClosetForm.tsx` | Not started | |
+| Wardrobe Score (Analyze My Closet) | `app/(app)/WardrobeScoreScreen.tsx` | In progress | Color sweep done (monochrome score tiers); information-design layout (rings, dimension bars) not yet rebuilt per Swiss information-design direction. |
+| Does It Work? (compatibility check) | — (find current route) | Not started | |
+| Second opinion / stylist chooser | `components/second-opinion/StylistChooserModalView.tsx`, `StylistOpinionResultView.tsx` | Not started | Brief explicitly wants stylists to feel like consultants, not chatbots — needs real content/presentation work, not just visual. |
+| Haircut planner | `app/haircut-planner.tsx` (verify path) | Not started | |
+| Fragrance features | (locate) | Not started | |
+| Settings | `app/(app)/SettingsScreen.tsx` | Not started | |
+| Profile | `components/forms/ProfileFormView.tsx` | Not started | Headshot upload UI belongs here once Tier 2 identity-preserving generation is built. |
+| Onboarding | `app/OnboardingScreen.tsx` + step components | Not started | |
+| Selfie review | `app/SelfieReviewScreen.tsx` | Not started | |
+| More sheet | `components/more/more-bottom-sheet.tsx` | Kept as-is (recent fix) | Backdrop color fixed to neutral overlay this session; layout not otherwise reviewed. |
+| Auth screens | `app/auth/*` | In progress | Welcome screen: replaced the oversized (75%-of-screen-width) old gold crest logo with the Wordmark; removed uppercase+tracking from every button label app-wide (welcome/sign-in/sign-up/forgot-password) in favor of sentence case. Form field layout/typography not otherwise reviewed. Confirmed on-device via simulator (`docs/design-baseline/auth-screen-wordmark.png`). |
+| Tab bar / root layout / splash | `app/(app)/_layout.tsx` | Done | Splash-to-Home shrink transition rebuilt around the Wordmark (interpolates fontSize + vertical center instead of an image rect's width/height/x/y — simpler, no aspect-ratio/letterboxing concern since both endpoints share one horizontal center). Native OS splash image replaced (generated `assets/images/splash-wordmark.png`, Helvetica Neue Medium, sized to match the live Wordmark at the same point size). `app.json`'s shadowed/stale duplicate splash config updated too for consistency. |
+
+## Known cross-cutting items
+
+- **Wordmark**: done — `components/ui/wordmark.tsx`, a typographic `AppText`-based component, replacing the old gold crest `logo.png` everywhere in JS (Home header, BrandSplash, the shrink-transition overlay, the Auth welcome screen). The one place it can't reach is the native OS launch screen, which still needs a static image — generated via a one-off PIL script (`assets/images/splash-wordmark.png`), not blocked on an exported asset from the user.
+- **Headshot upload / identity-preserving generation (Tier 2)**: tracked separately — imagery work, not blocked on the rest of this visual migration, per the brief's own instruction.
+- **Outfit sketch head-to-body proportion**: open issue, next lever is `outfitSketchModel` (`gpt-image-2.6-flare` vs `sunburst`), not further prompt tuning. See `DESIGN.md`.
