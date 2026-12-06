@@ -5,7 +5,6 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
 import { LookResultCard } from '@/components/cards/look-result-card';
 import { anchorClosetItemIdFrom } from '@/components/cards/look-result-card-helpers';
-import { LookRequestReviewCard } from '@/components/cards/look-request-review-card';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { ErrorState } from '@/components/ui/error-state';
@@ -14,7 +13,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser-modal';
 import { WeekPickerModal } from '@/components/week/week-picker-modal';
-import { spacing, theme } from '@/constants/theme';
+import { radius, spacing, theme } from '@/constants/theme';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
 import { buildViewerDetailFromRecommendation } from '@/lib/immersive-viewer-helpers';
@@ -246,16 +245,11 @@ export default function ResultDetailsScreen() {
   return (
     <AppScreen scrollable avoidsKeyboard={false}>
       <View style={{ gap: spacing.xl, paddingBottom: spacing.xl }}>
-        <ScreenHeader title="Outfit Results" showBack />
-        <View style={{ gap: spacing.xs }}>
-          <AppText variant="heroSmall">Your Looks</AppText>
-          <AppText tone="muted">Styling directions built from the same starting piece.</AppText>
-        </View>
-        <LookRequestReviewCard
-          input={response.input}
-          hideInfoBox
-          recommendations={response.recommendations}
-        />
+        {/* Minimal back-only header — lead with the result, not a summary
+            of the request the user just submitted (DESIGN.md's "Lead with
+            the result" rule). Each tier below already carries its own
+            title/occasion via LookResultCardView; nothing here repeats it. */}
+        <ScreenHeader showBack />
         {(() => {
           const upload = parsedInput?.uploadedAnchorImage ?? null;
           const canAdd =
@@ -271,7 +265,7 @@ export default function ResultDetailsScreen() {
                 alignItems: 'center',
                 backgroundColor: theme.colors.card,
                 borderColor: theme.colors.border,
-                borderRadius: 999,
+                borderRadius: radius.sm,
                 borderWidth: 1,
                 flexDirection: 'row',
                 gap: spacing.sm,

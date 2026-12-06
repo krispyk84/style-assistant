@@ -173,7 +173,7 @@ export function LookResultCardView({
               onPress={onSave}
               style={[outlineButtonStyle, isSaved ? { backgroundColor: theme.colors.card } : null]}>
               <AppIcon color={theme.colors.text} name="bookmark" size={16} />
-              <AppText style={{ fontSize: 13 }}>{isSaved ? 'Saved' : isSaving ? 'Saving...' : 'Save outfit'}</AppText>
+              <AppText style={{ fontSize: 13 }}>{isSaved ? 'Saved' : isSaving ? 'Saving...' : 'Save'}</AppText>
             </Pressable>
           ) : null}
           {onAddToWeek ? (

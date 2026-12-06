@@ -102,7 +102,7 @@ describe('LookResultCardView — Save outfit / Add to week placement', () => {
         onSave={vi.fn()}
       />,
     );
-    expect(screen.getByText('Save outfit')).toBeTruthy();
+    expect(screen.getByText('Save')).toBeTruthy();
   });
 
   it('Add to week is visible when onAddToWeek is provided', () => {
@@ -118,7 +118,7 @@ describe('LookResultCardView — Save outfit / Add to week placement', () => {
 
   it('renders no Save/Add-to-week row at all when neither handler is provided (e.g. an already-planned outfit)', () => {
     render(<LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" />);
-    expect(screen.queryByText('Save outfit')).toBeNull();
+    expect(screen.queryByText('Save')).toBeNull();
     expect(screen.queryByText('Add to week')).toBeNull();
   });
 
@@ -134,7 +134,7 @@ describe('LookResultCardView — Save outfit / Add to week placement', () => {
       />,
     );
 
-    expect(screen.getAllByText('Save outfit')).toHaveLength(1);
+    expect(screen.getAllByText('Save')).toHaveLength(1);
     expect(screen.getAllByText('Add to week')).toHaveLength(1);
     expect(screen.getByText('Review my outfit')).toBeTruthy();
     expect(screen.getByText('Second opinion')).toBeTruthy();
@@ -148,7 +148,7 @@ describe('LookResultCardView — Save outfit / Add to week placement', () => {
     render(
       <LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" onSave={onSave} />,
     );
-    fireEvent.click(screen.getByText('Save outfit'));
+    fireEvent.click(screen.getByText('Save'));
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 
@@ -199,7 +199,7 @@ describe('LookResultCardView — Save outfit / Add to week placement', () => {
       </>,
     );
 
-    const saveButtons = screen.getAllByText('Save outfit');
+    const saveButtons = screen.getAllByText('Save');
     const addButtons = screen.getAllByText('Add to week');
     expect(saveButtons).toHaveLength(2);
     expect(addButtons).toHaveLength(2);

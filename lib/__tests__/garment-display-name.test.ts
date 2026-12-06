@@ -38,4 +38,12 @@ describe('shortenGarmentDisplayName', () => {
   it('never indiscriminately drops a distinguishing material word', () => {
     expect(shortenGarmentDisplayName('Brown suede loafers')).toBe('Brown suede loafers');
   });
+
+  it('drops a redundant trailing "bag" after a specific bag type', () => {
+    expect(shortenGarmentDisplayName('Black Leather Tote Bag')).toBe('Black leather tote');
+  });
+
+  it('normalizes American "gray" to "grey" and drops a redundant trailing "sweater" after "turtleneck"', () => {
+    expect(shortenGarmentDisplayName('Gray cashmere turtleneck sweater')).toBe('Grey cashmere turtleneck');
+  });
 });

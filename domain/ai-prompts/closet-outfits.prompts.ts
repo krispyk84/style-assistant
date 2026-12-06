@@ -13,6 +13,7 @@
 
 import type { TrendFeedbackValue } from '../seasonal/trend-key.js';
 import { buildSeasonalTrendGuidance } from '../seasonal/seasonal-trend-guidance.js';
+import { buildStylistCommentaryRule } from './base-stylist-rules.js';
 
 export type ClosetOutfitSeasonalTrendsContext = {
   profile: { business: unknown; smartCasual: unknown; casual: unknown };
@@ -245,7 +246,8 @@ export function buildClosetOutfitsChoiceSystemPrompt(): string {
     '10. ADDITIONAL ACCESSORIES: accessoryIds is a separate, optional multi-pick list (belt/scarf/tie/socks) — include 0 or more only where they genuinely complete the look; do not pad it out for the sake of it.',
     '11. Within all of the above, look cool, current, and intentional — this is a client who cares about their aesthetic, not a rote uniform.',
     '',
-    'For each outfit, also write a short evocative title and one sentence on why the combination works — reference the actual chosen pieces by their descriptive name (e.g. "the olive green knitted polo"), not generic praise.',
+    'For each outfit, also write a short evocative title.',
+    buildStylistCommentaryRule(),
     'NEVER include an item\'s id in the title or whyItWorks text — ids belong only in chosenIds/accessoryIds. Refer to every piece by name only.',
     'NEVER mention or imply a piece that isn\'t one of your actual chosenIds/accessoryIds for that outfit. If a slot wasn\'t offered to you at all, or you resolved it to null, that piece does not exist in this outfit — do not invent one in whyItWorks or the title. Only describe the exact pieces you actually chose ids for.',
     '',

@@ -24,6 +24,22 @@ const FILLER_WORDS = new Set([
   'textured', 'clean', 'soft', 'subtle', 'minimalist', 'matte', 'tapered', 'link', 'fitted', 'sleek',
 ]);
 
+// Spelling normalization — Vesture's own convention is British spelling for
+// color words ("grey," not "gray") throughout the rest of the app (see
+// lib/outfit-color-swatch.ts's OUTFIT_COLOR_HEX, which already keys both).
+const NORMALIZE_WORDS: Record<string, string> = {
+  gray: 'grey',
+};
+
+// A trailing word dropped when it immediately follows the word on its left
+// — the type word already implies the category ("polo shirt" -> "polo,"
+// "tote bag" -> "tote," "turtleneck sweater" -> "turtleneck").
+const REDUNDANT_SUFFIX_PAIRS: Record<string, string> = {
+  polo: 'shirt',
+  tote: 'bag',
+  turtleneck: 'sweater',
+};
+
 // Recognizable, specific shade names — kept over a following generic base
 // color word when the two appear adjacent ("sage green" -> "sage").
 const SHADE_WORDS = new Set([
@@ -61,6 +77,13 @@ export function shortenGarmentDisplayName(original: string): string {
 
   let words = trimmed.split(/\s+/);
 
+  // 0. Normalize spelling variants in place (preserves word position;
+  //    final sentence-case pass fixes capitalization regardless).
+  words = words.map((word) => {
+    const lower = stripPunctuation(word).toLowerCase();
+    return NORMALIZE_WORDS[lower] ?? word;
+  });
+
   // 1. Drop filler words, and "light"/"dark" specifically only when they
   //    directly precede a color word (an intensity qualifier, not a real
   //    distinguishing detail like "lightweight").
@@ -79,12 +102,13 @@ export function shortenGarmentDisplayName(original: string): string {
     return !(BASE_COLOR_WORDS.has(lower) && SHADE_WORDS.has(prevLower));
   });
 
-  // 3. Collapse one known redundant trailing pair ("polo shirt" -> "polo";
-  //    the type word already implies it's a shirt).
+  // 3. Collapse a known redundant trailing pair (REDUNDANT_SUFFIX_PAIRS —
+  //    "polo shirt" -> "polo," "tote bag" -> "tote," "turtleneck sweater"
+  //    -> "turtleneck").
   if (words.length >= 2) {
     const last = stripPunctuation(words[words.length - 1]).toLowerCase();
     const secondLast = stripPunctuation(words[words.length - 2]).toLowerCase();
-    if (secondLast === 'polo' && last === 'shirt') {
+    if (REDUNDANT_SUFFIX_PAIRS[secondLast] === last) {
       words = words.slice(0, -1);
     }
   }

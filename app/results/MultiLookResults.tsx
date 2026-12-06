@@ -4,7 +4,6 @@ import { Pressable, View } from 'react-native';
 
 import { LookResultCard } from '@/components/cards/look-result-card';
 import { anchorClosetItemIdFrom } from '@/components/cards/look-result-card-helpers';
-import { LookRequestReviewCard } from '@/components/cards/look-request-review-card';
 import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
@@ -14,7 +13,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser-modal';
 import { WeekPickerModal } from '@/components/week/week-picker-modal';
-import { spacing, theme } from '@/constants/theme';
+import { radius, spacing, theme } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
@@ -430,32 +429,25 @@ export function MultiLookResults({
     );
   }
 
-  const reviewResponse = slots[0]?.response;
-  const reviewInput = reviewResponse?.input ?? parsedInput;
-
   return (
     <AppScreen scrollable avoidsKeyboard={false}>
       <View style={{ gap: spacing.xl, paddingBottom: spacing.xl }}>
-        <ScreenHeader title="Outfit Results" showBack />
-        <View style={{ gap: spacing.xs }}>
-          <AppText variant="heroSmall">{stylist ? `${stylist.name}'s Looks` : 'Your Looks'}</AppText>
-          <AppText tone="muted">
-            {totalLooks} distinct styling directions built from the same starting piece.
-          </AppText>
-        </View>
-        <LookRequestReviewCard
-          input={reviewInput}
-          hideInfoBox
-          recommendations={reviewResponse?.recommendations}
-        />
+        {/* Minimal back-only header — lead with the result, not a summary
+            of the request the user just submitted (DESIGN.md's "Lead with
+            the result" rule). A "Look N of M" label still distinguishes
+            multiple alternatives when there are any — see each branch
+            below — but nothing repeats the generation inputs here. */}
+        <ScreenHeader showBack />
 
         {slots.map((slot, index) => {
           if (slot.isLoading) {
             return (
               <View key={slot.requestId} style={{ gap: spacing.sm }}>
-                <AppText variant="eyebrow" style={{ color: themeCtx.colors.mutedText, letterSpacing: 1.6 }}>
-                  Look {index + 1} of {totalLooks}
-                </AppText>
+                {totalLooks > 1 ? (
+                  <AppText variant="eyebrow" style={{ color: themeCtx.colors.mutedText, letterSpacing: 1.6 }}>
+                    Look {index + 1} of {totalLooks}
+                  </AppText>
+                ) : null}
                 <LoadingState label="Creating your look." progress={{ current: index, total: totalLooks }} />
               </View>
             );
@@ -463,14 +455,16 @@ export function MultiLookResults({
           if (!slot.response || slot.errorMessage) {
             return (
               <View key={slot.requestId} style={{ gap: spacing.sm }}>
-                <AppText variant="eyebrow" style={{ color: themeCtx.colors.mutedText, letterSpacing: 1.6 }}>
-                  Look {index + 1} of {totalLooks}
-                </AppText>
+                {totalLooks > 1 ? (
+                  <AppText variant="eyebrow" style={{ color: themeCtx.colors.mutedText, letterSpacing: 1.6 }}>
+                    Look {index + 1} of {totalLooks}
+                  </AppText>
+                ) : null}
                 <View
                   style={{
                     backgroundColor: theme.colors.surface,
                     borderColor: theme.colors.border,
-                    borderRadius: 24,
+                    borderRadius: radius.md,
                     borderWidth: 1,
                     gap: spacing.sm,
                     padding: spacing.lg,
@@ -492,9 +486,11 @@ export function MultiLookResults({
           const savedId = buildSavedOutfitId(slot.requestId, tier, slot.tierGeneration);
           return (
             <View key={slot.requestId} style={{ gap: spacing.sm }}>
-              <AppText variant="eyebrow" style={{ color: themeCtx.colors.mutedText, letterSpacing: 1.6 }}>
-                Look {index + 1} of {totalLooks}
-              </AppText>
+              {totalLooks > 1 ? (
+                <AppText variant="eyebrow" style={{ color: themeCtx.colors.mutedText, letterSpacing: 1.6 }}>
+                  Look {index + 1} of {totalLooks}
+                </AppText>
+              ) : null}
               <LookResultCard
                 recommendation={recommendation}
                 isSaved={savedOutfitIds.includes(savedId)}

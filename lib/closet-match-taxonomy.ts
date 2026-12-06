@@ -30,7 +30,7 @@ export const GARMENT_GROUPS: Record<string, readonly string[]> = {
   // knitwear: garment-type words only — NOT material terms like merino/cashmere/lambswool.
   // Those are materials (already in MATERIAL_GROUPS.wool) and must not cause "black merino
   // wool tie" to classify as knitwear instead of tie.
-  knitwear:     ['sweater', 'knitwear', 'crewneck', 'jumper', 'pullover', 'cable knit', 'ribbed knit'],
+  knitwear:     ['sweater', 'knitwear', 'crewneck', 'jumper', 'pullover', 'cable knit', 'ribbed knit', 'turtleneck', 'turtle neck', 'mock neck', 'mockneck', 'roll neck', 'rollneck'],
   cardigan:     ['cardigan'],
   hoodie:       ['hoodie', 'sweatshirt'],
   blazer:       ['blazer', 'sports jacket', 'sport coat', 'sport jacket', 'sportcoat'],

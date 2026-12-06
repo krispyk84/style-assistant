@@ -73,6 +73,25 @@ function isTee(text: string): boolean {
   return TEE_SIGNALS.some((s) => n.includes(s));
 }
 
+// "Turtleneck" and "crewneck"/"v-neck"/a zip-neck both fall into the same
+// broad `knitwear` garment group (sweater, jumper, pullover, ...) — but the
+// neckline materially changes the garment's appearance, the exact kind of
+// mismatch an on-device report surfaced (a grey cashmere turtleneck
+// recommendation matched to a striped crewneck). Same shape as the
+// dress-shirt/tee guard above, just for necklines.
+const TURTLENECK_SIGNALS = ['turtleneck', 'turtle neck', 'roll neck', 'rollneck', 'mock neck', 'mockneck'];
+const OTHER_KNIT_NECKLINE_SIGNALS = ['crewneck', 'crew neck', 'crew-neck', 'v-neck', 'v neck', 'quarter zip', 'quarter-zip', 'half zip', 'half-zip'];
+
+function isTurtleneck(text: string): boolean {
+  const n = text.toLowerCase();
+  return TURTLENECK_SIGNALS.some((s) => n.includes(s));
+}
+
+function isOtherKnitNeckline(text: string): boolean {
+  const n = text.toLowerCase();
+  return OTHER_KNIT_NECKLINE_SIGNALS.some((s) => n.includes(s));
+}
+
 // ── Types ──────────────────────────────────────────────────────────────────────
 
 export type MatchDimensions = {
@@ -99,6 +118,16 @@ export type MatchScore = {
 // ── Scoring functions ──────────────────────────────────────────────────────────
 
 export function scoreCategory(piece: OutfitPiece, item: ClosetItem): { score: number; reasons: string[] } {
+  // Neckline guard — checked before BOTH paths below, since a structured
+  // "Knitwear" category match would otherwise return immediately without
+  // ever looking at the actual garment text.
+  if (
+    (isTurtleneck(piece.display_name) && isOtherKnitNeckline(item.title)) ||
+    (isOtherKnitNeckline(piece.display_name) && isTurtleneck(item.title))
+  ) {
+    return { score: 0, reasons: ['cat:neckline_guard(turtleneck≠other)'] };
+  }
+
   // ── Structured metadata path ───────────────────────────────────────────────
   if (piece.metadata?.category) {
     const cat = piece.metadata.category;

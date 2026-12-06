@@ -104,11 +104,24 @@ function Boots({ color }: IllustrationProps) {
   );
 }
 
+// Rebuilt — the original blob shape ("a loose loop") didn't read as a
+// scarf at all (an on-device-reported issue, not a hypothetical). A
+// recognizable scarf silhouette needs the two things this one has: a
+// wrap around the neck and two hanging ends of different lengths, with
+// fringe at the tips.
 function Scarf({ color }: IllustrationProps) {
   return (
     <Original>
-      <Primary color={color} d="M14 30 Q50 20 86 30 Q60 34 56 44 Q66 50 60 60 Q40 56 40 44 Q36 34 14 30 Z" />
-      <Accent color={color} d="M50 24 Q52 36 48 44" />
+      {/* The wrap, looped around the neck */}
+      <Primary color={color} d="M22 24 Q50 10 78 24 Q64 30 50 28 Q36 30 22 24 Z" />
+      {/* The knot where the wrap meets the two tails */}
+      <Accent color={color} d="M44 26 L44 34 Q50 38 56 34 L56 26" />
+      {/* Left tail, shorter */}
+      <Primary color={color} d="M42 32 L36 72 Q36 76 40 76 L48 76 Q50 76 50 72 L48 32 Z" />
+      {/* Right tail, longer and draped */}
+      <Primary color={color} d="M52 32 L56 86 Q56 90 60 90 L66 90 Q68 90 68 86 L62 32 Z" />
+      {/* Fringe at each tail's end */}
+      <Accent color={color} d="M38 76 L38 82 M44 76 L44 83 M58 90 L58 96 M64 90 L64 95" />
     </Original>
   );
 }

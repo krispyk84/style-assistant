@@ -50,7 +50,6 @@ vi.mock('expo-router', () => ({ router: { push: routerPush, dismissTo: routerDis
 const LookResultCardMock = vi.fn((_props: Record<string, unknown>) => null);
 vi.mock('@/components/cards/look-result-card', () => ({ LookResultCard: (props: unknown) => LookResultCardMock(props as Record<string, unknown>) }));
 
-vi.mock('@/components/cards/look-request-review-card', () => ({ LookRequestReviewCard: () => null }));
 
 vi.mock('@/components/closet/save-to-closet-modal', () => ({ SaveToClosetModal: () => null }));
 
@@ -837,21 +836,37 @@ describe('MultiLookResults — polling error handling (Phase R3A fix, regression
 // test above) exercises the untouched "Your Looks" branch throughout this
 // whole file. These two tests isolate the new branch specifically.
 
-describe('MultiLookResults — stylist attribution heading', () => {
-  it('shows the stylist-attributed heading when parsedInput.stylistId is set', async () => {
+// The page-level "Your Looks" / "<Stylist>'s Looks" heading (and the
+// introductory LookRequestReviewCard beneath it) was removed outright —
+// DESIGN.md's "lead with the result" rule: the screen no longer repeats a
+// summary of the request the user just submitted. Stylist attribution now
+// surfaces only where it's actually useful — the card's own stylistName
+// prop (shown as "— Alessandra" on the stylist's note) — never as a page
+// heading.
+describe('MultiLookResults — no legacy introductory heading or review card', () => {
+  it('never renders a page-level "Looks" heading, with or without a named stylist', async () => {
     const input = { ...BASE_INPUT, stylistId: 'alessandra' } as CreateLookInput;
     const { container } = render(
       <MultiLookResults primaryRequestId="req-primary" variantRequestIds={[]} parsedInput={input} addAnchorToCloset={false} />,
     );
     await waitFor(() => lastCallFor(LookResultCardMock, 'req-primary'));
-    expect(container.textContent).toContain("Alessandra's Looks");
+    expect(container.textContent).not.toContain("Alessandra's Looks");
     expect(container.textContent).not.toContain('Your Looks');
   });
 
-  it('keeps the original generic heading when stylistId is absent (the original flow, unchanged)', async () => {
+  it('still passes stylistName through to the card itself, for its own attribution line', async () => {
+    const input = { ...BASE_INPUT, stylistId: 'alessandra' } as CreateLookInput;
+    render(
+      <MultiLookResults primaryRequestId="req-primary" variantRequestIds={[]} parsedInput={input} addAnchorToCloset={false} />,
+    );
+    const props = await waitFor(() => lastCallFor(LookResultCardMock, 'req-primary'));
+    expect(props.stylistName).toBe('Alessandra');
+  });
+
+  it('does not render the legacy "distinct styling directions" summary line', async () => {
     const { container } = renderScreen();
     await waitFor(() => lastCallFor(LookResultCardMock, 'req-primary'));
-    expect(container.textContent).toContain('Your Looks');
+    expect(container.textContent).not.toContain('distinct styling directions');
   });
 });
 
