@@ -99,7 +99,7 @@ export function SettingsScreen() {
                   }}>
                   <AppText
                     style={{
-                      fontFamily: theme.fonts.sansMedium,
+                      fontFamily: theme.fonts.sansMedium, fontWeight: '600',
                       fontSize: 13,
                       color: isSelected ? theme.colors.inverseText : theme.colors.text,
                     }}>
@@ -285,7 +285,7 @@ export function SettingsScreen() {
                 minHeight: 48,
                 paddingHorizontal: spacing.md,
               }}>
-              <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Save Key</AppText>
+              <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>Save Key</AppText>
             </Pressable>
             {hasOpenAiApiKey ? (
               <Pressable
@@ -300,7 +300,7 @@ export function SettingsScreen() {
                   minHeight: 48,
                   paddingHorizontal: spacing.md,
                 }}>
-                <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Remove</AppText>
+                <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>Remove</AppText>
               </Pressable>
             ) : null}
           </View>
@@ -319,7 +319,7 @@ export function SettingsScreen() {
           </View>
 
           <View style={{ gap: spacing.xs }}>
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Garment / Accessory Sketch</AppText>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>Garment / Accessory Sketch</AppText>
             <TextInput
               value={garmentModel}
               onChangeText={setGarmentModel}
@@ -341,7 +341,7 @@ export function SettingsScreen() {
           </View>
 
           <View style={{ gap: spacing.xs }}>
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Full Outfit Sketch</AppText>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>Full Outfit Sketch</AppText>
             <TextInput
               value={outfitModel}
               onChangeText={setOutfitModel}
@@ -363,7 +363,7 @@ export function SettingsScreen() {
           </View>
 
           <View style={{ gap: spacing.xs }}>
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Text / Analysis Model</AppText>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>Text / Analysis Model</AppText>
             <TextInput
               value={textModel}
               onChangeText={setTextModel}
@@ -376,7 +376,7 @@ export function SettingsScreen() {
           </View>
 
           <View style={{ gap: spacing.xs }}>
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Fallback Models (comma-separated, tried in order)</AppText>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>Fallback Models (comma-separated, tried in order)</AppText>
             <TextInput
               value={imageFallbacks}
               onChangeText={setImageFallbacks}
@@ -400,7 +400,7 @@ export function SettingsScreen() {
                 minHeight: 48,
                 paddingHorizontal: spacing.md,
               }}>
-              <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Save</AppText>
+              <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>Save</AppText>
             </Pressable>
             <Pressable
               onPress={() => void resetModelConfigToDefaults()}
@@ -414,7 +414,7 @@ export function SettingsScreen() {
                 minHeight: 48,
                 paddingHorizontal: spacing.md,
               }}>
-              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Reset</AppText>
+              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>Reset</AppText>
             </Pressable>
           </View>
           {modelConfigMessage ? (
@@ -435,7 +435,7 @@ export function SettingsScreen() {
               opacity: isValidatingModels ? 0.6 : 1,
               paddingHorizontal: spacing.md,
             }}>
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
               {isValidatingModels ? 'Checking your account…' : 'Validate Models'}
             </AppText>
           </Pressable>
@@ -466,7 +466,7 @@ export function SettingsScreen() {
               opacity: isMigrating ? 0.6 : 1,
               paddingHorizontal: spacing.md,
             }}>
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
               {isMigrating ? 'Importing…' : 'Import Closet from Cloud'}
             </AppText>
           </Pressable>
@@ -497,7 +497,7 @@ export function SettingsScreen() {
               opacity: isMigratingFavourites ? 0.6 : 1,
               paddingHorizontal: spacing.md,
             }}>
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
               {isMigratingFavourites ? 'Importing…' : 'Import Favourites & Week Plan from Cloud'}
             </AppText>
           </Pressable>
@@ -528,7 +528,7 @@ export function SettingsScreen() {
               opacity: isMigratingProfile ? 0.6 : 1,
               paddingHorizontal: spacing.md,
             }}>
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
               {isMigratingProfile ? 'Importing…' : 'Import Profile from Cloud'}
             </AppText>
           </Pressable>
@@ -559,7 +559,7 @@ export function SettingsScreen() {
               opacity: isExporting ? 0.6 : 1,
               paddingHorizontal: spacing.md,
             }}>
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
               {isExporting ? 'Preparing export…' : 'Export Closet'}
             </AppText>
           </Pressable>
@@ -588,7 +588,7 @@ export function SettingsScreen() {
               opacity: isRefreshingTrends ? 0.6 : 1,
               paddingHorizontal: spacing.md,
             }}>
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
               {isRefreshingTrends ? 'Requesting refresh…' : 'Refresh Seasonal Fashion Trends'}
             </AppText>
           </Pressable>
@@ -609,7 +609,7 @@ export function SettingsScreen() {
               opacity: isCheckingCloudBackup ? 0.6 : 1,
               paddingHorizontal: spacing.md,
             }}>
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
               {isCheckingCloudBackup ? 'Checking…' : 'Check Cloud Backup Status'}
             </AppText>
           </Pressable>
@@ -630,7 +630,7 @@ export function SettingsScreen() {
               opacity: isCheckingSupabaseDirect ? 0.6 : 1,
               paddingHorizontal: spacing.md,
             }}>
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
               {isCheckingSupabaseDirect ? 'Checking…' : 'Check Supabase Directly'}
             </AppText>
           </Pressable>
@@ -651,7 +651,7 @@ export function SettingsScreen() {
               opacity: isCheckingSupabaseDirect ? 0.6 : 1,
               paddingHorizontal: spacing.md,
             }}>
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
               {isCheckingSupabaseDirect ? 'Checking…' : 'Check Saved-Outfits Payload Size'}
             </AppText>
           </Pressable>
@@ -669,7 +669,7 @@ export function SettingsScreen() {
               opacity: isCheckingSupabaseDirect ? 0.6 : 1,
               paddingHorizontal: spacing.md,
             }}>
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
               {isCheckingSupabaseDirect ? 'Working…' : 'Clean Up Legacy Sketch Data'}
             </AppText>
           </Pressable>
@@ -687,7 +687,7 @@ export function SettingsScreen() {
                 minHeight: 48,
                 paddingHorizontal: spacing.md,
               }}>
-              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>View Auth Event Log</AppText>
+              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>View Auth Event Log</AppText>
             </Pressable>
             <Pressable
               onPress={() => void resetAuthEventLog()}
@@ -701,7 +701,7 @@ export function SettingsScreen() {
                 minHeight: 48,
                 paddingHorizontal: spacing.md,
               }}>
-              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Clear</AppText>
+              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>Clear</AppText>
             </Pressable>
           </View>
           {authEventLogMessage ? (
@@ -723,7 +723,7 @@ export function SettingsScreen() {
           }}>
           <AppText style={{
             color: theme.colors.danger,
-            fontFamily: theme.fonts.sansMedium,
+            fontFamily: theme.fonts.sansMedium, fontWeight: '600',
             fontSize: 14,
             letterSpacing: 0.8,
             textTransform: 'uppercase',

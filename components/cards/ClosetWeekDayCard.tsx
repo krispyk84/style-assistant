@@ -59,7 +59,7 @@ export function ClosetWeekDayCard({
             <AppText
               style={{
                 color: theme.colors.mutedText,
-                fontFamily: theme.fonts.sansMedium,
+                fontFamily: theme.fonts.sansMedium, fontWeight: '600',
                 fontSize: 11,
                 letterSpacing: 1.2,
                 textTransform: 'uppercase',
@@ -122,7 +122,7 @@ export function ClosetWeekDayCard({
             <AppText
               style={{
                 color: isSaved ? theme.colors.mutedText : theme.colors.text,
-                fontFamily: theme.fonts.sansMedium,
+                fontFamily: theme.fonts.sansMedium, fontWeight: '600',
                 fontSize: 12,
               }}>
               {isSaved ? 'Saved' : isSaving ? 'Saving...' : 'Save outfit'}

@@ -2,6 +2,10 @@
 
 > This file is the single source of truth. `AGENTS.md` is a symlink to it so Claude Code and Codex both load the same content.
 
+## Design
+
+**`DESIGN.md`** is the single source of truth for Vesture's visual and interaction language — the Vesture Editorial Redesign (editorial minimalism, monochromatic chrome, immersive photography, native iOS typography). Read it before touching any UI code, design tokens (`constants/theme.ts`/`constants/themes.ts`), or AI sketch-generation prompts (`domain/ai-prompts/sketch-style-preamble.ts`).
+
 ## Project
 
 Vesture is an AI-powered personal style assistant. Users build a digital closet, generate outfit recommendations for occasions and weather, plan trip wardrobes day-by-day, receive second opinions from AI stylists, and plan a 7-day outfit calendar. The backend generates recommendations and fashion sketches via OpenAI.

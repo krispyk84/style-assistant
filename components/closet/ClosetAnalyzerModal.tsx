@@ -209,7 +209,7 @@ function DeltaSection({ delta }: { delta: ResultsViewProps['result']['delta'] })
         padding: spacing.md,
       }}>
       {showArrow ? (
-        <AppText style={{ color: arrowColor, fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
+        <AppText style={{ color: arrowColor, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
           {arrow}
         </AppText>
       ) : null}
@@ -274,7 +274,7 @@ function CalloutChip({ eyebrow, body, accent }: { eyebrow: string; body: string;
           {eyebrow}
         </AppText>
       </View>
-      <AppText style={{ color: theme.colors.text, fontFamily: theme.fonts.sansMedium, fontSize: 14, textTransform: 'capitalize' }}>
+      <AppText style={{ color: theme.colors.text, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14, textTransform: 'capitalize' }}>
         {body}
       </AppText>
     </View>
@@ -296,7 +296,7 @@ function ScoreSection({ result }: ScoreSectionProps) {
           CLOSET VERSATILITY SCORE
         </AppText>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
-          <AppText style={{ fontSize: 56, fontFamily: theme.fonts.sansMedium, lineHeight: 64 }}>
+          <AppText style={{ fontSize: 56, fontFamily: theme.fonts.sansMedium, fontWeight: '600', lineHeight: 64 }}>
             {result.total_score}
           </AppText>
           <AppText tone="muted" style={{ fontSize: 22 }}> / 100</AppText>
@@ -334,7 +334,7 @@ function ScoreSection({ result }: ScoreSectionProps) {
                 }}
               />
             </View>
-            <AppText style={{ fontSize: 11, fontFamily: theme.fonts.sansMedium, width: 16, textAlign: 'right' }}>
+            <AppText style={{ fontSize: 11, fontFamily: theme.fonts.sansMedium, fontWeight: '600', width: 16, textAlign: 'right' }}>
               {result.sub_scores[key]}
             </AppText>
           </View>
@@ -375,7 +375,7 @@ function StylistSection({ stylistId, data }: StylistSectionProps) {
           />
         </View>
         <View style={{ gap: 1 }}>
-          <AppText style={{ fontSize: 13, fontFamily: theme.fonts.sansMedium }}>{stylist.name}</AppText>
+          <AppText style={{ fontSize: 13, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>{stylist.name}</AppText>
           <AppText tone="muted" style={{ fontSize: 11 }}>weighs in</AppText>
         </View>
       </View>
@@ -438,7 +438,7 @@ function RecommendationCard({ index, rec }: { index: number; rec: ClosetAnalyseR
         padding: spacing.md,
       }}>
       <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: spacing.sm }}>
-        <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 12 }}>
+        <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 12 }}>
           {index}.
         </AppText>
         <AppText variant="sectionTitle" style={{ flex: 1, textTransform: 'capitalize' }}>{rec.piece_name}</AppText>
@@ -465,7 +465,7 @@ function RecommendationCard({ index, rec }: { index: number; rec: ClosetAnalyseR
       ) : null}
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4, justifyContent: 'flex-end' }}>
         <AppText style={{ color: theme.colors.mutedText, fontSize: 11 }}>Impact</AppText>
-        <AppText style={{ color: theme.colors.accent, fontSize: 11, fontFamily: theme.fonts.sansMedium }}>
+        <AppText style={{ color: theme.colors.accent, fontSize: 11, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
           {rec.impact_score} / 10
         </AppText>
       </View>

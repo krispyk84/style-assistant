@@ -274,14 +274,14 @@ function ReportView({
                 variant="eyebrow"
                 style={{
                   color: verdictTone.text,
-                  fontFamily: theme.fonts.sansMedium,
+                  fontFamily: theme.fonts.sansMedium, fontWeight: '600',
                   letterSpacing: 1.6,
                 }}>
                 {VERDICT_LABEL[report.verdict]}
               </AppText>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
-              <AppText style={{ fontSize: 56, fontFamily: theme.fonts.sansMedium, lineHeight: 64 }}>
+              <AppText style={{ fontSize: 56, fontFamily: theme.fonts.sansMedium, fontWeight: '600', lineHeight: 64 }}>
                 {report.overallScore}
               </AppText>
               <AppText tone="muted" style={{ fontSize: 20 }}> / 100</AppText>
@@ -370,12 +370,12 @@ function DimensionRow({
       }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.md }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>{label}</AppText>
+          <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>{label}</AppText>
           <AppText tone="muted" style={{ fontSize: 11 }}>
             {description} · weight {Math.round(weight * 100)}%
           </AppText>
         </View>
-        <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 18 }}>{Math.round(score)}</AppText>
+        <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 18 }}>{Math.round(score)}</AppText>
       </View>
       <View
         style={{
@@ -451,7 +451,7 @@ function StylistTakeCard({ stylistId, body }: { stylistId: StylistId; body: stri
           />
         </View>
         <View style={{ gap: 1 }}>
-          <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>{stylist.name}</AppText>
+          <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>{stylist.name}</AppText>
           <AppText tone="muted" style={{ fontSize: 11 }}>{stylist.title}</AppText>
         </View>
       </View>

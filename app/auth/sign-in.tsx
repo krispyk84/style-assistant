@@ -130,7 +130,7 @@ export default function SignInScreen() {
           ) : (
             <AppText style={{
               color: theme.colors.inverseText,
-              fontFamily: theme.fonts.sansMedium,
+              fontFamily: theme.fonts.sansMedium, fontWeight: '600',
               fontSize: 14,
               letterSpacing: 0.8,
               textTransform: 'uppercase',

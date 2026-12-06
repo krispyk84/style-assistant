@@ -36,7 +36,7 @@ function ClosetReadinessRow({ label, value }: { label: string; value: ClosetRead
     <View style={{ gap: 4 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <AppText tone="subtle" style={{ fontSize: 12 }}>{label}</AppText>
-        <AppText tone={met ? undefined : 'subtle'} style={{ color: met ? theme.colors.accent : undefined, fontSize: 12, fontFamily: theme.fonts.sansMedium }}>
+        <AppText tone={met ? undefined : 'subtle'} style={{ color: met ? theme.colors.accent : undefined, fontSize: 12, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
           {value.have}/{value.need}
         </AppText>
       </View>

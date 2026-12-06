@@ -48,7 +48,7 @@ export function GenerateFromClosetButton({
         <View style={{ gap: spacing.xs }}>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
             <AppIcon color={theme.colors.subtleText} name="closet" size={18} />
-            <AppText tone="subtle" style={{ fontFamily: theme.fonts.sansMedium, fontSize: 15 }}>
+            <AppText tone="subtle" style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 15 }}>
               Build From My Closet needs a wider variety first
             </AppText>
           </View>

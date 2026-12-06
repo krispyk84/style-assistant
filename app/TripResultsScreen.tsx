@@ -144,7 +144,7 @@ export function TripResultsScreen() {
               )}
               <AppText style={{
                 color: isSaved ? theme.colors.mutedText : theme.colors.inverseText,
-                fontFamily: theme.fonts.sansMedium,
+                fontFamily: theme.fonts.sansMedium, fontWeight: '600',
                 fontSize: 12,
                 letterSpacing: 0.4,
               }}>
@@ -224,7 +224,7 @@ export function TripResultsScreen() {
             <AppIcon name="suitcase" color={theme.colors.inverseText} size={16} />
             <AppText style={{
               color: theme.colors.inverseText,
-              fontFamily: theme.fonts.sansMedium,
+              fontFamily: theme.fonts.sansMedium, fontWeight: '600',
               fontSize: 14,
               letterSpacing: 0.6,
               textTransform: 'uppercase',

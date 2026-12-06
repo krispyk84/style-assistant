@@ -24,35 +24,47 @@ export type AppTheme = {
   };
 };
 
+// Native iOS system font ('System' is React Native's special-cased alias
+// for San Francisco on iOS / Roboto on Android) -- see DESIGN.md "Why no
+// custom typeface" for the rationale. `serif` is kept as a key (not
+// removed) only because AppTheme/buildNavTheme's shape is consumed in a
+// few places expecting it to exist -- it now points at the same system
+// font as everything else, not a distinct display face. Weight is carried
+// by a separate `fontWeight` style property wherever these are used
+// (React Native has no way to bake weight into the 'System' family string
+// itself) -- see components/ui/app-text.tsx's variantStyles for the
+// canonical weight pairing per token.
 const FONTS = {
-  sans: 'AvenirNext-Regular',
-  sansMedium: 'AvenirNext-DemiBold',
-  serif: 'Didot',
+  sans: 'System',
+  sansMedium: 'System',
+  serif: 'System',
 } as const;
 
-// "NewFit" redesign (see redesign/newfit-style branch) — moody editorial
-// fashion-tech look, same champagne-gold/serif branding in both modes. The
-// accent is deeper in light mode and paler in dark mode — same hue family,
-// lightness tuned per background so it stays readable as both a fill (button
-// backgrounds) and, via inverseText, correctly contrasts whichever text sits
-// on top of it.
+// Vesture Editorial Redesign -- see DESIGN.md. Monochromatic chrome by
+// design: `accent` is intentionally equal to `text` (near-black / near-
+// white), not a brand color -- every "accent" surface in the app (active
+// tab, primary button fill, links) becomes a neutral ink color rather
+// than a color statement. The only remaining color in the interface is
+// `danger` (semantic, errors/destructive actions only) and whatever real
+// photography/garment color appears in content -- the chrome itself
+// carries none.
 
 export const lightTheme: AppTheme = {
   dark: false,
   colors: {
-    background: '#FAF6EF',
+    background: '#FFFFFF',
     surface: '#FFFFFF',
-    subtleSurface: '#F5EEE1',
-    card: '#F0E6D5',
-    border: '#E3D6C2',
-    text: '#241C15',
-    mutedText: '#7A6C5D',
-    subtleText: '#A0937F',
-    accent: '#A9793A',
+    subtleSurface: '#F7F7F7',
+    card: '#FFFFFF',
+    border: '#E5E5EA',
+    text: '#1C1C1E',
+    mutedText: '#6E6E73',
+    subtleText: '#8E8E93',
+    accent: '#1C1C1E',
     inverseText: '#FFFFFF',
-    danger: '#C95F4A',
-    dangerSurface: '#FEF0EE',
-    overlay: 'rgba(24, 18, 14, 0.52)',
+    danger: '#FF3B30',
+    dangerSurface: '#FFF1F0',
+    overlay: 'rgba(0, 0, 0, 0.5)',
   },
   fonts: FONTS,
 };
@@ -60,19 +72,19 @@ export const lightTheme: AppTheme = {
 export const darkTheme: AppTheme = {
   dark: true,
   colors: {
-    background: '#151210',
-    surface: '#1F1A15',
-    subtleSurface: '#251F19',
-    card: '#2A241D',
-    border: '#38312A',
-    text: '#F3ECE1',
-    mutedText: '#B3A395',
-    subtleText: '#7C6E61',
-    accent: '#C9A876',
-    inverseText: '#1A140F',
-    danger: '#E2735F',
-    dangerSurface: '#2D1512',
-    overlay: 'rgba(10, 8, 6, 0.75)',
+    background: '#000000',
+    surface: '#121212',
+    subtleSurface: '#1C1C1E',
+    card: '#121212',
+    border: '#2C2C2E',
+    text: '#F5F5F7',
+    mutedText: '#98989D',
+    subtleText: '#636366',
+    accent: '#F5F5F7',
+    inverseText: '#000000',
+    danger: '#FF453A',
+    dangerSurface: '#3A1210',
+    overlay: 'rgba(0, 0, 0, 0.7)',
   },
   fonts: FONTS,
 };

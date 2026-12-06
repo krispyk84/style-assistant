@@ -34,7 +34,7 @@ export function ManualPanel({ anchors, recommendation, numDays, onAdd, onRemove 
       }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <AppIcon name="sparkles" color={theme.colors.accent} size={13} />
-          <AppText style={{ flex: 1, fontFamily: theme.fonts.sansMedium, fontSize: 12, color: theme.colors.mutedText }}>
+          <AppText style={{ flex: 1, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 12, color: theme.colors.mutedText }}>
             Recommended for this trip: {recommendation.minCount}–{recommendation.maxCount} anchors
           </AppText>
         </View>
@@ -58,7 +58,7 @@ export function ManualPanel({ anchors, recommendation, numDays, onAdd, onRemove 
               }}>
               <AppText style={{
                 color: hasCat ? theme.colors.inverseText : theme.colors.subtleText,
-                fontFamily: theme.fonts.sansMedium,
+                fontFamily: theme.fonts.sansMedium, fontWeight: '600',
                 fontSize: 11,
               }}>
                 {hasCat ? '✓ ' : ''}{cat}
@@ -90,7 +90,7 @@ export function ManualPanel({ anchors, recommendation, numDays, onAdd, onRemove 
             paddingVertical: spacing.md,
           }}>
           <AppIcon name="add" color={theme.colors.mutedText} size={14} />
-          <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+          <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
             Add anchor piece
           </AppText>
         </Pressable>

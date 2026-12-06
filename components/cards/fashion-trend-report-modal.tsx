@@ -251,7 +251,7 @@ function InfoModal({ visible, onClose }: { visible: boolean; onClose: () => void
             </View>
 
             <View style={{ gap: spacing.sm }}>
-              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>Season&apos;s Hottest Colors</AppText>
+              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>Season&apos;s Hottest Colors</AppText>
               <AppText tone="muted" style={{ fontSize: 13, lineHeight: 19 }}>
                 This season&apos;s most significant colours. A colour marked &quot;Best for you&quot; is a genuine colour-analysis match
                 for your own skin tone.
@@ -259,7 +259,7 @@ function InfoModal({ visible, onClose }: { visible: boolean; onClose: () => void
             </View>
 
             <View style={{ gap: spacing.sm }}>
-              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>Trends</AppText>
+              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>Trends</AppText>
               <AppText tone="muted" style={{ fontSize: 13, lineHeight: 19 }}>
                 This season&apos;s most influential trends across Business, Smart Casual, and Casual dressing, each illustrated with a
                 single hero piece.
@@ -267,7 +267,7 @@ function InfoModal({ visible, onClose }: { visible: boolean; onClose: () => void
             </View>
 
             <View style={{ gap: spacing.sm }}>
-              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>The thumbs</AppText>
+              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>The thumbs</AppText>
               <AppText tone="muted" style={{ fontSize: 13, lineHeight: 19 }}>
                 Tap thumbs up or down on any trend or colour to set your own personal bias. A thumbs up slightly favours that pick in
                 future outfits we create for you; a thumbs down slightly avoids it. Tap an already-set thumb again to clear it back to
@@ -328,7 +328,7 @@ function TrendRow({
 
       <View style={{ flex: 1, gap: spacing.xs }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm, justifyContent: 'space-between' }}>
-          <AppText style={{ flex: 1, fontFamily: theme.fonts.sansMedium, fontSize: 15 }}>{trend.name}</AppText>
+          <AppText style={{ flex: 1, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 15 }}>{trend.name}</AppText>
           <View
             style={{
               backgroundColor: isDirectional ? theme.colors.accent : theme.colors.subtleSurface,
@@ -539,13 +539,13 @@ function ColorSwatchCard({
       ) : (
         swatch
       )}
-      <AppText style={{ fontSize: 12, fontFamily: theme.fonts.sansMedium }} numberOfLines={2}>
+      <AppText style={{ fontSize: 12, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }} numberOfLines={2}>
         {color.name}
       </AppText>
       {color.bestSuitedForUser ? (
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 3 }}>
           <AppIcon color={theme.colors.accent} name="sparkles" size={10} />
-          <AppText style={{ color: theme.colors.accent, fontSize: 10, fontFamily: theme.fonts.sansMedium }} numberOfLines={1}>
+          <AppText style={{ color: theme.colors.accent, fontSize: 10, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }} numberOfLines={1}>
             Best for you
           </AppText>
         </View>

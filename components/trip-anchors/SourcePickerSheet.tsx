@@ -63,7 +63,7 @@ export function SourcePickerSheet({
             }}>
               <AppText style={{
                 color: theme.colors.mutedText,
-                fontFamily: theme.fonts.sansMedium,
+                fontFamily: theme.fonts.sansMedium, fontWeight: '600',
                 fontSize: 10,
                 letterSpacing: 1.4,
                 textTransform: 'uppercase',
@@ -91,7 +91,7 @@ export function SourcePickerSheet({
                   }}>
                   <AppIcon name={opt.icon} color={opt.disabled ? theme.colors.subtleText : theme.colors.text} size={18} />
                   <AppText style={{
-                    fontFamily: theme.fonts.sansMedium,
+                    fontFamily: theme.fonts.sansMedium, fontWeight: '600',
                     fontSize: 14,
                     color: opt.disabled ? theme.colors.subtleText : theme.colors.text,
                   }}>
@@ -107,7 +107,7 @@ export function SourcePickerSheet({
                   paddingVertical: spacing.md,
                   marginTop: spacing.xs,
                 }}>
-                <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
+                <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
                   Cancel
                 </AppText>
               </Pressable>

@@ -401,7 +401,7 @@ export function ClosetScreenView({
                     }}>
                     <AppIcon color={theme.colors.accent} name="sparkles" size={18} />
                     <View style={{ flex: 1, gap: 2 }}>
-                      <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium }}>Help me pick an anchor</AppText>
+                      <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>Help me pick an anchor</AppText>
                       <AppText tone="muted" style={{ fontSize: 12 }}>Let a stylist choose your starting piece</AppText>
                     </View>
                     <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
@@ -422,7 +422,7 @@ export function ClosetScreenView({
                     }}>
                     <AppIcon color={theme.colors.accent} name="layers" size={18} />
                     <View style={{ flex: 1, gap: 2 }}>
-                      <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium }}>Analyse My Closet</AppText>
+                      <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>Analyse My Closet</AppText>
                       <AppText tone="muted" style={{ fontSize: 12 }}>See how complete and versatile your wardrobe is</AppText>
                     </View>
                     <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
@@ -443,7 +443,7 @@ export function ClosetScreenView({
                     }}>
                     <AppIcon color={theme.colors.accent} name="magic-wand" size={18} />
                     <View style={{ flex: 1, gap: 2 }}>
-                      <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium }}>Generate 5 Outfits</AppText>
+                      <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>Generate 5 Outfits</AppText>
                       <AppText tone="muted" style={{ fontSize: 12 }}>Built entirely from what you already own</AppText>
                     </View>
                     <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
@@ -472,7 +472,7 @@ export function ClosetScreenView({
                 }}>
                 <AppIcon color={theme.colors.accent} name="search" size={18} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium }}>Does this work in my closet?</AppText>
+                  <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>Does this work in my closet?</AppText>
                   <AppText tone="muted" style={{ fontSize: 12 }}>Check a piece you&apos;re considering against your wardrobe</AppText>
                 </View>
                 <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
@@ -495,7 +495,7 @@ export function ClosetScreenView({
                   }}>
                   <AppIcon color={theme.colors.accent} name={isPairSelectMode ? 'close' : 'add-circle'} size={18} />
                   <View style={{ flex: 1, gap: 2 }}>
-                    <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium }}>
+                    <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
                       {isPairSelectMode ? 'Cancel pairing' : 'Pair two items'}
                     </AppText>
                     <AppText tone="muted" style={{ fontSize: 12 }}>
@@ -775,7 +775,7 @@ const ClosetSearchResultRow = React.memo(function ClosetSearchResultRow({
       <View style={{ flex: 1, gap: 2 }}>
         <AppText
           numberOfLines={2}
-          style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
+          style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
           {item.title}
         </AppText>
         {item.brand ? (

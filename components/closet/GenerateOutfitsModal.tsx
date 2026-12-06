@@ -103,7 +103,7 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
                         paddingVertical: spacing.md,
                       }}>
                       <AppIcon color={isSelected ? theme.colors.accent : theme.colors.mutedText} name={FORMALITY_ICONS[tier]} size={22} />
-                      <AppText style={{ fontSize: 13, fontFamily: theme.fonts.sansMedium, textAlign: 'center' }}>
+                      <AppText style={{ fontSize: 13, fontFamily: theme.fonts.sansMedium, fontWeight: '600', textAlign: 'center' }}>
                         {formatTierLabel(tier)}
                       </AppText>
                     </Pressable>
@@ -160,7 +160,7 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
                     <Text
                       accessibilityRole="link"
                       onPress={handleBuildAroundPiece}
-                      style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, textDecorationLine: 'underline' }}>
+                      style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontWeight: '600', textDecorationLine: 'underline' }}>
                       Build Around a Piece
                     </Text>{' '}
                     and keep the outfit entirely from your closet.

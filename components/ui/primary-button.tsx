@@ -39,7 +39,7 @@ export function PrimaryButton({ label, href, onPress, variant = 'primary', disab
       <Text
         style={{
           color: textColor,
-          fontFamily: theme.fonts.sansMedium,
+          fontFamily: theme.fonts.sansMedium, fontWeight: '600',
           fontSize: 14,
           letterSpacing: 0.8,
           textTransform: 'uppercase',

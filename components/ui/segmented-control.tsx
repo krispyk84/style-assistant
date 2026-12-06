@@ -91,7 +91,8 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
               numberOfLines={1}
               style={{
                 color: isActive ? theme.colors.text : theme.colors.subtleText,
-                fontFamily: isActive ? theme.fonts.sansMedium : theme.fonts.sans,
+                fontFamily: theme.fonts.sans,
+                fontWeight: isActive ? '600' : '400',
                 fontSize: 11,
                 letterSpacing: 0.6,
                 textTransform: 'uppercase',

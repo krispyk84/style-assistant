@@ -42,7 +42,7 @@ export function AnchorChip({ anchor, onRemove }: AnchorChipProps) {
         </View>
       )}
       <View style={{ flex: 1, gap: 2 }}>
-        <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }} numberOfLines={1}>
+        <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }} numberOfLines={1}>
           {anchor.label}
         </AppText>
         <AppText style={{ color: theme.colors.mutedText, fontSize: 11 }}>

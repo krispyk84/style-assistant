@@ -32,7 +32,7 @@ export function OptionalItemRow({ label, description, checked, onToggle }: Optio
         size={22}
       />
       <View style={{ flex: 1, gap: 2 }}>
-        <AppText style={{ color: theme.colors.text, fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
+        <AppText style={{ color: theme.colors.text, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
           {label}
         </AppText>
         <AppText tone="muted" style={{ fontSize: 12, lineHeight: 17 }}>

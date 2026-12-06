@@ -101,7 +101,7 @@ function ItemDetailBlock({ item, showDivider }: { item: ClosetItem; showDivider:
           )}
         </View>
         <View style={{ flex: 1, gap: 4, justifyContent: 'center' }}>
-          <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 15 }}>{item.title}</AppText>
+          <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 15 }}>{item.title}</AppText>
           <AppText tone="muted" style={{ fontSize: 12 }}>
             {item.subcategory ? `${item.category} · ${item.subcategory}` : item.category}
           </AppText>

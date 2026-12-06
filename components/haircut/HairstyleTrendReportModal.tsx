@@ -75,7 +75,7 @@ export function HairstyleTrendReportModal({ visible, isLoading, isGenerating, st
                   paddingTop: index > 0 ? spacing.md : 0,
                 }}>
                 <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm, justifyContent: 'space-between' }}>
-                  <AppText style={{ flex: 1, fontFamily: theme.fonts.sansMedium, fontSize: 15 }}>{style.label}</AppText>
+                  <AppText style={{ flex: 1, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 15 }}>{style.label}</AppText>
                   <View
                     style={{
                       backgroundColor: style.classification === 'trending' ? theme.colors.accent : theme.colors.subtleSurface,

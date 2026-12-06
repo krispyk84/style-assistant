@@ -85,7 +85,8 @@ export function ChipGrid({ options, values, onChange, onAddCustom }: ChipGridPro
             <AppText
               style={{
                 color: active ? theme.colors.inverseText : theme.colors.subtleText,
-                fontFamily: active ? theme.fonts.sansMedium : theme.fonts.sans,
+                fontFamily: theme.fonts.sans,
+                fontWeight: active ? '600' : '400',
                 fontSize: 13,
               }}>
               {opt}
@@ -126,7 +127,7 @@ export function ChipGrid({ options, values, onChange, onAddCustom }: ChipGridPro
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.sm - 2,
             }}>
-            <AppText style={{ color: theme.colors.subtleText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText style={{ color: theme.colors.subtleText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
               + Add something else
             </AppText>
           </Pressable>

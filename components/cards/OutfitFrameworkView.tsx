@@ -21,7 +21,7 @@ export function OutfitFrameworkView({ framework }: { framework: OutfitFrameworkD
       <AppText
         style={{
           color: theme.colors.mutedText,
-          fontFamily: theme.fonts.sansMedium,
+          fontFamily: theme.fonts.sansMedium, fontWeight: '600',
           fontSize: 10,
           letterSpacing: 1.2,
           textTransform: 'uppercase',

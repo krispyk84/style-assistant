@@ -170,7 +170,7 @@ export function HomeScreen() {
                 />
               ) : null}
             </View>
-            <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
+            <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
               Fashion Trend Report
             </AppText>
           </Pressable>

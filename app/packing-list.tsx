@@ -178,7 +178,7 @@ export default function PackingList() {
               paddingHorizontal: spacing.lg,
               paddingVertical: spacing.sm,
             }}>
-            <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
               Go Back
             </AppText>
           </Pressable>
@@ -241,7 +241,7 @@ export default function PackingList() {
               )}
               <AppText style={{
                 color: exportState === 'done' ? theme.colors.mutedText : theme.colors.inverseText,
-                fontFamily: theme.fonts.sansMedium,
+                fontFamily: theme.fonts.sansMedium, fontWeight: '600',
                 fontSize: 14,
                 letterSpacing: 0.5,
                 textTransform: 'uppercase',
@@ -268,7 +268,7 @@ export default function PackingList() {
                   paddingVertical: spacing.sm,
                 }}>
                   <AppText style={{
-                    fontFamily: theme.fonts.sansMedium,
+                    fontFamily: theme.fonts.sansMedium, fontWeight: '600',
                     fontSize: 11,
                     letterSpacing: 1.4,
                     textTransform: 'uppercase',
@@ -302,7 +302,7 @@ export default function PackingList() {
                         paddingVertical: 2,
                         marginLeft: spacing.sm,
                       }}>
-                        <AppText style={{ color: theme.colors.mutedText, fontSize: 11, fontFamily: theme.fonts.sansMedium }}>
+                        <AppText style={{ color: theme.colors.mutedText, fontSize: 11, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
                           Worn ×{item.count}
                         </AppText>
                       </View>

@@ -208,7 +208,8 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
             style={{
               fontSize: 13,
               color: textColor,
-              fontFamily: isSelected ? theme.fonts.sansMedium : theme.fonts.sans,
+              fontFamily: theme.fonts.sans,
+              fontWeight: isSelected ? '600' : '400',
             }}>
             {day}
           </AppText>
@@ -252,7 +253,8 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
         <AppText
           style={{
             color: dep ? theme.colors.text : theme.colors.subtleText,
-            fontFamily: dep ? theme.fonts.sansMedium : theme.fonts.sans,
+            fontFamily: theme.fonts.sans,
+            fontWeight: dep ? '600' : '400',
             fontSize: 14,
           }}>
           {dep ? formatDisplayDate(dep) : 'Select dates'}
@@ -289,7 +291,7 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
           <AppText
             style={{
               color: theme.colors.accent,
-              fontFamily: theme.fonts.sansMedium,
+              fontFamily: theme.fonts.sansMedium, fontWeight: '600',
               fontSize: 10,
               letterSpacing: 1.6,
               marginBottom: spacing.sm,
@@ -307,7 +309,7 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
             <AppText
               style={{
                 flex: 1,
-                fontFamily: theme.fonts.sansMedium,
+                fontFamily: theme.fonts.sansMedium, fontWeight: '600',
                 fontSize: 15,
                 textAlign: 'center',
               }}>
@@ -325,7 +327,7 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
                 <AppText
                   style={{
                     color: theme.colors.subtleText,
-                    fontFamily: theme.fonts.sansMedium,
+                    fontFamily: theme.fonts.sansMedium, fontWeight: '600',
                     fontSize: 11,
                     letterSpacing: 0.4,
                   }}>

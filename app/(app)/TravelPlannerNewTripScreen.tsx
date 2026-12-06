@@ -436,7 +436,7 @@ function Step3Context({
     <>
       {/* Trip summary */}
       <Card>
-        <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 18 }}>{destinationLabel}</AppText>
+        <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 18 }}>{destinationLabel}</AppText>
         <AppText tone="muted" style={{ fontSize: 13, marginTop: -spacing.sm }}>{dateRangeLabel}</AppText>
         <AppText tone="muted" style={{ fontSize: 13, marginTop: -spacing.sm }}>{travelParty}</AppText>
 
@@ -453,7 +453,7 @@ function Step3Context({
             {climateAutoFilled ? (
               <Pressable onPress={onClimateRefresh} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <AppIcon color={theme.colors.accent} name="sparkles" size={11} />
-                <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontSize: 11 }}>
+                <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 11 }}>
                   Suggested · Refresh
                 </AppText>
               </Pressable>
@@ -600,7 +600,7 @@ function Step3Context({
             paddingVertical: spacing.sm,
           }}>
           <AppIcon color={theme.colors.text} name="add" size={13} />
-          <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Add from closet</AppText>
+          <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>Add from closet</AppText>
         </Pressable>
       </Card>
     </>

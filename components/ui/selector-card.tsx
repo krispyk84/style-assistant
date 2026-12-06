@@ -59,7 +59,8 @@ export function SelectorCard({
         <AppText
           style={{
             color: selected ? theme.colors.accent : theme.colors.text,
-            fontFamily: selected ? theme.fonts.sansMedium : theme.fonts.sans,
+            fontFamily: theme.fonts.sans,
+            fontWeight: selected ? '600' : '400',
             fontSize: 13,
             textAlign: 'center',
             textTransform: 'capitalize',
@@ -76,7 +77,7 @@ function DefaultPlaceholder({ label }: { label: string }) {
     <AppText
       style={{
         color: theme.colors.subtleText,
-        fontFamily: theme.fonts.serif,
+        fontFamily: theme.fonts.serif, fontWeight: '700',
         fontSize: 36,
         opacity: 0.4,
         textTransform: 'uppercase',

@@ -458,7 +458,7 @@ export function CreateLookRequestFormView({ anchorForm, lookForm, onContinue, lo
               padding: spacing.md,
             }}>
             <AppIcon color={theme.colors.inverseText} name={TIER_CONFIG[lockedTier].icon} size={20} />
-            <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium }}>
+            <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
               {TIER_CONFIG[lockedTier].label.replace('\n', ' ')} — matches this day
             </AppText>
           </View>
@@ -548,7 +548,7 @@ export function CreateLookRequestFormView({ anchorForm, lookForm, onContinue, lo
                   <AppText
                     style={{
                       color: selected ? theme.colors.text : theme.colors.mutedText,
-                      fontFamily: theme.fonts.sansMedium,
+                      fontFamily: theme.fonts.sansMedium, fontWeight: '600',
                       fontSize: 14,
                     }}>
                     {value}

@@ -209,7 +209,7 @@ export function SaveFragranceForm({
                   justifyContent: 'center',
                   position: 'absolute',
                 }}>
-                <AppText style={{ color: '#FFF', fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+                <AppText style={{ color: '#FFF', fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
                   Uploading… {Math.round(uploadProgress * 100)}%
                 </AppText>
               </View>
@@ -226,7 +226,7 @@ export function SaveFragranceForm({
                   position: 'absolute',
                 }}>
                 <AppIcon color="#FFF" name="refresh" size={20} />
-                <AppText style={{ color: '#FFF', fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+                <AppText style={{ color: '#FFF', fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
                   Upload failed — tap to retry
                 </AppText>
               </Pressable>

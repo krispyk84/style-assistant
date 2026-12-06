@@ -47,7 +47,7 @@ export function CheckPieceClosetItemPreview({ closetItem, onChangePress }: Props
         </View>
       ) : null}
 
-      <AppText style={{ fontFamily: theme.fonts.sansMedium }}>{closetItem.title}</AppText>
+      <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>{closetItem.title}</AppText>
       {closetItem.category ? (
         <AppText tone="muted" style={{ fontSize: 13 }}>{closetItem.category}</AppText>
       ) : null}

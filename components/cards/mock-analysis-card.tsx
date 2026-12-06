@@ -124,7 +124,7 @@ function ScoreRow({ label, value, color }: { label: string; value: string; color
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
       <AppText tone="muted" style={{ fontSize: 13 }}>{label}</AppText>
-      <AppText style={{ color, fontSize: 13, fontFamily: theme.fonts.sansMedium }}>{value}</AppText>
+      <AppText style={{ color, fontSize: 13, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>{value}</AppText>
     </View>
   );
 }

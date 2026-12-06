@@ -326,7 +326,7 @@ export function SaveToClosetForm({
                   justifyContent: 'center',
                   position: 'absolute',
                 }}>
-                <AppText style={{ color: '#FFF', fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+                <AppText style={{ color: '#FFF', fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
                   Uploading… {Math.round(uploadProgress * 100)}%
                 </AppText>
               </View>
@@ -343,7 +343,7 @@ export function SaveToClosetForm({
                   position: 'absolute',
                 }}>
                 <AppIcon color="#FFF" name="refresh" size={20} />
-                <AppText style={{ color: '#FFF', fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+                <AppText style={{ color: '#FFF', fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
                   Upload failed — tap to retry
                 </AppText>
                 <AppText style={{ color: 'rgba(255,255,255,0.75)', fontSize: 11, paddingHorizontal: spacing.md, textAlign: 'center' }}>

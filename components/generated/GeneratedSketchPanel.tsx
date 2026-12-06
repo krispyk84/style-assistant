@@ -147,7 +147,7 @@ export function GeneratedSketchPanel({
             <AppText
               style={{
                 color: theme.colors.inverseText,
-                fontFamily: theme.fonts.sansMedium,
+                fontFamily: theme.fonts.sansMedium, fontWeight: '600',
                 fontSize: 11,
                 letterSpacing: 0.6,
                 textTransform: 'uppercase',

@@ -106,7 +106,7 @@ export default function AuthWelcomeScreen() {
             }}>
             <AppText style={{
               color: theme.colors.inverseText,
-              fontFamily: theme.fonts.sansMedium,
+              fontFamily: theme.fonts.sansMedium, fontWeight: '600',
               fontSize: 14,
               letterSpacing: 0.8,
               textTransform: 'uppercase',
@@ -130,7 +130,7 @@ export default function AuthWelcomeScreen() {
             }}>
             <AppText style={{
               color: theme.colors.text,
-              fontFamily: theme.fonts.sansMedium,
+              fontFamily: theme.fonts.sansMedium, fontWeight: '600',
               fontSize: 14,
               letterSpacing: 0.8,
               textTransform: 'uppercase',
@@ -197,7 +197,7 @@ function SocialButton({ icon, label, loading, disabled, onPress, style, textColo
       )}
       <AppText style={{
         color: textColor,
-        fontFamily: theme.fonts.sansMedium,
+        fontFamily: theme.fonts.sansMedium, fontWeight: '600',
         fontSize: 14,
         letterSpacing: 0.8,
         textTransform: 'uppercase',

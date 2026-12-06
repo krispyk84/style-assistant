@@ -58,7 +58,7 @@ export function FragranceRecommendationCard({ recommendations }: FragranceRecomm
             )}
           </View>
           <View style={{ flex: 1, gap: 1 }}>
-            <AppText numberOfLines={1} style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText numberOfLines={1} style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
               {recommendation.brand} — {recommendation.name}
             </AppText>
             <AppText numberOfLines={2} tone="muted" style={{ fontSize: 11 }}>
