@@ -7,6 +7,7 @@ import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { buildTierHref } from '@/lib/look-route';
 import { formatTierLabel } from '@/lib/outfit-utils';
 import type { WeekForecastDay } from '@/services/weather/current-weather-service';
@@ -45,6 +46,7 @@ export function WeekDayCard({
   onRemove,
 }: WeekDayCardProps) {
   const { theme } = useTheme();
+  const viewer = useImmersiveViewer();
 
   // ── Unplanned — compact row, tapping it opens the generic create flow ──
   if (!assignment) {
@@ -116,6 +118,27 @@ export function WeekDayCard({
             imageUrl={assignment.recommendation.sketchImageUrl}
             aspectRatio={4 / 5}
             resizeMode="cover"
+            imageAccessibilityLabel={assignment.recommendation.title}
+            onPressImage={
+              assignment.recommendation.sketchImageUrl
+                ? () =>
+                    viewer.open({
+                      looks: [
+                        {
+                          id: assignment.requestId,
+                          imageUrl: assignment.recommendation.sketchImageUrl!,
+                          accessibilityLabel: assignment.recommendation.title,
+                          detail: {
+                            title: assignment.recommendation.title,
+                            subtitle: formatTierLabel(assignment.recommendation.tier),
+                            whyItWorks: assignment.recommendation.whyItWorks,
+                            fitNotes: assignment.recommendation.fitNotes,
+                          },
+                        },
+                      ],
+                    })
+                : undefined
+            }
           />
         </View>
 

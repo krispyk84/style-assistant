@@ -4,6 +4,7 @@ import { ImageStyle, StyleProp, View } from 'react-native';
 
 import { spacing, theme } from '@/constants/theme';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 
 // See GeneratedSketchPanel.tsx's own copy of this note: expo-image's
@@ -31,6 +32,9 @@ type RemoteImagePanelProps = {
   resizeMode?: 'cover' | 'contain' | 'stretch' | 'center';
   /** 0 for edge-to-edge hero placements whose OUTER container already clips/rounds — every other caller keeps the default. */
   borderRadius?: number;
+  /** Opens the Immersive Outfit Viewer (components/ui/immersive-outfit-viewer.tsx) for this illustration — set by callers displaying a complete outfit, per DESIGN.md's "Immersive Outfit Viewer" section. Omitted entirely for imagery that isn't a full outfit (e.g. a single closet item). */
+  onPressImage?: () => void;
+  imageAccessibilityLabel?: string;
 };
 
 export function RemoteImagePanel({
@@ -42,6 +46,8 @@ export function RemoteImagePanel({
   style,
   resizeMode = 'cover',
   borderRadius = 22,
+  onPressImage,
+  imageAccessibilityLabel,
 }: RemoteImagePanelProps) {
   const [hasError, setHasError] = useState(false);
   const [isLoading, setIsLoading] = useState(Boolean(uri));
@@ -74,6 +80,29 @@ export function RemoteImagePanel({
     );
   }
 
+  const image = (
+    <Image
+      source={{ uri }}
+      onError={() => {
+        setHasError(true);
+        setIsLoading(false);
+      }}
+      onLoad={() => setIsLoading(false)}
+      contentFit={toContentFit(resizeMode)}
+      transition={IMAGE_CROSSFADE_MS}
+      accessibilityLabel={imageAccessibilityLabel}
+      style={[
+        {
+          aspectRatio,
+          backgroundColor: theme.colors.card,
+          borderRadius,
+          width: '100%',
+        },
+        style,
+      ]}
+    />
+  );
+
   return (
     <View
       style={{
@@ -84,25 +113,20 @@ export function RemoteImagePanel({
         minHeight,
         overflow: 'hidden',
       }}>
-      <Image
-        source={{ uri }}
-        onError={() => {
-          setHasError(true);
-          setIsLoading(false);
-        }}
-        onLoad={() => setIsLoading(false)}
-        contentFit={toContentFit(resizeMode)}
-        transition={IMAGE_CROSSFADE_MS}
-        style={[
-          {
-            aspectRatio,
-            backgroundColor: theme.colors.card,
-            borderRadius,
-            width: '100%',
-          },
-          style,
-        ]}
-      />
+      {onPressImage ? (
+        <PressableScale
+          accessibilityRole="imagebutton"
+          accessibilityLabel={imageAccessibilityLabel ?? 'View outfit illustration full screen'}
+          onPress={(e) => {
+            e.stopPropagation();
+            onPressImage();
+          }}
+          style={{ width: '100%' }}>
+          {image}
+        </PressableScale>
+      ) : (
+        image
+      )}
       {isLoading ? (
         <View
           style={{

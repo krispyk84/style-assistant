@@ -53,6 +53,8 @@ export type LookResultCardViewProps = {
   swapDayTitle?: string;
   /** Called when the user picks this look to replace swapDayTitle's outfit. */
   onUseForTripDay?: () => void;
+  /** Opens the Immersive Outfit Viewer for this look (components/ui/immersive-outfit-viewer.tsx) — the caller screen builds the full `looks` list (every tier/variant currently rendered) and the right initial index, since this card only knows about itself. */
+  onViewImage?: () => void;
 };
 
 // ── View ───────────────────────────────────────────────────────────────────────
@@ -76,6 +78,7 @@ export function LookResultCardView({
   onOutfitFeedback,
   swapDayTitle,
   onUseForTripDay,
+  onViewImage,
 }: LookResultCardViewProps) {
   const { theme } = useTheme();
   const labeledPieces = useMemo(
@@ -127,6 +130,8 @@ export function LookResultCardView({
         imageUrl={recommendation.sketchImageUrl}
         borderRadius={0}
         failedDetail={recommendation.sketchErrorMessage}
+        onPressImage={onViewImage}
+        imageAccessibilityLabel={recommendation.title}
       />
 
       {/* Primary actions — always visible, directly below the sketch, outside

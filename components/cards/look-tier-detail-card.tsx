@@ -1,7 +1,11 @@
+import { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { GeneratedSketchPanel } from '@/components/generated/GeneratedSketchPanel';
 import { spacing, theme } from '@/constants/theme';
+import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
+import { buildLabeledPieces } from '@/components/cards/look-result-card-helpers';
+import { buildViewerDetailFromRecommendation } from '@/lib/immersive-viewer-helpers';
 import type { LookRecommendation, LookTierDefinition } from '@/types/look-request';
 import { AppText } from '@/components/ui/app-text';
 
@@ -36,6 +40,9 @@ export function LookTierDetailCard({ definition, recommendation }: LookTierDetai
 }
 
 function TierSketch({ recommendation }: { recommendation: LookRecommendation }) {
+  const viewer = useImmersiveViewer();
+  const labeledPieces = useMemo(() => buildLabeledPieces(recommendation, []), [recommendation]);
+
   return (
     <GeneratedSketchPanel
       status={recommendation.sketchStatus}
@@ -44,6 +51,22 @@ function TierSketch({ recommendation }: { recommendation: LookRecommendation }) 
       borderRadius={0}
       pendingMessage="This tier illustration will appear automatically when it is ready."
       failedDetail={recommendation.sketchErrorMessage}
+      imageAccessibilityLabel={recommendation.title}
+      onPressImage={
+        recommendation.sketchImageUrl
+          ? () =>
+              viewer.open({
+                looks: [
+                  {
+                    id: recommendation.tier,
+                    imageUrl: recommendation.sketchImageUrl!,
+                    accessibilityLabel: recommendation.title,
+                    detail: buildViewerDetailFromRecommendation(recommendation, labeledPieces),
+                  },
+                ],
+              })
+          : undefined
+      }
     />
   );
 }

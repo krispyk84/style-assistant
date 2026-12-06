@@ -1,10 +1,16 @@
+import { useMemo } from 'react';
+
+import { buildLabeledPieces } from '@/components/cards/look-result-card-helpers';
 import { OutfitResultCard } from '@/components/cards/outfit-result-card';
+import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
 import { AppText } from '@/components/ui/app-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { SkeletonOutfitCards } from '@/components/ui/skeleton';
 import { spacing } from '@/constants/theme';
+import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
+import { buildViewerDetailFromRecommendation } from '@/lib/immersive-viewer-helpers';
 import type { LookTierSlug } from '@/types/look-request';
 import type { SavedOutfit } from '@/types/style';
 import type { WeatherSeason } from '@/types/weather';
@@ -56,14 +62,33 @@ export function LooksHistoryTab({ data, tierFilter, seasonFilter, onAddToWeek }:
     handleDelete,
   } = data;
 
-  if (historyLoading) return <SkeletonOutfitCards />;
-  if (historyError) return <ErrorState title="History unavailable" message={historyError} />;
+  const viewer = useImmersiveViewer();
 
   const filtered = historyCards.filter((c) => {
     const tierMatch = tierFilter === 'all' || c.recommendation.tier === tierFilter;
     const seasonMatch = seasonFilter === 'all' || (c.input as any)?.weatherContext?.season === seasonFilter;
     return tierMatch && seasonMatch;
   });
+
+  // One swipeable collection across every history card currently shown
+  // (DESIGN.md's "Immersive Outfit Viewer" section) — no closet-item data
+  // at this tab level, so pieces render without an ownership checkmark
+  // rather than fabricating one.
+  const viewerLooks: ImmersiveViewerLook[] = useMemo(
+    () =>
+      filtered
+        .filter((card) => Boolean(card.recommendation.sketchImageUrl))
+        .map((card) => ({
+          id: card.id,
+          imageUrl: card.recommendation.sketchImageUrl!,
+          accessibilityLabel: card.recommendation.title,
+          detail: buildViewerDetailFromRecommendation(card.recommendation, buildLabeledPieces(card.recommendation, [])),
+        })),
+    [filtered],
+  );
+
+  if (historyLoading) return <SkeletonOutfitCards />;
+  if (historyError) return <ErrorState title="History unavailable" message={historyError} />;
 
   if (!filtered.length) {
     return (
@@ -105,6 +130,10 @@ export function LooksHistoryTab({ data, tierFilter, seasonFilter, onAddToWeek }:
                 ? undefined
                 : () => void handleDelete(card.requestId)
             }
+            onViewImage={() => {
+              const index = viewerLooks.findIndex((look) => look.id === card.id);
+              if (index >= 0) viewer.open({ looks: viewerLooks, initialIndex: index });
+            }}
           />
         );
       })}

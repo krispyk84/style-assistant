@@ -20,6 +20,8 @@ export type AppTheme = {
     overlay: string;
     /** Swiss Vermilion -- Vesture's one signature brand color (DESIGN.md's "Signature accent color" section). A punctuation mark, not a theme: the wordmark's final period and a small number of deliberate functional accents (active filter underline, today's date). Never a background/surface/button fill, and never confused with `danger` (semantic error color) despite both being in the red family. */
     brandAccent: string;
+    /** Immersive Outfit Viewer canvas -- see constants/theme.ts's header comment. Deliberately light in both appearances, independent of the surrounding app theme. */
+    viewerCanvas: string;
   };
   fonts: {
     sans: string;
@@ -64,6 +66,7 @@ export const lightTheme: AppTheme = {
     dangerSurface: '#FFF1F0',
     overlay: 'rgba(0, 0, 0, 0.5)',
     brandAccent: '#C83B32',
+    viewerCanvas: '#FAFAF8',
   },
   fonts: FONTS,
 };
@@ -88,6 +91,12 @@ export const darkTheme: AppTheme = {
     // reads slightly muddy against a near-black background; this keeps the
     // same hue/character while clearing a comfortable contrast margin.
     brandAccent: '#D9534A',
+    // Not the dark-mode-adjusted token the rest of this palette uses --
+    // deliberately the SAME light neutral as lightTheme's. The viewer's
+    // canvas art-directs against the illustration's own near-white
+    // background in both appearances (DESIGN.md's Immersive Outfit Viewer
+    // section), not against the surrounding app chrome's dark/light mode.
+    viewerCanvas: '#FAFAF8',
   },
   fonts: FONTS,
 };

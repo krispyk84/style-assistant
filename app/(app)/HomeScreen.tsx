@@ -17,6 +17,8 @@ import { useToast } from '@/components/ui/toast-provider';
 import { hapticSaveSuccess } from '@/lib/haptics';
 import { fontFamilies, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
+import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
 import { formatTemperature } from '@/lib/temperature-format';
 import { formatTierLabel } from '@/lib/outfit-utils';
 import { openProfileMenu } from '@/lib/profile-menu-bridge';
@@ -43,6 +45,7 @@ export function HomeScreen() {
   const { theme } = useTheme();
   const trendReport = useFashionTrendReport();
   const { showToast } = useToast();
+  const viewer = useImmersiveViewer();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const availableViewportHeight = windowHeight - insets.top - insets.bottom - TAB_BAR_HEIGHT - HOME_HEADER_WORDMARK_CONSTANTS.rowHeight;
@@ -158,19 +161,42 @@ export function HomeScreen() {
             </>
           ) : homeOutfit.state === 'planned' ? (
             <>
-              <Image
-                contentFit="cover"
-                source={
-                  homeOutfit.outfit.sketchImageUrl
-                    ? { uri: homeOutfit.outfit.sketchImageUrl }
-                    : profile.gender === 'woman'
-                      ? require('../../assets/images/defaultoutfit-female.jpg')
-                      : require('../../assets/images/defaultoutfit.png')
-                }
-                style={StyleSheet.absoluteFillObject}
-                transition={300}
-              />
-              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(0,0,0,0.42)' }]} />
+              {homeOutfit.outfit.sketchImageUrl ? (
+                <Pressable
+                  accessibilityRole="imagebutton"
+                  accessibilityLabel={`View "${homeOutfit.outfit.title}" full screen`}
+                  style={StyleSheet.absoluteFillObject}
+                  onPress={() =>
+                    viewer.open({
+                      looks: [
+                        {
+                          id: 'home-planned',
+                          imageUrl: homeOutfit.outfit.sketchImageUrl!,
+                          accessibilityLabel: homeOutfit.outfit.title,
+                          detail: { title: homeOutfit.outfit.title, subtitle: todayLabel, whyItWorks: homeOutfit.outfit.subtitle },
+                          actions: [
+                            {
+                              key: 'wear-this',
+                              label: 'Wear this',
+                              icon: 'check-circle',
+                              onPress: () => { hapticSaveSuccess(); showToast(`Wearing "${homeOutfit.outfit.title}" today.`); },
+                            },
+                          ],
+                        },
+                      ],
+                    })
+                  }>
+                  <Image contentFit="cover" source={{ uri: homeOutfit.outfit.sketchImageUrl }} style={StyleSheet.absoluteFillObject} transition={300} />
+                </Pressable>
+              ) : (
+                <Image
+                  contentFit="cover"
+                  source={profile.gender === 'woman' ? require('../../assets/images/defaultoutfit-female.jpg') : require('../../assets/images/defaultoutfit.png')}
+                  style={StyleSheet.absoluteFillObject}
+                  transition={300}
+                />
+              )}
+              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(0,0,0,0.42)' }]} pointerEvents="none" />
               <HomeOutfitHeroContent
                 dateLabel={todayLabel}
                 weatherLabel={weatherLabel}
@@ -193,21 +219,53 @@ export function HomeScreen() {
                 scrollEventThrottle={16}
                 onScroll={handleHeroScroll}
                 style={StyleSheet.absoluteFillObject}>
-                {homeOutfit.outfits.map((outfit) => (
-                  <View key={outfit.id} style={{ width: heroWidth || undefined, height: heroHeight }}>
-                    <Image
-                      contentFit="cover"
-                      source={
-                        outfit.sketchImageUrl
-                          ? { uri: outfit.sketchImageUrl }
-                          : profile.gender === 'woman'
-                            ? require('../../assets/images/defaultoutfit-female.jpg')
-                            : require('../../assets/images/defaultoutfit.png')
-                      }
-                      style={StyleSheet.absoluteFillObject}
-                    />
-                  </View>
-                ))}
+                {homeOutfit.outfits.map((outfit) => {
+                  const carouselLooks: ImmersiveViewerLook[] = homeOutfit.outfits
+                    .filter((o) => Boolean(o.sketchImageUrl))
+                    .map((o) => ({
+                      id: o.id,
+                      imageUrl: o.sketchImageUrl!,
+                      accessibilityLabel: o.title,
+                      detail: { title: o.title, subtitle: todayLabel, whyItWorks: o.subtitle },
+                      actions: [
+                        {
+                          key: 'wear-this',
+                          label: 'Wear this',
+                          icon: 'check-circle' as const,
+                          onPress: () => { hapticSaveSuccess(); showToast(`Wearing "${o.title}" today.`); },
+                        },
+                      ],
+                    }));
+                  return (
+                    <View key={outfit.id} style={{ width: heroWidth || undefined, height: heroHeight }}>
+                      {outfit.sketchImageUrl ? (
+                        <Pressable
+                          accessibilityRole="imagebutton"
+                          accessibilityLabel={`View "${outfit.title}" full screen`}
+                          style={StyleSheet.absoluteFillObject}
+                          onPress={() => {
+                            const index = carouselLooks.findIndex((look) => look.id === outfit.id);
+                            viewer.open({
+                              looks: carouselLooks,
+                              initialIndex: Math.max(0, index),
+                              onIndexChange: (i) => {
+                                setCarouselIndex(i);
+                                heroScrollRef.current?.scrollTo({ x: i * heroWidth, animated: false });
+                              },
+                            });
+                          }}>
+                          <Image contentFit="cover" source={{ uri: outfit.sketchImageUrl }} style={StyleSheet.absoluteFillObject} />
+                        </Pressable>
+                      ) : (
+                        <Image
+                          contentFit="cover"
+                          source={profile.gender === 'woman' ? require('../../assets/images/defaultoutfit-female.jpg') : require('../../assets/images/defaultoutfit.png')}
+                          style={StyleSheet.absoluteFillObject}
+                        />
+                      )}
+                    </View>
+                  );
+                })}
               </ScrollView>
               <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(0,0,0,0.42)' }]} pointerEvents="none" />
               {homeOutfit.outfits.length > 1 ? (

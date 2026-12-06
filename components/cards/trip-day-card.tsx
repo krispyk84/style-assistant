@@ -10,7 +10,9 @@ import { AppText } from '@/components/ui/app-text';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { outfitChatFlow } from '@/lib/outfit-chat-flow';
+import { piecesToViewerPieces } from '@/lib/immersive-viewer-helpers';
 import { buildTripDayLabeledPieces } from '@/lib/outfit-piece-display';
 import type { TripOutfitDay } from '@/services/trip-outfits';
 import type { ClosetItem } from '@/types/closet';
@@ -74,6 +76,7 @@ export function TripDayCard({
   onSwapOutfit,
 }: Props) {
   const { theme } = useTheme();
+  const viewer = useImmersiveViewer();
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
   const [detailsItemId, setDetailsItemId] = useState<string | null>(null);
   const [swapSheetVisible, setSwapSheetVisible] = useState(false);
@@ -194,6 +197,31 @@ export function TripDayCard({
         isRegenerating={isRegenerating}
         onAction={onGenerateSketch}
         regeneratingLabel="Finding a new outfit."
+        imageAccessibilityLabel={day.title}
+        onPressImage={
+          hasSketch && day.sketchUrl
+            ? () =>
+                viewer.open({
+                  looks: [
+                    {
+                      id: day.date,
+                      imageUrl: day.sketchUrl!,
+                      accessibilityLabel: day.title,
+                      detail: {
+                        title: day.title,
+                        subtitle: DAY_TYPE_LABELS[day.dayType] ?? day.dayType,
+                        pieces: piecesToViewerPieces(labeledPieces),
+                        whyItWorks: day.rationale,
+                      },
+                      actions: [
+                        ...(onSwapOutfit ? [{ key: 'swap', label: 'Swap outfit', icon: 'swap' as const, onPress: () => setSwapSheetVisible(true) }] : []),
+                        { key: 'redo-sketch', label: 'Redo sketch', icon: 'sparkles' as const, onPress: onGenerateSketch },
+                      ],
+                    },
+                  ],
+                })
+            : undefined
+        }
       />
 
       {/* ── Content ──────────────────────────────────────────────────────── */}

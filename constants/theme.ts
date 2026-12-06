@@ -61,6 +61,17 @@ export const theme = {
     // (the wordmark's period, a handful of precise functional accents),
     // never chrome, never a button fill, never confused with `danger`.
     brandAccent: '#C83B32',
+    // Immersive Outfit Viewer's canvas -- DESIGN.md's "Immersive Outfit
+    // Viewer" section. The Editorial Realism illustrations are rendered on
+    // a near-white studio background; this is a deliberately light neutral
+    // in BOTH appearances (not inverted/darkened to match dark mode's
+    // normal chrome) so the illustration's own background reads as a
+    // continuation of the canvas rather than a sharp-edged rectangle
+    // floating in a void. Chrome atop it (close/menu/favourite) uses a
+    // fixed dark translucent scrim regardless of app theme, since it needs
+    // to stay legible against this light canvas either way -- see
+    // components/ui/immersive-outfit-viewer.tsx.
+    viewerCanvas: '#FAFAF8',
   },
   fonts: FONTS,
 } as const;

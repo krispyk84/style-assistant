@@ -17,9 +17,11 @@ type OutfitResultCardProps = {
   onAddToWeek?: () => void;
   /** Overrides the default "Saved [date]" line — e.g. "Created April 10". */
   dateLabel?: string;
+  /** Opens the Immersive Outfit Viewer for this result — the caller tab builds the full swipeable collection (every card currently rendered) and the right initial index. */
+  onViewImage?: () => void;
 };
 
-export function OutfitResultCard({ result, onDelete, onAddToWeek, dateLabel }: OutfitResultCardProps) {
+export function OutfitResultCard({ result, onDelete, onAddToWeek, dateLabel, onViewImage }: OutfitResultCardProps) {
   const { theme } = useTheme();
   const preview = buildSavedOutfitPreview(result);
   const sketchUri = result.recommendation.sketchImageUrl;
@@ -67,29 +69,33 @@ export function OutfitResultCard({ result, onDelete, onAddToWeek, dateLabel }: O
         ) : null}
       </View>
 
-      <Link href={detailHref} asChild>
-        <Pressable style={{ gap: spacing.md, width: '100%' }}>
-          {sketchUri ? (
-            <RemoteImagePanel
-              uri={sketchUri}
-              aspectRatio={SKETCH_ASPECT_RATIO}
-              minHeight={400}
-              resizeMode="contain"
-              borderRadius={0}
-              fallbackTitle="Sketch unavailable"
-              fallbackMessage="The saved illustration could not be displayed."
-            />
-          ) : null}
-          <View style={{ gap: spacing.xs, paddingHorizontal: spacing.lg }}>
-            <AppText style={{ flexShrink: 1, width: '100%' }} variant="display">
-              {preview.title}
-            </AppText>
-            <AppText numberOfLines={1} tone="muted">
-              {preview.subtitle}
-            </AppText>
-          </View>
-        </Pressable>
-      </Link>
+      <View style={{ gap: spacing.md, width: '100%' }}>
+        {sketchUri ? (
+          <RemoteImagePanel
+            uri={sketchUri}
+            aspectRatio={SKETCH_ASPECT_RATIO}
+            minHeight={400}
+            resizeMode="contain"
+            borderRadius={0}
+            fallbackTitle="Sketch unavailable"
+            fallbackMessage="The saved illustration could not be displayed."
+            onPressImage={onViewImage}
+            imageAccessibilityLabel={preview.title}
+          />
+        ) : null}
+        <Link href={detailHref} asChild>
+          <Pressable>
+            <View style={{ gap: spacing.xs, paddingHorizontal: spacing.lg }}>
+              <AppText style={{ flexShrink: 1, width: '100%' }} variant="display">
+                {preview.title}
+              </AppText>
+              <AppText numberOfLines={1} tone="muted">
+                {preview.subtitle}
+              </AppText>
+            </View>
+          </Pressable>
+        </Link>
+      </View>
       {onAddToWeek ? (
         <View style={{ padding: spacing.lg, paddingTop: spacing.md }}>
           <Pressable onPress={onAddToWeek} style={quietButtonStyle}>

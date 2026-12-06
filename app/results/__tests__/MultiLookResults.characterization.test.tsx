@@ -66,6 +66,15 @@ const WeekPickerModalMock = vi.fn((_props: Record<string, unknown>) => null);
 vi.mock('@/components/week/week-picker-modal', () => ({ WeekPickerModal: (props: unknown) => WeekPickerModalMock(props as Record<string, unknown>) }));
 
 vi.mock('@/contexts/theme-context', () => ({ useTheme: () => ({ theme: { colors: { mutedText: '#000' } } }) }));
+// The Immersive Outfit Viewer (components/ui/immersive-outfit-viewer.tsx)
+// transitively imports react-native-gesture-handler/react-native-reanimated
+// -- real source this vitest setup has never transformed (every existing
+// consumer of either is always mocked at the test boundary). Mocked here
+// the same way react-native-svg was for VestureOrbit: this screen's own
+// handler closures (what matters for this characterization test) don't
+// depend on the viewer's internals, only on calling open() with the right
+// args, which isn't asserted by this file.
+vi.mock('@/contexts/immersive-viewer-context', () => ({ useImmersiveViewer: () => ({ open: vi.fn() }) }));
 vi.mock('@/hooks/use-trendiness', () => ({ useTrendiness: () => 50 }));
 
 const showToast = vi.fn();

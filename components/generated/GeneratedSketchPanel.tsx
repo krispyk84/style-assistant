@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { RemoteImagePanel, SKETCH_ASPECT_RATIO } from '@/components/ui/remote-image-panel';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { radius, spacing } from '@/constants/theme';
@@ -55,6 +56,9 @@ type GeneratedSketchPanelProps = {
   isRegenerating?: boolean;
   regeneratingLabel?: string;
   onAction?: () => void;
+  /** Opens the Immersive Outfit Viewer (components/ui/immersive-outfit-viewer.tsx) for this illustration — per DESIGN.md's "Immersive Outfit Viewer" section. Only ever wraps the ready-image state; every other status renders exactly as before. Safe to use even when this panel is itself nested inside another Pressable/Link (the wrapping control always stops touch propagation). */
+  onPressImage?: () => void;
+  imageAccessibilityLabel?: string;
 };
 
 export function GeneratedSketchPanel({
@@ -78,20 +82,38 @@ export function GeneratedSketchPanel({
   isRegenerating = false,
   regeneratingLabel = 'Finding a new outfit.',
   onAction,
+  onPressImage,
+  imageAccessibilityLabel,
 }: GeneratedSketchPanelProps) {
   const { theme } = useTheme();
   const hasImage = status === 'ready' && Boolean(imageUrl);
 
   if (mode === 'compact') {
     if (hasImage) {
-      return (
+      const image = (
         <Image
           source={{ uri: imageUrl! }}
           style={{ aspectRatio, width: '100%' }}
           contentFit={toContentFit(resizeMode)}
           transition={IMAGE_CROSSFADE_MS}
+          accessibilityLabel={imageAccessibilityLabel}
         />
       );
+      if (onPressImage) {
+        return (
+          <PressableScale
+            accessibilityRole="imagebutton"
+            accessibilityLabel={imageAccessibilityLabel ?? 'View outfit illustration full screen'}
+            onPress={(e) => {
+              e.stopPropagation();
+              onPressImage();
+            }}
+            style={{ width: '100%' }}>
+            {image}
+          </PressableScale>
+        );
+      }
+      return image;
     }
 
     // Every non-ready state below renders at the SAME aspectRatio as the
@@ -183,6 +205,8 @@ export function GeneratedSketchPanel({
         borderRadius={borderRadius}
         fallbackTitle={fallbackTitle}
         fallbackMessage="The illustration could not be displayed on this device."
+        onPressImage={onPressImage}
+        imageAccessibilityLabel={imageAccessibilityLabel}
       />
     );
   }

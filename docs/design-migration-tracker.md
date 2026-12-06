@@ -111,6 +111,26 @@ No live device profiler (Flipper/Instruments) is available in this environment �
 | Phase D — app-wide extension (Travel Planner, Week beyond the day row, Settings, remaining secondary screens/forms) | Not started | |
 | Phase E — final on-device interaction review, before/after recordings, production-equivalent build validation | Not started | |
 
+## Immersive Outfit Viewer — "The Craft Pass 01" (in progress)
+
+No live device profiler/simulator is available in this environment — gesture tuning (pinch/pan thresholds, swipe-commit distances) is reasoned from the code and from `react-native-gesture-handler`/`react-native-reanimated`'s documented behavior, not from measured on-device frame data. `npx tsc --noEmit` and `npx vitest run` are green on both the frontend and backend; a production-equivalent on-device pass (per the brief's own validation section) is the recommended next check once this ships.
+
+| Area | Status | Notes |
+|---|---|---|
+| Core viewer (`ImmersiveOutfitViewer`, `ZoomableImage`, `ImmersiveViewerDetailSheet`, `ImmersiveViewerProvider`) | Done | `components/ui/immersive-outfit-viewer.tsx`, `components/ui/zoomable-image.tsx`, `components/ui/immersive-viewer-detail-sheet.tsx`, `contexts/immersive-viewer-context.tsx`, mounted once at the root (`app/_layout.tsx`). |
+| Entry seam (`GeneratedSketchPanel`/`RemoteImagePanel`'s `onPressImage`) | Done | Additive-only — every existing call site that doesn't pass it is visually/behaviorally unchanged. |
+| Results screens (`app/results/[requestId].tsx`, `MultiLookResults.tsx`) | Done | Swipe across every ready tier/variant on screen; actions = Save/Add to week/Second opinion (the screen's own existing handlers). |
+| Tier Detail (`look-tier-detail-card.tsx`) | Done | Single look; this screen has no save/week handlers to expose, so no actions — info only. |
+| Trip Results (`trip-day-card.tsx`) | Partial | Single look per day, not a swipe across the whole trip (would need `TripResultsScreen.tsx` to own the collection the way the Results screens do) — deferred. Actions: Swap outfit, Redo sketch. |
+| Week planner (`WeekDayCard.tsx`) | Done | Single look for a planned day; thumbnail nested inside the row's own `PressableScale`→tier-detail `Link` — the panel's wrapping Pressable stops propagation so both work independently. No actions (the row's existing Save/Remove buttons already cover that). |
+| Home (`HomeScreen.tsx`) | Done | Planned state (single look) and carousel state (swipe across every candidate, synced back to the hero's own carousel position/index on close). Action: Wear this. The placeholder state's stock default photo is deliberately NOT wired — it isn't the user's own outfit. |
+| Looks/Lookbook (Favourites + History tabs) | Done | `outfit-result-card.tsx` split into an independently-tappable image region (opens viewer) and a separate title-block region (still navigates to tier detail, as before) — a sibling split rather than nested-Pressable+stopPropagation, since there was no existing outer gesture to preserve. Both tabs build one swipeable collection across every currently-filtered card. Favourites exposes "Remove from favourites" as a destructive sheet action; History does not expose remove (its own list row already has a delete affordance outside the image). |
+| Stylist recommendations | N/A | Confirmed via code read — `StylistOpinionResultView.tsx` shows only a stylist avatar photo and text commentary, no outfit illustration. Nothing to wire. |
+| Purchase evaluations | Not reviewed this pass | `ClosetFitCheckScreen.tsx` shows `report.imageUrl` — not yet determined whether that's a complete outfit illustration or a single-garment photo; deferred rather than guessed. |
+| True shared-element transition | Not attempted — by design | Same reasoning as the Motion & Interaction pass's own shared-element decision (see above): no shared-element library is installed, and the brief's own fallback explicitly sanctions a "polished native transition or coordinated crossfade" when reliability is the priority. Implemented instead: a coordinated fade+scale entrance/exit. |
+| Chrome-level favourite toggle | Partial — by design | Most "save" actions in this app are one-way (no un-save control on the card itself), so a bidirectional heart/bookmark toggle in the viewer's chrome would misrepresent them; "Save outfit"/"Remove from favourites" are exposed as sheet actions instead wherever the underlying screen has a real handler for them. |
+| On-device visual/gesture validation (pinch feel, swipe thresholds, light/dark canvas, Reduce Motion, VoiceOver focus order) | Not done | No simulator/device access in this environment — code-level implementation + review only. |
+
 ## Known cross-cutting items
 
 - **Wordmark**: done — `components/ui/wordmark.tsx`, a typographic component (Switzer Medium, vermilion period), replacing the old gold crest `logo.png` everywhere in JS (Home header, BrandSplash, the shrink-transition overlay, the Auth welcome screen). The one place it can't reach is the native OS launch screen, which still needs a static image — regenerated for Switzer + vermilion via a one-off PIL script (`assets/images/splash-wordmark.png`), not blocked on an exported asset from the user.

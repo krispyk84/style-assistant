@@ -4,6 +4,7 @@ import { Pressable, View } from 'react-native';
 import { AppIcon } from '@/components/ui/app-icon';
 import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
 import { LookResultCard } from '@/components/cards/look-result-card';
+import { buildLabeledPieces } from '@/components/cards/look-result-card-helpers';
 import { LookRequestReviewCard } from '@/components/cards/look-request-review-card';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
@@ -14,9 +15,12 @@ import { ScreenHeader } from '@/components/ui/screen-header';
 import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser-modal';
 import { WeekPickerModal } from '@/components/week/week-picker-modal';
 import { spacing, theme } from '@/constants/theme';
+import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
+import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
+import { buildViewerDetailFromRecommendation } from '@/lib/immersive-viewer-helpers';
 import { buildSavedOutfitId } from '@/lib/saved-outfits-storage';
 import { buildSelfieReviewHref, parseLookInput, parseVariantRequestIds, type LookRouteParams } from '@/lib/look-route';
-import { LOOK_TIER_OPTIONS } from '@/types/look-request';
+import { LOOK_TIER_OPTIONS, type LookRecommendation } from '@/types/look-request';
 import { buildSecondOpinionSubject, formatTierLabel } from '@/lib/outfit-utils';
 
 import { MultiLookResults } from './MultiLookResults';
@@ -129,6 +133,43 @@ export default function ResultDetailsScreen() {
     setRegeneratingTiers,
     setErrorMessage,
   });
+
+  const viewer = useImmersiveViewer();
+
+  // Every ready tier on this screen, as one swipeable collection for the
+  // Immersive Outfit Viewer (DESIGN.md's "Immersive Outfit Viewer" section)
+  // — built once here (not per-card) since a card only knows about itself,
+  // not its siblings. Pieces/ownership reuse the same buildLabeledPieces
+  // call each LookResultCard already makes; actions reuse this screen's
+  // existing save/week/second-opinion handlers verbatim.
+  const viewerLooks: ImmersiveViewerLook[] = useMemo(() => {
+    if (!response) return [];
+    const readyRecommendations = response.recommendations.filter(
+      (r): r is LookRecommendation & { sketchImageUrl: string } => r.sketchStatus === 'ready' && Boolean(r.sketchImageUrl),
+    );
+    return readyRecommendations.map((recommendation) => {
+      const labeledPieces = buildLabeledPieces(
+        recommendation,
+        closetItems,
+        matchMap,
+        parsedInput?.anchorItemDescription ?? response.input.anchorItemDescription,
+      );
+      const isSaved = savedOutfitIds.includes(
+        buildSavedOutfitId(response.requestId, recommendation.tier, tierGenerations[recommendation.tier] ?? 0),
+      );
+      return {
+        id: recommendation.tier,
+        imageUrl: recommendation.sketchImageUrl,
+        accessibilityLabel: recommendation.title,
+        detail: buildViewerDetailFromRecommendation(recommendation, labeledPieces),
+        actions: [
+          { key: 'save', label: isSaved ? 'Saved' : 'Save outfit', icon: 'bookmark' as const, onPress: () => void handleSave(recommendation.tier) },
+          { key: 'add-to-week', label: 'Add to week', icon: 'calendar' as const, onPress: () => setWeekPickerTier(recommendation.tier) },
+          { key: 'second-opinion', label: 'Second opinion', icon: 'chat' as const, onPress: () => setSecondOpinionTier(recommendation.tier) },
+        ],
+      };
+    });
+  }, [response, closetItems, matchMap, parsedInput, savedOutfitIds, tierGenerations, handleSave, setWeekPickerTier, setSecondOpinionTier]);
 
   // Closet-add modal: shown during loading when user ticked "save to closet" in the form.
   // Results are gated behind closetModalResolved so the user can fill the form in parallel.
@@ -257,6 +298,10 @@ export default function ResultDetailsScreen() {
               onSave={() => void handleSave(recommendation.tier)}
               onAddToWeek={() => setWeekPickerTier(recommendation.tier)}
               onSecondOpinion={() => setSecondOpinionTier(recommendation.tier)}
+              onViewImage={() => {
+                const index = viewerLooks.findIndex((look) => look.id === recommendation.tier);
+                if (index >= 0) viewer.open({ looks: viewerLooks, initialIndex: index });
+              }}
               outfitFeedback={outfitFeedbackMap[recommendation.tier] ?? null}
               onOutfitFeedback={(thumb) => void handleOutfitFeedback(recommendation.tier, thumb)}
               onMatchThumbsUp={(suggestion, itemId) => handleMatchThumbsUp(recommendation.tier, suggestion, itemId, recommendation.title)}

@@ -1,12 +1,17 @@
+import { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { ClosetOutfitCard } from '@/components/cards/closet-outfit-card';
+import { buildLabeledPieces } from '@/components/cards/look-result-card-helpers';
 import { OutfitResultCard } from '@/components/cards/outfit-result-card';
+import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
 import { AppText } from '@/components/ui/app-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { SkeletonOutfitCards } from '@/components/ui/skeleton';
 import { spacing } from '@/constants/theme';
+import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
+import { buildViewerDetailFromRecommendation } from '@/lib/immersive-viewer-helpers';
 import type { LookTierSlug } from '@/types/look-request';
 import type { SavedOutfit } from '@/types/style';
 import type { WeatherSeason } from '@/types/weather';
@@ -31,15 +36,34 @@ export function LooksFavouritesTab({ data, tierFilter, seasonFilter, onAddToWeek
     favourites, favouritesLoading, favouritesError, handleDelete,
     closetFavourites, handleDeleteClosetFavourite,
   } = data;
-
-  if (favouritesLoading) return <SkeletonOutfitCards />;
-  if (favouritesError) return <ErrorState title="Favourites unavailable" message={favouritesError} />;
+  const viewer = useImmersiveViewer();
 
   const filtered = favourites.filter((r) => {
     const tierMatch = tierFilter === 'all' || r.recommendation.tier === tierFilter;
     const seasonMatch = seasonFilter === 'all' || r.input.weatherContext?.season === seasonFilter;
     return tierMatch && seasonMatch;
   });
+
+  // One swipeable collection across every favourite currently shown
+  // (DESIGN.md's "Immersive Outfit Viewer" section) — no closet-item data
+  // at this tab level, so pieces render without an ownership checkmark
+  // rather than fabricating one.
+  const viewerLooks: ImmersiveViewerLook[] = useMemo(
+    () =>
+      filtered
+        .filter((result) => Boolean(result.recommendation.sketchImageUrl))
+        .map((result) => ({
+          id: result.id,
+          imageUrl: result.recommendation.sketchImageUrl!,
+          accessibilityLabel: result.recommendation.title,
+          detail: buildViewerDetailFromRecommendation(result.recommendation, buildLabeledPieces(result.recommendation, [])),
+          actions: [{ key: 'remove', label: 'Remove from favourites', icon: 'trash' as const, destructive: true, onPress: () => handleDelete(result.id) }],
+        })),
+    [filtered, handleDelete],
+  );
+
+  if (favouritesLoading) return <SkeletonOutfitCards />;
+  if (favouritesError) return <ErrorState title="Favourites unavailable" message={favouritesError} />;
 
   // Closet-generated outfits don't carry a per-outfit season, so only the tier
   // (formality) filter applies to them — a season filter neither includes nor
@@ -76,6 +100,10 @@ export function LooksFavouritesTab({ data, tierFilter, seasonFilter, onAddToWeek
           result={result}
           onAddToWeek={() => onAddToWeek(result)}
           onDelete={() => handleDelete(result.id)}
+          onViewImage={() => {
+            const index = viewerLooks.findIndex((look) => look.id === result.id);
+            if (index >= 0) viewer.open({ looks: viewerLooks, initialIndex: index });
+          }}
         />
       ))}
 
