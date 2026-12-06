@@ -65,6 +65,7 @@ function mapOption(option: HaircutOptionRow) {
     styleSummary: option.styleSummary,
     status: option.status as 'pending' | 'ready' | 'failed',
     imageUrl: option.imagePath ? imageUriFor(option.imagePath) : null,
+    errorMessage: option.errorMessage,
   };
 }
 

@@ -328,6 +328,8 @@ export type HaircutOption = {
   styleSummary: string;
   status: HaircutOptionStatus;
   imageUrl: string | null;
+  /** Set only when status is 'failed' -- the real underlying failure reason (e.g. a content-policy block, an invalid size/param, a timeout), surfaced instead of a generic fallback when every option in a batch fails. */
+  errorMessage?: string | null;
 };
 
 export type CreateHaircutSessionRequest = {
