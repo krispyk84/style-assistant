@@ -27,7 +27,7 @@ import type { WeekPlannedOutfit } from '@/types/style';
 
 const SOURCE = 'create-a-look';
 
-function getLocalDayKey(date: Date) {
+export function getLocalDayKey(date: Date) {
   const year = date.getFullYear();
   const month = `${date.getMonth() + 1}`.padStart(2, '0');
   const day = `${date.getDate()}`.padStart(2, '0');
