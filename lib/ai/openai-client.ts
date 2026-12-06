@@ -39,7 +39,23 @@ const OPENAI_IMAGE_REF_TIMEOUT_MS = 180_000;
 // retirement risk and isn't part of the image-model configuration surface.
 export const DEFAULT_IMAGE_REF_MODEL = 'gpt-4o-mini';
 
-export type UsageReport = { feature: string; model: string; inputTokens?: number; outputTokens?: number };
+// Same reasoning: transcription is a single, narrow feature (the "Ask a
+// Stylist" voice-brief input) with no Settings-configurable override
+// anywhere in this app's design, backend included (the backend reads this
+// off a plain env var, not a per-request override) -- not added to the
+// Settings model-config surface for that reason.
+const DEFAULT_TRANSCRIPTION_MODEL = 'gpt-4o-mini-transcribe';
+const OPENAI_TRANSCRIPTION_TIMEOUT_MS = 30_000;
+
+export type UsageReport = {
+  feature: string;
+  model: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  /** Set only by generateImage/editImage -- needed to look up the per-image price (domain/usage/costs.ts's calcImageCost keys on size+quality, not tokens). */
+  size?: string;
+  quality?: string;
+};
 export type OnUsage = (usage: UsageReport) => void;
 
 async function requireApiKey(): Promise<string> {
@@ -246,7 +262,7 @@ export const openAiClient = {
 
     if (input.feature) {
       const tokenUsage = 'inputTokens' in result ? result : {};
-      input.onUsage?.({ feature: input.feature, model: resolvedModel, ...tokenUsage });
+      input.onUsage?.({ feature: input.feature, model: resolvedModel, size, quality, ...tokenUsage });
     }
 
     return {
@@ -333,10 +349,66 @@ export const openAiClient = {
 
     if (input.feature) {
       const tokenUsage = 'inputTokens' in result ? result : {};
-      input.onUsage?.({ feature: input.feature, model: resolvedModel, ...tokenUsage });
+      input.onUsage?.({ feature: input.feature, model: resolvedModel, size, quality, ...tokenUsage });
     }
 
     return { mimeType: `image/${outputFormat}`, base64: result.imageBase64 };
+  },
+
+  /**
+   * Transcribes a short voice recording via /v1/audio/transcriptions -- a
+   * 4th distinct OpenAI capability alongside structured-response/generate-
+   * image/edit-image, used only by the "Ask a Stylist" voice-brief input.
+   * Multipart/form-data like editImage, but otherwise deliberately simple
+   * (no withRetry/model-fallback machinery): mirrors
+   * backend/src/modules/stylist-brief/stylist-brief.service.ts's own
+   * directness exactly -- a single fetch with its own timeout/abort, no
+   * configurable model override anywhere in this app's design.
+   */
+  async transcribeAudio(input: {
+    audioUri: string;
+    fileName: string;
+    mimeType: string;
+    feature?: string;
+    onUsage?: OnUsage;
+  }): Promise<{ text: string }> {
+    const apiKey = await requireApiKey();
+    const model = DEFAULT_TRANSCRIPTION_MODEL;
+
+    const formData = new FormData();
+    formData.append('model', model);
+    formData.append('file', { uri: input.audioUri, name: input.fileName, type: input.mimeType } as unknown as Blob);
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), OPENAI_TRANSCRIPTION_TIMEOUT_MS);
+
+    let raw: RawHttpResponse;
+    try {
+      raw = await dispatchMultipart(`${OPENAI_BASE_URL}/v1/audio/transcriptions`, formData, controller.signal, apiKey);
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new AiRequestError('TRANSCRIPTION_TIMEOUT', 'The transcription took too long. Please try again or type your brief.');
+      }
+      throw new AiRequestError('TRANSCRIPTION_UNAVAILABLE', 'Could not reach the transcription service. Please try again or type your brief.');
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    if (!raw.ok) {
+      throw new AiRequestError('TRANSCRIPTION_FAILED', 'The recording could not be transcribed. Please try again or type your brief.');
+    }
+
+    const text = (raw.payload as { text?: string } | null)?.text?.trim() ?? '';
+
+    if (input.feature) {
+      // OpenAI's transcription response carries no token/usage breakdown to
+      // report -- lib/ai/usage-tracker.ts's estimateCostUsd special-cases
+      // the 'stylist-brief-transcription' feature to a flat per-clip
+      // estimate instead, matching the backend's own approach.
+      input.onUsage?.({ feature: input.feature, model });
+    }
+
+    return { text };
   },
 
   /**

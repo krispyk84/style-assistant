@@ -13,10 +13,27 @@
 import { db } from '@/lib/db/client';
 import { aiUsageEntries } from '@/lib/db/schema';
 import { randomUuid } from '@/lib/uuid';
+import { calcTextCost, calcImageCost, TRANSCRIPTION_COST_PER_CLIP_USD } from '@/domain/usage/costs';
 import type { UsageReport } from './openai-client';
 
 function monthKey(date: Date): string {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+// size/quality present (generateImage/editImage) -> image pricing;
+// the transcription feature -> its own flat per-clip estimate (no
+// token/size/quality signal exists to price it off of otherwise);
+// everything else (createStructuredResponse) -> token-based text pricing.
+// Same "dashboard estimate, not billing source of truth" framing
+// domain/usage/costs.ts's own header comment documents.
+function estimateCostUsd(usage: UsageReport): number {
+  if (usage.size && usage.quality) {
+    return calcImageCost(usage.model, usage.size, usage.quality);
+  }
+  if (usage.feature === 'stylist-brief-transcription') {
+    return TRANSCRIPTION_COST_PER_CLIP_USD;
+  }
+  return calcTextCost(usage.inputTokens ?? 0, usage.outputTokens ?? 0);
 }
 
 export function recordAiUsage(usage: UsageReport): void {
@@ -28,7 +45,7 @@ export function recordAiUsage(usage: UsageReport): void {
       monthKey: monthKey(now),
       feature: usage.feature,
       model: usage.model,
-      costUsd: 0, // BYOK: cost isn't computed on-device yet -- token counts alone are kept for now; see README.
+      costUsd: estimateCostUsd(usage),
       inputTokens: usage.inputTokens ?? null,
       outputTokens: usage.outputTokens ?? null,
       createdAt: now,
