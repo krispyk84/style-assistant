@@ -203,6 +203,17 @@ export function buildSubjectRenderingBrief(input: SubjectRenderingInput): Subjec
   // Physique
   attributeLines.push(`PHYSIQUE: ${severity.description}`);
 
+  // Head-to-body proportion -- unconditional (not tied to hair/skin tone
+  // availability below) because a muscular/broad-build PHYSIQUE line on its
+  // own pushes the model to scale up shoulders and torso without scaling
+  // the head to match, producing a disproportionately small-looking head on
+  // an oversized body. This is a hard anatomical constraint, independent of
+  // how bulky or lean the physique instruction above is.
+  attributeLines.push(
+    'HEAD-TO-BODY PROPORTION: realistic adult human proportions -- the head is approximately 1/7.5 to 1/8 of the figure\'s total height, scaled to match the body\'s actual size and build. ' +
+    'A head that reads as small relative to the shoulders, chest, or torso is a critical anatomical failure, regardless of how broad, muscular, or large the physique is -- a bigger, broader body requires a proportionally larger head, never a smaller one.'
+  );
+
   // Height
   if (input.heightCm && input.heightCm > 0) {
     const cue = heightRenderingCue(input.heightCm);

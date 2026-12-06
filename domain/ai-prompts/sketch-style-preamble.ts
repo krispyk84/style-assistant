@@ -29,7 +29,8 @@
 export const SUBJECT_GUARD =
   'SUBJECT: a complete human figure, head to footwear, fully visible and in frame. ' +
   'The face is natural, relaxed, and camera-neutral -- not posed for a close-up portrait, simply present and clearly rendered, in proportion with the body. ' +
-  'The head, face, and hair must be fully rendered and visible; cropping, obscuring, or omitting the head is a composition failure.';
+  'The head, face, and hair must be fully rendered and visible; cropping, obscuring, or omitting the head is a composition failure. ' +
+  'ANATOMICAL PROPORTION: use realistic adult human proportions -- the head is approximately 1/7.5 to 1/8 of total body height, scaled to the figure\'s actual build. A head that reads as too small for the shoulders, chest, or torso -- the common failure where a broad or muscular body is drawn with an undersized head -- is a critical anatomical failure, just as serious as cropping the head entirely.';
 
 // Slot 1: locks the visual style before any aesthetic framing takes hold.
 // Prevents the model from drifting into cartoon, flat vector, anime, or
@@ -76,6 +77,7 @@ export const QUALITY_ADDENDUM =
 
 export const QUALITY_ADDENDUM_2 =
   'SUBJECT VERIFICATION (check first): Is the figure\'s head, face, and hair fully rendered and visible, in proportion with the body? If not, that is a critical failure -- this is a complete human figure, not a headless mannequin. ' +
+  'Specifically check the head is NOT too small for the body: realistic proportions put the head at roughly 1/7.5 to 1/8 of total height. A broad-shouldered or muscular figure with a small-looking head is a critical failure and must be corrected by enlarging the head to match the body, never by shrinking the body. ' +
   'Is the background a clean, seamless, near-white to very light neutral-grey studio backdrop, with no paper grain, watercolor wash, beige vignette, or environment? If any of those are present, that is a critical failure. ' +
   'Increase the level of garment and accessory detail. ' +
   'Show more construction and material information: seam placement, topstitching, rib knit texture, zipper teeth and puller, pocket welts, plackets, collar structure, cuff shape, waistband finish, belt hardware, shoe panels, laces, sole edges, watch case detail, and subtle fabric grain. ' +
