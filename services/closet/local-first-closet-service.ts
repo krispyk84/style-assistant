@@ -328,7 +328,12 @@ export const localFirstClosetService: ClosetService = {
       const result = await importProductFromUrlLocally(request.url, recordAiUsage);
       return {
         success: true,
-        data: { fields: result.fields, localImageUri: result.localImageUri, localImageMimeType: result.localImageMimeType },
+        data: {
+          fields: result.fields,
+          localImageUri: result.localImageUri,
+          localImageMimeType: result.localImageMimeType,
+          photoWarning: result.photoWarning,
+        },
         error: null,
       };
     } catch (error) {

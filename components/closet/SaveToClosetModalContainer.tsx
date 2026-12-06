@@ -349,6 +349,7 @@ export function SaveToClosetModalContainer({
               setProductUrl={formHook.setProductUrl}
               isImportingFromUrl={formHook.isImportingFromUrl}
               importUrlError={formHook.importUrlError}
+              photoWarning={formHook.photoWarning}
               onImportFromUrl={() => void handleImportFromUrl()}
               onAIAutofill={() => void formHook.handleAIAutofill()}
               onGenerateSketch={() => {

@@ -48,6 +48,7 @@ export function useSaveToClosetForm({
   const [productUrl, setProductUrl] = useState('');
   const [isImportingFromUrl, setIsImportingFromUrl] = useState(false);
   const [importUrlError, setImportUrlError] = useState<string | null>(null);
+  const [photoWarning, setPhotoWarning] = useState<string | null>(null);
 
   // Pre-fill size from last-used when modal opens
   useEffect(() => {
@@ -81,6 +82,7 @@ export function useSaveToClosetForm({
     setProductUrl('');
     setIsImportingFromUrl(false);
     setImportUrlError(null);
+    setPhotoWarning(null);
   }, [visible, effectiveUploadedImage?.id]);
 
   function resetFields() {
@@ -105,6 +107,7 @@ export function useSaveToClosetForm({
     setProductUrl('');
     setIsImportingFromUrl(false);
     setImportUrlError(null);
+    setPhotoWarning(null);
   }
 
   function resetAll() {
@@ -161,6 +164,12 @@ export function useSaveToClosetForm({
       setImportUrlError(response.error?.message ?? "Couldn't read that page. Try Library or Camera instead, or fill in the details manually.");
       return null;
     }
+
+    // Fields came back successfully either way -- collapse the URL entry
+    // back to the picker-buttons state (which, with no photo, naturally
+    // re-offers Library/Camera) rather than leaving the fetch UI stuck.
+    setIsUrlInputVisible(false);
+    setPhotoWarning(response.data.photoWarning);
 
     const d = response.data.fields;
     if (d.title) setTitle(d.title);
@@ -234,6 +243,7 @@ export function useSaveToClosetForm({
     setProductUrl,
     isImportingFromUrl,
     importUrlError,
+    photoWarning,
     handleImportFromUrl,
   };
 }

@@ -62,7 +62,13 @@ async function downloadProductImage(imageUrl: string): Promise<{ uri: string; mi
   const extension = imageUrl.split('?')[0]!.split('.').pop()?.toLowerCase();
   const mimeType = extension === 'png' ? 'image/png' : extension === 'webp' ? 'image/webp' : 'image/jpeg';
   const destination = new File(new Directory(Paths.cache), `product-import-${randomUuid()}.${extension === 'png' || extension === 'webp' ? extension : 'jpg'}`);
-  const downloaded = await File.downloadFileAsync(imageUrl, destination);
+  // Same browser User-Agent as the HTML fetch -- several CDNs (Shopify's
+  // included, in practice) apply hotlink/anti-bot protection to image
+  // requests independently of the page request, 403ing a request that
+  // doesn't look like a real browser even when the HTML fetch succeeded.
+  const downloaded = await File.downloadFileAsync(imageUrl, destination, {
+    headers: { 'User-Agent': BROWSER_USER_AGENT, Accept: 'image/*' },
+  });
   return { uri: downloaded.uri, mimeType };
 }
 
@@ -82,6 +88,8 @@ export type ProductImportResult = {
   localImageUri: string | null;
   /** The downloaded photo's real mime type -- uploadImage defaults to image/jpeg when unset, so this must be threaded through rather than dropped. Null when localImageUri is null. */
   localImageMimeType: string | null;
+  /** Set only when the fields import succeeded but no photo came with it (no image found on the page, or the image download failed) -- the caller surfaces this as a non-fatal warning rather than leaving the missing photo unexplained. */
+  photoWarning: string | null;
   parsed: ParsedProductPage;
 };
 
@@ -106,6 +114,7 @@ export async function importProductFromUrlLocally(url: string, onUsage?: OnUsage
   let localImageUri: string | null = null;
   let localImageMimeType: string | null = null;
   let photoDataUrl: string | null = null;
+  let photoWarning: string | null = null;
   if (parsed.imageUrls.length > 0) {
     try {
       const downloaded = await downloadProductImage(parsed.imageUrls[0]!);
@@ -116,8 +125,13 @@ export async function importProductFromUrlLocally(url: string, onUsage?: OnUsage
       // A product photo failing to download shouldn't block the rest of the
       // import -- the scraped text alone is still enough to autofill most
       // fields; the user can add a photo manually via Library/Camera after.
+      // Still surfaced to the caller as a warning rather than only logged,
+      // so a missing photo doesn't look unexplained.
       console.error('[product-import] photo download failed', error);
+      photoWarning = "Found the product details, but couldn't load its photo. Add one via Library or Camera.";
     }
+  } else {
+    photoWarning = "Found the product details, but that page didn't have a usable photo. Add one via Library or Camera.";
   }
 
   const fields = await openAiClient.createStructuredResponse({
@@ -129,5 +143,5 @@ export async function importProductFromUrlLocally(url: string, onUsage?: OnUsage
     onUsage,
   });
 
-  return { fields, localImageUri, localImageMimeType, parsed };
+  return { fields, localImageUri, localImageMimeType, photoWarning, parsed };
 }

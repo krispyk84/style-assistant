@@ -100,6 +100,8 @@ export type SaveToClosetFormProps = {
   setProductUrl: (v: string) => void;
   isImportingFromUrl: boolean;
   importUrlError: string | null;
+  /** Non-fatal: fields imported but no photo came with it. Shown above the Library/Camera/Link row, which re-appears in this case since there's still no image. */
+  photoWarning: string | null;
   onImportFromUrl: () => void;
 };
 
@@ -161,6 +163,7 @@ export function SaveToClosetForm({
   setProductUrl,
   isImportingFromUrl,
   importUrlError,
+  photoWarning,
   onImportFromUrl,
 }: SaveToClosetFormProps) {
   const { theme } = useTheme();
@@ -487,7 +490,11 @@ export function SaveToClosetForm({
               ) : null}
             </View>
           ) : (
-            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <View style={{ gap: spacing.sm }}>
+              {photoWarning ? (
+                <AppText tone="muted" style={{ fontSize: 12 }}>{photoWarning}</AppText>
+              ) : null}
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
               <Pressable
                 disabled={isPicking}
                 onPress={onPickFromLibrary}
@@ -550,6 +557,7 @@ export function SaveToClosetForm({
                 <AppIcon color={theme.colors.text} name="link" size={16} />
                 <AppText numberOfLines={1}>Link</AppText>
               </Pressable>
+              </View>
             </View>
           )}
         </View>

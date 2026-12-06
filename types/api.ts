@@ -148,6 +148,8 @@ export type ImportProductFromUrlResponse = {
   localImageUri: string | null;
   /** The downloaded photo's real mime type (png/webp/jpeg, detected from the source URL) -- uploadImage defaults to image/jpeg when unset, so this must be threaded through rather than dropped. Null when localImageUri is null. */
   localImageMimeType: string | null;
+  /** Non-fatal: set when fields imported successfully but no photo came with it, so the UI can explain the gap rather than leaving it silent. */
+  photoWarning: string | null;
 };
 
 export type ClassifyItemKindRequest = {
