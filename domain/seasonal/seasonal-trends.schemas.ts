@@ -100,3 +100,38 @@ export const SEASONAL_TRENDS_GEMINI_SCHEMA = {
   },
   required: ['season', 'year', 'fashionGender', 'region', 'generatedAt', 'business', 'smartCasual', 'casual'],
 } as const;
+
+// OpenAI's structured-response strict mode (used by the on-device port,
+// which generates this same profile via openAiClient.createStructuredResponse
+// instead of Gemini) requires additionalProperties: false at every object
+// level and every property listed in required — a stricter dialect than
+// Gemini's, so this is kept as its own declaration rather than reusing
+// SEASONAL_TRENDS_GEMINI_SCHEMA as-is. Structurally in lockstep with it and
+// with the Zod schema above by the same necessity.
+const FASHION_TREND_OPENAI_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: FASHION_TREND_JSON_SCHEMA.properties,
+  required: FASHION_TREND_JSON_SCHEMA.required,
+} as const;
+
+export const SEASONAL_TRENDS_OPENAI_JSON_SCHEMA = {
+  name: 'seasonal_trend_profile',
+  description: 'A season\'s top-10 fashion trends for each of three formality tiers.',
+  schema: {
+    type: 'object' as const,
+    additionalProperties: false,
+    properties: {
+      season: { type: 'string' },
+      year: { type: 'integer' },
+      fashionGender: { type: 'string' },
+      region: { type: 'string' },
+      generatedAt: { type: 'string' },
+      business: { type: 'array', items: FASHION_TREND_OPENAI_SCHEMA, minItems: 10, maxItems: 10 },
+      smartCasual: { type: 'array', items: FASHION_TREND_OPENAI_SCHEMA, minItems: 10, maxItems: 10 },
+      casual: { type: 'array', items: FASHION_TREND_OPENAI_SCHEMA, minItems: 10, maxItems: 10 },
+    },
+    required: ['season', 'year', 'fashionGender', 'region', 'generatedAt', 'business', 'smartCasual', 'casual'],
+  },
+  strict: true,
+};
