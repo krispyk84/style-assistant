@@ -78,7 +78,8 @@ export const localFirstTripOutfitsService = {
       heightCm: profile?.heightCm ?? null,
       weightKg: profile?.weightKg ?? null,
       weightDistribution: profile?.weightDistribution ?? null,
-      skinTone: null,
+      skinTone: profile?.skinTone ?? null,
+      hairColor: profile?.hairColor ?? null,
     }).block;
 
     const jobId = await startDaySketchLocally({ ...params, subjectBrief }, recordAiUsage);

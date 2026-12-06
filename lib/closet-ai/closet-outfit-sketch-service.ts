@@ -39,6 +39,8 @@ async function resolveSubjectBrief(): Promise<string> {
         bodyType: profile.bodyType,
         weightDistribution: profile.weightDistribution,
         fitTendency: profile.fitTendency,
+        skinTone: profile.skinTone,
+        hairColor: profile.hairColor,
       }).block
     : 'slim neutral fashion figure';
   return cachedSubjectBrief;

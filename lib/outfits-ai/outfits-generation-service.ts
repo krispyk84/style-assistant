@@ -101,7 +101,8 @@ function profileToSubject(profile: ProfileRow | null) {
     heightCm: profile?.heightCm ?? null,
     weightKg: profile?.weightKg ?? null,
     weightDistribution: profile?.weightDistribution ?? null,
-    skinTone: null, // profiles table has no skinTone column (see profiles.repository.ts) -- the backend's SubjectRenderingInput field this maps from is likewise rarely populated
+    skinTone: profile?.skinTone ?? null,
+    hairColor: profile?.hairColor ?? null,
   };
 }
 

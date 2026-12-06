@@ -1,7 +1,7 @@
 import type { GenerateTripDayVariantsRequest, GenerateTripOutfitsRequest, RegenerateTripDayRequest } from '../contracts/trips.contracts.js';
 import type { JsonSchemaConfig } from './openai-request-builder.js';
 import { formatProfileContext } from './prompt-context.js';
-import { HEADLESS_GUARD, STYLE_GUARD, STYLE_PREAMBLE, QUALITY_ADDENDUM, QUALITY_ADDENDUM_2 } from './sketch-style-preamble.js';
+import { SUBJECT_GUARD, STYLE_GUARD, STYLE_PREAMBLE, QUALITY_ADDENDUM, QUALITY_ADDENDUM_2 } from './sketch-style-preamble.js';
 import {
   buildTripTemperatureRuleLines,
   TRIP_DAY_BAG_RULE_LINES,
@@ -575,7 +575,7 @@ export function buildTripDayVariantsChoiceUserPrompt(params: {
 // ── Trip day sketch prompt ────────────────────────────────────────────────────
 // Uses the same 8-slot assembly as buildTierSketchPrompt so travel sketches
 // are visually indistinguishable in style from standard outfit sketches.
-// Slot order: HEADLESS_GUARD → STYLE_GUARD → subjectBrief → STYLE_PREAMBLE
+// Slot order: SUBJECT_GUARD → STYLE_GUARD → subjectBrief → STYLE_PREAMBLE
 //           → outfitSection → QUALITY_ADDENDUM → QUALITY_ADDENDUM_2
 // (No anchor color block — trip outfits have no uploaded anchor item.)
 
@@ -611,7 +611,7 @@ export function buildTripDaySketchPrompt(params: {
   // exclusivityRule. Without this, the model sometimes adds an unlisted piece
   // (most often a jacket or an extra top) to make the look feel more
   // "complete", even when that role has nothing listed above at all. Placed
-  // right after the headless/style guards — same reasoning as HEADLESS_GUARD
+  // right after the headless/style guards — same reasoning as SUBJECT_GUARD
   // being slot 0: a hard constraint buried after several paragraphs of
   // editorial styling language gets diluted by the time the model reaches it.
   // "bag" is only ever a forbidden extra when none is listed above — when
@@ -646,7 +646,7 @@ export function buildTripDaySketchPrompt(params: {
     'Match every other named detail (crewneck vs. collar, zip vs. button, short vs. long sleeve, pattern, silhouette) exactly as stated rather than defaulting to the simplest/most generic version of that garment category.';
 
   const parts = [
-    HEADLESS_GUARD,
+    SUBJECT_GUARD,
     STYLE_GUARD,
     exclusivityRule,
     constructionRule,

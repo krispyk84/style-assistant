@@ -9,7 +9,7 @@ import {
 } from './sketch-anchor-color.js';
 import { anchorIsMidLayer, isOuterwear, pieceLabel, shortenPieceName } from './sketch-piece-helpers.js';
 import {
-  HEADLESS_GUARD,
+  SUBJECT_GUARD,
   QUALITY_ADDENDUM,
   QUALITY_ADDENDUM_2,
   STYLE_GUARD,
@@ -114,7 +114,7 @@ export function buildTierSketchPrompt(input: {
     `FINAL VERIFICATION CHECKLIST (check every line before finalizing): go through this exact item list one by one — ${allNamedItems}. For each one, confirm it is actually visible on the figure, drawn as its own named color/material/construction — not substituted, not simplified, not omitted. Then confirm nothing else is visible that isn't on this exact list. Both directions are hard failures: a listed item missing from the image, or an unlisted item present in the image.`;
 
   const parts = [
-    HEADLESS_GUARD,
+    SUBJECT_GUARD,
     STYLE_GUARD,
     input.subjectBrief ?? null,
     STYLE_PREAMBLE,

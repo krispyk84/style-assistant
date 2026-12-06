@@ -14,10 +14,16 @@
  * not editorial concepts ("powerfully built frame"). Em-dashes avoided as they
  * break CLIP tokenization in Flux.
  *
- * IMPORTANT: All descriptions use body-proportion nouns ("build", "physique",
- * "figure") rather than identity nouns ("man", "person"). Identity nouns at
- * prompt slot 1 activate full-human rendering priors before the headless guard
- * at slot 0 has established the figure type — causing faces to be rendered.
+ * All PHYSIQUE descriptions below still use body-proportion nouns ("build",
+ * "physique", "figure") rather than identity nouns -- that phrasing is simply
+ * precise, not a face-avoidance tactic. (Historical note: under the prior
+ * "Vesture Editorial Illustration" headless-mannequin style, identity nouns
+ * here were actively AVOIDED because they activated full-human rendering
+ * priors that fought the headless guard. Under "Vesture Editorial Realism"
+ * a head and face are wanted, so that concern no longer applies -- see
+ * buildGenericHeadBrief below, which adds an explicit head/face description
+ * for the no-headshot-on-file case rather than changing this physique
+ * language, which works fine as-is.)
  *
  * gender parameter is required to disambiguate body types shared by both genders:
  * "slim" and "rectangle" exist in both men's and women's option sets and render
@@ -78,6 +84,23 @@ const SKIN_TONE_RENDERING: Record<string, SkinToneSpec> = {
     description: 'deep dark complexion, very dark brown to black skin tone',
     negative:    'pale skin, light skin, medium skin, olive skin, brown complexion, fair complexion',
   },
+};
+
+// ── Hair color rendering (Vesture Editorial Realism — generic head/face) ──────
+// Used only when no real headshot is on file for the user: the figure gets a
+// head and face, generically matched to the profile's existing hairColor/
+// skinTone fields rather than any specific likeness. When a headshot IS on
+// file, the caller routes to an identity-preserving image-edit generation
+// path entirely instead of this text-only brief -- this map plays no part
+// in that case.
+
+const HAIR_COLOR_RENDERING: Record<string, string> = {
+  black:  'black hair',
+  brown:  'brown hair',
+  blonde: 'blonde hair',
+  red:    'red hair',
+  gray:   'gray hair',
+  other:  'natural-looking hair, color true to the subject',
 };
 
 // ── Fit tendency visual cues ──────────────────────────────────────────────────
@@ -154,6 +177,8 @@ export type SubjectRenderingInput = {
   weightDistribution?: string | null;
   fitTendency?: string | null;
   skinTone?: string | null;
+  /** Vesture Editorial Realism only -- a generic head/face description, matched to this instead of any real likeness. Omit entirely when the caller is routing to an identity-preserving image-edit path from a real headshot instead. */
+  hairColor?: string | null;
 };
 
 /**
@@ -190,6 +215,15 @@ export function buildSubjectRenderingBrief(input: SubjectRenderingInput): Subjec
   const skinSpec = input.skinTone ? SKIN_TONE_RENDERING[input.skinTone] : null;
   if (skinSpec) {
     attributeLines.push(`SKIN TONE: ${skinSpec.description}`);
+  }
+
+  // Head / face — generic, matched only to hair color + skin tone (no real
+  // likeness). Emitted whenever either signal is available, so the figure
+  // reads as this specific profile's coloring rather than an arbitrary default.
+  const hairCue = input.hairColor ? HAIR_COLOR_RENDERING[input.hairColor] : null;
+  if (hairCue || skinSpec) {
+    const headParts = [hairCue, skinSpec ? 'matching the skin tone above' : null].filter(Boolean).join(', ');
+    attributeLines.push(`HEAD / FACE: a natural, relaxed adult face, fully visible and in proportion with the body -- ${headParts}. Generic, unposed, camera-neutral expression -- this is not a specific person's likeness, just a figure consistent with this profile's coloring.`);
   }
 
   // Fit tendency
