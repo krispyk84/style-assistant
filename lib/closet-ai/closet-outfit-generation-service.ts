@@ -19,23 +19,27 @@
 // Both are real, intentional scope boundaries, not oversights -- see the
 // local-first migration's Closet-domain research notes.
 //
-// Outfit sketches are generated with NO concurrency limit at all (plain
-// Promise.all), not the backend's bounded concurrency
-// (runWithConcurrencyLimit) -- that limit existed to protect a shared
-// server process's memory under concurrent requests from multiple users;
-// neither applies to one device generating its own single request, and
-// unlike the backend's many-requests-at-once reality, this is always
-// exactly one request's worth of sketches (5 or fewer) in flight. Running
-// them sequentially instead (as an earlier version of this file did) made
-// this screen's loading spinner sit for ~5x a single sketch's generation
-// time -- each attachSketch call is independently try/caught, and the
-// retry handler already absorbs the occasional 429 from bursting multiple
-// requests at one key, so there's no correctness reason to serialize them.
+// Outfit sketches are generated with the SAME bounded concurrency
+// (runWithConcurrencyLimit) the backend uses, limit 3 -- not to protect
+// shared server memory (the backend's original reason, which doesn't
+// apply on-device), but because the single OpenAI API key behind this
+// device has its own per-account image-generation rate limit: running all
+// 5 sketches fully unbounded (plain Promise.all) burst all 5 image
+// requests at once and started tripping 429s that the retry handler
+// couldn't fully absorb, visibly surfacing as "Sketch unavailable" on one
+// or more outfits. A sequential for-loop (an earlier version of this
+// file) avoided that but made the loading spinner sit for ~5x a single
+// sketch's generation time. limit=3 is a middle ground: enough overlap to
+// meaningfully cut wall time, low enough to stay under the rate limit in
+// practice. Each attachSketch call is still independently try/caught, so
+// a sketch that does fail only degrades that one outfit to sketchStatus
+// 'failed' rather than aborting the batch.
 
 import { openAiClient } from '@/lib/ai/openai-client';
 import type { OnUsage } from '@/lib/ai/openai-client';
 import { resolveModelConfig } from '@/lib/ai/model-config';
 import { randomUuid } from '@/lib/uuid';
+import { runWithConcurrencyLimit } from '@/domain/shared/concurrency-limit';
 import { imageUriFor } from '@/lib/images/local-image-store';
 import {
   buildOutfitSlotShortlists,
@@ -80,6 +84,7 @@ import type {
 const MIN_WARDROBE_SIZE = 10;
 const TARGET_OUTFIT_COUNT = 5;
 const RECENT_OUTFITS_FOR_VARIETY = 10;
+const SKETCH_CONCURRENCY_LIMIT = 3;
 
 function toIndexItem(item: ClosetItemRow): ClosetOutfitIndexItem {
   return {
@@ -129,6 +134,18 @@ async function attachSketch(
     console.error('[closet-outfit] sketch generation failed', { outfitId: outfit.id, error });
     return { ...outfit, feedback: null, sketchJobId: randomUuid(), sketchStatus: 'failed', sketchImageUrl: null };
   }
+}
+
+/** Attaches sketches to a resolved outfit batch with SKETCH_CONCURRENCY_LIMIT in flight at once, preserving input order in the result. */
+async function attachSketchesBounded(
+  resolvedOutfits: Parameters<typeof attachSketch>[0][],
+  onUsage?: OnUsage,
+): Promise<ClosetGeneratedOutfit[]> {
+  const results: ClosetGeneratedOutfit[] = new Array(resolvedOutfits.length);
+  await runWithConcurrencyLimit(resolvedOutfits, SKETCH_CONCURRENCY_LIMIT, async (outfit, index) => {
+    results[index] = await attachSketch(outfit, onUsage);
+  });
+  return results;
 }
 
 export async function generateOutfitsLocally(
@@ -230,8 +247,9 @@ export async function generateOutfitsLocally(
     database,
   );
 
-  const outfits = await Promise.all(
-    resolved.map((outfit, i) => attachSketch({ ...outfit, feedbackId: feedbackRows[i]!.id }, onUsage)),
+  const outfits = await attachSketchesBounded(
+    resolved.map((outfit, i) => ({ ...outfit, feedbackId: feedbackRows[i]!.id })),
+    onUsage,
   );
 
   return { outfits };
@@ -337,8 +355,9 @@ export async function generateOutfitVariationsLocally(
     database,
   );
 
-  const outfits = await Promise.all(
-    resolved.map((outfit, i) => attachSketch({ ...outfit, feedbackId: feedbackRows[i]!.id }, onUsage)),
+  const outfits = await attachSketchesBounded(
+    resolved.map((outfit, i) => ({ ...outfit, feedbackId: feedbackRows[i]!.id })),
+    onUsage,
   );
 
   return { outfits };
