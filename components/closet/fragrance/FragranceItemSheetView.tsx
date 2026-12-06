@@ -90,8 +90,10 @@ function FragranceItemSheetInner({ item, onClose, onSaved, onDeleted }: Required
             </View>
 
             {thumbnailUri ? (
-              <View style={{ aspectRatio: 3 / 4, backgroundColor: theme.colors.card, borderRadius: 18, overflow: 'hidden' }}>
-                <Image contentFit="cover" source={{ uri: thumbnailUri }} style={{ height: '100%', width: '100%' }} />
+              // `contain`, not `cover` -- a single item's own sketch, same
+              // full-visibility convention as ClosetItemSheetView.
+              <View style={{ aspectRatio: 3 / 4, alignItems: 'center', backgroundColor: theme.colors.card, borderRadius: 18, justifyContent: 'center', overflow: 'hidden' }}>
+                <Image contentFit="contain" source={{ uri: thumbnailUri }} style={{ height: '100%', width: '100%' }} />
               </View>
             ) : null}
 

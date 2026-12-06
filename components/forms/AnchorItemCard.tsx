@@ -105,17 +105,21 @@ export function AnchorItemCard({
       {/* Content */}
       <View style={{ gap: spacing.md, padding: spacing.md }}>
 
-        {/* Image */}
+        {/* Image -- `contain`, never `cover`: this is a single item/reference
+            photo a user is building an outfit around, so cropping its edges
+            would hide real detail (DESIGN.md's "Immersive Outfit Viewer" /
+            item-sketch containment convention — full-item visibility over a
+            filled frame). */}
         {image ? (
-          <View style={{ borderRadius: 16, overflow: 'hidden' }}>
+          <View style={{ backgroundColor: theme.colors.card, borderRadius: 16, overflow: 'hidden' }}>
             <Image
-              contentFit="cover"
+              contentFit="contain"
               source={{ uri: image.uri }}
               style={{ aspectRatio: 4 / 3, width: '100%' }}
             />
           </View>
         ) : uploadedImage ? (
-          <View style={{ borderRadius: 16, overflow: 'hidden' }}>
+          <View style={{ backgroundColor: theme.colors.card, borderRadius: 16, overflow: 'hidden' }}>
             <Image
               contentFit="contain"
               source={{ uri: uploadedImage.publicUrl }}

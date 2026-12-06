@@ -219,7 +219,10 @@ function ReportView({
       <View style={{ gap: spacing.xl, paddingBottom: spacing.xl }}>
         <ScreenHeader title="Closet Fit Check" showBack />
 
-        {/* Hero image */}
+        {/* Hero image -- `contain`, not `cover`: a single item being
+            evaluated, so cropping its edges to fill the box would hide
+            real detail (same containment convention as
+            ClosetItemSheetView's item image). */}
         <View
           style={{
             alignItems: 'center',
@@ -230,7 +233,7 @@ function ReportView({
             overflow: 'hidden',
           }}>
           <Image
-            contentFit="cover"
+            contentFit="contain"
             source={{ uri: report.imageUrl }}
             style={{ aspectRatio: 3 / 4, width: '100%' }}
           />

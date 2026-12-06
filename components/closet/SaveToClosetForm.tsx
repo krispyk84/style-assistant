@@ -282,8 +282,12 @@ export function SaveToClosetForm({
                 <>
                   <View style={{ width: cellWidth, flex: 1, overflow: 'hidden' }} {...carouselPan.panHandlers}>
                     <Animated.View style={{ flexDirection: 'row', width: cellWidth * 2, height: '100%', transform: [{ translateX: carouselSlide }] }}>
-                      <Image contentFit="cover" source={{ uri: sketchImageUrl! }} style={{ width: cellWidth, height: '100%' }} />
-                      <Image contentFit="cover" source={{ uri: displayImageUri }} style={{ width: cellWidth, height: '100%' }} />
+                      {/* `contain`, not `cover` -- the user is confirming what
+                          will be saved as this item's defining image, so
+                          cropping either candidate's edges would hide real
+                          detail from that decision. */}
+                      <Image contentFit="contain" source={{ uri: sketchImageUrl! }} style={{ width: cellWidth, height: '100%' }} />
+                      <Image contentFit="contain" source={{ uri: displayImageUri }} style={{ width: cellWidth, height: '100%' }} />
                     </Animated.View>
                   </View>
                   <View style={{ bottom: 8, flexDirection: 'row', gap: 5, position: 'absolute', alignSelf: 'center' }}>
@@ -292,7 +296,7 @@ export function SaveToClosetForm({
                   </View>
                 </>
               ) : (
-                <Image contentFit="cover" source={{ uri: displayImageUri }} style={{ height: '100%', width: '100%' }} />
+                <Image contentFit="contain" source={{ uri: displayImageUri }} style={{ height: '100%', width: '100%' }} />
               )}
             </View>
             {!uploadedImageProp ? (

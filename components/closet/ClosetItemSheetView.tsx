@@ -227,7 +227,15 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
               </View>
             </View>
 
-            {/* Item image */}
+            {/* Item image -- `contain`, not `cover`: the generated sketch's
+                real aspect ratio (1:1 for footwear/accessories, 2:3 for
+                garments -- see closet-sketch.service.ts's `size`) rarely
+                matches this box's fixed 3:4, and `cover` was silently
+                cropping the item's own edges (e.g. a bag's handles/sides)
+                to fill it. `contain` always shows the whole item; any
+                resulting letterbox is filled by this box's own
+                near-white `card` background, which already matches the
+                sketch's own studio backdrop. */}
             <View
               onLayout={(e) => setCellWidth(e.nativeEvent.layout.width)}
               style={{
@@ -251,7 +259,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                     }}
                     style={{ width: cellWidth, flex: 1 }}>
                     {images.map((uri, i) => (
-                      <Image key={i} contentFit="cover" source={{ uri }} style={{ width: cellWidth, height: '100%' }} />
+                      <Image key={i} contentFit="contain" source={{ uri }} style={{ width: cellWidth, height: '100%' }} />
                     ))}
                   </ScrollView>
                   {images.length > 1 ? (
@@ -273,7 +281,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                 </>
               ) : images.length > 0 ? (
                 // cellWidth not yet measured — show first image statically to avoid flicker
-                <Image contentFit="cover" source={{ uri: images[0]! }} style={{ height: '100%', width: '100%' }} />
+                <Image contentFit="contain" source={{ uri: images[0]! }} style={{ height: '100%', width: '100%' }} />
               ) : item?.sketchStatus === 'pending' ? (
                 // Matches the pending state used everywhere else a sketch generates
                 // (GeneratedSketchPanel etc.) — a spinner, not a static icon.
