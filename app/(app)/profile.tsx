@@ -4,11 +4,10 @@ import { View } from 'react-native';
 import { ProfileSummaryCard } from '@/components/cards/profile-summary-card';
 import { ProfileForm } from '@/components/forms/profile-form';
 import { AppScreen } from '@/components/ui/app-screen';
-import { AppText } from '@/components/ui/app-text';
 import { LoadingState } from '@/components/ui/loading-state';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { SectionHeader } from '@/components/ui/section-header';
-import { spacing, theme } from '@/constants/theme';
+import { spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useAppSession } from '@/hooks/use-app-session';
 
@@ -31,19 +30,16 @@ export default function ProfileScreen() {
 
   if (!isHydrated) {
     return (
-      <AppScreen floatingBack>
+      <AppScreen backButton>
         <LoadingState label="Loading profile..." />
       </AppScreen>
     );
   }
 
   return (
-    <AppScreen scrollable floatingBack avoidsKeyboard>
+    <AppScreen scrollable backButton avoidsKeyboard>
       <View style={{ gap: spacing.xl }}>
-        <SectionHeader
-          title="Profile"
-          subtitle="Review and edit the personal inputs that will drive future recommendations."
-        />
+        <SectionHeader title="Profile" />
         {isEditing ? (
           <ProfileForm
             initialValue={profile}
@@ -56,40 +52,11 @@ export default function ProfileScreen() {
           />
         ) : (
           <>
-            <View
-              style={{
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.border,
-                borderRadius: 28,
-                borderWidth: 1,
-                padding: spacing.lg,
-                gap: spacing.sm,
-              }}>
-              <AppText variant="sectionTitle">Account</AppText>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <AppText tone="muted">Signed in as</AppText>
-                <AppText>{user?.email ?? 'Unknown'}</AppText>
-              </View>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <AppText tone="muted">Sign-in method</AppText>
-                <AppText>{formatProvider(user?.app_metadata.provider)}</AppText>
-              </View>
-            </View>
-            <ProfileSummaryCard profile={profile} />
-            <View
-              style={{
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.border,
-                borderRadius: 28,
-                borderWidth: 1,
-                padding: spacing.lg,
-                gap: spacing.sm,
-              }}>
-              <AppText variant="sectionTitle">How it works</AppText>
-              <AppText tone="muted">
-                These values are saved through the backend and reused whenever the styling engine builds recommendations.
-              </AppText>
-            </View>
+            <ProfileSummaryCard
+              profile={profile}
+              email={user?.email ?? 'Unknown'}
+              signInMethod={formatProvider(user?.app_metadata.provider)}
+            />
             <PrimaryButton
               label="Edit profile"
               onPress={() => setIsEditing(true)}

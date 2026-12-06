@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
@@ -5,28 +6,13 @@ import { AppText } from '@/components/ui/app-text';
 import { FormField } from '@/components/ui/form-field';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { LocalImageAsset } from '@/types/media';
 import type { Profile, ProfileValidationErrors } from '@/types/profile';
-import {
-  GENDER_OPTIONS,
-  SUMMER_BOTTOM_OPTIONS,
-  TEMPERATURE_UNIT_OPTIONS,
-} from '@/types/profile';
 import { ImagePickerField } from './image-picker-field';
 import type { HeightUnit, WeightUnit } from './profile-form-mappers';
 import type { PickerConfig, PickerFieldKey } from './useProfileForm';
-
-const SUMMER_BOTTOM_DISPLAY_LABELS: Record<string, string> = {
-  'shorts-ok': 'Shorts OK',
-  'prefer-trousers': 'Trousers',
-};
-
-const TEMPERATURE_UNIT_DISPLAY_LABELS: Record<string, string> = {
-  celsius: '°C',
-  fahrenheit: '°F',
-};
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 
@@ -69,6 +55,14 @@ export type ProfileFormViewProps = {
 };
 
 // ── View ──────────────────────────────────────────────────────────────────────
+//
+// Grouped into compact, native-feeling sections (DESIGN.md's Profile brief):
+// short-value fields (gender, fit preference, budget, ...) are tappable
+// label/value rows that open the shared PickerModal, not full-width
+// segmented controls or boxed pickers. Height and weight stay real inputs
+// (they're not a short fixed set of options) but collapse to a single
+// summary row until tapped, so the common "glance at my settings" view
+// doesn't carry two always-expanded numeric editors.
 
 export function ProfileFormView({
   profile,
@@ -99,18 +93,23 @@ export function ProfileFormView({
   disabled,
 }: ProfileFormViewProps) {
   const { theme } = useTheme();
+  const [heightExpanded, setHeightExpanded] = useState(false);
+  const [weightExpanded, setWeightExpanded] = useState(false);
 
   const inputStyle = {
     backgroundColor: theme.colors.surface,
     borderColor: theme.colors.border,
-    borderRadius: 18,
+    borderRadius: radius.sm,
     borderWidth: 1,
     color: theme.colors.text,
     fontFamily: theme.fonts.sans,
     fontSize: 16,
-    minHeight: 54,
+    minHeight: 50,
     paddingHorizontal: spacing.md,
   } as const;
+
+  const heightValueLabel = `${Math.round(parseFloat(profile.heightCm)) || 0} cm`;
+  const weightValueLabel = `${Math.round(parseFloat(profile.weightKg)) || 0} kg`;
 
   return (
     <View style={{ gap: spacing.xl }}>
@@ -126,143 +125,111 @@ export function ProfileFormView({
         />
       </FormField>
 
-      <ImagePickerField
-        label="Reference headshot"
-        hint="A clear photo of your face and body helps outfit sketches look more like you. Stays on this device."
-        image={headshotImage}
-        isPicking={isPickingHeadshot || isUploadingHeadshot}
-        error={headshotError}
-        statusMessage={isUploadingHeadshot ? 'Saving...' : null}
-        pickLabel="Choose from library"
-        contentPosition="top"
-        onPick={pickHeadshotFromLibrary}
-        onTakePhoto={takeHeadshotPhoto}
-        onRemove={removeHeadshot}
-      />
+      {/* ── Personal appearance ──────────────────────────────────────────── */}
+      <ProfileSection title="Personal appearance">
+        <ProfileRow {...rowProps(pickerConfigs.gender)} onPress={() => setPickerField('gender')} />
 
-      <FormField label="Gender" hint="Used to tailor fit and style guidance.">
-        <SegmentedControl
-          options={GENDER_OPTIONS}
-          value={profile.gender}
-          onChange={(value) => updateField('gender', value)}
+        <ImagePickerField
+          label="Reference headshot"
+          hint="A clear photo of your face and body helps outfit sketches look more like you. Stays on this device."
+          image={headshotImage}
+          isPicking={isPickingHeadshot || isUploadingHeadshot}
+          error={headshotError}
+          statusMessage={isUploadingHeadshot ? 'Saving...' : null}
+          pickLabel="Choose from library"
+          contentPosition="top"
+          onPick={pickHeadshotFromLibrary}
+          onTakePhoto={takeHeadshotPhoto}
+          onRemove={removeHeadshot}
         />
-      </FormField>
 
-      <FormField label="Height" hint="Switch between centimetres and feet anytime." error={errors.heightCm as string | undefined}>
-        <View style={{ gap: spacing.md }}>
-          <SegmentedControl options={['cm', 'ft']} value={heightUnit} onChange={handleHeightUnitChange} />
-          {heightUnit === 'cm' ? (
+        {profile.gender !== 'non-binary' ? (
+          <ProfileRow {...rowProps(pickerConfigs.bodyType)} onPress={() => setPickerField('bodyType')} />
+        ) : null}
+        {profile.gender === 'woman' ? (
+          <ProfileRow {...rowProps(pickerConfigs.weightDistribution)} onPress={() => setPickerField('weightDistribution')} />
+        ) : null}
+        {profile.gender === 'man' ? (
+          <ProfileRow {...rowProps(pickerConfigs.fitTendency)} onPress={() => setPickerField('fitTendency')} />
+        ) : null}
+        <ProfileRow {...rowProps(pickerConfigs.hairColor)} onPress={() => setPickerField('hairColor')} />
+        <ProfileRow {...rowProps(pickerConfigs.skinTone)} onPress={() => setPickerField('skinTone')} isLast />
+      </ProfileSection>
+
+      {/* ── Measurements ──────────────────────────────────────────────────── */}
+      <ProfileSection title="Measurements">
+        <ProfileRow label="Height" value={heightValueLabel} onPress={() => setHeightExpanded((v) => !v)} expanded={heightExpanded}>
+          <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
+            <SegmentedControl options={['cm', 'ft']} value={heightUnit} onChange={handleHeightUnitChange} />
+            {heightUnit === 'cm' ? (
+              <TextInput
+                keyboardType="number-pad"
+                onChangeText={(value) => updateField('heightCm', value.replace(/[^0-9]/g, ''))}
+                placeholder="183"
+                placeholderTextColor={theme.colors.subtleText}
+                style={inputStyle}
+                value={profile.heightCm}
+              />
+            ) : (
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <View style={{ flex: 1, gap: spacing.xs }}>
+                  <TextInput
+                    keyboardType="number-pad"
+                    onChangeText={(v) => setHeightFeet(v.replace(/[^0-9]/g, ''))}
+                    placeholder="5"
+                    placeholderTextColor={theme.colors.subtleText}
+                    style={inputStyle}
+                    value={heightFeet}
+                  />
+                  <AppText tone="muted" style={{ fontSize: 11, textAlign: 'center' }}>feet</AppText>
+                </View>
+                <View style={{ flex: 1, gap: spacing.xs }}>
+                  <TextInput
+                    keyboardType="decimal-pad"
+                    onChangeText={(v) => setHeightInches(v.replace(/[^0-9.]/g, ''))}
+                    placeholder="10"
+                    placeholderTextColor={theme.colors.subtleText}
+                    style={inputStyle}
+                    value={heightInches}
+                  />
+                  <AppText tone="muted" style={{ fontSize: 11, textAlign: 'center' }}>inches</AppText>
+                </View>
+              </View>
+            )}
+            {errors.heightCm ? <AppText style={{ color: theme.colors.danger }}>{errors.heightCm as string}</AppText> : null}
+          </View>
+        </ProfileRow>
+
+        <ProfileRow label="Weight" value={weightValueLabel} onPress={() => setWeightExpanded((v) => !v)} expanded={weightExpanded} isLast>
+          <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
+            <SegmentedControl options={['kg', 'lbs']} value={weightUnit} onChange={handleWeightUnitChange} />
             <TextInput
               keyboardType="number-pad"
-              onChangeText={(value) => updateField('heightCm', value.replace(/[^0-9]/g, ''))}
-              placeholder="183"
+              onChangeText={(value) => setWeightValue(value.replace(/[^0-9]/g, ''))}
+              placeholder={weightUnit === 'kg' ? '79' : '174'}
               placeholderTextColor={theme.colors.subtleText}
               style={inputStyle}
-              value={profile.heightCm}
+              value={weightValue}
             />
-          ) : (
-            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-              <View style={{ flex: 1, gap: spacing.xs }}>
-                <TextInput
-                  keyboardType="number-pad"
-                  onChangeText={(v) => setHeightFeet(v.replace(/[^0-9]/g, ''))}
-                  placeholder="5"
-                  placeholderTextColor={theme.colors.subtleText}
-                  style={inputStyle}
-                  value={heightFeet}
-                />
-                <AppText tone="muted" style={{ fontSize: 11, textAlign: 'center' }}>feet</AppText>
-              </View>
-              <View style={{ flex: 1, gap: spacing.xs }}>
-                <TextInput
-                  keyboardType="decimal-pad"
-                  onChangeText={(v) => setHeightInches(v.replace(/[^0-9.]/g, ''))}
-                  placeholder="10"
-                  placeholderTextColor={theme.colors.subtleText}
-                  style={inputStyle}
-                  value={heightInches}
-                />
-                <AppText tone="muted" style={{ fontSize: 11, textAlign: 'center' }}>inches</AppText>
-              </View>
-            </View>
-          )}
-        </View>
-      </FormField>
+            {errors.weightKg ? <AppText style={{ color: theme.colors.danger }}>{errors.weightKg as string}</AppText> : null}
+          </View>
+        </ProfileRow>
+      </ProfileSection>
 
-      <FormField label="Weight" hint="Switch between kilograms and pounds anytime." error={errors.weightKg as string | undefined}>
-        <View style={{ gap: spacing.md }}>
-          <SegmentedControl options={['kg', 'lbs']} value={weightUnit} onChange={handleWeightUnitChange} />
-          <TextInput
-            keyboardType="number-pad"
-            onChangeText={(value) => setWeightValue(value.replace(/[^0-9]/g, ''))}
-            placeholder={weightUnit === 'kg' ? '79' : '174'}
-            placeholderTextColor={theme.colors.subtleText}
-            style={inputStyle}
-            value={weightValue}
-          />
-        </View>
-      </FormField>
+      {/* ── Style preferences ────────────────────────────────────────────── */}
+      <ProfileSection title="Style preferences">
+        <ProfileRow {...rowProps(pickerConfigs.fitPreference)} onPress={() => setPickerField('fitPreference')} />
+        <ProfileRow {...rowProps(pickerConfigs.stylePreference)} onPress={() => setPickerField('stylePreference')} />
+        <ProfileRow {...rowProps(pickerConfigs.budget)} onPress={() => setPickerField('budget')} />
+        <ProfileRow {...rowProps(pickerConfigs.summerBottomPreference)} onPress={() => setPickerField('summerBottomPreference')} isLast />
+      </ProfileSection>
 
-      {profile.gender !== 'non-binary' ? (
-        <FormField label="Body type" hint="Used to personalise outfit sketches.">
-          <PickerField value={profile.bodyType ?? ''} onPress={() => setPickerField('bodyType')} />
-        </FormField>
-      ) : null}
+      {/* ── Regional preferences ─────────────────────────────────────────── */}
+      <ProfileSection title="Regional preferences">
+        <ProfileRow {...rowProps(pickerConfigs.temperatureUnit)} onPress={() => setPickerField('temperatureUnit')} isLast />
+      </ProfileSection>
 
-      {profile.gender === 'woman' ? (
-        <FormField label="Weight distribution" hint="Where you tend to carry weight on your body.">
-          <PickerField value={profile.weightDistribution ?? ''} onPress={() => setPickerField('weightDistribution')} />
-        </FormField>
-      ) : null}
-
-      {profile.gender === 'man' ? (
-        <FormField label="How clothes typically fit" hint="Helps us recommend the right cuts and note alterations.">
-          <PickerField
-            value={profile.fitTendency ?? ''}
-            displayValue={pickerConfigs.fitTendency.displayLabels?.[profile.fitTendency ?? '']}
-            onPress={() => setPickerField('fitTendency')}
-          />
-        </FormField>
-      ) : null}
-
-      <FormField label="Fit preference" hint="How you want clothes to sit on the body.">
-        <PickerField value={profile.fitPreference} onPress={() => setPickerField('fitPreference')} />
-      </FormField>
-
-      <FormField label="Style preference" hint="Pick the closest overall direction.">
-        <PickerField value={profile.stylePreference} onPress={() => setPickerField('stylePreference')} />
-      </FormField>
-
-      <FormField label="Budget" hint="Helps future recommendations stay realistic.">
-        <PickerField value={profile.budget} onPress={() => setPickerField('budget')} />
-      </FormField>
-
-      <FormField label="Hair color" hint="Useful for palette and contrast cues.">
-        <PickerField value={profile.hairColor} onPress={() => setPickerField('hairColor')} />
-      </FormField>
-
-      <FormField label="Skin tone" hint="Used later for color guidance.">
-        <PickerField value={profile.skinTone} onPress={() => setPickerField('skinTone')} />
-      </FormField>
-
-      <FormField label="Warm weather bottoms" hint="Choose whether summer looks can include shorts or should stay with longer bottoms.">
-        <SegmentedControl
-          options={SUMMER_BOTTOM_OPTIONS}
-          value={profile.summerBottomPreference}
-          onChange={(value) => updateField('summerBottomPreference', value)}
-          displayLabels={SUMMER_BOTTOM_DISPLAY_LABELS}
-        />
-      </FormField>
-
-      <FormField label="Temperature unit" hint="Use your preferred unit wherever temperatures appear in the app.">
-        <SegmentedControl
-          options={TEMPERATURE_UNIT_OPTIONS}
-          value={profile.temperatureUnit}
-          onChange={(value) => updateField('temperatureUnit', value)}
-          displayLabels={TEMPERATURE_UNIT_DISPLAY_LABELS}
-        />
-      </FormField>
-
+      {/* ── Additional context ───────────────────────────────────────────── */}
       <FormField label="Notes" hint="Optional context like profession, climate, or wardrobe pain points." error={errors.notes as string | undefined}>
         <TextInput
           multiline
@@ -277,12 +244,13 @@ export function ProfileFormView({
 
       <View style={{ gap: spacing.sm }}>
         <PrimaryButton disabled={disabled} label={disabled ? 'Saving...' : submitLabel} onPress={handleSubmit} />
-        <AppText tone="muted">Your profile is saved to the Vesture backend and used for personalized guidance.</AppText>
+        <AppText tone="muted">Saved on this device and used for personalized guidance.</AppText>
       </View>
 
       <PickerModal
         visible={Boolean(pickerField)}
         title={pickerField ? pickerConfigs[pickerField].label : ''}
+        description={pickerField ? pickerConfigs[pickerField].description : undefined}
         options={pickerField ? pickerConfigs[pickerField].options : []}
         value={pickerField ? pickerConfigs[pickerField].value : ''}
         displayLabels={pickerField ? pickerConfigs[pickerField].displayLabels : undefined}
@@ -299,32 +267,71 @@ export function ProfileFormView({
 
 // ── Private UI components ─────────────────────────────────────────────────────
 
-function PickerField({ value, displayValue, onPress }: { value: string; displayValue?: string; onPress: () => void }) {
-  const { theme } = useTheme();
-  const label = displayValue ?? value.replaceAll('-', ' ');
+function rowProps(config: PickerConfig) {
+  return {
+    label: config.label,
+    value: config.displayLabels?.[config.value] ?? config.value.replaceAll('-', ' '),
+    capitalizeValue: !config.displayLabels,
+  };
+}
+
+function ProfileSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Pressable
-      onPress={onPress}
-      style={{
-        alignItems: 'center',
-        backgroundColor: theme.colors.surface,
-        borderColor: theme.colors.border,
-        borderRadius: 18,
-        borderWidth: 1,
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        minHeight: 54,
-        paddingHorizontal: spacing.md,
-      }}>
-      <AppText style={{ textTransform: displayValue ? 'none' : 'capitalize' }}>{label}</AppText>
-      <AppIcon color={theme.colors.subtleText} name="chevron-down" size={18} />
-    </Pressable>
+    <View style={{ gap: spacing.sm }}>
+      <AppText variant="sectionTitle">{title}</AppText>
+      <View>{children}</View>
+    </View>
+  );
+}
+
+function ProfileRow({
+  label,
+  value,
+  capitalizeValue = false,
+  onPress,
+  isLast = false,
+  expanded,
+  children,
+}: {
+  label: string;
+  value: string;
+  capitalizeValue?: boolean;
+  onPress: () => void;
+  isLast?: boolean;
+  /** When provided (even as false), this row is expandable and `children` render below it while true. */
+  expanded?: boolean;
+  children?: React.ReactNode;
+}) {
+  const { theme } = useTheme();
+  const isExpandable = expanded !== undefined;
+  return (
+    <View style={{ borderBottomColor: theme.colors.border, borderBottomWidth: isLast && !(isExpandable && expanded) ? 0 : 1 }}>
+      <Pressable
+        onPress={onPress}
+        style={{
+          alignItems: 'center',
+          flexDirection: 'row',
+          gap: spacing.md,
+          justifyContent: 'space-between',
+          paddingVertical: spacing.md,
+        }}>
+        <AppText>{label}</AppText>
+        <View style={{ alignItems: 'center', flexDirection: 'row', flex: 1, gap: spacing.xs, justifyContent: 'flex-end' }}>
+          <AppText tone="muted" numberOfLines={1} style={{ textAlign: 'right', textTransform: capitalizeValue ? 'capitalize' : 'none' }}>
+            {value}
+          </AppText>
+          <AppIcon color={theme.colors.subtleText} name={isExpandable ? (expanded ? 'chevron-up' : 'chevron-down') : 'chevron-right'} size={16} />
+        </View>
+      </Pressable>
+      {isExpandable && expanded ? children : null}
+    </View>
   );
 }
 
 function PickerModal({
   visible,
   title,
+  description,
   options,
   value,
   displayLabels,
@@ -333,6 +340,7 @@ function PickerModal({
 }: {
   visible: boolean;
   title: string;
+  description?: string;
   options: readonly string[];
   value: string;
   displayLabels?: Record<string, string>;
@@ -344,11 +352,11 @@ function PickerModal({
     alignItems: 'center',
     backgroundColor: theme.colors.surface,
     borderColor: theme.colors.border,
-    borderRadius: 18,
+    borderRadius: radius.sm,
     borderWidth: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    minHeight: 52,
+    minHeight: 50,
     paddingHorizontal: spacing.md,
   } as const;
 
@@ -368,7 +376,7 @@ function PickerModal({
           style={{
             backgroundColor: theme.colors.background,
             borderColor: theme.colors.border,
-            borderRadius: 24,
+            borderRadius: radius.lg,
             borderWidth: 1,
             gap: spacing.lg,
             maxWidth: 420,
@@ -376,8 +384,8 @@ function PickerModal({
             width: '100%',
           }}>
           <View style={{ gap: spacing.xs }}>
-            <AppText variant="title">{title}</AppText>
-            <AppText tone="muted">Choose the option that fits you best.</AppText>
+            <AppText variant="sectionTitle">{title}</AppText>
+            {description ? <AppText tone="muted">{description}</AppText> : null}
           </View>
           <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={{ gap: spacing.sm }}>
             {options.map((option) => {

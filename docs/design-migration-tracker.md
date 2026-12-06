@@ -35,8 +35,8 @@ Code-level audit (not a full screenshot inventory) against the expanded DESIGN.m
 | Second opinion / stylist chooser | `components/second-opinion/StylistChooserModalView.tsx`, `StylistOpinionResultView.tsx` | Not started | Brief explicitly wants stylists to feel like consultants, not chatbots — needs real content/presentation work, not just visual. |
 | Haircut planner | `app/haircut-planner.tsx` (verify path) | Not started | |
 | Fragrance features | (locate) | Not started | |
-| Settings | `app/(app)/SettingsScreen.tsx` | Not started | |
-| Profile | `app/(app)/profile.tsx`, `components/forms/ProfileFormView.tsx` | Not started | Headshot upload UI shipped. Grouped label/value row redesign + `floatingBack`→`backButton` navigation-overlap fix still pending (Swiss Editorial Refinement Pass, Phase 5). |
+| Settings | `app/(app)/SettingsScreen.tsx` | In progress | Radius normalized onto the shared `radius` scale (28/16/12 literals → `radius.lg`/`radius.sm`); Sign out button de-pilled + sentence case. Card-per-tool structure kept (each is a genuinely self-contained functional unit, not just a text grouping) — a deeper layout rework wasn't in this phase's scope. |
+| Profile | `app/(app)/profile.tsx`, `components/forms/ProfileFormView.tsx`, `components/forms/useProfileForm.ts`, `components/cards/profile-summary-card.tsx` | Done | Grouped label/value rows (Personal appearance / Measurements / Style preferences / Regional preferences); gender, warm-weather bottoms, and temperature unit moved off `SegmentedControl` onto the same picker-row pattern as the other short-value fields. `floatingBack` → `backButton` fixes the reported content-overlap bug. View-mode screen's Account/How-it-works boxed cards removed — merged into one plain row list in `ProfileSummaryCard`. Stale "saved to the Vesture backend" copy corrected to reflect on-device storage. |
 | Onboarding | `app/OnboardingScreen.tsx` + step components | Not started | |
 | Selfie review | `app/SelfieReviewScreen.tsx` | Not started | |
 | Profile/menu sheet (was "More") | `components/profile/profile-menu-sheet.tsx` | Done | Replaces the More tab — now opened from Home's header button, not a tab. Gained a Profile row; rows restyled from boxed cards to a plain hairline-divided list (Swiss Editorial Refinement Pass, Phase 2). |
@@ -54,7 +54,7 @@ A second, more aggressive pass beyond Phase A–D above — same monochromatic f
 | 2 — Navigation | Central Create tab/sheet (Style a piece / Build from closet / Ask a stylist), relocates More's destinations into Home's header menu (`components/profile/profile-menu-sheet.tsx`, replacing `components/more/more-bottom-sheet.tsx`). | Done |
 | 3 — Week | Compact calendar row layout. | Done |
 | 4 — Home | Remove promo cards, inline weather, restructure hero surroundings. | Done |
-| 5 — Profile/Settings | Grouped label/value rows, `floatingBack`→`backButton` fix. | Not started |
+| 5 — Profile/Settings | Grouped label/value rows, `floatingBack`→`backButton` fix. | Done |
 | 6 — App-wide audit | Sweep remaining screens for the same radius/label/crop/overlap issues; final screenshots. | Not started |
 
 ## Known cross-cutting items

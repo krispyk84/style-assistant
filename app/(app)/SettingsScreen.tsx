@@ -3,7 +3,7 @@ import { Pressable, TextInput, View } from 'react-native';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { SensitivitySlider } from '@/components/ui/sensitivity-slider';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme, type AppearanceMode } from '@/contexts/theme-context';
 import { useClosetExport } from './useClosetExport';
@@ -52,7 +52,7 @@ export function SettingsScreen() {
   const cardStyle = {
     backgroundColor: theme.colors.surface,
     borderColor: theme.colors.border,
-    borderRadius: 28,
+    borderRadius: radius.lg,
     borderWidth: 1,
     gap: spacing.md,
     padding: spacing.lg,
@@ -61,7 +61,7 @@ export function SettingsScreen() {
   const fieldInputStyle = {
     backgroundColor: theme.colors.card,
     borderColor: theme.colors.border,
-    borderRadius: 12,
+    borderRadius: radius.sm,
     borderWidth: 1,
     color: theme.colors.text,
     fontSize: 14,
@@ -91,7 +91,7 @@ export function SettingsScreen() {
                     alignItems: 'center',
                     backgroundColor: isSelected ? theme.colors.accent : theme.colors.subtleSurface,
                     borderColor: isSelected ? theme.colors.accent : theme.colors.border,
-                    borderRadius: 16,
+                    borderRadius: radius.sm,
                     borderWidth: 1,
                     gap: 4,
                     paddingHorizontal: spacing.sm,
@@ -144,7 +144,7 @@ export function SettingsScreen() {
             style={{
               backgroundColor: theme.colors.card,
               borderColor: theme.colors.border,
-              borderRadius: 12,
+              borderRadius: radius.sm,
               borderWidth: 1,
               padding: spacing.sm,
             }}>
@@ -179,7 +179,7 @@ export function SettingsScreen() {
             style={{
               backgroundColor: theme.colors.card,
               borderColor: theme.colors.border,
-              borderRadius: 12,
+              borderRadius: radius.sm,
               borderWidth: 1,
               padding: spacing.sm,
             }}>
@@ -214,7 +214,7 @@ export function SettingsScreen() {
             style={{
               backgroundColor: theme.colors.card,
               borderColor: theme.colors.border,
-              borderRadius: 12,
+              borderRadius: radius.sm,
               borderWidth: 1,
               padding: spacing.sm,
             }}>
@@ -229,7 +229,7 @@ export function SettingsScreen() {
           style={{
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
-            borderRadius: 28,
+            borderRadius: radius.lg,
             borderWidth: 1,
             gap: spacing.sm,
             padding: spacing.lg,
@@ -266,7 +266,7 @@ export function SettingsScreen() {
             style={{
               backgroundColor: theme.colors.card,
               borderColor: theme.colors.border,
-              borderRadius: 12,
+              borderRadius: radius.sm,
               borderWidth: 1,
               color: theme.colors.text,
               fontSize: 14,
@@ -279,7 +279,7 @@ export function SettingsScreen() {
               style={{
                 alignItems: 'center',
                 backgroundColor: theme.colors.accent,
-                borderRadius: 16,
+                borderRadius: radius.sm,
                 flex: 1,
                 justifyContent: 'center',
                 minHeight: 48,
@@ -294,7 +294,7 @@ export function SettingsScreen() {
                   alignItems: 'center',
                   backgroundColor: theme.colors.subtleSurface,
                   borderColor: theme.colors.border,
-                  borderRadius: 16,
+                  borderRadius: radius.sm,
                   borderWidth: 1,
                   justifyContent: 'center',
                   minHeight: 48,
@@ -394,7 +394,7 @@ export function SettingsScreen() {
               style={{
                 alignItems: 'center',
                 backgroundColor: theme.colors.accent,
-                borderRadius: 16,
+                borderRadius: radius.sm,
                 flex: 1,
                 justifyContent: 'center',
                 minHeight: 48,
@@ -408,7 +408,7 @@ export function SettingsScreen() {
                 alignItems: 'center',
                 backgroundColor: theme.colors.subtleSurface,
                 borderColor: theme.colors.border,
-                borderRadius: 16,
+                borderRadius: radius.sm,
                 borderWidth: 1,
                 justifyContent: 'center',
                 minHeight: 48,
@@ -428,7 +428,7 @@ export function SettingsScreen() {
               alignItems: 'center',
               backgroundColor: theme.colors.subtleSurface,
               borderColor: theme.colors.border,
-              borderRadius: 16,
+              borderRadius: radius.sm,
               borderWidth: 1,
               justifyContent: 'center',
               minHeight: 48,
@@ -459,7 +459,7 @@ export function SettingsScreen() {
               alignItems: 'center',
               backgroundColor: theme.colors.subtleSurface,
               borderColor: theme.colors.border,
-              borderRadius: 16,
+              borderRadius: radius.sm,
               borderWidth: 1,
               justifyContent: 'center',
               minHeight: 48,
@@ -490,7 +490,7 @@ export function SettingsScreen() {
               alignItems: 'center',
               backgroundColor: theme.colors.subtleSurface,
               borderColor: theme.colors.border,
-              borderRadius: 16,
+              borderRadius: radius.sm,
               borderWidth: 1,
               justifyContent: 'center',
               minHeight: 48,
@@ -521,7 +521,7 @@ export function SettingsScreen() {
               alignItems: 'center',
               backgroundColor: theme.colors.subtleSurface,
               borderColor: theme.colors.border,
-              borderRadius: 16,
+              borderRadius: radius.sm,
               borderWidth: 1,
               justifyContent: 'center',
               minHeight: 48,
@@ -552,7 +552,7 @@ export function SettingsScreen() {
               alignItems: 'center',
               backgroundColor: theme.colors.subtleSurface,
               borderColor: theme.colors.border,
-              borderRadius: 16,
+              borderRadius: radius.sm,
               borderWidth: 1,
               justifyContent: 'center',
               minHeight: 48,
@@ -581,7 +581,7 @@ export function SettingsScreen() {
               alignItems: 'center',
               backgroundColor: theme.colors.subtleSurface,
               borderColor: theme.colors.border,
-              borderRadius: 16,
+              borderRadius: radius.sm,
               borderWidth: 1,
               justifyContent: 'center',
               minHeight: 48,
@@ -602,7 +602,7 @@ export function SettingsScreen() {
               alignItems: 'center',
               backgroundColor: theme.colors.subtleSurface,
               borderColor: theme.colors.border,
-              borderRadius: 16,
+              borderRadius: radius.sm,
               borderWidth: 1,
               justifyContent: 'center',
               minHeight: 48,
@@ -623,7 +623,7 @@ export function SettingsScreen() {
               alignItems: 'center',
               backgroundColor: theme.colors.subtleSurface,
               borderColor: theme.colors.border,
-              borderRadius: 16,
+              borderRadius: radius.sm,
               borderWidth: 1,
               justifyContent: 'center',
               minHeight: 48,
@@ -644,7 +644,7 @@ export function SettingsScreen() {
               alignItems: 'center',
               backgroundColor: theme.colors.subtleSurface,
               borderColor: theme.colors.border,
-              borderRadius: 16,
+              borderRadius: radius.sm,
               borderWidth: 1,
               justifyContent: 'center',
               minHeight: 48,
@@ -662,7 +662,7 @@ export function SettingsScreen() {
               alignItems: 'center',
               backgroundColor: theme.colors.subtleSurface,
               borderColor: theme.colors.border,
-              borderRadius: 16,
+              borderRadius: radius.sm,
               borderWidth: 1,
               justifyContent: 'center',
               minHeight: 48,
@@ -680,7 +680,7 @@ export function SettingsScreen() {
                 alignItems: 'center',
                 backgroundColor: theme.colors.subtleSurface,
                 borderColor: theme.colors.border,
-                borderRadius: 16,
+                borderRadius: radius.sm,
                 borderWidth: 1,
                 flex: 1,
                 justifyContent: 'center',
@@ -695,7 +695,7 @@ export function SettingsScreen() {
                 alignItems: 'center',
                 backgroundColor: theme.colors.subtleSurface,
                 borderColor: theme.colors.border,
-                borderRadius: 16,
+                borderRadius: radius.sm,
                 borderWidth: 1,
                 justifyContent: 'center',
                 minHeight: 48,
@@ -715,20 +715,18 @@ export function SettingsScreen() {
           style={{
             alignItems: 'center',
             borderColor: theme.colors.danger,
-            borderRadius: 999,
+            borderRadius: radius.sm,
             borderWidth: 1,
             justifyContent: 'center',
-            minHeight: 54,
+            minHeight: 50,
             paddingHorizontal: spacing.lg,
           }}>
           <AppText style={{
             color: theme.colors.danger,
             fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-            fontSize: 14,
-            letterSpacing: 0.8,
-            textTransform: 'uppercase',
+            fontSize: 16,
           }}>
-            Sign Out
+            Sign out
           </AppText>
         </Pressable>
 
