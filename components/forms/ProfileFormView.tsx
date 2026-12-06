@@ -18,6 +18,16 @@ import { ImagePickerField } from './image-picker-field';
 import type { HeightUnit, WeightUnit } from './profile-form-mappers';
 import type { PickerConfig, PickerFieldKey } from './useProfileForm';
 
+const SUMMER_BOTTOM_DISPLAY_LABELS: Record<string, string> = {
+  'shorts-ok': 'Shorts OK',
+  'prefer-trousers': 'Trousers',
+};
+
+const TEMPERATURE_UNIT_DISPLAY_LABELS: Record<string, string> = {
+  celsius: '°C',
+  fahrenheit: '°F',
+};
+
 // ── Props ─────────────────────────────────────────────────────────────────────
 
 export type ProfileFormViewProps = {
@@ -124,7 +134,7 @@ export function ProfileFormView({
         error={headshotError}
         statusMessage={isUploadingHeadshot ? 'Saving...' : null}
         pickLabel="Choose from library"
-        cameraLabel="Take photo"
+        contentPosition="top"
         onPick={pickHeadshotFromLibrary}
         onTakePhoto={takeHeadshotPhoto}
         onRemove={removeHeadshot}
@@ -240,6 +250,7 @@ export function ProfileFormView({
           options={SUMMER_BOTTOM_OPTIONS}
           value={profile.summerBottomPreference}
           onChange={(value) => updateField('summerBottomPreference', value)}
+          displayLabels={SUMMER_BOTTOM_DISPLAY_LABELS}
         />
       </FormField>
 
@@ -248,6 +259,7 @@ export function ProfileFormView({
           options={TEMPERATURE_UNIT_OPTIONS}
           value={profile.temperatureUnit}
           onChange={(value) => updateField('temperatureUnit', value)}
+          displayLabels={TEMPERATURE_UNIT_DISPLAY_LABELS}
         />
       </FormField>
 

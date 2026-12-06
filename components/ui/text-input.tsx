@@ -3,7 +3,7 @@ import { Pressable, TextInput as RNTextInput, View, type TextInputProps as RNTex
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 type TextInputProps = {
@@ -33,7 +33,7 @@ export function TextInput({ label, error, secureTextEntry = false, ...rest }: Te
           alignItems: 'center',
           backgroundColor: theme.colors.surface,
           borderColor: error ? theme.colors.danger : isFocused ? theme.colors.accent : theme.colors.border,
-          borderRadius: 16,
+          borderRadius: radius.sm,
           borderWidth: 1,
           flexDirection: 'row',
           paddingHorizontal: spacing.md,

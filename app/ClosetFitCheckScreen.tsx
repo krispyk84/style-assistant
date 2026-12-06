@@ -91,7 +91,6 @@ export function ClosetFitCheckScreen() {
                 : null
           }
           pickLabel={hook.image.isUploading ? `Uploading ${Math.round(hook.image.uploadProgress * 100)}%` : 'Choose from library'}
-          cameraLabel="Take photo"
           futureCameraHint="Use the camera in store, or upload a screenshot from your library."
           onPick={() => {
             hook.clearReport();

@@ -54,6 +54,12 @@ The single biggest tell that a screen still reads as "generic dashboard" is uppe
 - A section within a screen gets its structure from **a `sectionTitle` in sentence case**, from spacing, and from a hairline rule if genuinely needed — not from an uppercase eyebrow acting as a label.
 - When auditing an existing screen, every standalone uppercase eyebrow that isn't a true category tag next to its subject is a finding: replace it with sentence-case `sectionTitle`, or remove it if the content's position already makes its role obvious (progressive disclosure — see below).
 
+### Button and control labels
+
+- Sentence case is the default for every button, segmented-control option, tab label, and action-row label. Uppercase + letter-spacing is reserved exclusively for the `eyebrow` variant's restricted category-tag use above — never apply it to an ordinary control just to look "designed."
+- Keep labels short enough to read on one line at standard text sizes — a label that wraps inside its control (e.g. three equal-width action pills sharing one row) is a sizing bug, not something to fix by shrinking the font or clipping text. Shorten the label or reconsider the row's layout (fewer pills, an icon-only secondary action with an accessible label) instead.
+- A control whose underlying value is a kebab-case enum (e.g. `'prefer-trousers'`, `'shorts-ok'`) never displays the raw value CSS-uppercased — map it to a real display label (`SegmentedControl`'s `displayLabels` prop, `PickerConfig.displayLabels`) so it reads as the word a person would actually say.
+
 ### Hierarchy rules
 
 - Establish hierarchy through the size/weight table above, generous negative space, and alignment — not through adding a card, border, or background tint around "the important thing."
@@ -79,6 +85,7 @@ Imagery is Vesture's actual content; these rules exist to protect it.
 - **Thumbnails** (closet grid, horizontal strips): near-square, `radius.sm`–`radius.md`, `cover` — consistent crop behavior across every grid so browsing feels like one coherent archive, not mixed aspect ratios.
 - **Garment detail / single item**: match the container to the image's real aspect ratio where practical rather than forcing a mismatched frame (e.g. a 2:3 portrait render in a 3:4 box always leaves a visible gap under `contain`) — prefer `cover` over introducing letterboxing.
 - A caption or action never floats directly on top of image content without a legibility scrim — and the scrim is functional (just enough contrast to read text), never a decorative gradient treatment.
+- **Any photo of a person's face** (a reference headshot, a stylist portrait) sets `contentPosition="top"` alongside `contentFit="cover"`, so a crop never cuts off the face — the one case where cropping *toward* an edge rather than centering is correct. This only ever changes the *displayed* preview; the underlying stored asset (e.g. `profile.headshotImageUrl`, the real file used for AI generation) is never touched by a display-only prop.
 
 ## Surfaces — cards are not the default
 
@@ -169,11 +176,12 @@ Unchanged from the existing token system — see the table below. The redesign's
 | Token | Value | Use |
 |---|---|---|
 | `none` | 0 | Full-bleed/edge-to-edge imagery — never rounded |
-| `sm` | 8 | Small controls, tags |
-| `md` | 12 | Standard cards, inputs |
-| `lg` | 16 | Large cards, sheets |
-| `xl` | 24 | Prominent panels |
-| `pill` | 999 | Genuine pill shapes — buttons, chips, segmented controls |
+| `sm` | 6 | **Ordinary controls**: buttons, text inputs, segmented controls, action-pill rows |
+| `md` | 8 | Garment thumbnails, large editorial imagery (0–8pt range) |
+| `lg` | 16 | Native modal sheets (top corners only), the rare genuinely-prominent panel |
+| `pill` | 999 | **Reserved** — genuine pill/circular shapes only: filter/selection chips, the central Create button. Not for ordinary buttons, inputs, or segmented controls. |
+
+There is no `xl`. Per [Surfaces](#surfaces--cards-are-not-the-default), the question for any container bigger than `lg` is whether it should be a container at all, not what radius to give it.
 
 ### Icons
 

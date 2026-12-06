@@ -70,7 +70,7 @@ export function HaircutPlannerScreen() {
               error={uploadError}
               statusMessage={isUploading ? 'Uploading...' : null}
               pickLabel="Choose photo"
-              cameraLabel="Take photo"
+              contentPosition="top"
               onPick={() => void pickFromLibrary()}
               onTakePhoto={handleOpenCamera}
               onRemove={reset}

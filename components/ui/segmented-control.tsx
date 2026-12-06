@@ -1,6 +1,7 @@
 import { Animated, Pressable, View } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 
+import { radius } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { AppText } from '@/components/ui/app-text';
 
@@ -11,9 +12,11 @@ type SegmentedControlProps<T extends string> = {
   options: readonly T[];
   value: T;
   onChange: (value: T) => void;
+  /** Optional display labels mapping raw option values to human-readable strings (sentence case). Falls back to replacing hyphens with spaces. */
+  displayLabels?: Record<string, string>;
 };
 
-export function SegmentedControl<T extends string>({ options, value, onChange }: SegmentedControlProps<T>) {
+export function SegmentedControl<T extends string>({ options, value, onChange, displayLabels }: SegmentedControlProps<T>) {
   const { theme } = useTheme();
   const [containerWidth, setContainerWidth] = useState(0);
   const activeIndex = Math.max(0, options.indexOf(value));
@@ -45,7 +48,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
       onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
       style={{
         backgroundColor: theme.colors.subtleSurface,
-        borderRadius: 999,
+        borderRadius: radius.sm,
         flexDirection: 'row',
         height: CONTROL_HEIGHT,
         padding: INSET,
@@ -57,7 +60,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
           pointerEvents="none"
           style={{
             backgroundColor: pillBackground,
-            borderRadius: 999,
+            borderRadius: radius.sm,
             bottom: INSET,
             left: INSET,
             position: 'absolute',
@@ -93,11 +96,9 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
                 color: isActive ? theme.colors.text : theme.colors.subtleText,
                 fontFamily: theme.fonts.sans,
                 fontWeight: isActive ? '600' : '400',
-                fontSize: 11,
-                letterSpacing: 0.6,
-                textTransform: 'uppercase',
+                fontSize: 14,
               }}>
-              {option.replaceAll('-', ' ')}
+              {displayLabels?.[option] ?? option.replaceAll('-', ' ')}
             </AppText>
           </Pressable>
         );

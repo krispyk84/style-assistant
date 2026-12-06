@@ -3,7 +3,7 @@ import { Animated, Modal, Pressable, View } from 'react-native';
 
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 type SourcePickerSheetProps = {
@@ -42,7 +42,7 @@ export function SourcePickerSheet({
   }, [visible, slideAnim, backdropAnim]);
 
   const options: { icon: AppIconName; label: string; onPress: () => void; disabled?: boolean }[] = [
-    { icon: 'camera', label: 'Take photo', onPress: onPickCamera },
+    { icon: 'camera', label: 'Camera', onPress: onPickCamera },
     { icon: 'upload', label: 'Upload from library', onPress: onPickLibrary },
     { icon: 'closet', label: hasCloset ? 'Select from closet' : 'No closet items yet', onPress: onPickCloset, disabled: !hasCloset },
   ];
@@ -56,17 +56,15 @@ export function SourcePickerSheet({
             <Animated.View style={{
               transform: [{ translateY: slideAnim }],
               backgroundColor: theme.colors.surface,
-              borderTopLeftRadius: 24,
-              borderTopRightRadius: 24,
+              borderTopLeftRadius: radius.lg,
+              borderTopRightRadius: radius.lg,
               padding: spacing.lg,
               gap: spacing.sm,
             }}>
               <AppText style={{
-                color: theme.colors.mutedText,
+                color: theme.colors.text,
                 fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-                fontSize: 10,
-                letterSpacing: 1.4,
-                textTransform: 'uppercase',
+                fontSize: 17,
                 textAlign: 'center',
                 marginBottom: spacing.xs,
               }}>
@@ -84,7 +82,7 @@ export function SourcePickerSheet({
                     gap: spacing.md,
                     backgroundColor: opt.disabled ? theme.colors.subtleSurface : theme.colors.background,
                     borderColor: theme.colors.border,
-                    borderRadius: 14,
+                    borderRadius: radius.sm,
                     borderWidth: 1,
                     padding: spacing.md,
                     opacity: opt.disabled ? 0.5 : 1,

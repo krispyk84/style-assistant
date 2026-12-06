@@ -40,18 +40,20 @@ export const spacing = {
   xxl: 36,
 } as const;
 
-// New: DESIGN.md's radius scale. Existing components still carry their
-// original ad-hoc literal radius values (not retroactively changed by
-// adding this export) -- migrating them to this scale is an incremental
-// per-screen follow-up, not a one-shot rename. `pill` is for genuine pill
-// shapes (buttons, chips, tags); `none` is reserved for full-bleed/edge-
-// to-edge imagery that should never carry a corner radius.
+// DESIGN.md's radius scale -- Swiss Editorial refinement pass. `sm` is the
+// standard for ordinary controls (buttons, inputs, segmented controls);
+// `md` for garment thumbnails and large editorial imagery; `lg` is reserved
+// for sheets and the rare genuinely-prominent panel; `pill` is reserved for
+// genuine pill shapes (chips/tags, the central Create button) -- not for
+// ordinary buttons. `none` is for full-bleed/edge-to-edge imagery that
+// should never carry a corner radius. There is no `xl`: per DESIGN.md's
+// "question whether each card needs to exist" rule, nothing should need a
+// bigger rounded panel than `lg`.
 export const radius = {
   none: 0,
-  sm: 8,
-  md: 12,
+  sm: 6,
+  md: 8,
   lg: 16,
-  xl: 24,
   pill: 999,
 } as const;
 

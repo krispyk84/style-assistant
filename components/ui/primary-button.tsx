@@ -1,7 +1,7 @@
 import { Href, Link } from 'expo-router';
 import { GestureResponderEvent, Pressable, StyleProp, Text, ViewStyle } from 'react-native';
 
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 type PrimaryButtonProps = {
@@ -27,9 +27,9 @@ export function PrimaryButton({ label, href, onPress, variant = 'primary', disab
           alignItems: 'center',
           backgroundColor,
           borderColor: theme.colors.border,
-          borderRadius: 999,
+          borderRadius: radius.sm,
           borderWidth: variant === 'secondary' ? 1 : 0,
-          minHeight: 54,
+          minHeight: 50,
           justifyContent: 'center',
           opacity: disabled ? 0.6 : 1,
           paddingHorizontal: spacing.lg,
@@ -40,9 +40,7 @@ export function PrimaryButton({ label, href, onPress, variant = 'primary', disab
         style={{
           color: textColor,
           fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-          fontSize: 14,
-          letterSpacing: 0.8,
-          textTransform: 'uppercase',
+          fontSize: 16,
         }}>
         {label}
       </Text>

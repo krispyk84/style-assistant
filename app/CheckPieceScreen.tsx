@@ -108,7 +108,6 @@ export function CheckPieceScreen() {
                   : null
             }
             pickLabel={imageHook.isUploading ? `Uploading ${Math.round(imageHook.uploadProgress * 100)}%` : 'Choose from library'}
-            cameraLabel="Take photo"
             futureCameraHint="Use your library or capture the piece directly with the camera."
             onPick={handlePhotoPickFromLibrary}
             onTakePhoto={handlePhotoTakePhoto}

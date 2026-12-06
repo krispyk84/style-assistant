@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { View } from 'react-native';
 
-import { spacing, theme } from '@/constants/theme';
+import { radius, spacing, theme } from '@/constants/theme';
 import type { Profile } from '@/types/profile';
 import { AppText } from '@/components/ui/app-text';
 
@@ -34,8 +34,9 @@ export function ProfileSummaryCard({ profile }: ProfileSummaryCardProps) {
       {profile.headshotImageUrl ? (
         <Image
           source={{ uri: profile.headshotImageUrl }}
-          style={{ alignSelf: 'center', aspectRatio: 4 / 5, borderRadius: 20, width: '60%' }}
+          style={{ alignSelf: 'center', aspectRatio: 4 / 5, borderRadius: radius.md, width: '60%' }}
           contentFit="cover"
+          contentPosition="top"
         />
       ) : null}
       {rows(profile).map((row) => (

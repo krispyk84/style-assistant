@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { View } from 'react-native';
 
-import { spacing, theme } from '@/constants/theme';
+import { radius, spacing, theme } from '@/constants/theme';
 import type { LocalImageAsset } from '@/types/media';
 import { AppText } from '@/components/ui/app-text';
 import { FormField } from '@/components/ui/form-field';
@@ -17,6 +17,8 @@ type ImagePickerFieldProps = {
   futureCameraHint?: string;
   pickLabel?: string;
   cameraLabel?: string;
+  /** Bias the preview crop toward the top of the image -- use 'top' for a photo of a person's face (e.g. a headshot) so a cover crop never cuts it off. */
+  contentPosition?: 'center' | 'top';
   onPick: () => void;
   onTakePhoto?: () => void;
   onRemove: () => void;
@@ -31,7 +33,8 @@ export function ImagePickerField({
   statusMessage,
   futureCameraHint,
   pickLabel = 'Choose from library',
-  cameraLabel = 'Take photo',
+  cameraLabel = 'Camera',
+  contentPosition = 'center',
   onPick,
   onTakePhoto,
   onRemove,
@@ -42,7 +45,7 @@ export function ImagePickerField({
         style={{
           backgroundColor: theme.colors.surface,
           borderColor: theme.colors.border,
-          borderRadius: 24,
+          borderRadius: radius.md,
           borderStyle: image ? 'solid' : 'dashed',
           borderWidth: 1,
           gap: spacing.md,
@@ -51,7 +54,12 @@ export function ImagePickerField({
         }}>
         {image ? (
           <>
-            <Image source={{ uri: image.uri }} style={{ width: '100%', aspectRatio: 4 / 5, backgroundColor: theme.colors.card }} contentFit="cover" />
+            <Image
+              source={{ uri: image.uri }}
+              style={{ width: '100%', aspectRatio: 4 / 5, backgroundColor: theme.colors.card }}
+              contentFit="cover"
+              contentPosition={contentPosition}
+            />
             <View style={{ gap: spacing.sm, padding: spacing.lg }}>
               <AppText tone="muted">
                 {image.fileName || 'Selected image'} {image.width && image.height ? `• ${image.width}x${image.height}` : ''}

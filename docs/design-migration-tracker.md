@@ -36,12 +36,25 @@ Code-level audit (not a full screenshot inventory) against the expanded DESIGN.m
 | Haircut planner | `app/haircut-planner.tsx` (verify path) | Not started | |
 | Fragrance features | (locate) | Not started | |
 | Settings | `app/(app)/SettingsScreen.tsx` | Not started | |
-| Profile | `components/forms/ProfileFormView.tsx` | Not started | Headshot upload UI belongs here once Tier 2 identity-preserving generation is built. |
+| Profile | `app/(app)/profile.tsx`, `components/forms/ProfileFormView.tsx` | Not started | Headshot upload UI shipped. Grouped label/value row redesign + `floatingBack`→`backButton` navigation-overlap fix still pending (Swiss Editorial Refinement Pass, Phase 5). |
 | Onboarding | `app/OnboardingScreen.tsx` + step components | Not started | |
 | Selfie review | `app/SelfieReviewScreen.tsx` | Not started | |
 | More sheet | `components/more/more-bottom-sheet.tsx` | Kept as-is (recent fix) | Backdrop color fixed to neutral overlay this session; layout not otherwise reviewed. |
 | Auth screens | `app/auth/*` | In progress | Welcome screen: replaced the oversized (75%-of-screen-width) old gold crest logo with the Wordmark; removed uppercase+tracking from every button label app-wide (welcome/sign-in/sign-up/forgot-password) in favor of sentence case. Form field layout/typography not otherwise reviewed. Confirmed on-device via simulator (`docs/design-baseline/auth-screen-wordmark.png`). |
 | Tab bar / root layout / splash | `app/(app)/_layout.tsx` | Done | Splash-to-Home shrink transition rebuilt around the Wordmark (interpolates fontSize + vertical center instead of an image rect's width/height/x/y — simpler, no aspect-ratio/letterboxing concern since both endpoints share one horizontal center). Native OS splash image replaced (generated `assets/images/splash-wordmark.png`, Helvetica Neue Medium, sized to match the live Wordmark at the same point size). `app.json`'s shadowed/stale duplicate splash config updated too for consistency. |
+
+## Swiss Editorial Refinement Pass (in progress)
+
+A second, more aggressive pass beyond Phase A–D above — same monochromatic foundation, but moving away from pill controls/oversized cards toward crisper Swiss-modern geometry, a central Create action replacing the More tab, and a simplified Home/Week/Profile. See `DESIGN.md`'s Radius table and "Button and control labels" section for the rules this pass introduced.
+
+| Phase | Scope | Status |
+|---|---|---|
+| 1 — Foundation | `radius` token rewrite (sm=6/md=8/lg=16/pill=999, no xl); `PrimaryButton`/`ActionPill`/`SegmentedControl`/`TextInput`/`ImagePickerField` migrated onto it; uppercase/letter-spacing removed from buttons and segmented controls; `SegmentedControl` gained a `displayLabels` prop (wired for `summerBottomPreference`→"Trousers"/"Shorts OK", `temperatureUnit`→"°C"/"°F"); "Take photo"→"Camera" renamed everywhere (fixes the 3-pill-row wrap in the headshot field); headshot `contentPosition="top"` added to `ImagePickerField`, Haircut Planner, and `ProfileSummaryCard` so a cover crop never cuts off the face; `SourcePickerSheet` radius/eyebrow cleanup. | Done |
+| 2 — Navigation | Central Create tab/sheet (Style a piece / Build from closet / Ask a stylist), relocates More's destinations into Home's header menu. | Not started |
+| 3 — Week | Compact calendar row layout. | Not started |
+| 4 — Home | Remove promo cards, inline weather, restructure hero surroundings. | Not started |
+| 5 — Profile/Settings | Grouped label/value rows, `floatingBack`→`backButton` fix. | Not started |
+| 6 — App-wide audit | Sweep remaining screens for the same radius/label/crop/overlap issues; final screenshots. | Not started |
 
 ## Known cross-cutting items
 
