@@ -15,6 +15,14 @@ import { getNextSevenDays, loadWeekPlan } from '@/lib/week-plan-storage';
 import { loadNextSevenDayForecast, type WeekForecastDay } from '@/services/weather/current-weather-service';
 import type { WeekPlannedOutfit } from '@/types/style';
 
+// Short form ("Mon, Dec 7") for the day-picker list, which needs to fit a
+// weekday name, date, weather, and status on one row -- the full weekday
+// name used elsewhere (day.dayLabel, e.g. WeekScreen headers) doesn't fit.
+function shortDayLabel(dayKey: string): string {
+  const date = new Date(`${dayKey}T00:00:00`);
+  return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
 type WeekPickerModalProps = {
   visible: boolean;
   onClose: () => void;
@@ -171,13 +179,15 @@ export function WeekPickerModal({ visible, onClose, onSelectDay }: WeekPickerMod
                         name={isAssigned ? 'calendar' : 'circle'}
                         size={18}
                       />
-                      <AppText style={{ flexShrink: 1 }}>{day.dayLabel}</AppText>
+                      <AppText style={{ flexShrink: 1 }}>{shortDayLabel(day.dayKey)}</AppText>
                     </View>
                     <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
                       {forecast ? (
                         <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
-                          <AppIcon color={theme.colors.subtleText} name={weatherIcon(forecast.weatherCode)} size={16} />
-                          <AppText tone="muted">{formatTemperatureRange(forecast.highTempC, forecast.lowTempC, profile.temperatureUnit)}</AppText>
+                          <AppIcon color={theme.colors.subtleText} name={weatherIcon(forecast.weatherCode)} size={14} />
+                          <AppText tone="muted" style={{ fontSize: 12 }}>
+                            {formatTemperatureRange(forecast.highTempC, forecast.lowTempC, profile.temperatureUnit)}
+                          </AppText>
                         </View>
                       ) : null}
                       <AppText tone="muted">{isAssigned ? 'Assigned' : 'Open'}</AppText>
