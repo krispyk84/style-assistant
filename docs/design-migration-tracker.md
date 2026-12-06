@@ -89,6 +89,28 @@ Introduces three branded, reusable loading primitives (`components/ui/vesture-or
 | Loading-language sweep | Partial | Fixed every call site that passed the joke-message array or an otherwise-rotating message list, plus the explicitly-named operations' default copy. Not an exhaustive pass over all ~35 files that still use a bare `ActivityIndicator` (auth screens' own buttons, several closet/haircut/trip modals) — those keep working, just not yet re-skinned to Orbit. |
 | Final on-device visual validation (light/dark, Reduce Motion, slow network, cancellation, repeated requests) | Not started | Deferred alongside the same item for the two prior design passes. |
 
+## Application-wide Motion & Interaction transformation (in progress)
+
+No live device profiler (Flipper/Instruments) is available in this environment — the audit below is code-level (reading actual navigation/animation/list configuration), not measured frame data. Treat findings as high-confidence based on known React Native/React Navigation behavior, not as profiled numbers.
+
+**Phase A — Audit findings**: (1) the root `Stack`'s `screenOptions` defaulted `animation: 'fade'` for every push-type screen (create-look, results, tier detail, check-piece, all trip screens, etc.) — a crossfade doesn't carry the "going deeper" spatial feeling a native slide does, and visibly fights the native interactive swipe-back gesture, which is tuned against the slide transition. This is almost certainly the single biggest contributor to "abrupt/disconnected" navigation. (2) Widespread static-style `Pressable`s with zero press feedback on controls (ClosetGridItem — the single most-touched control in the app — PrimaryButton, ActionPill, Home's hero action buttons, Week's day rows). (3) Closet's `FlatList`/`SectionList` virtualization (`windowSize`/`maxToRenderPerBatch`/`initialNumToRender`/platform-scoped `removeClippedSubviews`) was already well-tuned — not a finding. (4) Home's outfit carousel only prefetched the first candidate's image, not the others, so swiping to "Another look" could show a visible pop-in.
+
+**Phase B — Shared foundations**: `constants/theme.ts`'s `motion` object (durations, spring configs, press-feedback values, swipe-commit threshold) and `components/ui/pressable-scale.tsx`'s `PressableScale` (standardized opacity+scale touch feedback, Reduce-Motion-aware, native-thread-driven). The root Stack's navigation `animation` default fixed from `'fade'` to `'default'`. Home's carousel now prefetches every alternative look's image in the background.
+
+**Phase C — Flagship experiences**: `PressableScale` wired into `PrimaryButton`, `ActionPill`, `OptionalItemRow`, `ClosetGridItem`, Home's "Wear this"/secondary-action buttons, and `WeekDayCard`'s day rows. `hapticSaveSuccess` added to Home's "Wear this" (confirming today's outfit — explicitly named in the brief as a haptic moment).
+
+| Area | Status | Notes |
+|---|---|---|
+| Navigation transition default (`app/_layout.tsx`) | Done | Root Stack's push/pop now native (`'default'`); deliberate per-screen overrides (splash/auth handoff, camera-capture's bottom-sheet presentation) left untouched. The auth sub-stack's own `animation: 'fade'` (a lateral sign-in/sign-up switcher, not a hierarchical push) was left as-is — lower confidence this is the complained-about issue, and recently/deliberately tuned. |
+| Vesture Motion tokens | Done | `constants/theme.ts`'s `motion` object. |
+| `PressableScale` primitive | Done (component); partial (adoption) | Wired into the highest-traffic controls listed above. The many other existing `Pressable`s throughout the app (Travel Planner, Settings, Trip screens, secondary modal actions) are NOT mass-converted — same "fix the primitive + demonstrate on flagship surfaces + document the convention" approach as the rest of this migration. |
+| Haptic feedback | Partial | One addition (Home's "Wear this"). The existing `lib/haptics.ts` vocabulary (swipe-like/discard, thumbs, save, delete, undo) was already reasonably complete and is not otherwise touched. |
+| Home carousel image prefetch | Done | `useHomeData.ts`'s `resolveHomeOutfit`. |
+| Shared-element transitions (Closet->detail, Lookbook->detail, Home->detail, Week->detail, thumbnail->full image) | Not attempted — by design | Per the brief's own explicit fallback guidance: `react-native-shared-element`-style libraries are fragile/poorly maintained against this stack, so continuity instead comes from a real `expo-image` crossfade + prefetching (already true for `GeneratedSketchPanel`/`RemoteImagePanel` from the prior Motion/Loading pass, now extended to Home's carousel) + the native push transition fixed above. |
+| Live performance profiling (dropped frames, re-render counts, JS-thread blocking) | Not done | No profiler tooling available in this environment; the audit above is code-level only. |
+| Phase D — app-wide extension (Travel Planner, Week beyond the day row, Settings, remaining secondary screens/forms) | Not started | |
+| Phase E — final on-device interaction review, before/after recordings, production-equivalent build validation | Not started | |
+
 ## Known cross-cutting items
 
 - **Wordmark**: done — `components/ui/wordmark.tsx`, a typographic component (Switzer Medium, vermilion period), replacing the old gold crest `logo.png` everywhere in JS (Home header, BrandSplash, the shrink-transition overlay, the Auth welcome screen). The one place it can't reach is the native OS launch screen, which still needs a static image — regenerated for Switzer + vermilion via a one-off PIL script (`assets/images/splash-wordmark.png`), not blocked on an exported asset from the user.

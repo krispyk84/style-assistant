@@ -111,3 +111,49 @@ export const typography = {
   },
 } as const;
 
+// Vesture Motion -- DESIGN.md's "Motion & Interaction" section. Centralized
+// timing/spring/feedback tokens so no screen invents its own animation
+// conventions. Durations are starting points tuned against Switzer/the
+// Swiss Editorial grid, not rigid law -- see DESIGN.md for the full table
+// and which curve/spring to pair with each. `Easing` curves themselves
+// aren't precomputed here (they're cheap, dependency-free RN composables
+// components already import directly, e.g. `Easing.out(Easing.cubic)`) --
+// this object is the numbers, not the function objects.
+export const motion = {
+  duration: {
+    /** Immediate touch feedback -- a Pressable's own opacity/scale response. */
+    touch: 80,
+    /** Small state changes -- a checkbox, a toggle, an icon swap. */
+    small: 150,
+    /** Selection transitions -- a segmented control's pill, a tab's active indicator. */
+    selection: 180,
+    /** Content crossfades -- an image replacing a placeholder, a loading state resolving. */
+    crossfade: 220,
+    /** Inline expansion -- an accordion, a collapsible detail section. */
+    expand: 250,
+    /** Image-to-detail transition -- opening a thumbnail into its full view. */
+    detail: 340,
+    /** Modal/sheet presentation. */
+    modal: 340,
+    /** Major spatial transition -- a full-screen handoff with real spatial meaning. */
+    spatial: 400,
+  },
+  // Plain data (not `Animated.spring`-bound), compatible with both the core
+  // `Animated` API and `react-native-reanimated`'s `withSpring`. No
+  // overshoot/bounce by design -- natural deceleration, never elastic.
+  spring: {
+    /** The default for most spring-driven UI motion -- a sheet settling, a dismissed gesture snapping back. */
+    standard: { damping: 24, stiffness: 220, mass: 1 },
+    /** A touch softer settle -- for larger/heavier elements (a full sheet) where `standard` reads slightly brisk. */
+    gentle: { damping: 26, stiffness: 180, mass: 1 },
+  },
+  press: {
+    /** Pressable opacity while held -- subtle, not a strong dim. */
+    opacityActive: 0.7,
+    /** Pressable scale while held -- per DESIGN.md: 0.97-0.99, never an exaggerated shrink. */
+    scaleActive: 0.98,
+  },
+  /** Horizontal drag distance (pt) past which a swipe (e.g. the Home hero carousel) commits to advancing rather than snapping back. */
+  swipeCommitThreshold: 60,
+} as const;
+

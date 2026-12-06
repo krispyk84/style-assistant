@@ -14,6 +14,7 @@ import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { Wordmark } from '@/components/ui/wordmark';
 import { useToast } from '@/components/ui/toast-provider';
+import { hapticSaveSuccess } from '@/lib/haptics';
 import { fontFamilies, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { formatTemperature } from '@/lib/temperature-format';
@@ -177,7 +178,7 @@ export function HomeScreen() {
                 title={homeOutfit.outfit.title}
                 subtitle={homeOutfit.outfit.subtitle}
                 detailHref={homeOutfit.outfit.detailHref}
-                onWearThis={() => showToast(`Wearing "${homeOutfit.outfit.title}" today.`)}
+                onWearThis={() => { hapticSaveSuccess(); showToast(`Wearing "${homeOutfit.outfit.title}" today.`); }}
                 onSecondaryAction={() => router.push('/week')}
                 secondaryActionLabel="Change today's plan"
               />
@@ -227,7 +228,7 @@ export function HomeScreen() {
                   title={homeOutfit.outfits[carouselIndex]!.title}
                   subtitle={homeOutfit.outfits[carouselIndex]!.subtitle}
                   detailHref={homeOutfit.outfits[carouselIndex]!.detailHref}
-                  onWearThis={() => showToast(`Wearing "${homeOutfit.outfits[carouselIndex]!.title}" today.`)}
+                  onWearThis={() => { hapticSaveSuccess(); showToast(`Wearing "${homeOutfit.outfits[carouselIndex]!.title}" today.`); }}
                   onSecondaryAction={handleSeeAnotherMatch}
                   secondaryActionLabel="Another look"
                 />

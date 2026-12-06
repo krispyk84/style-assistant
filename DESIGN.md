@@ -192,13 +192,76 @@ These three stay functionally distinct — different recommendation logic, never
 - **Tags/chips**: pill shape reserved for genuine filter/selection chips (tappable, stateful) — not for displaying static metadata that reads fine as plain text.
 - **Sheets**: `theme.colors.overlay` backdrop, `theme.colors.surface` fill, top corners only rounded (`radius.lg`), drag handle, no separate "header card" inside it.
 
-## Interaction and motion
+## Vesture Motion & Interaction
 
-- Favor native primitives — `Pressable` with system-feeling opacity/scale feedback, native `Modal`/sheet transitions, `react-native-reanimated`/`Animated` for anything custom — never a library-look transition that doesn't match iOS's own feel.
-- Haptics on confirm/save and tab changes; not on every tap.
+Motion is how the interface communicates, not decoration on top of it. Every movement orients the user (where did this content come from, where is it going) or acknowledges a touch — nothing is animated purely for flourish, and nothing ordinary is left to feel abrupt, mechanical, or delayed. Inspiration: Apple Photos, Apple Music, Things 3 — precise, purposeful, restrained, natural. The goal is not for Vesture to look animated; it's for Vesture to feel fluid.
+
+### Timing tokens
+
+`constants/theme.ts`'s `motion` object is the single source for every duration/spring/press value — never a bespoke number at the call site.
+
+| Token (`motion.duration.*`) | Value | Use |
+|---|---|---|
+| `touch` | 80ms | A Pressable's own press-in/press-out feedback |
+| `small` | 150ms | A checkbox, a toggle, an icon swap |
+| `selection` | 180ms | A segmented control's pill, a tab's active indicator |
+| `crossfade` | 220ms | An image replacing a placeholder, a loading state resolving |
+| `expand` | 250ms | An accordion, a collapsible detail section |
+| `detail` | 340ms | Opening a thumbnail into its full view |
+| `modal` | 340ms | Sheet/modal presentation |
+| `spatial` | 400ms | A full-screen handoff with real spatial meaning |
+
+`motion.spring.standard`/`.gentle` are plain `{damping, stiffness, mass}` data, compatible with both the core `Animated` API and Reanimated's `withSpring` — no overshoot or bounce by design; natural deceleration, never elastic. `motion.press.opacityActive`/`.scaleActive` (0.98) are the standard press-feedback values; `motion.swipeCommitThreshold` (60pt) is the drag distance past which a swipe commits rather than snapping back.
+
+**Easing**: `Easing.linear` is reserved for deliberately mechanical indicators (Vesture Orbit's rotation) — everywhere else, prefer `Easing.out(Easing.cubic)` (deceleration, the default for something settling into place) or `Easing.inOut(Easing.ease)` (a symmetric crossfade/pulse). These are cheap RN composables imported directly where needed, not precomputed tokens.
+
+### Navigation patterns
+
+- **Forward (push)**: native platform transition (`animation: 'default'` on iOS — slide-from-right) for every screen that represents "going deeper into the hierarchy." This is the root `Stack`'s actual default (`app/_layout.tsx`) — a screen only overrides it for a specific, documented reason (the splash/auth handoff screens render the same-looking content either side of the transition, so a 'fade'/'none' is correct there; `camera-capture` is a bottom-sheet-style presentation, hence `slide_from_bottom`).
+- **Back**: the reverse of forward — this falls out of using the native transition rather than a custom one, and is also what restores the native interactive swipe-back gesture's natural feel. A custom transition (e.g. a blanket 'fade') visibly fights the swipe-back gesture, which is tuned against the native slide.
+- **Tabs**: instant, no animation, by design (React Navigation's bottom-tabs default) — switching tabs is not "going deeper," it's changing which top-level mode you're in. Tab screens stay mounted (not conditionally torn down) so scroll position and in-progress state survive a tab switch.
+- **Modals/sheets**: native sheet presentation (`Modal` with a slide-up `Animated.timing`/spring, as `CreateSheet`/`ProfileMenuSheet`/`SourcePickerSheet` already do), with an interactive drag-to-dismiss `PanResponder` that settles based on the release velocity/distance (`motion.swipeCommitThreshold`), not just a fixed show/hide.
+- **Consistency**: similar actions get similar transitions everywhere — don't invent a one-off animation for a single screen's push/dismiss when an existing pattern already fits.
+
+### Spatial continuity
+
+Vesture does not use true shared-element transitions (e.g. `react-native-shared-element`) — that class of library is fragile and poorly maintained against current Expo/React Navigation versions, exactly the "fragile experimental dependency" this system deliberately avoids. Instead, continuity between a thumbnail and its destination comes from:
+- **A real crossfade on the destination image** (`expo-image`'s `transition` prop, `motion.duration.crossfade`/`detail`) so the detail view's image resolves in smoothly rather than popping in.
+- **Prefetching the likely-next image** before the user taps through to it (e.g. Home's carousel prefetches every alternative look's image in the background, not just the visible one) so that crossfade has real decoded data to show immediately.
+- **A native push transition** (see Navigation patterns) carrying the spatial "this came from that" feeling the slide-from-right animation already provides.
+
+This is the deliberate, simpler substitute the brief's own fallback guidance calls for when true shared-element transitions aren't safely achievable.
+
+### Microinteractions
+
+- Every interactive control acknowledges a touch immediately — `components/ui/pressable-scale.tsx`'s `PressableScale` is the standard wrapper: a small opacity dip (`motion.press.opacityActive`) and scale (`motion.press.scaleActive`, 0.98 — never an exaggerated shrink), animated over `motion.duration.touch` on the native thread (`useNativeDriver: true`), so there's no JS-thread work on the gesture path itself. It's a drop-in replacement for a plain `Pressable` whose `style` was a static object — the same style now lands on the wrapped `Animated.View`, so background/radius/padding are unaffected.
+- `scaleOnPress={false}` for a control whose hit area must stay visually fixed (a checkbox-style row like `OptionalItemRow`) — opacity feedback still applies.
+- A control entering a loading state never resizes, never shifts neighboring elements, never changes its label's layout — see `PrimaryButton`/`ActionPill`'s `loading` prop (DESIGN.md's "Motion, Loading & Progress" section).
 - Touch targets: 44×44pt floor, including icon-only controls.
-- Transitions exist to orient the user (where did this content come from, where is it going), not to decorate. A swipe between alternative looks, an expand-into-detail push, a sheet's slide-up — all purposeful; nothing is animated purely for flourish.
-- Respect `AccessibilityInfo.isReduceMotionEnabled` — any non-essential transition (parallax, decorative scale/fade) degrades to an instant cut when the user has reduce-motion on; essential transitions (navigation push/pop, sheet present/dismiss) keep working, just without the extra flourish layered on top.
+
+### Haptics
+
+`lib/haptics.ts`'s named vocabulary (`hapticSwipeLike`/`hapticSaveSuccess`/`hapticDelete`/etc.) — fire-and-forget, never something a flow waits on. Reserve haptics for meaningful moments: confirming today's outfit (`hapticSaveSuccess` on Home's "Wear this"), a successful save, a swipe-driven selection, a destructive action taking effect. Never fire one for an ordinary tap, a navigation event, or an animation cycle completing — and never duplicate a haptic a native component (a native `Switch`, a system alert) already provides on its own.
+
+### Gesture quality
+
+- Horizontal gestures (Home's hero carousel) and vertical scrolling must not fight each other — the carousel is a horizontal `pagingEnabled` ScrollView nested inside the screen's vertical ScrollView, which React Native already arbitrates correctly as long as neither hijacks the other's responder.
+- A sheet's own drag-to-dismiss (`PanResponder`, as in `CreateSheet`) only claims the gesture once a real downward drag starts (`gs.dy > 8 && gs.dy > Math.abs(gs.dx)`), so it doesn't compete with a tap or a vertical scroll inside the sheet's own content.
+- A released gesture settles based on real motion (distance + velocity: `motion.swipeCommitThreshold`, a velocity check), not a single fixed distance threshold — the interaction should never feel like the user is fighting the app.
+- Interruptible wherever practical: a new press-in before a previous release animation finishes should still register cleanly (the animated value is the same shared `Animated.Value` either way, not a one-shot animation that blocks further input).
+
+### Accessibility
+
+- `AccessibilityInfo.isReduceMotionEnabled` — every custom continuous/spatial animation in this system (`VestureOrbit`'s rotation, `VestureSignature`'s pulse, a sheet's slide-up) checks this and collapses to an instant/static equivalent; essential transitions (navigation push/pop, sheet present/dismiss) keep working, just without the extra flourish layered on top. This is built into the shared primitives themselves, not left to each call site to remember.
+- VoiceOver, Dynamic Type, and focus management are unaffected by any of the above — motion is additive polish, never load-bearing for understanding the interface.
+
+### Prohibited patterns
+
+- A blanket custom navigation `animation` override (e.g. 'fade' for every push) that fights the native swipe-back gesture's own feel.
+- Exaggerated bounce, overshoot, or elastic spring configs on ordinary UI (reserved for nothing in this system — even a sheet settling uses `motion.spring.standard`/`.gentle`, both overshoot-free).
+- A fragile experimental shared-element-transition dependency chasing a visual effect the simpler crossfade+prefetch approach already covers adequately.
+- Concealing a real performance problem (dropped frames, a slow synchronous calculation) behind a longer or fancier animation instead of fixing the underlying cause.
+- Haptics on every tap, every navigation event, or every animation cycle.
 
 ## Motion, Loading & Progress
 

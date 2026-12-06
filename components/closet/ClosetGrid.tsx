@@ -1,9 +1,11 @@
 import { Image } from 'expo-image';
 import React from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { ClosetItem } from '@/types/closet';
@@ -66,7 +68,7 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
 
   return (
     <View style={{ flex: 1 }}>
-      <Pressable
+      <PressableScale
         style={{ flex: 1, gap: spacing.xs }}
         onPress={() => (isSelectMode ? onToggleSelect?.(item) : onPress(item))}>
         <View
@@ -92,7 +94,7 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
           ) : primaryUri ? (
             <Image contentFit="cover" source={{ uri: primaryUri }} style={{ height: '100%', width: '100%' }} />
           ) : item.sketchStatus === 'pending' ? (
-            <ActivityIndicator color={theme.colors.subtleText} size="small" />
+            <VestureOrbit size="small" color={theme.colors.subtleText} />
           ) : (
             <AppIcon color={theme.colors.subtleText} name="shirt" size={22} />
           )}
@@ -131,7 +133,7 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
             <AppText tone="muted" style={{ fontSize: 10 }} numberOfLines={1}>{item.brand}</AppText>
           ) : null}
         </View>
-      </Pressable>
+      </PressableScale>
     </View>
   );
 });

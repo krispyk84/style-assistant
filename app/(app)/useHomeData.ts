@@ -57,6 +57,15 @@ export function useHomeData() {
       if (imageUrl) {
         await Promise.race([Image.prefetch(imageUrl), new Promise<void>((resolve) => setTimeout(resolve, 1500))]);
       }
+      // The carousel's own alternative-look images -- prefetched in the
+      // background (not raced/awaited, this shouldn't delay first paint) so
+      // swiping to "Another look" shows an already-decoded image instead of
+      // a visible pop-in (DESIGN.md's Motion & Interaction section: "Home's
+      // alternative looks transition through a smooth crossfade").
+      if (selection.state === 'carousel' && selection.outfits.length > 1) {
+        const remainingUrls = selection.outfits.slice(1).map((outfit) => outfit.sketchImageUrl).filter((url): url is string => Boolean(url));
+        if (remainingUrls.length > 0) void Image.prefetch(remainingUrls);
+      }
       setHomeOutfit(selection);
     } catch (error) {
       recordError(error, 'home_outfit_selection');

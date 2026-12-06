@@ -35,6 +35,16 @@ vi.mock('react-native', () => ({
 vi.mock('expo-image', () => ({ Image: () => <div data-testid="thumbnail-image" /> }));
 vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => <>{props.children}</> }));
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
+vi.mock('@/components/ui/pressable-scale', () => ({
+  PressableScale: (props: { children?: unknown; onPress?: () => void; disabled?: boolean; accessibilityLabel?: string }) => (
+    <button
+      aria-label={props.accessibilityLabel}
+      onClick={props.disabled ? undefined : props.onPress}
+      disabled={props.disabled}>
+      {props.children as any}
+    </button>
+  ),
+}));
 vi.mock('@/components/generated/GeneratedSketchPanel', () => ({ GeneratedSketchPanel: () => <div data-testid="sketch-panel" /> }));
 vi.mock('@/components/cards/closet-outfit-detail-modal', () => ({ ClosetOutfitDetailModal: () => null }));
 vi.mock('@/contexts/theme-context', () => ({

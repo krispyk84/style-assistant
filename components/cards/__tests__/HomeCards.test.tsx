@@ -33,6 +33,11 @@ vi.mock('expo-router', () => ({
 }));
 vi.mock('expo-image', () => ({ Image: () => <div data-testid="carousel-image" /> }));
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
+vi.mock('@/components/ui/pressable-scale', () => ({
+  PressableScale: (props: { children?: unknown; onPress?: () => void; disabled?: boolean }) => (
+    <button onClick={props.onPress} disabled={props.disabled}>{props.children as any}</button>
+  ),
+}));
 vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => <>{props.children}</> }));
 vi.mock('@/contexts/theme-context', () => ({ useTheme: () => ({ theme: { colors: {}, fonts: { sansMedium: 'System' } } }) }));
 

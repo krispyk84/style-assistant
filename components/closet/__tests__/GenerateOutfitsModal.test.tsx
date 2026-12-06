@@ -52,6 +52,16 @@ vi.mock('react-native', () => ({
 
 vi.mock('expo-router', () => ({ router: { push: pushMock } }));
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
+vi.mock('@/components/ui/pressable-scale', () => ({
+  PressableScale: (props: { children?: unknown; onPress?: () => void; disabled?: boolean; accessibilityLabel?: string }) => (
+    <button
+      aria-label={props.accessibilityLabel}
+      onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (!props.disabled) props.onPress?.(); }}
+      disabled={props.disabled}>
+      {props.children as any}
+    </button>
+  ),
+}));
 vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => <>{props.children}</> }));
 vi.mock('@/contexts/theme-context', () => ({
   useTheme: () => ({ theme: { colors: {}, fonts: { sansMedium: 'System' } } }),

@@ -4,6 +4,7 @@ import { Link } from 'expo-router';
 import { GeneratedSketchPanel } from '@/components/generated/GeneratedSketchPanel';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { buildTierHref } from '@/lib/look-route';
@@ -49,7 +50,7 @@ export function WeekDayCard({
   if (!assignment) {
     return (
       <Link href={{ pathname: '/create-look', params: { fresh: String(Date.now()) } }} asChild>
-        <Pressable
+        <PressableScale
           style={[
             weekRowDividerStyle(theme.colors.border),
             { alignItems: 'center', flexDirection: 'row', gap: spacing.md, paddingVertical: spacing.sm },
@@ -60,7 +61,7 @@ export function WeekDayCard({
             {forecast ? <WeekWeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
           </View>
           <AppIcon color={theme.colors.subtleText} name="add" size={16} />
-        </Pressable>
+        </PressableScale>
       </Link>
     );
   }
@@ -75,7 +76,7 @@ export function WeekDayCard({
         assignment.recommendation,
       )}
       asChild>
-      <Pressable
+      <PressableScale
         style={[
           weekRowDividerStyle(theme.colors.border),
           { alignItems: 'center', flexDirection: 'row', gap: spacing.md, paddingVertical: spacing.md },
@@ -129,7 +130,7 @@ export function WeekDayCard({
           style={{ alignItems: 'center', height: 24, justifyContent: 'center', width: 24 }}>
           <AppIcon color={theme.colors.mutedText} name="close" size={14} />
         </Pressable>
-      </Pressable>
+      </PressableScale>
     </Link>
   );
 }

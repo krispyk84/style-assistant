@@ -76,7 +76,16 @@ function AppNavigation() {
       <ScreenTracker />
       <Stack
         screenOptions={{
-          animation: 'fade',
+          // Native platform push/pop (slide-from-right on iOS) -- the
+          // correct default for "going deeper into the hierarchy" (DESIGN.md's
+          // Motion & Interaction section). This also restores the native
+          // interactive swipe-back gesture's natural feel: it's tuned against
+          // this exact transition, and visibly fights a 'fade' animation
+          // instead of dragging it. 'fade'/'none' stay as deliberate per-
+          // screen overrides below (the splash/auth handoff, which shows the
+          // same-looking content either side of the transition) -- this
+          // default only reaches genuine "push into a new screen" routes.
+          animation: 'default',
           contentStyle: { backgroundColor: navTheme.colors.background },
           headerBackButtonDisplayMode: 'minimal',
           headerTitleAlign: 'center',

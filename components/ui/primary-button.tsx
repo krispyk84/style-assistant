@@ -1,8 +1,9 @@
 import { Href, Link } from 'expo-router';
-import { GestureResponderEvent, Pressable, StyleProp, Text, ViewStyle } from 'react-native';
+import { GestureResponderEvent, StyleProp, Text, ViewStyle } from 'react-native';
 
 import { radius, spacing, typography } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 
 type PrimaryButtonProps = {
@@ -22,7 +23,7 @@ export function PrimaryButton({ label, href, onPress, variant = 'primary', disab
   const textColor = variant === 'primary' ? theme.colors.inverseText : theme.colors.text;
 
   const button = (
-    <Pressable
+    <PressableScale
       disabled={disabled || loading}
       onPress={onPress}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
@@ -46,7 +47,7 @@ export function PrimaryButton({ label, href, onPress, variant = 'primary', disab
       <Text style={[typography.button, { color: textColor }]}>
         {label}
       </Text>
-    </Pressable>
+    </PressableScale>
   );
 
   if (!href) {

@@ -1,7 +1,8 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { radius, spacing, theme, typography } from '@/constants/theme';
 
@@ -16,7 +17,8 @@ type OptionalItemRowProps = {
 
 export function OptionalItemRow({ label, description, checked, onToggle }: OptionalItemRowProps) {
   return (
-    <Pressable
+    <PressableScale
+      scaleOnPress={false}
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
       accessibilityLabel={label}
@@ -40,7 +42,7 @@ export function OptionalItemRow({ label, description, checked, onToggle }: Optio
           {description}
         </AppText>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -58,7 +60,7 @@ type ActionPillProps = {
 
 export function ActionPill({ label, icon, onPress, disabled = false, loading = false, fullWidth = false }: ActionPillProps) {
   return (
-    <Pressable
+    <PressableScale
       disabled={disabled || loading}
       onPress={onPress}
       style={{
@@ -81,6 +83,6 @@ export function ActionPill({ label, icon, onPress, disabled = false, loading = f
         <AppIcon color={theme.colors.text} name={icon} size={16} />
       ) : null}
       <AppText style={[typography.button, loading ? { color: theme.colors.accent } : undefined]}>{label}</AppText>
-    </Pressable>
+    </PressableScale>
   );
 }

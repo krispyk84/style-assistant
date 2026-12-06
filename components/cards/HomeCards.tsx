@@ -4,6 +4,7 @@ import { Pressable, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
@@ -119,20 +120,20 @@ export function HomeOutfitHeroContent({
         titleBlock
       )}
       <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
-        <Pressable
+        <PressableScale
           onPress={onWearThis}
           style={{ flex: 1, height: 48, borderRadius: 999, backgroundColor: theme.colors.inverseText, alignItems: 'center', justifyContent: 'center' }}>
           <AppText style={{ color: theme.colors.text, fontSize: 15, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
             Wear this
           </AppText>
-        </Pressable>
-        <Pressable
+        </PressableScale>
+        <PressableScale
           onPress={onSecondaryAction}
           style={{ flex: 1, height: 48, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)', alignItems: 'center', justifyContent: 'center' }}>
           <AppText numberOfLines={1} style={{ color: theme.colors.inverseText, fontSize: 14, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
             {secondaryActionLabel}
           </AppText>
-        </Pressable>
+        </PressableScale>
       </View>
     </View>
   );
