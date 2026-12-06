@@ -171,7 +171,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
       <Animated.View
         pointerEvents="none"
         style={{
-          backgroundColor: 'rgba(24, 18, 14, 0.52)',
+          backgroundColor: theme.colors.overlay,
           bottom: 0,
           left: 0,
           opacity: backdropOpacity,
@@ -211,7 +211,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                       <AppIcon color={theme.colors.mutedText} name="pencil" size={20} />
                     </Pressable>
                     <Pressable hitSlop={8} onPress={() => editor.setConfirmDelete(true)}>
-                      <AppIcon color="#D26A5C" name="trash" size={20} />
+                      <AppIcon color={theme.colors.danger} name="trash" size={20} />
                     </Pressable>
                   </>
                 ) : null}
@@ -314,8 +314,8 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                   paddingHorizontal: spacing.md,
                   paddingVertical: spacing.sm,
                 }}>
-                <AppIcon color="#FFF" name="shirt" size={16} />
-                <AppText variant="eyebrow" style={{ color: '#FFF', letterSpacing: 1.4 }}>
+                <AppIcon color={theme.colors.inverseText} name="shirt" size={16} />
+                <AppText variant="eyebrow" style={{ color: theme.colors.inverseText, letterSpacing: 1.4 }}>
                   Build Around This
                 </AppText>
               </Pressable>
@@ -343,7 +343,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                   <PrimaryButton
                     label="Remove"
                     onPress={() => submit.handleDelete()}
-                    style={{ flex: 1, backgroundColor: '#C95F4A' }}
+                    style={{ flex: 1, backgroundColor: theme.colors.danger }}
                   />
                 </View>
               </View>

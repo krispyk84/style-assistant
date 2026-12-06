@@ -23,12 +23,15 @@ import type {
 
 // ── Score ring helpers ────────────────────────────────────────────────────────
 
+// Monochrome by design (see DESIGN.md) -- band strength is conveyed by ink
+// weight (darker = stronger), not hue. `danger` is reserved for destructive
+// actions/errors, not score tiers, so it's never used here.
 const BAND_COLOR: Record<string, string> = {
-  Exceptional: '#2D7D32',
-  Strong:      '#558B2F',
-  Solid:       '#A56A1F',   // accent
-  Developing:  '#C0772A',
-  'Needs Work': '#C95F4A',
+  Exceptional: staticTheme.colors.text,
+  Strong: staticTheme.colors.text,
+  Solid: staticTheme.colors.mutedText,
+  Developing: staticTheme.colors.mutedText,
+  'Needs Work': staticTheme.colors.subtleText,
 };
 
 function bandColor(band: string): string {
@@ -78,7 +81,7 @@ function ScoreRing({ score, size = 120 }: { score: number; size?: number }) {
 function DimensionBar({ label, score, maxScore = 100 }: { label: string; score: number; maxScore?: number }) {
   const { theme } = useTheme();
   const pct = Math.round((score / maxScore) * 100);
-  const fill = score >= 75 ? '#558B2F' : score >= 55 ? staticTheme.colors.accent : '#C0772A';
+  const fill = score >= 75 ? staticTheme.colors.text : score >= 55 ? staticTheme.colors.mutedText : staticTheme.colors.subtleText;
 
   return (
     <View style={{ gap: 6 }}>
@@ -140,7 +143,7 @@ function StrengthHighlight({ text }: { text: string }) {
   const { theme } = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
-      <AppIcon name="check-circle" color="#558B2F" size={13} />
+      <AppIcon name="check-circle" color={theme.colors.text} size={13} />
       <AppText style={{ flex: 1, fontSize: 13, lineHeight: 19, color: theme.colors.text }}>{text}</AppText>
     </View>
   );
@@ -221,7 +224,7 @@ function VersatilityCard({ data }: { data: VersatilityFunctionalityScore }) {
 // ── Trend Relevance Card ──────────────────────────────────────────────────────
 
 function TrendLabel({ label }: { label: TrendItemAnnotation['label'] }) {
-  const color = label === 'on-trend' ? '#558B2F' : label === 'dated' ? '#C95F4A' : '#9E8F85';
+  const color = label === 'on-trend' ? staticTheme.colors.text : label === 'dated' ? staticTheme.colors.subtleText : staticTheme.colors.mutedText;
   const text = label === 'on-trend' ? 'On-trend' : label === 'dated' ? 'Dated' : 'Neutral';
   return (
     <View
@@ -276,9 +279,9 @@ function TrendRelevanceCard({ data }: { data: TrendRelevanceScore }) {
       {/* Stats row */}
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         {[
-          { count: data.onTrendCount, label: 'On-trend', color: '#558B2F' },
-          { count: data.neutralCount, label: 'Neutral', color: '#9E8F85' },
-          { count: data.datedCount, label: 'Dated', color: '#C95F4A' },
+          { count: data.onTrendCount, label: 'On-trend', color: staticTheme.colors.text },
+          { count: data.neutralCount, label: 'Neutral', color: staticTheme.colors.mutedText },
+          { count: data.datedCount, label: 'Dated', color: staticTheme.colors.subtleText },
         ].map(({ count, label, color }) => (
           <View key={label} style={{ flex: 1, backgroundColor: theme.colors.subtleSurface, borderRadius: 12, padding: spacing.sm, alignItems: 'center', gap: 3 }}>
             <AppText style={{ fontFamily: staticTheme.fonts.sansMedium, fontSize: 18, color }}>{count}</AppText>

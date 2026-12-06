@@ -93,7 +93,7 @@ export function ClosetItemSheet({
       <Animated.View
         pointerEvents="none"
         style={{
-          backgroundColor: 'rgba(24, 18, 14, 0.52)',
+          backgroundColor: theme.colors.overlay,
           bottom: 0,
           left: 0,
           opacity: backdropOpacity,
@@ -219,7 +219,7 @@ export function ClosetItemSheet({
                 <View style={{ backgroundColor: theme.colors.border, borderRadius: 4, height: 6, overflow: 'hidden' }}>
                   <View
                     style={{
-                      backgroundColor: confidencePercent! >= 70 ? theme.colors.accent : confidencePercent! >= 40 ? '#C97B2A' : theme.colors.danger,
+                      backgroundColor: confidencePercent! >= 70 ? theme.colors.accent : confidencePercent! >= 40 ? theme.colors.mutedText : theme.colors.danger,
                       borderRadius: 4,
                       height: '100%',
                       width: `${confidencePercent}%`,

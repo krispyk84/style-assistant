@@ -66,7 +66,7 @@ export function ClosetAnalyzerModal({ hook }: ClosetAnalyzerModalProps) {
       <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} onPress={dismissAndClose}>
         <Animated.View
           pointerEvents="none"
-          style={{ flex: 1, backgroundColor: 'rgba(24, 18, 14, 0.52)', opacity: backdropOpacity }}
+          style={{ flex: 1, backgroundColor: theme.colors.overlay, opacity: backdropOpacity }}
         />
       </Pressable>
 

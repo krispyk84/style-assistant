@@ -82,7 +82,7 @@ export function MoreBottomSheet({ onClose, onSignOut }: MoreBottomSheetProps) {
       <Pressable style={{ flex: 1 }} onPress={() => dismiss()}>
         <Animated.View
           style={{
-            backgroundColor: 'rgba(24, 18, 14, 0.52)',
+            backgroundColor: theme.colors.overlay,
             bottom: 0,
             left: 0,
             opacity: backdropOpacity,

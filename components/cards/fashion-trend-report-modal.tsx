@@ -192,7 +192,7 @@ export function FashionTrendReportModal({
               paddingHorizontal: spacing.lg,
               paddingBottom: spacing.sm,
             }}>
-            <AppIcon color="#fff" name="close" size={28} />
+            <AppIcon color={theme.colors.inverseText} name="close" size={28} />
           </Pressable>
           {fullscreenItem && activeEntry ? (
             <>
@@ -206,7 +206,7 @@ export function FashionTrendReportModal({
                 />
               </View>
               <View style={{ alignItems: 'center', gap: spacing.md, paddingBottom: insets.bottom + spacing.lg, paddingHorizontal: spacing.lg }}>
-                <AppText style={{ color: '#fff', fontSize: 15, textAlign: 'center' }}>
+                <AppText style={{ color: theme.colors.inverseText, fontSize: 15, textAlign: 'center' }}>
                   {activeEntry.name}
                 </AppText>
                 <FullscreenFeedbackButtons feedback={fullscreenFeedback} onSetFeedback={handleFullscreenFeedback} />
@@ -229,7 +229,7 @@ function InfoModal({ visible, onClose }: { visible: boolean; onClose: () => void
         onPress={onClose}
         style={{
           alignItems: 'center',
-          backgroundColor: 'rgba(24, 18, 14, 0.5)',
+          backgroundColor: theme.colors.overlay,
           flex: 1,
           justifyContent: 'center',
           padding: spacing.lg,
@@ -411,12 +411,12 @@ function FullscreenFeedbackButtons({
         style={{
           alignItems: 'center',
           backgroundColor: feedback === 'up' ? 'rgba(255,255,255,0.16)' : 'transparent',
-          borderColor: feedback === 'up' ? '#fff' : 'rgba(255,255,255,0.4)',
+          borderColor: feedback === 'up' ? theme.colors.inverseText : 'rgba(255,255,255,0.4)',
           borderRadius: 999,
           borderWidth: 1,
           padding: spacing.sm,
         }}>
-        <AppIcon color="#fff" name="thumbs-up" size={20} />
+        <AppIcon color={theme.colors.inverseText} name="thumbs-up" size={20} />
       </Pressable>
       <Pressable
         hitSlop={10}
@@ -424,12 +424,12 @@ function FullscreenFeedbackButtons({
         style={{
           alignItems: 'center',
           backgroundColor: feedback === 'down' ? 'rgba(255,255,255,0.16)' : 'transparent',
-          borderColor: feedback === 'down' ? '#fff' : 'rgba(255,255,255,0.4)',
+          borderColor: feedback === 'down' ? theme.colors.inverseText : 'rgba(255,255,255,0.4)',
           borderRadius: 999,
           borderWidth: 1,
           padding: spacing.sm,
         }}>
-        <AppIcon color="#fff" name="thumbs-down" size={20} />
+        <AppIcon color={theme.colors.inverseText} name="thumbs-down" size={20} />
       </Pressable>
     </View>
   );

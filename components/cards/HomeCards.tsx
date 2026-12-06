@@ -69,7 +69,7 @@ export function GenerateFromClosetButton({
   return (
     <Pressable onPress={onPress} style={{ borderRadius: 24, overflow: 'hidden' }}>
       <View style={{ minHeight: 320 }}>
-        <View style={[StyleSheet.absoluteFillObject, { backgroundColor: '#2A1F14' }]} />
+        <View style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.colors.text }]} />
 
         {isResolved && currentImageUrl ? (
           <Image
@@ -80,7 +80,7 @@ export function GenerateFromClosetButton({
           />
         ) : null}
 
-        <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(18, 12, 6, 0.40)' }]} />
+        <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(0,0,0,0.42)' }]} />
 
         <View
           style={{
@@ -94,7 +94,7 @@ export function GenerateFromClosetButton({
             <AppText variant="eyebrow" style={{ color: 'rgba(255,255,255,0.7)', letterSpacing: 2 }}>
               From your wardrobe
             </AppText>
-            <AppText variant="hero" style={{ color: '#FFFFFF' }}>
+            <AppText variant="hero" style={{ color: inverseColor }}>
               Build From{'\n'}My Closet
             </AppText>
           </View>
@@ -134,7 +134,7 @@ export function HomePlaceholderHeroContent({ onPress, accentColor, inverseColor 
         <AppText variant="eyebrow" style={{ color: 'rgba(255,255,255,0.7)', letterSpacing: 2 }}>
           Nothing planned for today
         </AppText>
-        <AppText variant="hero" style={{ color: '#FFFFFF' }}>
+        <AppText variant="hero" style={{ color: inverseColor }}>
           Build Around{'\n'}a Piece
         </AppText>
       </View>
@@ -191,11 +191,11 @@ export function HomeOutfitHeroContent({
             paddingHorizontal: spacing.sm + 2,
             paddingVertical: 5,
           }}>
-          <AppText style={{ color: '#FFFFFF', fontSize: 12, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
+          <AppText style={{ color: theme.colors.inverseText, fontSize: 12, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
             {badgeLabel}
           </AppText>
         </View>
-        <AppText variant="display" numberOfLines={2} style={{ color: '#FFFFFF' }}>
+        <AppText variant="display" numberOfLines={2} style={{ color: theme.colors.inverseText }}>
           {title}
         </AppText>
         <AppText numberOfLines={2} style={{ color: 'rgba(255,255,255,0.82)', fontSize: 14, lineHeight: 19 }}>
@@ -205,7 +205,7 @@ export function HomeOutfitHeroContent({
       <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
         <Pressable
           onPress={onWearThis}
-          style={{ flex: 1, height: 48, borderRadius: 999, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+          style={{ flex: 1, height: 48, borderRadius: 999, backgroundColor: theme.colors.inverseText, alignItems: 'center', justifyContent: 'center' }}>
           <AppText style={{ color: theme.colors.text, fontSize: 15, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
             Wear this
           </AppText>
@@ -213,7 +213,7 @@ export function HomeOutfitHeroContent({
         <Pressable
           onPress={onSecondaryAction}
           style={{ flex: 1, height: 48, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)', alignItems: 'center', justifyContent: 'center' }}>
-          <AppText numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 14, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
+          <AppText numberOfLines={1} style={{ color: theme.colors.inverseText, fontSize: 14, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
             {secondaryActionLabel}
           </AppText>
         </Pressable>

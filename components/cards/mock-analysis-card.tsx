@@ -9,25 +9,27 @@ type MockAnalysisCardProps = {
   response: AnalysisResponse;
 };
 
+// Monochrome by design (see DESIGN.md) -- strength/fidelity is conveyed by
+// ink weight (darker = stronger), not hue.
 const STRENGTH_COLOR: Record<StrengthLabel, string> = {
-  Strong:   '#C5A46D',
-  Moderate: '#D8C39A',
-  Weak:     '#D26A5C',
+  Strong:   theme.colors.text,
+  Moderate: theme.colors.mutedText,
+  Weak:     theme.colors.subtleText,
 };
 
 const FIDELITY_COLOR: Record<FidelityLabel, string> = {
-  Close:    '#C5A46D',
-  Adjusted: '#D8C39A',
-  Different:'#D26A5C',
+  Close:    theme.colors.text,
+  Adjusted: theme.colors.mutedText,
+  Different:theme.colors.subtleText,
 };
 
 export function MockAnalysisCard({ title, response }: MockAnalysisCardProps) {
   const verdictColor =
     response.verdict === 'Works great'
-      ? '#C5A46D'
+      ? theme.colors.text
       : response.verdict === 'Works okay'
-        ? '#D8C39A'
-        : '#D26A5C';
+        ? theme.colors.mutedText
+        : theme.colors.subtleText;
 
   // ── new structured layout ────────────────────────────
   const hasNewCompatibility = response.itemMatch != null || response.outfitFit != null;

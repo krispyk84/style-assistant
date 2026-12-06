@@ -51,7 +51,7 @@ export function StylistChooserModal({ visible, subject, onClose }: StylistChoose
         onPress={handleClose}
         style={{
           alignItems: 'center',
-          backgroundColor: 'rgba(24, 18, 14, 0.5)',
+          backgroundColor: theme.colors.overlay,
           flex: 1,
           justifyContent: 'center',
           padding: spacing.lg,

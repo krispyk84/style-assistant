@@ -103,7 +103,7 @@ const config: ExpoConfig = {
         // a visible pop/flicker at that handoff instant.
         imageWidth: 220,
         resizeMode: 'contain',
-        backgroundColor: '#FAF6EF',
+        backgroundColor: '#FFFFFF',
       },
     ],
   ],
