@@ -41,8 +41,8 @@ export type ImmersiveViewerDetail = {
   matchFeedbackMap?: Record<string, 'up' | 'down' | null>;
   onMatchThumbsUp?: (suggestion: string, matchedItemId: string) => void;
   onMatchThumbsDown?: (suggestion: string, matchedItemId: string) => void;
-  /** Every piece is already guaranteed a real owned item (closet-only generation) — see PiecesGrid. */
-  hideOwnershipIndicators?: boolean;
+  /** Every piece is already a direct wardrobe reference (closet-only generation), not a fuzzy AI match — see PiecesGrid's isDirectWardrobeReference. */
+  isDirectWardrobeReference?: boolean;
 };
 
 export type ImmersiveViewerAction = {
@@ -160,7 +160,7 @@ export function ImmersiveViewerDetailSheet({ detail, actions, onClose }: Props) 
               matchFeedbackMap={detail.matchFeedbackMap}
               onMatchThumbsUp={detail.onMatchThumbsUp}
               onMatchThumbsDown={detail.onMatchThumbsDown}
-              hideOwnershipIndicators={detail.hideOwnershipIndicators}
+              isDirectWardrobeReference={detail.isDirectWardrobeReference}
             />
           ) : null}
 

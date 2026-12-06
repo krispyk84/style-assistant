@@ -183,7 +183,7 @@ export function LookResultCardView({
           matchFeedbackMap={matchFeedbackMap}
           onMatchThumbsUp={onMatchThumbsUp}
           onMatchThumbsDown={onMatchThumbsDown}
-          hideOwnershipIndicators={!!recommendation.closetItemIds?.length}
+          isDirectWardrobeReference={!!recommendation.closetItemIds?.length}
         />
 
         {recommendation.framework ? <OutfitFrameworkView framework={recommendation.framework} /> : null}

@@ -175,7 +175,7 @@ export function buildMatchedItemNameSet(
 
 /**
  * Converts a trip day's pieces into the same `LabeledPiece[]` shape look-result cards use,
- * so both flows can render through the shared `OutfitPieceListView`.
+ * so both flows can render through the shared `PiecesGrid` (components/outfit-anatomy/).
  */
 export function buildTripDayLabeledPieces(
   day: TripOutfitDay,

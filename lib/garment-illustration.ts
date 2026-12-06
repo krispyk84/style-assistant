@@ -1,0 +1,90 @@
+import type { ClosetItem } from '@/types/closet';
+import { extractGarmentGroup, getItemGarmentGroup } from './closet-match-scoring';
+
+// ── Monochromatic garment-category illustration resolution ──────────────────
+//
+// DESIGN.md's "The Anatomy of a Look" → "Closet-first garment imagery"
+// section. Resolves any outfit piece to one of a small, locally bundled set
+// of illustration keys (components/outfit-anatomy/GarmentCategoryIllustration.tsx)
+// — used only as a fallback when no real wardrobe photo/sketch exists for
+// that piece. Never triggers AI generation; this is pure, deterministic,
+// offline lookup.
+//
+// Reuses the closet-matching engine's own garment-group taxonomy
+// (lib/closet-match-scoring.ts's extractGarmentGroup/getItemGarmentGroup,
+// backed by lib/closet-match-taxonomy.ts) rather than inventing a second,
+// competing category system — a real ClosetItem's category and an AI
+// recommendation's free-text description both resolve through the exact
+// taxonomy closet-match.ts itself uses to decide what counts as a match.
+
+export const GARMENT_ILLUSTRATION_KEYS = [
+  'suit', 'blazer', 'vest', 'shirt', 'polo', 'tee', 'knitwear', 'cardigan', 'hoodie',
+  'jacket', 'coat', 'trousers', 'denim', 'shorts',
+  'sneakers', 'loafers', 'boots', 'formal_shoes', 'socks',
+  'belt', 'watch', 'bag', 'scarf', 'hat', 'sunglasses', 'tie', 'pocket-square',
+  'other',
+] as const;
+
+export type GarmentIllustrationKey = (typeof GARMENT_ILLUSTRATION_KEYS)[number];
+
+// Coarse last-resort mapping from a LabeledPiece's generic slot label (the
+// only signal left when neither a matched ClosetItem nor a recognizable
+// free-text keyword is available — e.g. an older look's bare "Top"/"Shoes"
+// row). Deliberately approximate; real category/text signals above always
+// take priority.
+const LABEL_FALLBACK: Record<string, GarmentIllustrationKey> = {
+  top: 'shirt',
+  bottom: 'trousers',
+  bottoms: 'trousers',
+  pants: 'trousers',
+  outerwear: 'jacket',
+  layer: 'jacket',
+  shoes: 'formal_shoes',
+  footwear: 'formal_shoes',
+  bag: 'bag',
+  accessory: 'other',
+};
+
+function resolveGroupToIllustrationKey(group: string | null): GarmentIllustrationKey | null {
+  if (!group) return null;
+  return (GARMENT_ILLUSTRATION_KEYS as readonly string[]).includes(group)
+    ? (group as GarmentIllustrationKey)
+    : null;
+}
+
+/**
+ * Resolves the monochromatic illustration key for a single outfit piece.
+ * Priority: the matched/owned ClosetItem's real category (most reliable,
+ * since it's the app's own stored taxonomy) > free-text keywords in the
+ * piece's own name/description (what the recommendation actually calls the
+ * garment) > the piece's coarse slot label > a generic fallback.
+ */
+export function resolveGarmentIllustrationKey(params: {
+  matchedClosetItem?: ClosetItem | null;
+  name?: string | null;
+  label?: string | null;
+}): GarmentIllustrationKey {
+  const { matchedClosetItem, name, label } = params;
+
+  if (matchedClosetItem) {
+    const fromItem = resolveGroupToIllustrationKey(getItemGarmentGroup(matchedClosetItem));
+    if (fromItem) return fromItem;
+  }
+
+  if (name) {
+    // Pocket squares share "tie"'s keyword bucket in the matching engine
+    // (both are checked-against-the-same-slot accessories there) — split
+    // back out here since they're visually distinct illustrations.
+    const normalized = name.toLowerCase();
+    if (normalized.includes('pocket square')) return 'pocket-square';
+    const fromName = resolveGroupToIllustrationKey(extractGarmentGroup(name));
+    if (fromName) return fromName;
+  }
+
+  if (label) {
+    const fromLabel = LABEL_FALLBACK[label.trim().toLowerCase()];
+    if (fromLabel) return fromLabel;
+  }
+
+  return 'other';
+}

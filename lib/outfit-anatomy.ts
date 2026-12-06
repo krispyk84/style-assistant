@@ -1,3 +1,4 @@
+import { resolveGarmentIllustrationKey, type GarmentIllustrationKey } from './garment-illustration';
 import type { LabeledPiece } from './outfit-piece-display';
 
 // ── The Anatomy of a Look — shared data shape ────────────────────────────────
@@ -15,16 +16,26 @@ export type AnatomyPiece = {
   key: string;
   /** Category/slot label, e.g. "Top", "Outerwear", "Starting Piece". */
   label: string;
-  /** Garment display name/description. */
+  /** The ORIGINAL AI recommendation's garment description — always preserved as-is, never overwritten by a matched item's own name. */
   name: string;
   /** Real wardrobe brand — only ever set from an actual matched ClosetItem, never inferred. */
   brand: string | null;
-  /** A real photo/sketch URL, or null (renders a restrained placeholder tile — never fabricated). */
+  /** A real photo/sketch URL, or null (renders `illustrationKey`'s monochrome fallback — never a fabricated or AI-generated picture). */
   imageUrl: string | null;
-  /** The anchor/starting piece of a "Style a piece" generation — never conflated with ownership. */
+  /** Locally bundled monochrome illustration category, always computed (used whenever `imageUrl` is null) — pure deterministic lookup, never AI. */
+  illustrationKey: GarmentIllustrationKey;
+  /** The anchor/starting piece of a "Style a piece" generation — a role, not an ownership claim: an anchor may or may not also be owned. */
   isAnchor: boolean;
-  /** True only when a real ClosetItem was matched — never inferred from name/visual similarity. */
+  /** True whenever a real ClosetItem was resolved — either a direct wardrobe reference or a closet-match — never inferred from name/visual similarity. */
   isOwned: boolean;
+  /**
+   * True only when this piece is a DIRECT wardrobe reference (a closet-only
+   * generation, where every piece already IS a specific owned item) rather
+   * than an AI suggestion that happened to fuzzy-match one. Drives the
+   * "In your closet" vs. "Best closet match" caption distinction — these
+   * are genuinely different claims and must not be worded identically.
+   */
+  isDirectReference: boolean;
   /** The matched ClosetItem's id, when owned — for navigating to its own existing detail sheet. */
   closetItemId: string | null;
   /** Dominant color name (OutfitPiece.metadata.color), resolved to a swatch via lib/outfit-color-swatch.ts. */
@@ -33,24 +44,48 @@ export type AnatomyPiece = {
 
 /**
  * Converts the pieces every outfit surface already resolves into the shape
- * `PiecesGrid` renders. `anchorImageUrl` is the one piece of information no
- * `LabeledPiece` carries today — the anchor's own uploaded photo
+ * `PiecesGrid` renders.
+ *
+ * `anchorImageUrl` is the one piece of information no `LabeledPiece` carries
+ * today — the anchor's own uploaded photo
  * (`CreateLookInput.uploadedAnchorImage.publicUrl`), passed in by callers
  * that have it (the Results screens); omitted elsewhere, where the anchor
- * tile falls back to the same restrained placeholder as any other
+ * tile falls back to the same monochrome illustration as any other
  * image-less piece rather than inventing one.
+ *
+ * `isDirectWardrobeReference` should be true only when every piece here is
+ * already a specific, known-owned wardrobe item by construction (a
+ * closet-only generation — `recommendation.closetItemIds?.length` truthy at
+ * the call site) rather than an AI suggestion that closet-matching later
+ * attached a candidate to. It changes nothing about which image is shown —
+ * only the caption wording ("In your closet" vs. "Best closet match"), since
+ * those are different claims about the same piece.
  */
-export function buildAnatomyPieces(pieces: LabeledPiece[], anchorImageUrl?: string | null): AnatomyPiece[] {
+export function buildAnatomyPieces(
+  pieces: LabeledPiece[],
+  anchorImageUrl?: string | null,
+  isDirectWardrobeReference = false,
+): AnatomyPiece[] {
   return pieces.map((piece, index) => {
     const item = piece.matchedClosetItem;
+    const imageUrl = piece.isAnchor
+      ? (anchorImageUrl ?? null)
+      : (item ? (item.sketchImageUrl ?? item.uploadedImageUrl ?? null) : null);
+
     return {
       key: `${piece.label}-${piece.value}-${index}`,
       label: piece.label,
       name: piece.value,
       brand: item?.brand || null,
-      imageUrl: piece.isAnchor ? (anchorImageUrl ?? null) : (item ? (item.sketchImageUrl ?? item.uploadedImageUrl ?? null) : null),
+      imageUrl,
+      illustrationKey: resolveGarmentIllustrationKey({
+        matchedClosetItem: item,
+        name: piece.value,
+        label: piece.label,
+      }),
       isAnchor: Boolean(piece.isAnchor),
       isOwned: Boolean(item),
+      isDirectReference: Boolean(item) && isDirectWardrobeReference,
       closetItemId: item?.id ?? null,
       colorName: piece.colorName,
     };

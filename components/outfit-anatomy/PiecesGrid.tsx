@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { View, type DimensionValue } from 'react-native';
 
 import { ClosetItemSheet } from '@/components/closet/closet-item-sheet';
-import { AppIcon } from '@/components/ui/app-icon';
+import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
@@ -29,8 +29,27 @@ export type PiecesGridProps = {
   /** Preserves the existing rematch flow (thumbs on a matched item) — omit for view-only contexts. */
   onMatchThumbsUp?: (suggestion: string, matchedItemId: string) => void;
   onMatchThumbsDown?: (suggestion: string, matchedItemId: string) => void;
-  /** Every piece is already guaranteed a real owned item (closet-only generation) — suppresses the section-level "From your wardrobe" statement, which would be redundant by construction. */
-  hideOwnershipIndicators?: boolean;
+  /**
+   * True when every piece here is already a specific, known-owned wardrobe
+   * item by construction (a closet-only generation), rather than an AI
+   * suggestion that closet-matching separately attached a candidate to.
+   * Changes each owned tile's caption from "Best closet match" to "In your
+   * closet" (see GarmentTile's provenanceCaption), and suppresses the
+   * section-level "From your wardrobe" statement, which would be redundant
+   * once every tile already says so individually.
+   */
+  isDirectWardrobeReference?: boolean;
+  /**
+   * Overrides the default tap behavior (open that piece's own detail sheet)
+   * with a caller-driven selection — e.g. Tier Detail's "Check recommended
+   * pieces," where tapping any piece (anchor included) navigates into the
+   * check-piece/selfie flow for that specific item rather than opening its
+   * match preview. Mirrors `OutfitPieceListView`'s own `display="card"` /
+   * `onPieceSelect` contract, applied to the grid instead of a row list.
+   */
+  onPieceSelect?: (piece: AnatomyPiece) => void;
+  /** A small corner badge shown on every tile when `onPieceSelect` is set (e.g. "camera") — see GarmentTile. */
+  trailingIcon?: AppIconName;
 };
 
 export function PiecesGrid({
@@ -40,14 +59,19 @@ export function PiecesGrid({
   matchFeedbackMap,
   onMatchThumbsUp,
   onMatchThumbsDown,
-  hideOwnershipIndicators = false,
+  isDirectWardrobeReference = false,
+  onPieceSelect,
+  trailingIcon,
 }: PiecesGridProps) {
   const { theme } = useTheme();
   const [selectedOwned, setSelectedOwned] = useState<{ suggestion: string; confidencePercent: number } | null>(null);
   const [selectedSuggested, setSelectedSuggested] = useState<AnatomyPiece | null>(null);
 
-  const anatomyPieces = useMemo(() => buildAnatomyPieces(pieces, anchorImageUrl), [pieces, anchorImageUrl]);
-  const entirelyOwned = !hideOwnershipIndicators && isEntirelyOwned(anatomyPieces);
+  const anatomyPieces = useMemo(
+    () => buildAnatomyPieces(pieces, anchorImageUrl, isDirectWardrobeReference),
+    [pieces, anchorImageUrl, isDirectWardrobeReference],
+  );
+  const entirelyOwned = !isDirectWardrobeReference && isEntirelyOwned(anatomyPieces);
   // 3 columns reads better once there are enough pieces that 2 columns would
   // make the section unusually tall (e.g. a layered winter outfit with
   // several accessories) — still generous enough for full garment visibility.
@@ -62,11 +86,19 @@ export function PiecesGrid({
     : null;
   const isRematching = selectedOwned ? regeneratingMatches?.has(selectedOwned.suggestion) ?? false : false;
 
+  function openMatchPreview(piece: AnatomyPiece) {
+    const original = pieces.find((p) => p.value === piece.name);
+    setSelectedOwned({ suggestion: piece.name, confidencePercent: original?.confidencePercent ?? 0 });
+  }
+
   function handleTilePress(piece: AnatomyPiece) {
+    if (onPieceSelect) {
+      onPieceSelect(piece);
+      return;
+    }
     if (piece.isAnchor) return;
     if (piece.isOwned) {
-      const original = pieces.find((p) => p.value === piece.name);
-      setSelectedOwned({ suggestion: piece.name, confidencePercent: original?.confidencePercent ?? 0 });
+      openMatchPreview(piece);
     } else {
       setSelectedSuggested(piece);
     }
@@ -91,7 +123,12 @@ export function PiecesGrid({
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }}>
         {anatomyPieces.map((piece) => (
           <View key={piece.key} style={{ flexBasis: tileBasis, flexGrow: 0 }}>
-            <GarmentTile piece={piece} onPress={piece.isAnchor ? undefined : handleTilePress} />
+            <GarmentTile
+              piece={piece}
+              onPress={piece.isAnchor && !onPieceSelect ? undefined : handleTilePress}
+              onViewMatch={piece.isOwned ? openMatchPreview : undefined}
+              trailingIcon={onPieceSelect ? trailingIcon : undefined}
+            />
           </View>
         ))}
       </View>

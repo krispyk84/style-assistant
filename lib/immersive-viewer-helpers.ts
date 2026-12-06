@@ -26,7 +26,7 @@ export function buildViewerDetailFromRecommendation(
     matchFeedbackMap?: Record<string, 'up' | 'down' | null>;
     onMatchThumbsUp?: (suggestion: string, matchedItemId: string) => void;
     onMatchThumbsDown?: (suggestion: string, matchedItemId: string) => void;
-    hideOwnershipIndicators?: boolean;
+    isDirectWardrobeReference?: boolean;
   },
 ): ImmersiveViewerDetail {
   return {

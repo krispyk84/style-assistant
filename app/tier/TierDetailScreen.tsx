@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 import { FragranceRecommendationCard } from '@/components/cards/FragranceRecommendationCard';
 import { LookTierDetailCard } from '@/components/cards/look-tier-detail-card';
 import { OutfitFrameworkView } from '@/components/cards/OutfitFrameworkView';
-import { OutfitPieceListView } from '@/components/cards/OutfitPieceListView';
+import { PiecesGrid } from '@/components/outfit-anatomy/PiecesGrid';
 import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser-modal';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
@@ -157,9 +157,8 @@ export function TierDetailScreen() {
             Compare the pieces you own against this exact recommendation. You can check any items you want before moving to the selfie review.
           </AppText>
 
-          <OutfitPieceListView
+          <PiecesGrid
             pieces={piecesToCheck}
-            display="card"
             regeneratingMatches={regeneratingMatches}
             matchFeedbackMap={matchFeedbackMap}
             onMatchThumbsUp={(suggestion, matchedItemId) => {
@@ -170,9 +169,9 @@ export function TierDetailScreen() {
               trackClosetMatchThumbDown({ tier: tierSlug });
               handleMatchThumbsDown(tierSlug, suggestion, matchedItemId, liveRecommendation.title);
             }}
-            onPieceSelect={(piece) => handleCheckPiece(piece.value)}
+            onPieceSelect={(piece) => handleCheckPiece(piece.name)}
             trailingIcon="camera"
-            hideOwnershipIndicators={!!liveRecommendation.closetItemIds?.length}
+            isDirectWardrobeReference={!!liveRecommendation.closetItemIds?.length}
           />
         </View>
 
