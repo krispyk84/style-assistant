@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { Image } from 'expo-image';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -14,8 +14,9 @@ import Animated, {
 
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { motion } from '@/constants/theme';
+import { computeDisplayBoxRect } from '@/lib/immersive-viewer-layout';
 
-// ── Immersive Outfit Viewer's per-look gesture surface ──────────────────────
+// ── Immersive Outfit Viewer's per-look gesture + display surface ───────────
 //
 // One instance of this per page in the horizontal paging ScrollView
 // (components/ui/immersive-outfit-viewer.tsx). DESIGN.md's "Immersive
@@ -26,6 +27,22 @@ import { motion } from '@/constants/theme';
 // here -- this component only claims vertical drags (see panGesture's
 // activeOffsetY/failOffsetX below) so the two never fight over the same
 // gesture.
+//
+// Three nested layers, outer to inner:
+//   1. The full-page hit area (fullWidth x fullHeight) -- the gesture
+//      surface and the flat canvas-color fill. Never resizes.
+//   2. The "display box" -- shrinks to sit between the header/footer when
+//      chrome is visible, grows to fill layer 1 when chrome is hidden,
+//      driven entirely by the shared `chromeProgress` value (0 = chrome
+//      hidden/fullscreen, 1 = chrome visible/canvas-constrained) so it
+//      animates in lockstep with the chrome fade with zero JS-thread work.
+//   3. The gesture-transform layer -- pinch/pan/double-tap scale and
+//      translate, composed multiplicatively on top of layer 2, completely
+//      independent of it -- toggling chrome never touches these shared
+//      values, so zoom/pan state is naturally preserved, never reset.
+// No ambient blur/gradient layer -- a single flat canvas color only (see
+// DESIGN.md's "Immersive Outfit Viewer" section: "no decorative gradients,
+// no unnecessary blur effects").
 
 const MAX_SCALE = 4;
 const DOUBLE_TAP_SCALE = 2.5;
@@ -65,6 +82,14 @@ type ZoomableImageProps = {
   onSwipeDown?: () => void;
   canvasColor: string;
   reduceMotionEnabled: boolean;
+  /** The full page (gesture-surface) dimensions -- the viewer's measured window size, stable regardless of chrome visibility. */
+  fullWidth: number;
+  fullHeight: number;
+  /** Measured header/footer heights (0 once a real measurement lands) -- the "display box" sits inset by these amounts when chrome is visible (chromeProgress -> 1) and ignores them when hidden (chromeProgress -> 0). */
+  canvasTop: number;
+  canvasBottomInset: number;
+  /** Shared across every page by the parent -- 1 = chrome visible (canvas-constrained), 0 = chrome hidden (fullscreen). Drives the display box's size/position on the UI thread, in lockstep with the chrome opacity fade. */
+  chromeProgress: SharedValue<number>;
   /** Accessible alternative to the horizontal swipe-between-looks gesture (DESIGN.md: "Provide accessible alternatives to all important gesture-based actions") -- omit either to hide that action at a list boundary. */
   onAccessibilityNext?: () => void;
   onAccessibilityPrevious?: () => void;
@@ -80,10 +105,16 @@ export function ZoomableImage({
   onSwipeDown,
   canvasColor,
   reduceMotionEnabled,
+  fullWidth,
+  fullHeight,
+  canvasTop,
+  canvasBottomInset,
+  chromeProgress,
   onAccessibilityNext,
   onAccessibilityPrevious,
 }: ZoomableImageProps) {
-  const { width, height } = useWindowDimensions();
+  const width = fullWidth;
+  const height = fullHeight;
   const [isLoading, setIsLoading] = useState(true);
   const [isZoomed, setIsZoomed] = useState(false);
 
@@ -102,9 +133,20 @@ export function ZoomableImage({
     [],
   );
 
+  // Deliberately NOT depending on `onZoomChange` -- the parent passes a new
+  // inline closure every render (`onZoomChange={(zoomed) =>
+  // setPageZoomed(index, zoomed)}`), and `setPageZoomed`'s Set-rebuilding
+  // updater always returns a new Set reference even when its contents are
+  // unchanged, which always triggers a re-render -- so including it here
+  // reran this effect on every single render, which called setPageZoomed
+  // again, forever (a real "Maximum update depth exceeded" crash, caught
+  // via on-device/simulator testing, not a hypothetical). Only `isZoomed`
+  // actually changing should notify the parent; the effect always closes
+  // over the current render's onZoomChange regardless of the dep array.
   useEffect(() => {
     onZoomChange?.(isZoomed);
-  }, [isZoomed, onZoomChange]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isZoomed]);
 
   // Returning from a different look resets zoom -- matching Apple Photos,
   // each look is examined fresh rather than remembering a stray zoom level.
@@ -233,13 +275,33 @@ export function ZoomableImage({
     [pinchGesture, panGesture, doubleTapGesture, singleTapGesture],
   );
 
-  const animatedStyle = useAnimatedStyle(() => ({
+  // Layer 3 -- the user's own pinch/pan/double-tap transform. Untouched by
+  // chrome visibility.
+  const gestureAnimatedStyle = useAnimatedStyle(() => ({
     transform: [
       { translateX: translateX.value },
       { translateY: translateY.value },
       { scale: scale.value },
     ],
   }));
+
+  // Layer 2 -- the "display box": interpolates between the chrome-visible
+  // (canvas-constrained) and chrome-hidden (fullscreen) rects as
+  // `chromeProgress` animates, entirely on the UI thread. Width never
+  // changes (header/footer are full-width rows, not side rails) -- only
+  // top/height move, matching DESIGN.md's "Mode B... occupy the maximum
+  // appropriate available canvas" without remounting or reloading the
+  // image (the same <Image> stays mounted throughout; only its box resizes).
+  const displayBoxAnimatedStyle = useAnimatedStyle(() => {
+    const rect = computeDisplayBoxRect({
+      chromeProgress: chromeProgress.value,
+      fullWidth,
+      fullHeight,
+      canvasTop,
+      canvasBottomInset,
+    });
+    return { position: 'absolute' as const, ...rect };
+  });
 
   // Accessible alternative to the pinch/double-tap zoom gesture (DESIGN.md:
   // "Provide accessible alternatives to all important gesture-based
@@ -279,35 +341,17 @@ export function ZoomableImage({
         accessibilityRole="image"
         accessibilityActions={accessibilityActions}
         onAccessibilityAction={handleAccessibilityAction}
-        style={[StyleSheet.absoluteFill, { backgroundColor: canvasColor, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }]}>
-        {/* Ambient background -- a heavily blurred, full-bleed echo of the
-            same illustration, filling the canvas completely behind it. The
-            foreground below is still an untouched, uncropped `contain` fit
-            (the full subject, head to shoe soles, is never cropped) -- this
-            layer only softens the plain canvas bands a narrower/taller
-            image leaves above and below it on a typical phone's taller
-            aspect ratio, so the transition from "real illustration" to
-            "empty canvas" reads as one continuous, seamless surface (the
-            brief's own "match the surrounding canvas to the illustration
-            background... creating a seamless visual presentation") instead
-            of a hard edge that reads as the image stopping short. Static
-            and non-interactive -- it never zooms/pans with the gesture
-            surface above it. */}
-        <Image
-          source={{ uri }}
-          contentFit="cover"
-          blurRadius={60}
-          style={[StyleSheet.absoluteFill, { opacity: 0.5 }]}
-          pointerEvents="none"
-        />
-        <Animated.View style={[{ width, height }, animatedStyle]}>
-          <Image
-            source={{ uri }}
-            contentFit="contain"
-            style={StyleSheet.absoluteFill}
-            transition={200}
-            onLoadEnd={() => setIsLoading(false)}
-          />
+        style={[{ width: fullWidth, height: fullHeight, backgroundColor: canvasColor, overflow: 'hidden' }]}>
+        <Animated.View style={displayBoxAnimatedStyle}>
+          <Animated.View style={[StyleSheet.absoluteFill, gestureAnimatedStyle]}>
+            <Image
+              source={{ uri }}
+              contentFit="contain"
+              style={StyleSheet.absoluteFill}
+              transition={200}
+              onLoadEnd={() => setIsLoading(false)}
+            />
+          </Animated.View>
         </Animated.View>
         {isLoading ? (
           <Animated.View style={StyleSheet.absoluteFill} pointerEvents="none">

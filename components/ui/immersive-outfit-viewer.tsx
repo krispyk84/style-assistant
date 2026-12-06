@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
+  LayoutChangeEvent,
   Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -12,6 +13,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSharedValue, withTiming } from 'react-native-reanimated';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
@@ -24,6 +27,7 @@ import { useReduceMotionEnabled, ZoomableImage } from '@/components/ui/zoomable-
 import { motion, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { hapticSwipeDiscard, hapticSwipeLike } from '@/lib/haptics';
+import { estimateFooterHeightFallback, estimateHeaderHeightFallback } from '@/lib/immersive-viewer-layout';
 
 // ── Vesture's Immersive Outfit Viewer ────────────────────────────────────────
 //
@@ -31,16 +35,47 @@ import { hapticSwipeDiscard, hapticSwipeLike } from '@/lib/haptics';
 // component, opened via contexts/immersive-viewer-context.tsx's
 // useImmersiveViewer() hook from anywhere a complete outfit illustration is
 // shown (Home, Looks/Lookbook, Week, Travel Planner, Results/tier detail).
+//
+// SAFE AREA: this is presented through React Native's core `Modal`, which
+// on iOS creates its OWN native window/root -- a SEPARATE native surface
+// from the one the app's outer (expo-router-provided) SafeAreaProvider
+// measures. useSafeAreaInsets() called from a component that is merely a
+// REACT descendant of that outer provider, but mounted inside this Modal,
+// is a documented react-native-safe-area-context gotcha: the insets value
+// it returns cannot be trusted to reflect THIS presentation context. The
+// fix (per that library's own guidance for exactly this scenario) is a
+// SECOND, nested <SafeAreaProvider> mounted INSIDE the Modal's own content
+// -- not a blind guess, and not a reason to avoid the hook. `ImmersiveOutfitViewer`
+// below renders only the Modal + that nested provider; `ImmersiveOutfitViewerBody`
+// is the actual content, a child of that nested provider, so its own
+// useSafeAreaInsets() call reads real insets for this exact native surface.
+// No other `<SafeAreaView>`/manual-inset combination is introduced anywhere
+// else in this component -- each inset value is read and applied exactly
+// once (top padding on the header, bottom padding on the footer), so there
+// is no double-counted inset.
+//
+// LAYOUT: three regions -- a header pinned to the safe-area top, a footer
+// pinned to the safe-area bottom, and the illustration's own "display box"
+// sized to sit between them (see zoomable-image.tsx's header comment for
+// why that box is implemented as an animated absolute rect rather than a
+// literal flex column -- it needs to resize in lockstep with the chrome
+// fade on the UI thread, which a flex re-layout can't drive as reliably).
+// Header/footer heights are MEASURED via onLayout, never assumed/hardcoded.
+//
+// NO blurred/gradient background: a single flat `viewerCanvas` fill behind
+// the illustration (see constants/theme.ts's comment for why that color is
+// fixed regardless of the surrounding app's light/dark mode) -- removed
+// entirely per design direction; some aspect ratios legitimately leave
+// visible canvas above/below the artwork, which is accepted, not disguised.
+//
 // Entrance/exit is a coordinated fade+scale crossfade (core Animated, same
 // family as every other sheet in the app) rather than a literal measured-
 // rect shared-element morph -- per the brief's own explicit fallback
-// ("reliability and fluidity take precedence over animation complexity"),
-// matching the precedent already set for Home's carousel/navigation work.
+// ("reliability and fluidity take precedence over animation complexity").
 // Pinch/pan/double-tap/single-tap live in ZoomableImage (Reanimated +
-// react-native-gesture-handler, the first real use of either in this
-// gesture-driven way, both already installed deps); horizontal swipe
-// between looks is the ScrollView's native paging, deliberately NOT a
-// hand-rolled gesture, so it never fights ZoomableImage's own vertical pan.
+// react-native-gesture-handler); horizontal swipe between looks is the
+// ScrollView's native paging, deliberately NOT a hand-rolled gesture, so it
+// never fights ZoomableImage's own vertical pan.
 
 export type ImmersiveViewerLook = {
   /** Stable key -- a requestId, tier slug, day key, etc. */
@@ -63,7 +98,19 @@ type Props = {
   onIndexChange?: (index: number) => void;
 };
 
-function CircleButton({
+// Fixed regardless of the surrounding app's light/dark mode -- the chrome
+// sits on the viewer's own always-near-white canvas (viewerCanvas), not on
+// the app's normal background, so its contrast reference is the canvas,
+// not the app theme. Matches lightTheme's text/mutedText values exactly.
+const CHROME_INK = '#1C1C1E';
+const CHROME_MUTED = '#6E6E73';
+
+// 44x44 accessible touch target with a restrained ~22pt visible icon and NO
+// filled circular background -- DESIGN.md: "do not confuse a large touch
+// target with a requirement for a large visible circular container."
+// Legible by construction since chrome only ever sits over the flat canvas
+// in its resting (chrome-visible) position, never over the artwork itself.
+function ChromeButton({
   icon,
   onPress,
   accessibilityLabel,
@@ -78,35 +125,68 @@ function CircleButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      hitSlop={8}
       onPress={onPress}
-      style={{
-        alignItems: 'center',
-        backgroundColor: 'rgba(0,0,0,0.38)',
-        borderRadius: 999,
-        height: 36,
-        justifyContent: 'center',
-        width: 36,
-      }}>
-      <AppIcon name={icon} color="#FFFFFF" size={16} strokeWidth={filled ? 0 : 1.4} />
+      style={{ alignItems: 'center', height: 44, justifyContent: 'center', width: 44 }}>
+      <AppIcon name={icon} color={CHROME_INK} size={22} strokeWidth={filled ? 0 : 1.3} />
     </Pressable>
   );
 }
 
-export function ImmersiveOutfitViewer({ looks, initialIndex, onClose, onIndexChange }: Props) {
+export function ImmersiveOutfitViewer(props: Props) {
+  const reduceMotionEnabled = useReduceMotionEnabled();
+
+  return (
+    // onRequestClose is a hardware-back-button/escape-gesture concern (iOS
+    // doesn't route a dismiss gesture through this Modal); it calls onClose
+    // directly rather than threading the Body's own animated handleClose
+    // out through a ref purely for an Android-only, not-currently-deployed
+    // affordance.
+    <Modal visible transparent animationType="none" onRequestClose={props.onClose}>
+      {/* See header comment -- a Modal needs its own nested SafeAreaProvider
+          for useSafeAreaInsets() to read real insets inside it. */}
+      <SafeAreaProvider>
+        {/* RN's Modal renders into its own native host -- react-native-gesture-handler
+            needs its own root INSIDE that host; the app's outer root doesn't cover it. */}
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <ImmersiveOutfitViewerBody {...props} reduceMotionEnabled={reduceMotionEnabled} />
+        </GestureHandlerRootView>
+      </SafeAreaProvider>
+    </Modal>
+  );
+}
+
+function ImmersiveOutfitViewerBody({
+  looks,
+  initialIndex,
+  onClose,
+  onIndexChange,
+  reduceMotionEnabled,
+}: Props & { reduceMotionEnabled: boolean }) {
   const { theme } = useTheme();
   const { width, height } = useWindowDimensions();
-  const reduceMotionEnabled = useReduceMotionEnabled();
+  const insets = useSafeAreaInsets();
 
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [chromeVisible, setChromeVisible] = useState(true);
   const [detailVisible, setDetailVisible] = useState(false);
   const [zoomedPages, setZoomedPages] = useState<Set<number>>(new Set());
 
+  // Measured, not assumed -- a sensible estimate (insets + the known
+  // touch-target/typography sizes below) is used only for the first frame,
+  // before onLayout reports the real number, so there's no 0-height flash.
+  const [headerHeight, setHeaderHeight] = useState(() => estimateHeaderHeightFallback(insets.top));
+  const [footerHeight, setFooterHeight] = useState(() => estimateFooterHeightFallback(insets.bottom));
+
   const scrollRef = useRef<ScrollView>(null);
   const modalOpacity = useRef(new Animated.Value(0)).current;
   const modalScale = useRef(new Animated.Value(reduceMotionEnabled ? 1 : 0.94)).current;
   const chromeOpacity = useRef(new Animated.Value(1)).current;
+  // Shared with every ZoomableImage page -- 1 = chrome visible (display box
+  // inset by header/footer), 0 = chrome hidden (display box fills the full
+  // page). Toggling chrome animates this and chromeOpacity together so the
+  // illustration's resize and the chrome's fade read as one coordinated
+  // transition, never two independent ones.
+  const chromeProgress = useSharedValue(1);
 
   const currentLook = looks[currentIndex];
   const isAnyZoomed = zoomedPages.size > 0;
@@ -144,7 +224,9 @@ export function ImmersiveOutfitViewer({ looks, initialIndex, onClose, onIndexCha
     if (detailVisible) return; // the sheet owns chrome visibility while open
     setChromeVisible((visible) => {
       const next = !visible;
-      Animated.timing(chromeOpacity, { toValue: next ? 1 : 0, duration: motion.duration.small, useNativeDriver: true }).start();
+      const duration = reduceMotionEnabled ? 0 : motion.duration.crossfade;
+      Animated.timing(chromeOpacity, { toValue: next ? 1 : 0, duration, useNativeDriver: true }).start();
+      chromeProgress.value = withTiming(next ? 1 : 0, { duration });
       return next;
     });
   }
@@ -180,111 +262,154 @@ export function ImmersiveOutfitViewer({ looks, initialIndex, onClose, onIndexCha
     });
   }
 
+  function handleHeaderLayout(e: LayoutChangeEvent) {
+    const measured = e.nativeEvent.layout.height;
+    if (measured > 0 && Math.abs(measured - headerHeight) > 0.5) setHeaderHeight(measured);
+  }
+
+  function handleFooterLayout(e: LayoutChangeEvent) {
+    const measured = e.nativeEvent.layout.height;
+    if (measured > 0 && Math.abs(measured - footerHeight) > 0.5) setFooterHeight(measured);
+  }
+
   if (!currentLook) return null;
 
   const positionLabel = looks.length > 1
     ? `${String(currentIndex + 1).padStart(2, '0')} / ${String(looks.length).padStart(2, '0')}`
     : null;
+  const hasDetailOrActions = Boolean(currentLook.detail || currentLook.actions?.length);
+  const footerTitle = currentLook.detail?.title;
+  const footerSubtitle = currentLook.detail?.subtitle;
 
   return (
-    <Modal
-      visible
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={handleClose}>
-      {/* RN's Modal renders into its own native host -- react-native-gesture-handler
-          needs its own root INSIDE that host; the app's outer root doesn't cover it. */}
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <Animated.View
-          style={[
-            StyleSheet.absoluteFill,
-            { backgroundColor: theme.colors.viewerCanvas, opacity: modalOpacity, transform: [{ scale: modalScale }] },
-          ]}>
-          <ScrollView
-            ref={scrollRef}
-            horizontal
-            pagingEnabled
-            scrollEnabled={!isAnyZoomed}
-            showsHorizontalScrollIndicator={false}
-            onMomentumScrollEnd={handleMomentumScrollEnd}
-            contentOffset={{ x: initialIndex * width, y: 0 }}
-            style={StyleSheet.absoluteFill}>
-            {looks.map((look, index) => (
-              <View key={look.id} style={{ width, height }}>
-                <ZoomableImage
-                  uri={look.imageUrl}
-                  accessibilityLabel={look.accessibilityLabel ?? look.detail?.title ?? 'Outfit illustration'}
-                  active={index === currentIndex}
-                  canvasColor={theme.colors.viewerCanvas}
-                  reduceMotionEnabled={reduceMotionEnabled}
-                  onZoomChange={(zoomed) => setPageZoomed(index, zoomed)}
-                  onSingleTap={toggleChrome}
-                  onSwipeUp={() => setDetailVisible(true)}
-                  onSwipeDown={handleClose}
-                  onAccessibilityNext={index < looks.length - 1 ? () => goToIndex(index + 1) : undefined}
-                  onAccessibilityPrevious={index > 0 ? () => goToIndex(index - 1) : undefined}
-                />
-              </View>
-            ))}
-          </ScrollView>
+    <Animated.View
+      style={[
+        StyleSheet.absoluteFill,
+        { backgroundColor: theme.colors.viewerCanvas, opacity: modalOpacity, transform: [{ scale: modalScale }] },
+      ]}>
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        pagingEnabled
+        scrollEnabled={!isAnyZoomed}
+        showsHorizontalScrollIndicator={false}
+        onMomentumScrollEnd={handleMomentumScrollEnd}
+        contentOffset={{ x: initialIndex * width, y: 0 }}
+        style={StyleSheet.absoluteFill}>
+        {looks.map((look, index) => (
+          <ZoomableImage
+            key={look.id}
+            uri={look.imageUrl}
+            accessibilityLabel={look.accessibilityLabel ?? look.detail?.title ?? 'Outfit illustration'}
+            active={index === currentIndex}
+            canvasColor={theme.colors.viewerCanvas}
+            reduceMotionEnabled={reduceMotionEnabled}
+            fullWidth={width}
+            fullHeight={height}
+            canvasTop={headerHeight}
+            canvasBottomInset={footerHeight}
+            chromeProgress={chromeProgress}
+            onZoomChange={(zoomed) => setPageZoomed(index, zoomed)}
+            onSingleTap={toggleChrome}
+            onSwipeUp={() => setDetailVisible(true)}
+            onSwipeDown={handleClose}
+            onAccessibilityNext={index < looks.length - 1 ? () => goToIndex(index + 1) : undefined}
+            onAccessibilityPrevious={index > 0 ? () => goToIndex(index - 1) : undefined}
+          />
+        ))}
+      </ScrollView>
 
-          <Animated.View
-            pointerEvents={chromeVisible ? 'box-none' : 'none'}
-            style={[StyleSheet.absoluteFill, { opacity: chromeOpacity }]}>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                paddingHorizontal: spacing.md,
-                paddingTop: spacing.xl,
-              }}>
-              <CircleButton icon="close" accessibilityLabel="Close" onPress={handleClose} />
-              {positionLabel ? (
-                <View
-                  accessibilityLabel={`Look ${currentIndex + 1} of ${looks.length}`}
-                  style={{ backgroundColor: 'rgba(0,0,0,0.38)', borderRadius: 999, paddingHorizontal: spacing.sm, paddingVertical: 4 }}>
-                  <AppText style={{ color: '#FFFFFF', fontSize: 12 }}>{positionLabel}</AppText>
-                </View>
-              ) : (
-                <View />
-              )}
-              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                {currentLook.onToggleFavourite ? (
-                  <CircleButton
-                    icon={currentLook.isFavourite ? 'bookmark-filled' : 'bookmark'}
-                    filled={currentLook.isFavourite}
-                    accessibilityLabel={currentLook.isFavourite ? 'Remove from favourites' : 'Add to favourites'}
-                    onPress={currentLook.onToggleFavourite}
-                  />
-                ) : null}
-                {currentLook.detail || currentLook.actions?.length ? (
-                  <CircleButton icon="more-horizontal" accessibilityLabel="More" onPress={() => setDetailVisible(true)} />
-                ) : null}
-              </View>
-            </View>
-
-            {currentLook.detail || currentLook.actions?.length ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Show outfit details and actions"
-                onPress={() => setDetailVisible(true)}
-                style={{ position: 'absolute', bottom: spacing.xl, left: 0, right: 0, alignItems: 'center', paddingVertical: spacing.sm }}>
-                <View style={{ backgroundColor: 'rgba(0,0,0,0.3)', borderRadius: 999, height: 4, width: 36 }} />
-              </Pressable>
-            ) : null}
-          </Animated.View>
-
-          {detailVisible ? (
-            <ImmersiveViewerDetailSheet
-              detail={currentLook.detail}
-              actions={currentLook.actions}
-              onClose={() => setDetailVisible(false)}
+      {/* A. Top controls -- pinned to the real safe-area top inset, never a
+          hardcoded status-bar height or a percentage of screen height. */}
+      <Animated.View
+        onLayout={handleHeaderLayout}
+        pointerEvents={chromeVisible ? 'box-none' : 'none'}
+        style={[
+          { position: 'absolute', top: 0, left: 0, right: 0 },
+          {
+            opacity: chromeOpacity,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingHorizontal: spacing.sm,
+            paddingTop: insets.top + 8,
+            paddingBottom: spacing.xs,
+          },
+        ]}>
+        <ChromeButton icon="close" accessibilityLabel="Close" onPress={handleClose} />
+        {positionLabel ? (
+          <View accessible accessibilityLabel={`Look ${currentIndex + 1} of ${looks.length}`}>
+            <AppText style={{ color: CHROME_INK, fontSize: 12 }}>{positionLabel}</AppText>
+          </View>
+        ) : (
+          <View />
+        )}
+        <View style={{ flexDirection: 'row' }}>
+          {currentLook.onToggleFavourite ? (
+            <ChromeButton
+              icon={currentLook.isFavourite ? 'bookmark-filled' : 'bookmark'}
+              filled={currentLook.isFavourite}
+              accessibilityLabel={currentLook.isFavourite ? 'Remove from favourites' : 'Add to favourites'}
+              onPress={currentLook.onToggleFavourite}
             />
           ) : null}
+          {hasDetailOrActions ? (
+            <ChromeButton icon="more-horizontal" accessibilityLabel="More" onPress={() => setDetailVisible(true)} />
+          ) : null}
+        </View>
+      </Animated.View>
+
+      {/* C. Bottom controls -- a restrained footer, pinned above the real
+          safe-area bottom inset (home indicator). Only rendered when there
+          is real information or an action to show -- never a meaningless
+          empty affordance. */}
+      {hasDetailOrActions ? (
+        <Animated.View
+          onLayout={handleFooterLayout}
+          pointerEvents={chromeVisible ? 'box-none' : 'none'}
+          style={[
+            { position: 'absolute', bottom: 0, left: 0, right: 0 },
+            { opacity: chromeOpacity, paddingBottom: insets.bottom + spacing.sm },
+          ]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Show outfit details and actions"
+            onPress={() => setDetailVisible(true)}
+            style={{
+              alignItems: 'center',
+              flexDirection: 'row',
+              gap: spacing.md,
+              justifyContent: 'space-between',
+              paddingHorizontal: spacing.lg,
+              paddingTop: spacing.sm,
+            }}>
+            <View style={{ flex: 1, gap: 1 }}>
+              {footerTitle ? (
+                <AppText numberOfLines={1} style={{ color: CHROME_INK, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 15 }}>
+                  {footerTitle}
+                </AppText>
+              ) : null}
+              {footerSubtitle ? (
+                <AppText numberOfLines={1} style={{ color: CHROME_MUTED, fontSize: 12 }}>
+                  {footerSubtitle}
+                </AppText>
+              ) : null}
+            </View>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
+              <AppText style={{ color: CHROME_MUTED, fontSize: 12 }}>Outfit details</AppText>
+              <AppIcon name="chevron-up" color={CHROME_MUTED} size={12} />
+            </View>
+          </Pressable>
         </Animated.View>
-      </GestureHandlerRootView>
-    </Modal>
+      ) : null}
+
+      {detailVisible ? (
+        <ImmersiveViewerDetailSheet
+          detail={currentLook.detail}
+          actions={currentLook.actions}
+          onClose={() => setDetailVisible(false)}
+        />
+      ) : null}
+    </Animated.View>
   );
 }
