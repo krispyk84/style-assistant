@@ -214,6 +214,8 @@ Two rendering tiers, by subject-identity source:
 
 ## Component patterns
 
+**Home hero and below-the-fold content**: the hero stays the primary visual focus (full-bleed, the real selected outfit, Wear this / Another look). Its top line merges date and weather into one tappable row (e.g. "Monday, December 7 · 3°C · Partly cloudy") that opens the full forecast — no separate weather card. The title/subtitle block links into the existing tier-detail screen (garments + the stylist's reasoning) when a detail route exists for that outfit; closet-only outfits have none, same limitation `ClosetWeekDayCard` already accepts. Below the hero: a one-line italic weather-styling note only when the app actually has one to give (no card), a compact "Coming up" preview of the next upcoming planned days reusing Week's own date-column primitive, then the Fashion Trend Report link. "Build From My Closet" and "Ask a Stylist" are no longer promotional cards here — both live in the global Create sheet.
+
 **Week calendar row** (`components/cards/week-row-primitives.tsx`, used by `WeekDayCard` and `ClosetWeekDayCard`): a disciplined calendar list, not a stack of cards. Every day is one row — a fixed-width date column (day number + short weekday), a hairline `border`-color bottom divider, no card box. An unplanned day is a single compact line ("Unplanned" + weather, tappable straight into the create flow); a planned day adds its title/tier, an inline save action, and a small `radius.md` thumbnail when a sketch is available — never the previous full edge-to-edge sketch card. Both day-card variants (AI-recommended vs. closet-only) share this exact row shape so the list reads as one consistent calendar regardless of which produced the outfit.
 
 

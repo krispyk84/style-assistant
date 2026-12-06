@@ -1,26 +1,29 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { GenerateOutfitsModal } from '@/components/closet/GenerateOutfitsModal';
-import { useGenerateOutfits } from '@/components/closet/useGenerateOutfits';
 import { FashionTrendReportModal } from '@/components/cards/fashion-trend-report-modal';
-import { AskStylistCard, GenerateFromClosetButton, HomeOutfitHeroContent, HomePlaceholderHeroContent } from '@/components/cards/HomeCards';
-import { WeatherCard } from '@/components/cards/weather-card';
+import { HomeOutfitHeroContent, HomePlaceholderHeroContent } from '@/components/cards/HomeCards';
+import { GeneratedSketchPanel } from '@/components/generated/GeneratedSketchPanel';
+import { WEEK_THUMBNAIL_WIDTH, WeekDateColumn } from '@/components/cards/week-row-primitives';
+import { WeatherForecastModal } from '@/components/weather/weather-forecast-modal';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { Wordmark } from '@/components/ui/wordmark';
 import { useToast } from '@/components/ui/toast-provider';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { formatTemperature } from '@/lib/temperature-format';
+import { formatTierLabel } from '@/lib/outfit-utils';
 import { openProfileMenu } from '@/lib/profile-menu-bridge';
 import { splashShrinkOverlay } from '@/lib/splash-shrink-overlay';
 import { HOME_HEADER_WORDMARK_CONSTANTS } from './home-header-logo-constants';
 import { useFashionTrendReport } from './useFashionTrendReport';
 import { useHomeData } from './useHomeData';
+import { useUpcomingWeekPreview } from './useUpcomingWeekPreview';
 
 // ── Screen ─────────────────────────────────────────────────────────────────────
 
@@ -34,12 +37,9 @@ const HERO_MIN_HEIGHT = 440;
 const HERO_MAX_HEIGHT = 660;
 
 export function HomeScreen() {
-  const {
-    weather, weatherLoading, weatherError, profile, homeOutfit, isHomeOutfitResolved, closetReadiness,
-    closetCurrentImageUrl, isClosetCarouselResolved,
-  } = useHomeData();
+  const { weather, weatherLoading, weatherError, profile, homeOutfit, isHomeOutfitResolved } = useHomeData();
+  const upcomingWeekDays = useUpcomingWeekPreview();
   const { theme } = useTheme();
-  const generateOutfits = useGenerateOutfits();
   const trendReport = useFashionTrendReport();
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
@@ -48,6 +48,8 @@ export function HomeScreen() {
   const heroHeight = Math.max(HERO_MIN_HEIGHT, Math.min(HERO_MAX_HEIGHT, availableViewportHeight * HERO_VIEWPORT_FRACTION));
   // Minimal date/occasion typography in the hero (DESIGN.md's Home screen brief) -- computed once per render, not stored in state, since "today" never needs to update within a single screen session.
   const todayLabel = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  const weatherLabel = weather ? `${formatTemperature(weather.temperatureC, profile.temperatureUnit)} · ${weather.summary}` : null;
+  const [forecastVisible, setForecastVisible] = useState(false);
 
   // Which candidate is showing in the carousel state — swipe or the "See
   // another match" button both advance this. Reset whenever the resolved
@@ -77,17 +79,15 @@ export function HomeScreen() {
   const isShrinkOverlayActive = useSyncExternalStore(splashShrinkOverlay.subscribe, splashShrinkOverlay.getSnapshot);
 
   // Home's content height changes at several independent points as async data
-  // resolves (closetReadiness mounting/unmounting the ~320px "Build From My
-  // Closet" card, the weather card growing from its loading placeholder,
-  // both image carousels swapping in) — including on every refocus, since
-  // closetReadiness is refetched via useFocusEffect each time the user returns
-  // to this tab. A stale scroll offset relative to shorter new content can leave
-  // the viewport stuck past the end with no way to scroll back — same class of
-  // bug fixed on the Haircut Planner and Generate Outfits screens.
+  // resolves (the hero outfit resolving, weather loading, the upcoming-week
+  // preview populating) — including on every refocus. A stale scroll offset
+  // relative to shorter new content can leave the viewport stuck past the end
+  // with no way to scroll back — same class of bug fixed on the Haircut
+  // Planner and Generate Outfits screens.
   const scrollRef = useRef<ScrollView>(null);
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [isHomeOutfitResolved, isClosetCarouselResolved, weatherLoading, closetReadiness]);
+  }, [isHomeOutfitResolved, weatherLoading, upcomingWeekDays]);
 
   return (
     <AppScreen scrollable scrollRef={scrollRef} avoidsKeyboard={false}>
@@ -172,9 +172,11 @@ export function HomeScreen() {
               <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(0,0,0,0.42)' }]} />
               <HomeOutfitHeroContent
                 dateLabel={todayLabel}
-                badgeLabel="Planned for today"
+                weatherLabel={weatherLabel}
+                onWeatherPress={() => setForecastVisible(true)}
                 title={homeOutfit.outfit.title}
                 subtitle={homeOutfit.outfit.subtitle}
+                detailHref={homeOutfit.outfit.detailHref}
                 onWearThis={() => showToast(`Wearing "${homeOutfit.outfit.title}" today.`)}
                 onSecondaryAction={() => router.push('/week')}
                 secondaryActionLabel="Change today's plan"
@@ -220,55 +222,82 @@ export function HomeScreen() {
               {homeOutfit.outfits[carouselIndex] ? (
                 <HomeOutfitHeroContent
                   dateLabel={todayLabel}
-                  badgeLabel="From your saved looks"
+                  weatherLabel={weatherLabel}
+                  onWeatherPress={() => setForecastVisible(true)}
                   title={homeOutfit.outfits[carouselIndex]!.title}
                   subtitle={homeOutfit.outfits[carouselIndex]!.subtitle}
+                  detailHref={homeOutfit.outfits[carouselIndex]!.detailHref}
                   onWearThis={() => showToast(`Wearing "${homeOutfit.outfits[carouselIndex]!.title}" today.`)}
                   onSecondaryAction={handleSeeAnotherMatch}
-                  secondaryActionLabel="See another match"
+                  secondaryActionLabel="Another look"
                 />
               ) : null}
             </>
           )}
         </View>
 
-        {/* Generate from closet */}
-        {closetReadiness ? (
-          <GenerateFromClosetButton
-            readiness={closetReadiness}
-            onPress={generateOutfits.open}
-            currentImageUrl={closetCurrentImageUrl}
-            isResolved={isClosetCarouselResolved}
-            accentColor={theme.colors.accent}
-            inverseColor={theme.colors.inverseText}
-          />
-        ) : null}
-        <GenerateOutfitsModal hook={generateOutfits} />
-
-        {/* Ask a Stylist — the separate, conversational way to build an
-            outfit. Does not replace either hero card above. */}
-        <AskStylistCard onPress={() => router.push('/stylist-outfit')} />
-
-        {/* Weather — no standalone label: the card's own icon/temperature/
-            description already make its purpose self-evident (DESIGN.md:
-            delete labels whose content is self-evident from position/type). */}
-        <View style={{ gap: spacing.md }}>
-          <WeatherCard
-            weather={weather}
-            isLoading={weatherLoading}
-            errorMessage={weatherError}
-          />
-          <Pressable
-            onPress={() => void trendReport.open()}
-            style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs, justifyContent: 'center', paddingVertical: spacing.xs }}>
-            {trendReport.isNewReport ? (
-              <View style={{ backgroundColor: theme.colors.accent, borderRadius: 999, height: 6, width: 6 }} />
-            ) : null}
-            <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
-              Fashion Trend Report
+        {/* Weather-driven styling note — a concise editorial line, not a
+            card (DESIGN.md: weather should provide context, never dominate
+            the interface). Only shown when there's an actual hint to give;
+            full forecast detail stays a tap away via the hero's own
+            date/weather line. "Build From My Closet" and "Ask a Stylist"
+            live in the global Create sheet now, not as cards here. */}
+        {!weatherLoading && weather?.stylingHint ? (
+          <View style={{ borderLeftColor: theme.colors.border, borderLeftWidth: 2, paddingLeft: spacing.md }}>
+            <AppText tone="muted" style={{ fontStyle: 'italic', lineHeight: 22 }}>
+              &quot;{weather.stylingHint}&quot;
             </AppText>
-          </Pressable>
-        </View>
+          </View>
+        ) : !weatherLoading && !weather && weatherError ? (
+          <AppText tone="subtle" style={{ fontSize: 13 }}>{weatherError}</AppText>
+        ) : null}
+
+        {/* Upcoming planned outfits — a light read-only preview (see
+            useUpcomingWeekPreview's own comment for why it doesn't reuse
+            useWeekPlan directly), sharing Week's own date-column primitive
+            so this reads as the same calendar, just glimpsed from Home. */}
+        {upcomingWeekDays.length > 0 ? (
+          <View style={{ gap: spacing.md }}>
+            <AppText variant="sectionTitle">Coming up</AppText>
+            <View>
+              {upcomingWeekDays.map((day, index) => (
+                <Link key={day.dayKey} href="/week" asChild>
+                  <Pressable
+                    style={{
+                      alignItems: 'center',
+                      borderTopColor: theme.colors.border,
+                      borderTopWidth: index === 0 ? 0 : 1,
+                      flexDirection: 'row',
+                      gap: spacing.md,
+                      paddingVertical: spacing.sm,
+                    }}>
+                    <WeekDateColumn dayKey={day.dayKey} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <AppText numberOfLines={1}>{day.title}</AppText>
+                      <AppText tone="muted" style={{ fontSize: 13 }}>{formatTierLabel(day.tierLabel)}</AppText>
+                    </View>
+                    {day.sketchImageUrl ? (
+                      <View style={{ width: WEEK_THUMBNAIL_WIDTH, borderRadius: radius.md, overflow: 'hidden' }}>
+                        <GeneratedSketchPanel mode="compact" status="ready" imageUrl={day.sketchImageUrl} aspectRatio={4 / 5} resizeMode="cover" />
+                      </View>
+                    ) : null}
+                  </Pressable>
+                </Link>
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        <Pressable
+          onPress={() => void trendReport.open()}
+          style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs, justifyContent: 'center', paddingVertical: spacing.xs }}>
+          {trendReport.isNewReport ? (
+            <View style={{ backgroundColor: theme.colors.accent, borderRadius: 999, height: 6, width: 6 }} />
+          ) : null}
+          <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
+            Fashion Trend Report
+          </AppText>
+        </Pressable>
 
         {/* Footer */}
         <View style={{ alignItems: 'center', gap: spacing.sm, paddingTop: spacing.sm }}>
@@ -294,6 +323,11 @@ export function HomeScreen() {
         colors={trendReport.colors}
         colorsError={trendReport.colorsError}
         onSetColorFeedback={trendReport.setColorFeedback}
+      />
+
+      <WeatherForecastModal
+        visible={forecastVisible}
+        onClose={() => setForecastVisible(false)}
       />
     </AppScreen>
   );

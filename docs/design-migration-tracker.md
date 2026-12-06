@@ -12,7 +12,7 @@ Code-level audit (not a full screenshot inventory) against the expanded DESIGN.m
 
 | Screen | File(s) | Status | Notes |
 |---|---|---|---|
-| Home | `app/(app)/HomeScreen.tsx`, `useHomeData.ts`, `components/cards/HomeCards.tsx` | In progress | Outfit-selection logic preserved. Hero is now true full-bleed (negative-margin break-out, radius 0) sized to ~68% of the real viewport (safe-area/tab-bar aware, not a fixed pixel height); header now the typographic Wordmark, compact; added minimal date/occasion line in the hero and removed the pill-badge background; dropped the standalone "Current Context" eyebrow above Weather. Not yet device-verified (simulator sign-up flow blocked testing past Auth this session). |
+| Home | `app/(app)/HomeScreen.tsx`, `useHomeData.ts`, `useUpcomingWeekPreview.ts`, `components/cards/HomeCards.tsx` | Done | Outfit-selection/closet-readiness logic in `useHomeData.ts` untouched (Swiss Editorial Refinement Pass, Phase 4 is presentation-only). Removed the "Build From My Closet" and "Ask a Stylist" promotional cards (both now in the Create sheet) and the boxed `WeatherCard` (deleted — dead code); hero's top line now merges date + weather into one tappable row opening the full forecast; hero title links into the tier-detail screen for garments/reasoning when a detail route exists; added a weather-styling editorial note (text only, shown only when there's a real hint) and a compact "Coming up" preview of the next planned days reusing Week's date-column primitive; "See another match" renamed to "Another look" (button-label audit). |
 | Closet | `app/(app)/ClosetScreenView.tsx`, `useClosetData.ts`, `useClosetNavigation.ts`, `ClosetGrid.tsx` | Not started | |
 | Looks (Favourites/History) | `app/(app)/LooksScreen.tsx`, `LooksFavouritesTab.tsx`, `LooksHistoryTab.tsx` | Not started | |
 
@@ -53,7 +53,7 @@ A second, more aggressive pass beyond Phase A–D above — same monochromatic f
 | 1 — Foundation | `radius` token rewrite (sm=6/md=8/lg=16/pill=999, no xl); `PrimaryButton`/`ActionPill`/`SegmentedControl`/`TextInput`/`ImagePickerField` migrated onto it; uppercase/letter-spacing removed from buttons and segmented controls; `SegmentedControl` gained a `displayLabels` prop (wired for `summerBottomPreference`→"Trousers"/"Shorts OK", `temperatureUnit`→"°C"/"°F"); "Take photo"→"Camera" renamed everywhere (fixes the 3-pill-row wrap in the headshot field); headshot `contentPosition="top"` added to `ImagePickerField`, Haircut Planner, and `ProfileSummaryCard` so a cover crop never cuts off the face; `SourcePickerSheet` radius/eyebrow cleanup. | Done |
 | 2 — Navigation | Central Create tab/sheet (Style a piece / Build from closet / Ask a stylist), relocates More's destinations into Home's header menu (`components/profile/profile-menu-sheet.tsx`, replacing `components/more/more-bottom-sheet.tsx`). | Done |
 | 3 — Week | Compact calendar row layout. | Done |
-| 4 — Home | Remove promo cards, inline weather, restructure hero surroundings. | Not started |
+| 4 — Home | Remove promo cards, inline weather, restructure hero surroundings. | Done |
 | 5 — Profile/Settings | Grouped label/value rows, `floatingBack`→`backButton` fix. | Not started |
 | 6 — App-wide audit | Sweep remaining screens for the same radius/label/crop/overlap issues; final screenshots. | Not started |
 

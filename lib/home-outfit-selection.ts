@@ -20,8 +20,11 @@
 // never a hard filter, so closet-only saves aren't unfairly excluded just
 // because that signal was never available for them.
 
+import type { Href } from 'expo-router';
+
 import { db } from '@/lib/db/client';
 import { getWeekPlanItemByDayKey, type WeekPlanItemRow } from '@/lib/db/repositories/week-plan-items.repository';
+import { buildTierHref } from '@/lib/look-route';
 import { loadSavedOutfits } from '@/lib/saved-outfits-storage';
 import { loadSavedClosetOutfits } from '@/lib/closet-outfit-storage';
 import { getLocalDayKey } from '@/lib/week-plan-storage';
@@ -40,6 +43,8 @@ export type HomeOutfitCandidate = {
   sketchStatus: 'pending' | 'ready' | 'failed';
   sketchImageUrl: string | null;
   source: 'create-a-look' | 'closet-only';
+  /** Link into the existing tier-detail screen (garments + stylist reasoning) -- only 'create-a-look' outfits have a detail route; closet-only outfits have none, same as ClosetWeekDayCard. */
+  detailHref: Href | null;
 };
 
 export type HomeOutfitSelection =
@@ -58,6 +63,7 @@ function fromSavedOutfit(saved: SavedOutfit): HomeOutfitCandidate {
     sketchStatus: saved.recommendation.sketchStatus ?? 'ready',
     sketchImageUrl: saved.recommendation.sketchImageUrl ?? null,
     source: 'create-a-look',
+    detailHref: buildTierHref(saved.recommendation.tier, saved.requestId, saved.input, saved.recommendation),
   };
 }
 
@@ -70,12 +76,14 @@ function fromSavedClosetOutfit(saved: SavedClosetOutfit): HomeOutfitCandidate {
     sketchStatus: saved.outfit.sketchStatus,
     sketchImageUrl: saved.outfit.sketchImageUrl,
     source: 'closet-only',
+    detailHref: null,
   };
 }
 
 function plannedRowToCandidate(row: WeekPlanItemRow): HomeOutfitCandidate | null {
   if (row.source === 'create-a-look') {
     const recommendation = row.recommendation as unknown as SavedOutfit['recommendation'];
+    const input = row.input as unknown as SavedOutfit['input'];
     return {
       id: row.id,
       title: recommendation.title,
@@ -84,6 +92,7 @@ function plannedRowToCandidate(row: WeekPlanItemRow): HomeOutfitCandidate | null
       sketchStatus: recommendation.sketchStatus ?? 'ready',
       sketchImageUrl: recommendation.sketchImageUrl ?? null,
       source: 'create-a-look',
+      detailHref: buildTierHref(recommendation.tier, row.requestId, input, recommendation),
     };
   }
   if (row.source === 'closet-only') {
@@ -97,6 +106,7 @@ function plannedRowToCandidate(row: WeekPlanItemRow): HomeOutfitCandidate | null
       sketchStatus: recommendation.sketchStatus,
       sketchImageUrl: recommendation.sketchImageUrl,
       source: 'closet-only',
+      detailHref: null,
     };
   }
   return null;

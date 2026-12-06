@@ -319,6 +319,7 @@ export default function AppTabsLayout() {
         <Tabs.Screen name="useHistoryActions"   options={{ href: null }} />
         <Tabs.Screen name="useFashionTrendReport" options={{ href: null }} />
         <Tabs.Screen name="useHomeData"         options={{ href: null }} />
+        <Tabs.Screen name="useUpcomingWeekPreview" options={{ href: null }} />
         <Tabs.Screen name="home-header-logo-constants" options={{ href: null }} />
         <Tabs.Screen name="useLogout"           options={{ href: null }} />
         <Tabs.Screen name="useSettings"         options={{ href: null }} />
