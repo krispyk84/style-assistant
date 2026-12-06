@@ -19,12 +19,18 @@
 // Both are real, intentional scope boundaries, not oversights -- see the
 // local-first migration's Closet-domain research notes.
 //
-// Outfit sketches are generated SEQUENTIALLY, not with the backend's
-// bounded concurrency (runWithConcurrencyLimit) -- that existed to protect
-// a shared server process's memory under concurrent requests from
-// multiple users; neither applies to one device generating its own single
-// request. Simpler, and the retry handler already absorbs the occasional
-// 429 from bursting multiple requests at one key.
+// Outfit sketches are generated with NO concurrency limit at all (plain
+// Promise.all), not the backend's bounded concurrency
+// (runWithConcurrencyLimit) -- that limit existed to protect a shared
+// server process's memory under concurrent requests from multiple users;
+// neither applies to one device generating its own single request, and
+// unlike the backend's many-requests-at-once reality, this is always
+// exactly one request's worth of sketches (5 or fewer) in flight. Running
+// them sequentially instead (as an earlier version of this file did) made
+// this screen's loading spinner sit for ~5x a single sketch's generation
+// time -- each attachSketch call is independently try/caught, and the
+// retry handler already absorbs the occasional 429 from bursting multiple
+// requests at one key, so there's no correctness reason to serialize them.
 
 import { openAiClient } from '@/lib/ai/openai-client';
 import type { OnUsage } from '@/lib/ai/openai-client';
@@ -224,11 +230,9 @@ export async function generateOutfitsLocally(
     database,
   );
 
-  const outfits: ClosetGeneratedOutfit[] = [];
-  for (let i = 0; i < resolved.length; i++) {
-    const outfit = resolved[i]!;
-    outfits.push(await attachSketch({ ...outfit, feedbackId: feedbackRows[i]!.id }, onUsage));
-  }
+  const outfits = await Promise.all(
+    resolved.map((outfit, i) => attachSketch({ ...outfit, feedbackId: feedbackRows[i]!.id }, onUsage)),
+  );
 
   return { outfits };
 }
@@ -333,11 +337,9 @@ export async function generateOutfitVariationsLocally(
     database,
   );
 
-  const outfits: ClosetGeneratedOutfit[] = [];
-  for (let i = 0; i < resolved.length; i++) {
-    const outfit = resolved[i]!;
-    outfits.push(await attachSketch({ ...outfit, feedbackId: feedbackRows[i]!.id }, onUsage));
-  }
+  const outfits = await Promise.all(
+    resolved.map((outfit, i) => attachSketch({ ...outfit, feedbackId: feedbackRows[i]!.id }, onUsage)),
+  );
 
   return { outfits };
 }
