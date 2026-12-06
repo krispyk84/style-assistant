@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { View } from 'react-native';
 
 import { spacing, theme } from '@/constants/theme';
@@ -30,6 +31,13 @@ export function ProfileSummaryCard({ profile }: ProfileSummaryCardProps) {
         gap: spacing.md,
         padding: spacing.lg,
       }}>
+      {profile.headshotImageUrl ? (
+        <Image
+          source={{ uri: profile.headshotImageUrl }}
+          style={{ alignSelf: 'center', aspectRatio: 4 / 5, borderRadius: 20, width: '60%' }}
+          contentFit="cover"
+        />
+      ) : null}
       {rows(profile).map((row) => (
         <View key={row.label} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md }}>
           <AppText tone="muted">{row.label}</AppText>

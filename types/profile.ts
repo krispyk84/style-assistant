@@ -40,6 +40,8 @@ export type Profile = {
   bodyType?: BodyType | FemaleBodyType;
   weightDistribution?: WeightDistribution;
   fitTendency?: FitTendency;
+  /** A reference photo of the user, used for identity-aware guidance. A local file:// URI, not a remote URL. */
+  headshotImageUrl?: string | null;
 };
 
 export type PersistedSession = {

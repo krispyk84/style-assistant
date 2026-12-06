@@ -6,7 +6,7 @@ export type LocalImageAsset = {
   mimeType?: string | null;
 };
 
-export type UploadedImageCategory = 'anchor-item' | 'candidate-piece' | 'selfie';
+export type UploadedImageCategory = 'anchor-item' | 'candidate-piece' | 'selfie' | 'headshot';
 
 export type UploadedImageAsset = {
   id: string;

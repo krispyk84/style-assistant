@@ -25,10 +25,15 @@ import type { UploadsService } from '@/services/uploads/uploads-service';
 
 // hooks/use-uploaded-image.ts's category names map onto
 // lib/images/image-paths.ts's ImageCategory union.
-const CATEGORY_MAP: Record<UploadedImageCategory, 'closet-item-upload' | 'compatibility-check' | 'selfie-review'> = {
+const CATEGORY_MAP: Record<UploadedImageCategory, 'closet-item-upload' | 'compatibility-check' | 'selfie-review' | 'haircut-headshot'> = {
   'anchor-item': 'closet-item-upload',
   'candidate-piece': 'compatibility-check',
   selfie: 'selfie-review',
+  // Reuses the 'haircut-headshot' on-device folder for any reference headshot
+  // of the user -- the profile's own headshot and the haircut planner's are
+  // the same kind of image (a real photo of the user's face/body), just two
+  // different entry points into storing one.
+  headshot: 'haircut-headshot',
 };
 
 function storageKeyToThumbnailKey(storageKey: string): string {

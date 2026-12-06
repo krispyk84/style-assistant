@@ -41,6 +41,13 @@ export function ProfileForm({
       errors={formHook.errors}
       pickerField={formHook.pickerField}
       pickerConfigs={formHook.pickerConfigs}
+      headshotImage={formHook.headshotImage}
+      isPickingHeadshot={formHook.isPickingHeadshot}
+      isUploadingHeadshot={formHook.isUploadingHeadshot}
+      headshotError={formHook.headshotError}
+      pickHeadshotFromLibrary={formHook.pickHeadshotFromLibrary}
+      takeHeadshotPhoto={formHook.takeHeadshotPhoto}
+      removeHeadshot={formHook.removeHeadshot}
       setHeightFeet={formHook.setHeightFeet}
       setHeightInches={formHook.setHeightInches}
       setWeightValue={formHook.setWeightValue}

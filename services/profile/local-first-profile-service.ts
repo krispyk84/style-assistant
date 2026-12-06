@@ -9,6 +9,7 @@
 
 import { db } from '@/lib/db/client';
 import { randomUuid } from '@/lib/uuid';
+import { imageUriFor } from '@/lib/images/local-image-store';
 import { getProfile, upsertProfile, type ProfileRow } from '@/lib/db/repositories/profiles.repository';
 import type { ApiResponse, ProfileSessionResponse, ProfileUpsertRequest } from '@/types/api';
 import type { Profile } from '@/types/profile';
@@ -31,6 +32,7 @@ function toProfile(row: ProfileRow): Profile {
     weightDistribution: (row.weightDistribution as Profile['weightDistribution']) ?? undefined,
     fitTendency: (row.fitTendency as Profile['fitTendency']) ?? undefined,
     notes: row.notes ?? '',
+    headshotImageUrl: row.headshotImagePath ? imageUriFor(row.headshotImagePath) : null,
   };
 }
 
@@ -72,6 +74,7 @@ export const localFirstProfileService: ProfileService = {
           weightDistribution: request.profile.weightDistribution ?? null,
           fitTendency: request.profile.fitTendency ?? null,
           notes: request.profile.notes,
+          headshotImagePath: request.profile.headshotImageUrl ?? null,
           onboardingCompleted: request.onboardingCompleted,
           createdAt: new Date(),
           updatedAt: new Date(),

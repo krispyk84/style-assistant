@@ -1,5 +1,6 @@
 import { type Dispatch, type SetStateAction, useEffect, useMemo, useState } from 'react';
 
+import { useUploadedImage } from '@/hooks/use-uploaded-image';
 import { defaultProfile } from '@/lib/default-profile';
 import type { Profile, ProfileValidationErrors } from '@/types/profile';
 import {
@@ -63,6 +64,11 @@ export function useProfileForm(initialValue: Profile = defaultProfile) {
   const [errors, setErrors] = useState<ProfileValidationErrors>({});
   const [pickerField, setPickerField] = useState<PickerFieldKey | null>(null);
 
+  const headshotUpload = useUploadedImage(
+    'headshot',
+    initialValue.headshotImageUrl ? { uri: initialValue.headshotImageUrl } : null,
+  );
+
   // Reset all form state when the authoritative initialValue changes (e.g. profile
   // reloaded from server).
   useEffect(() => {
@@ -72,7 +78,27 @@ export function useProfileForm(initialValue: Profile = defaultProfile) {
     setHeightInches('');
     setWeightUnit('kg');
     setWeightValue(initialWeightValue(initialValue.weightKg));
+    headshotUpload.setImage(initialValue.headshotImageUrl ? { uri: initialValue.headshotImageUrl } : null);
+    headshotUpload.setUploadedImage(null);
+    // headshotUpload's own functions are stable setState dispatchers underneath;
+    // only initialValue should retrigger this reset.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialValue]);
+
+  // A freshly uploaded headshot becomes part of the submitted profile payload
+  // the same way every other field does -- there's no separate "attach the
+  // photo" step on save.
+  useEffect(() => {
+    if (headshotUpload.uploadedImage) {
+      updateField('headshotImageUrl', headshotUpload.uploadedImage.publicUrl);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [headshotUpload.uploadedImage]);
+
+  function removeHeadshot() {
+    void headshotUpload.removeImage();
+    updateField('headshotImageUrl', null);
+  }
 
   function updateField<K extends keyof Profile>(key: K, value: Profile[K]) {
     setProfile((current) => ({ ...current, [key]: value }));
@@ -192,5 +218,12 @@ export function useProfileForm(initialValue: Profile = defaultProfile) {
     handleHeightUnitChange,
     handleWeightUnitChange,
     pickerConfigs,
+    headshotImage: headshotUpload.image,
+    isPickingHeadshot: headshotUpload.isPicking,
+    isUploadingHeadshot: headshotUpload.isUploading,
+    headshotError: headshotUpload.error,
+    pickHeadshotFromLibrary: headshotUpload.pickFromLibrary,
+    takeHeadshotPhoto: headshotUpload.takePhoto,
+    removeHeadshot,
   };
 }

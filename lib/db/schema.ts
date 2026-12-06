@@ -81,6 +81,7 @@ export const profiles = sqliteTable('profiles', {
   weightDistribution: text('weight_distribution'),
   fitTendency: text('fit_tendency'),
   notes: text('notes'),
+  headshotImagePath: text('headshot_image_path'),
   onboardingCompleted: integer('onboarding_completed', { mode: 'boolean' }).notNull().default(false),
   createdAt: timestamp('created_at').notNull(),
   updatedAt: timestamp('updated_at').notNull(),

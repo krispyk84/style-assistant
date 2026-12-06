@@ -7,12 +7,14 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import type { LocalImageAsset } from '@/types/media';
 import type { Profile, ProfileValidationErrors } from '@/types/profile';
 import {
   GENDER_OPTIONS,
   SUMMER_BOTTOM_OPTIONS,
   TEMPERATURE_UNIT_OPTIONS,
 } from '@/types/profile';
+import { ImagePickerField } from './image-picker-field';
 import type { HeightUnit, WeightUnit } from './profile-form-mappers';
 import type { PickerConfig, PickerFieldKey } from './useProfileForm';
 
@@ -29,6 +31,15 @@ export type ProfileFormViewProps = {
   errors: ProfileValidationErrors;
   pickerField: PickerFieldKey | null;
   pickerConfigs: Record<PickerFieldKey, PickerConfig>;
+
+  // Reference headshot
+  headshotImage: LocalImageAsset | null;
+  isPickingHeadshot: boolean;
+  isUploadingHeadshot: boolean;
+  headshotError: string | null;
+  pickHeadshotFromLibrary: () => void;
+  takeHeadshotPhoto: () => void;
+  removeHeadshot: () => void;
 
   // Field setters
   setHeightFeet: (v: string) => void;
@@ -59,6 +70,13 @@ export function ProfileFormView({
   errors,
   pickerField,
   pickerConfigs,
+  headshotImage,
+  isPickingHeadshot,
+  isUploadingHeadshot,
+  headshotError,
+  pickHeadshotFromLibrary,
+  takeHeadshotPhoto,
+  removeHeadshot,
   setHeightFeet,
   setHeightInches,
   setWeightValue,
@@ -97,6 +115,20 @@ export function ProfileFormView({
           value={profile.name}
         />
       </FormField>
+
+      <ImagePickerField
+        label="Reference headshot"
+        hint="A clear photo of your face and body helps outfit sketches look more like you. Stays on this device."
+        image={headshotImage}
+        isPicking={isPickingHeadshot || isUploadingHeadshot}
+        error={headshotError}
+        statusMessage={isUploadingHeadshot ? 'Saving...' : null}
+        pickLabel="Choose from library"
+        cameraLabel="Take photo"
+        onPick={pickHeadshotFromLibrary}
+        onTakePhoto={takeHeadshotPhoto}
+        onRemove={removeHeadshot}
+      />
 
       <FormField label="Gender" hint="Used to tailor fit and style guidance.">
         <SegmentedControl

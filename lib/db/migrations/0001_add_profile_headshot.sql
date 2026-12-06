@@ -1,0 +1,1 @@
+ALTER TABLE `profiles` ADD `headshot_image_path` text;
