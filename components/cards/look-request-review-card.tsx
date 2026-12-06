@@ -100,7 +100,6 @@ export function LookRequestReviewCard({ input, hideInfoBox = false, recommendati
       {/* ── Styling DNA ── */}
       <View style={{ gap: spacing.lg, padding: spacing.lg }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
-          <AppIcon color={theme.colors.accent} name="sparkles" size={16} />
           <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
             Styling DNA
           </AppText>
