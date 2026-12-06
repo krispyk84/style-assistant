@@ -165,6 +165,8 @@ export type LookRecommendation = {
   sketchImageUrl?: string | null;
   sketchStorageKey?: string | null;
   sketchMimeType?: string | null;
+  /** Set only when sketchStatus is 'failed' -- the real underlying failure reason, surfaced in the UI instead of a generic message. */
+  sketchErrorMessage?: string | null;
   /** Set only when the request was closetOnly — real closet item ids this recommendation's pieces resolve to. */
   closetItemIds?: string[];
   /** Set only when the request was closetOnly — the enforced framework's slot breakdown. */

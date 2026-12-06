@@ -43,6 +43,7 @@ function TierSketch({ recommendation }: { recommendation: LookRecommendation }) 
       minHeight={280}
       borderRadius={0}
       pendingMessage="This tier illustration will appear automatically when it is ready."
+      failedDetail={recommendation.sketchErrorMessage}
     />
   );
 }

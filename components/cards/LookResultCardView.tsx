@@ -126,6 +126,7 @@ export function LookResultCardView({
         status={recommendation.sketchStatus}
         imageUrl={recommendation.sketchImageUrl}
         borderRadius={0}
+        failedDetail={recommendation.sketchErrorMessage}
       />
 
       {/* Primary actions — always visible, directly below the sketch, outside

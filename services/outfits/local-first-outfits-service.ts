@@ -95,6 +95,7 @@ function toWireRecommendation(recommendation: LocalTierRecommendation) {
     sketchImageUrl: recommendation.sketchImagePath ? imageUriFor(recommendation.sketchImagePath) : null,
     sketchStorageKey: null,
     sketchMimeType: null,
+    sketchErrorMessage: recommendation.sketchErrorMessage ?? null,
     closetItemIds: recommendation.closetItemIds,
     framework: recommendation.framework,
     fragranceRecommendations: recommendation.fragranceRecommendations ?? [],

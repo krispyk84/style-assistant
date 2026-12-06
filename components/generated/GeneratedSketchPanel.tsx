@@ -30,6 +30,8 @@ type GeneratedSketchPanelProps = {
   pendingMessage?: string;
   fallbackTitle?: string;
   fallbackMessage?: string;
+  /** Set only for status === 'failed' -- the real underlying failure reason, appended to fallbackMessage so a diagnosable cause isn't hidden behind the generic copy. */
+  failedDetail?: string | null;
   loadingLabel?: string;
   idleLabel?: string;
   failedLabel?: string;
@@ -58,6 +60,7 @@ export function GeneratedSketchPanel({
   failedLabel = 'Sketch failed. Try again.',
   actionLabel = 'Generate Sketch',
   failedActionLabel = 'Retry Sketch',
+  failedDetail = null,
   isRegenerating = false,
   regeneratingLabel = 'Finding a new outfit...',
   onAction,
@@ -223,6 +226,11 @@ export function GeneratedSketchPanel({
         <AppText tone="muted" style={{ textAlign: 'center' }}>
           {fallbackMessage}
         </AppText>
+        {status === 'failed' && failedDetail ? (
+          <AppText style={{ color: theme.colors.subtleText, fontSize: 11, textAlign: 'center' }}>
+            {failedDetail}
+          </AppText>
+        ) : null}
       </View>
     </View>
   );
