@@ -279,7 +279,27 @@ export function ZoomableImage({
         accessibilityRole="image"
         accessibilityActions={accessibilityActions}
         onAccessibilityAction={handleAccessibilityAction}
-        style={[StyleSheet.absoluteFill, { backgroundColor: canvasColor, alignItems: 'center', justifyContent: 'center' }]}>
+        style={[StyleSheet.absoluteFill, { backgroundColor: canvasColor, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }]}>
+        {/* Ambient background -- a heavily blurred, full-bleed echo of the
+            same illustration, filling the canvas completely behind it. The
+            foreground below is still an untouched, uncropped `contain` fit
+            (the full subject, head to shoe soles, is never cropped) -- this
+            layer only softens the plain canvas bands a narrower/taller
+            image leaves above and below it on a typical phone's taller
+            aspect ratio, so the transition from "real illustration" to
+            "empty canvas" reads as one continuous, seamless surface (the
+            brief's own "match the surrounding canvas to the illustration
+            background... creating a seamless visual presentation") instead
+            of a hard edge that reads as the image stopping short. Static
+            and non-interactive -- it never zooms/pans with the gesture
+            surface above it. */}
+        <Image
+          source={{ uri }}
+          contentFit="cover"
+          blurRadius={60}
+          style={[StyleSheet.absoluteFill, { opacity: 0.5 }]}
+          pointerEvents="none"
+        />
         <Animated.View style={[{ width, height }, animatedStyle]}>
           <Image
             source={{ uri }}
