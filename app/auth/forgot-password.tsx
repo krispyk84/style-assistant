@@ -70,9 +70,7 @@ export default function ForgotPasswordScreen() {
             <AppText style={{
               color: theme.colors.inverseText,
               fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-              fontSize: 14,
-              letterSpacing: 0.8,
-              textTransform: 'uppercase',
+              fontSize: 15,
             }}>
               Back to Sign In
             </AppText>
@@ -130,9 +128,7 @@ export default function ForgotPasswordScreen() {
             <AppText style={{
               color: theme.colors.inverseText,
               fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-              fontSize: 14,
-              letterSpacing: 0.8,
-              textTransform: 'uppercase',
+              fontSize: 15,
             }}>
               Send Reset Link
             </AppText>

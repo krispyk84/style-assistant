@@ -1,15 +1,14 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
+import { Wordmark } from '@/components/ui/wordmark';
 import { spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/contexts/theme-context';
-
-const logo = require('@/logo.png');
 
 export default function AuthWelcomeScreen() {
   const { theme } = useTheme();
@@ -34,20 +33,14 @@ export default function AuthWelcomeScreen() {
   }
 
   const isLoading = loadingProvider !== null;
-  const { width } = useWindowDimensions();
-  const logoSize = (width - 48) * 0.75;
 
   return (
     <AppScreen scrollable avoidsKeyboard={false}>
       <View style={{ flex: 1, gap: spacing.xl, paddingBottom: spacing.xl }}>
 
         {/* Brand header */}
-        <View style={{ alignItems: 'center', gap: 6, paddingTop: 24 }}>
-          <Image
-            source={logo}
-            style={{ height: logoSize, width: logoSize }}
-            resizeMode="contain"
-          />
+        <View style={{ alignItems: 'center', gap: spacing.sm, paddingTop: 56 }}>
+          <Wordmark size={32} />
           <AppText tone="muted" style={{ lineHeight: 22, textAlign: 'center' }}>
             Personal style, intelligently arranged.
           </AppText>
@@ -107,11 +100,9 @@ export default function AuthWelcomeScreen() {
             <AppText style={{
               color: theme.colors.inverseText,
               fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-              fontSize: 14,
-              letterSpacing: 0.8,
-              textTransform: 'uppercase',
+              fontSize: 15,
             }}>
-              Create account with Email
+              Create account with email
             </AppText>
           </Pressable>
 
@@ -131,11 +122,9 @@ export default function AuthWelcomeScreen() {
             <AppText style={{
               color: theme.colors.text,
               fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-              fontSize: 14,
-              letterSpacing: 0.8,
-              textTransform: 'uppercase',
+              fontSize: 15,
             }}>
-              Sign in with Email
+              Sign in with email
             </AppText>
           </Pressable>
         </View>
@@ -198,9 +187,7 @@ function SocialButton({ icon, label, loading, disabled, onPress, style, textColo
       <AppText style={{
         color: textColor,
         fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-        fontSize: 14,
-        letterSpacing: 0.8,
-        textTransform: 'uppercase',
+        fontSize: 15,
       }}>
         {label}
       </AppText>
