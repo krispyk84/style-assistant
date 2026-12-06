@@ -30,14 +30,18 @@ type MatchSuggestionInput = {
 
 // ── analyzeItem prompt vocabulary (static — defined once at module scope) ──────
 
-const ANALYZE_CATEGORY_LIST = 'Suit, Blazer, Sports Jacket, Jacket, Overshirt, Vest, Coat, Shirt, Polo, Knitwear, Cardigan, Hoodie, Trousers, Denim, Shorts, Shoes, Sneakers, Loafers, Boots, Belt, Bag, Watch, Scarf, Hat, Tie, Socks, Sunglasses, Clothing';
+// Exported (not just module-private) so lib/product-import-ai/'s product-URL
+// import prompt can reuse the exact same vocabulary -- keeping the two
+// autofill paths (photo analysis here, product-page analysis there)
+// returning consistent category/formality/silhouette/etc. strings.
+export const ANALYZE_CATEGORY_LIST = 'Suit, Blazer, Sports Jacket, Jacket, Overshirt, Vest, Coat, Shirt, Polo, Knitwear, Cardigan, Hoodie, Trousers, Denim, Shorts, Shoes, Sneakers, Loafers, Boots, Belt, Bag, Watch, Scarf, Hat, Tie, Socks, Sunglasses, Clothing';
 const ANALYZE_LENS_SHAPE_OPTIONS = 'aviator, wayfarer, round, square, cat_eye, oversized, shield, wraparound';
 const ANALYZE_FRAME_COLOR_OPTIONS = 'black, tortoise, gold, silver, clear, brown, navy, white, pink, green, red';
-const ANALYZE_FORMALITY_OPTIONS = 'Casual, Smart Casual, Refined Casual, Formal';
-const ANALYZE_SILHOUETTE_OPTIONS = 'slim, straight, relaxed, oversized, cropped';
-const ANALYZE_COLOR_FAMILY_OPTIONS = 'white, stone, grey, black, navy, blue, brown, olive, green, burgundy, red, pink, yellow, purple, rust, camel';
-const ANALYZE_WEIGHT_OPTIONS = 'Lightweight, Midweight, Heavyweight';
-const ANALYZE_PATTERN_OPTIONS = 'Solid, Stripe, Check, Plaid, Print, Texture, Other';
+export const ANALYZE_FORMALITY_OPTIONS = 'Casual, Smart Casual, Refined Casual, Formal';
+export const ANALYZE_SILHOUETTE_OPTIONS = 'slim, straight, relaxed, oversized, cropped';
+export const ANALYZE_COLOR_FAMILY_OPTIONS = 'white, stone, grey, black, navy, blue, brown, olive, green, burgundy, red, pink, yellow, purple, rust, camel';
+export const ANALYZE_WEIGHT_OPTIONS = 'Lightweight, Midweight, Heavyweight';
+export const ANALYZE_PATTERN_OPTIONS = 'Solid, Stripe, Check, Plaid, Print, Texture, Other';
 
 export const ANALYZE_INSTRUCTIONS = 'You are a fashion expert cataloguing a wardrobe. Identify garments and accessories accurately. Return all metadata you can confidently determine from the image. Only return a brand if you can see it clearly — from logos, embroidery, labels, or printed text. Never guess a brand. For sunglasses, populate lensShape and frameColor instead of silhouette/weight/pattern.';
 

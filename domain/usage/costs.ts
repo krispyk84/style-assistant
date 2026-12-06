@@ -41,7 +41,8 @@ export type AiFeature =
   | 'fragrance-classify'
   | 'fragrance-describe'
   | 'fragrance-profile'
-  | 'fragrance-sketch';
+  | 'fragrance-sketch'
+  | 'product-import';
 
 const TEXT_INPUT_COST_PER_TOKEN = 0.15 / 1_000_000;
 const TEXT_OUTPUT_COST_PER_TOKEN = 0.60 / 1_000_000;

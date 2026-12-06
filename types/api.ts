@@ -138,6 +138,18 @@ export type AnalyzeClosetItemResponse = {
   frameColor?: string | null;
 };
 
+export type ImportProductFromUrlRequest = {
+  url: string;
+};
+
+export type ImportProductFromUrlResponse = {
+  fields: AnalyzeClosetItemResponse;
+  /** A local file:// URI of the downloaded product photo, ready to hand to the same pickMultipleFromLibrary/takePhoto -> uploadImage flow a picked photo goes through. Null if the page had no usable image (the scraped fields can still autofill the form). */
+  localImageUri: string | null;
+  /** The downloaded photo's real mime type (png/webp/jpeg, detected from the source URL) -- uploadImage defaults to image/jpeg when unset, so this must be threaded through rather than dropped. Null when localImageUri is null. */
+  localImageMimeType: string | null;
+};
+
 export type ClassifyItemKindRequest = {
   uploadedImageId?: string;
   uploadedImageUrl?: string;

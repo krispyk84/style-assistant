@@ -170,6 +170,20 @@ export function SaveToClosetModalContainer({
     }
   }
 
+  // ── Coordinator: import from a pasted product URL ───────────────────────────
+  // formHook.handleImportFromUrl() fetches the page, autofills its own text
+  // fields directly, and hands back the downloaded photo's local URI (if
+  // any) -- image state lives here in the container (useUploadedImage), not
+  // in the form hook, so wiring it into the same setImage/uploadImage path
+  // a picked Library/Camera photo goes through happens here.
+  async function handleImportFromUrl() {
+    const downloaded = await formHook.handleImportFromUrl();
+    if (!downloaded) return;
+    const asset: LocalImageAsset = { uri: downloaded.uri, mimeType: downloaded.mimeType };
+    setImage(asset);
+    await uploadImage(asset);
+  }
+
   // ── Coordinator: reset (trash button) ─────────────────────────────────────
   function handleReset() {
     removeImage();
@@ -328,6 +342,14 @@ export function SaveToClosetModalContainer({
               onPickFromLibrary={() => void handlePickFromLibrary()}
               onCapturePhoto={() => void capturePhoto()}
               onReset={handleReset}
+              // Product URL import
+              isUrlInputVisible={formHook.isUrlInputVisible}
+              setIsUrlInputVisible={formHook.setIsUrlInputVisible}
+              productUrl={formHook.productUrl}
+              setProductUrl={formHook.setProductUrl}
+              isImportingFromUrl={formHook.isImportingFromUrl}
+              importUrlError={formHook.importUrlError}
+              onImportFromUrl={() => void handleImportFromUrl()}
               onAIAutofill={() => void formHook.handleAIAutofill()}
               onGenerateSketch={() => {
                 if (effectiveUploadedImage) void submitHook.handleGenerateSketch(effectiveUploadedImage, formHook.fields);

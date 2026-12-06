@@ -92,6 +92,15 @@ export type SaveToClosetFormProps = {
   onGenerateSketch: () => void;
   onSave: () => void;
   onClose: () => void;
+
+  // Product URL import
+  isUrlInputVisible: boolean;
+  setIsUrlInputVisible: (v: boolean) => void;
+  productUrl: string;
+  setProductUrl: (v: string) => void;
+  isImportingFromUrl: boolean;
+  importUrlError: string | null;
+  onImportFromUrl: () => void;
 };
 
 // ── View ──────────────────────────────────────────────────────────────────────
@@ -146,6 +155,13 @@ export function SaveToClosetForm({
   onGenerateSketch,
   onSave,
   onClose,
+  isUrlInputVisible,
+  setIsUrlInputVisible,
+  productUrl,
+  setProductUrl,
+  isImportingFromUrl,
+  importUrlError,
+  onImportFromUrl,
 }: SaveToClosetFormProps) {
   const { theme } = useTheme();
 
@@ -437,6 +453,39 @@ export function SaveToClosetForm({
               }}>
               <AppText tone="muted" style={{ fontSize: 13 }}>Uploading photo...</AppText>
             </View>
+          ) : isUrlInputVisible ? (
+            <View style={{ gap: spacing.sm }}>
+              <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
+                <TextInput
+                  value={productUrl}
+                  onChangeText={setProductUrl}
+                  placeholder="Paste a product link"
+                  placeholderTextColor={theme.colors.subtleText}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  returnKeyType="go"
+                  editable={!isImportingFromUrl}
+                  onSubmitEditing={onImportFromUrl}
+                  style={[inputStyle, { flex: 1 }]}
+                />
+                <Pressable
+                  onPress={() => setIsUrlInputVisible(false)}
+                  disabled={isImportingFromUrl}
+                  hitSlop={8}
+                  style={{ padding: spacing.xs, opacity: isImportingFromUrl ? 0.4 : 1 }}>
+                  <AppIcon color={theme.colors.mutedText} name="close" size={18} />
+                </Pressable>
+              </View>
+              <PrimaryButton
+                label={isImportingFromUrl ? 'Reading page...' : 'Fetch product details'}
+                onPress={onImportFromUrl}
+                disabled={isImportingFromUrl || !productUrl.trim()}
+              />
+              {importUrlError ? (
+                <AppText style={{ color: theme.colors.danger, fontSize: 12 }}>{importUrlError}</AppText>
+              ) : null}
+            </View>
           ) : (
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
               <Pressable
@@ -454,10 +503,10 @@ export function SaveToClosetForm({
                   justifyContent: 'center',
                   minHeight: 48,
                   opacity: isPicking ? 0.5 : 1,
-                  paddingHorizontal: spacing.md,
+                  paddingHorizontal: spacing.sm,
                 }}>
                 <AppIcon color={theme.colors.text} name="image" size={16} />
-                <AppText>{isPickingLibrary ? 'Opening...' : 'Library'}</AppText>
+                <AppText numberOfLines={1}>{isPickingLibrary ? 'Opening...' : 'Library'}</AppText>
               </Pressable>
 
               <Pressable
@@ -475,10 +524,31 @@ export function SaveToClosetForm({
                   justifyContent: 'center',
                   minHeight: 48,
                   opacity: isPicking ? 0.5 : 1,
-                  paddingHorizontal: spacing.md,
+                  paddingHorizontal: spacing.sm,
                 }}>
                 <AppIcon color={theme.colors.text} name="camera" size={16} />
-                <AppText>{isPickingCamera ? 'Opening...' : 'Camera'}</AppText>
+                <AppText numberOfLines={1}>{isPickingCamera ? 'Opening...' : 'Camera'}</AppText>
+              </Pressable>
+
+              <Pressable
+                disabled={isPicking}
+                onPress={() => setIsUrlInputVisible(true)}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: theme.colors.subtleSurface,
+                  borderColor: theme.colors.border,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  flex: 1,
+                  flexDirection: 'row',
+                  gap: spacing.xs,
+                  justifyContent: 'center',
+                  minHeight: 48,
+                  opacity: isPicking ? 0.5 : 1,
+                  paddingHorizontal: spacing.sm,
+                }}>
+                <AppIcon color={theme.colors.text} name="link" size={16} />
+                <AppText numberOfLines={1}>Link</AppText>
               </Pressable>
             </View>
           )}

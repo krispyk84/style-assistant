@@ -36,7 +36,7 @@ export type AppIconName =
   | 'magic-wand' | 'sparkles'
   // Utility
   | 'eye' | 'eye-off' | 'layers' | 'clock' | 'warning' | 'tag'
-  | 'chat' | 'search' | 'briefcase' | 'coffee' | 'swap'
+  | 'chat' | 'search' | 'briefcase' | 'coffee' | 'swap' | 'link'
   // Weather
   | 'sun' | 'partly-cloudy' | 'cloud' | 'cloud-rain' | 'snow'
   | 'thunderstorm' | 'wind'
@@ -273,6 +273,15 @@ const ICONS: Record<AppIconName, Render> = {
     <G {...S} stroke={c} strokeWidth={sw}>
       <Path d="M9.25 8.5L7 10.75L9.25 13m-4.5-7.5L7 3.25L4.75 1" />
       <Path d="M7 10.75h4.5a2 2 0 0 0 2-2v-3.5a2 2 0 0 0-2-2H10m-3 0H2.5a2 2 0 0 0-2 2v3.5a2 2 0 0 0 2 2H4" />
+    </G>
+  ),
+
+  link: (c, sw) => (
+    // hyperlink chain — two linked rounded capsules
+    <G {...S} stroke={c} strokeWidth={sw}>
+      <Path d="M5.7 8.3l2.6-2.6" />
+      <Path d="M6.2 10.1L4.1 12.2a2.3 2.3 0 0 1-3.3-3.3l2.1-2.1a2.3 2.3 0 0 1 3.3 0" />
+      <Path d="M7.8 3.9L9.9 1.8a2.3 2.3 0 0 1 3.3 3.3l-2.1 2.1a2.3 2.3 0 0 1-3.3 0" />
     </G>
   ),
 

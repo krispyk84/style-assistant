@@ -43,6 +43,12 @@ export function useSaveToClosetForm({
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
+  // ── Product URL import ────────────────────────────────────────────────────
+  const [isUrlInputVisible, setIsUrlInputVisible] = useState(false);
+  const [productUrl, setProductUrl] = useState('');
+  const [isImportingFromUrl, setIsImportingFromUrl] = useState(false);
+  const [importUrlError, setImportUrlError] = useState<string | null>(null);
+
   // Pre-fill size from last-used when modal opens
   useEffect(() => {
     if (!visible) return;
@@ -71,6 +77,10 @@ export function useSaveToClosetForm({
     setFrameColor(undefined);
     setNotes('');
     setIsAnalyzing(false);
+    setIsUrlInputVisible(false);
+    setProductUrl('');
+    setIsImportingFromUrl(false);
+    setImportUrlError(null);
   }, [visible, effectiveUploadedImage?.id]);
 
   function resetFields() {
@@ -91,6 +101,10 @@ export function useSaveToClosetForm({
     setFrameColor(undefined);
     setNotes('');
     setIsAnalyzing(false);
+    setIsUrlInputVisible(false);
+    setProductUrl('');
+    setIsImportingFromUrl(false);
+    setImportUrlError(null);
   }
 
   function resetAll() {
@@ -132,6 +146,38 @@ export function useSaveToClosetForm({
       if (d.lensShape) setLensShape(d.lensShape as ClosetItemLensShape);
       if (d.frameColor) setFrameColor(d.frameColor as ClosetItemFrameColor);
     }
+  }
+
+  /** Fetches and parses a pasted product URL, autofilling text fields the same way handleAIAutofill does. Returns the downloaded photo's local URI + mime type (if any) so the caller can feed it through its own pickedImage/uploadImage pipeline -- image state lives in the container, not this form hook. */
+  async function handleImportFromUrl(): Promise<{ uri: string; mimeType: string | null } | null> {
+    if (!productUrl.trim() || !closetService.importProductFromUrl) return null;
+    setIsImportingFromUrl(true);
+    setImportUrlError(null);
+
+    const response = await closetService.importProductFromUrl({ url: productUrl.trim() });
+    setIsImportingFromUrl(false);
+
+    if (!response.success || !response.data) {
+      setImportUrlError(response.error?.message ?? "Couldn't read that page. Try Library or Camera instead, or fill in the details manually.");
+      return null;
+    }
+
+    const d = response.data.fields;
+    if (d.title) setTitle(d.title);
+    if (d.category) setCategory(d.category);
+    if (d.brand) setBrand(d.brand);
+    if (d.silhouette) setSilhouette(d.silhouette as ClosetItemSilhouette);
+    if (d.subcategory) setSubcategory(d.subcategory);
+    if (d.primaryColor) setPrimaryColor(d.primaryColor);
+    if (d.colorFamily) setColorFamily(d.colorFamily as ClosetItemColorFamily);
+    if (d.material) setMaterial(d.material);
+    if (d.formality) setFormality(d.formality);
+    if (d.weight) setWeight(d.weight);
+    if (d.pattern) setPattern(d.pattern);
+    if (d.lensShape) setLensShape(d.lensShape as ClosetItemLensShape);
+    if (d.frameColor) setFrameColor(d.frameColor as ClosetItemFrameColor);
+
+    return response.data.localImageUri ? { uri: response.data.localImageUri, mimeType: response.data.localImageMimeType } : null;
   }
 
   const fields: ClosetFormFields = {
@@ -182,5 +228,12 @@ export function useSaveToClosetForm({
     resetFields,
     resetAll,
     persistLastUsedSize,
+    isUrlInputVisible,
+    setIsUrlInputVisible,
+    productUrl,
+    setProductUrl,
+    isImportingFromUrl,
+    importUrlError,
+    handleImportFromUrl,
   };
 }

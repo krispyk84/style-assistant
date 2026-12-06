@@ -31,6 +31,7 @@ import { analyzeClosetItemLocally, classifyItemKindLocally, matchClosetItemsLoca
 import { generateClosetItemSketchLocally, generateClosetItemPairSketchLocally, type ClosetItemPairSource } from '@/lib/closet-ai/closet-sketch-service';
 import { helpMePickLocally } from '@/lib/closet-ai/closet-help-me-pick-service';
 import { generateOutfitsLocally, generateOutfitVariationsLocally, updateOutfitAccessoriesLocally } from '@/lib/closet-ai/closet-outfit-generation-service';
+import { importProductFromUrlLocally, ProductImportError } from '@/lib/product-import-ai/product-import-service';
 import { recordAiUsage } from '@/lib/ai/usage-tracker';
 import { randomUuid } from '@/lib/uuid';
 import { mockClosetService } from '@/services/closet/mock-closet-service';
@@ -320,5 +321,18 @@ export const localFirstClosetService: ClosetService = {
       return { success: false, data: null, error: { code: 'OUTFIT_FEEDBACK_NOT_FOUND', message: 'No generated outfit exists for the provided id.' } };
     }
     return { success: true, data: { feedbackId: request.feedbackId, feedback: request.feedback }, error: null };
+  },
+
+  async importProductFromUrl(request) {
+    try {
+      const result = await importProductFromUrlLocally(request.url, recordAiUsage);
+      return {
+        success: true,
+        data: { fields: result.fields, localImageUri: result.localImageUri, localImageMimeType: result.localImageMimeType },
+        error: null,
+      };
+    } catch (error) {
+      return toErrorResponse(error instanceof ProductImportError ? 'PRODUCT_IMPORT_FAILED' : 'PRODUCT_IMPORT_UNEXPECTED', error);
+    }
   },
 };

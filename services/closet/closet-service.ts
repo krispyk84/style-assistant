@@ -15,6 +15,8 @@ import type {
   GetClosetSketchResponse,
   HelpMePickRequest,
   HelpMePickResponse,
+  ImportProductFromUrlRequest,
+  ImportProductFromUrlResponse,
   SaveClosetItemRequest,
   SetClosetOutfitFeedbackRequest,
   SetClosetOutfitFeedbackResponse,
@@ -47,4 +49,6 @@ export type ClosetService = {
   recordAnchorUsed: (id: string) => Promise<ApiResponse<{ recorded: boolean }>>;
   recordMatchUsed: (id: string) => Promise<ApiResponse<{ recorded: boolean }>>;
   analyseCloset: () => Promise<ApiResponse<ClosetAnalyseResponse>>;
+  /** New, on-device-only capability (no backend equivalent ever existed): paste a retailer product-page URL to auto-fill a closet item's fields and photo. Optional -- only the local-first implementation provides it; api-/mock-closet-service.ts leave it undefined. */
+  importProductFromUrl?: (request: ImportProductFromUrlRequest) => Promise<ApiResponse<ImportProductFromUrlResponse>>;
 };
