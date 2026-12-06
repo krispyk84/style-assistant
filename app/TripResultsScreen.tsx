@@ -8,7 +8,7 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { FloatingBackButton } from '@/components/ui/floating-back-button';
 import { LoadingState } from '@/components/ui/loading-state';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { buildPackingListHref } from '@/lib/trip-route';
 import { useTripResultsActions, type PersistDayFn } from './useTripResultsActions';
@@ -214,7 +214,7 @@ export function TripResultsScreen() {
             onPress={handleOpenPackingList}
             style={{
               backgroundColor: theme.colors.text,
-              borderRadius: 999,
+              borderRadius: radius.sm,
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'center',
@@ -225,11 +225,9 @@ export function TripResultsScreen() {
             <AppText style={{
               color: theme.colors.inverseText,
               fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-              fontSize: 14,
-              letterSpacing: 0.6,
-              textTransform: 'uppercase',
+              fontSize: 16,
             }}>
-              Packing List
+              Packing list
             </AppText>
           </Pressable>
         </View>

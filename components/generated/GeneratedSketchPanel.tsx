@@ -4,7 +4,7 @@ import { AnimatedLoadingBar } from '@/components/generated/AnimatedLoadingBar';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { RemoteImagePanel, SKETCH_ASPECT_RATIO } from '@/components/ui/remote-image-panel';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 export type GeneratedSketchStatus =
@@ -58,8 +58,8 @@ export function GeneratedSketchPanel({
   loadingLabel = 'Generating sketch...',
   idleLabel = 'No sketch yet',
   failedLabel = 'Sketch failed. Try again.',
-  actionLabel = 'Generate Sketch',
-  failedActionLabel = 'Retry Sketch',
+  actionLabel = 'Generate sketch',
+  failedActionLabel = 'Retry sketch',
   failedDetail = null,
   isRegenerating = false,
   regeneratingLabel = 'Finding a new outfit...',
@@ -143,7 +143,7 @@ export function GeneratedSketchPanel({
             onPress={onAction}
             style={{
               backgroundColor: theme.colors.text,
-              borderRadius: 999,
+              borderRadius: radius.sm,
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.xs,
             }}>
@@ -151,9 +151,7 @@ export function GeneratedSketchPanel({
               style={{
                 color: theme.colors.inverseText,
                 fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-                fontSize: 11,
-                letterSpacing: 0.6,
-                textTransform: 'uppercase',
+                fontSize: 13,
               }}>
               {status === 'failed' ? failedActionLabel : actionLabel}
             </AppText>

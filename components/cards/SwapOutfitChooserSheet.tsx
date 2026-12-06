@@ -3,7 +3,7 @@ import { Animated, Modal, Pressable, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 export type SwapOutfitWorkflow = 'buildAroundPiece' | 'askStylist';
@@ -37,7 +37,7 @@ export function SwapOutfitChooserSheet({ visible, onPick, onDismiss }: SwapOutfi
   }, [visible, slideAnim, backdropAnim]);
 
   const options: { workflow: SwapOutfitWorkflow; icon: 'shirt' | 'chat'; label: string; description: string }[] = [
-    { workflow: 'buildAroundPiece', icon: 'shirt', label: 'Build Around a Piece', description: 'Start from a piece or your closet, formality already matched to this day.' },
+    { workflow: 'buildAroundPiece', icon: 'shirt', label: 'Style a piece', description: 'Start from a piece or your closet, formality already matched to this day.' },
     { workflow: 'askStylist', icon: 'chat', label: 'Ask a Stylist', description: 'Let Vittorio or Alessandra pick an outfit for this day.' },
   ];
 
@@ -50,17 +50,15 @@ export function SwapOutfitChooserSheet({ visible, onPick, onDismiss }: SwapOutfi
             <Animated.View style={{
               transform: [{ translateY: slideAnim }],
               backgroundColor: theme.colors.surface,
-              borderTopLeftRadius: 24,
-              borderTopRightRadius: 24,
+              borderTopLeftRadius: radius.lg,
+              borderTopRightRadius: radius.lg,
               padding: spacing.lg,
               gap: spacing.sm,
             }}>
               <AppText style={{
-                color: theme.colors.mutedText,
+                color: theme.colors.text,
                 fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-                fontSize: 10,
-                letterSpacing: 1.4,
-                textTransform: 'uppercase',
+                fontSize: 17,
                 textAlign: 'center',
                 marginBottom: spacing.xs,
               }}>
@@ -77,7 +75,7 @@ export function SwapOutfitChooserSheet({ visible, onPick, onDismiss }: SwapOutfi
                     gap: spacing.md,
                     backgroundColor: theme.colors.background,
                     borderColor: theme.colors.border,
-                    borderRadius: 14,
+                    borderRadius: radius.sm,
                     borderWidth: 1,
                     padding: spacing.md,
                   }}>

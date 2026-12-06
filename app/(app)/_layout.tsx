@@ -52,11 +52,11 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => voi
           onTouchEnd={retry}
           style={{
             backgroundColor: theme.colors.text,
-            borderRadius: 999,
+            borderRadius: radius.sm,
             paddingHorizontal: spacing.lg,
             paddingVertical: spacing.sm,
           }}>
-          <AppText style={{ color: theme.colors.inverseText, fontSize: 14, letterSpacing: 0.8, textTransform: 'uppercase' }}>
+          <AppText style={{ color: theme.colors.inverseText, fontSize: 16, fontFamily: staticTheme.fonts.sansMedium, fontWeight: '600' }}>
             Retry
           </AppText>
         </View>

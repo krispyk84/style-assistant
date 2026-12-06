@@ -230,15 +230,7 @@ function GroupedList({ pieces, groupOrder, groupLabels, regeneratingMatches, onP
         if (!groupPieces.length) return null;
         return (
           <View key={category}>
-            <AppText
-              style={{
-                color: theme.colors.mutedText,
-                fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-                fontSize: 10,
-                letterSpacing: 1.2,
-                marginBottom: 4,
-                textTransform: 'uppercase',
-              }}>
+            <AppText variant="sectionTitle" style={{ marginBottom: 4 }}>
               {groupLabels[category]}
             </AppText>
             {groupPieces.map((piece) => {

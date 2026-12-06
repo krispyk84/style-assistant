@@ -7,7 +7,7 @@ import { ClosetReadinessTracker, joinWithAnd } from '@/components/closet/ClosetR
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { FloatingBackButton } from '@/components/ui/floating-back-button';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { recordError } from '@/lib/crashlytics';
 import { evaluateClosetReadiness, type ClosetReadiness } from '@/lib/closet-readiness';
@@ -254,7 +254,7 @@ export function TripModeScreen() {
           onPress={() => void handleBuild()}
           style={{
             backgroundColor: theme.colors.text,
-            borderRadius: 999,
+            borderRadius: radius.sm,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
@@ -266,11 +266,9 @@ export function TripModeScreen() {
           <AppText style={{
             color: theme.colors.inverseText,
             fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-            fontSize: 14,
-            letterSpacing: 0.6,
-            textTransform: 'uppercase',
+            fontSize: 16,
           }}>
-            {isBuilding ? 'Building Your Wardrobe…' : 'Build My Travel Wardrobe'}
+            {isBuilding ? 'Building your wardrobe…' : 'Build my travel wardrobe'}
           </AppText>
         </Pressable>
       </View>

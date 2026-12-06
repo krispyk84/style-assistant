@@ -7,7 +7,7 @@ import * as Calendar from 'expo-calendar';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { FloatingBackButton } from '@/components/ui/floating-back-button';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { buildMatchedItemNameSet } from '@/lib/outfit-piece-display';
 import { tripOutfitsStorage } from '@/lib/trip-outfits-storage';
@@ -227,7 +227,7 @@ export default function PackingList() {
                 justifyContent: 'center',
                 gap: spacing.sm,
                 backgroundColor: exportState === 'done' ? theme.colors.subtleSurface : theme.colors.text,
-                borderRadius: 999,
+                borderRadius: radius.sm,
                 paddingVertical: spacing.md,
               }}>
               {exportState === 'exporting' ? (
@@ -242,9 +242,7 @@ export default function PackingList() {
               <AppText style={{
                 color: exportState === 'done' ? theme.colors.mutedText : theme.colors.inverseText,
                 fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-                fontSize: 14,
-                letterSpacing: 0.5,
-                textTransform: 'uppercase',
+                fontSize: 16,
               }}>
                 {exportLabel}
               </AppText>
@@ -257,7 +255,7 @@ export default function PackingList() {
                 style={{
                   backgroundColor: theme.colors.surface,
                   borderColor: theme.colors.border,
-                  borderRadius: 20,
+                  borderRadius: radius.md,
                   borderWidth: 1,
                   overflow: 'hidden',
                 }}>
@@ -267,13 +265,7 @@ export default function PackingList() {
                   paddingHorizontal: spacing.lg,
                   paddingVertical: spacing.sm,
                 }}>
-                  <AppText style={{
-                    fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-                    fontSize: 11,
-                    letterSpacing: 1.4,
-                    textTransform: 'uppercase',
-                    color: theme.colors.mutedText,
-                  }}>
+                  <AppText variant="sectionTitle">
                     {group.category}
                   </AppText>
                 </View>

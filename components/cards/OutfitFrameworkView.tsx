@@ -2,7 +2,6 @@ import { View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
 import { spacing } from '@/constants/theme';
-import { useTheme } from '@/contexts/theme-context';
 import type { OutfitFrameworkDisplay } from '@/types/api';
 
 /**
@@ -14,19 +13,10 @@ import type { OutfitFrameworkDisplay } from '@/types/api';
  * which optional layers this specific outfit did and didn't call for.
  */
 export function OutfitFrameworkView({ framework }: { framework: OutfitFrameworkDisplay }) {
-  const { theme } = useTheme();
-
   return (
     <View style={{ gap: spacing.sm }}>
-      <AppText
-        style={{
-          color: theme.colors.mutedText,
-          fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-          fontSize: 10,
-          letterSpacing: 1.2,
-          textTransform: 'uppercase',
-        }}>
-        {framework.frameworkLabel} Framework
+      <AppText variant="sectionTitle">
+        {framework.frameworkLabel} framework
       </AppText>
       <View style={{ gap: spacing.xs }}>
         {framework.slots.map((slot) => {

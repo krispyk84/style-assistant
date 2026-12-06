@@ -290,13 +290,11 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
           {/* Mode label */}
           <AppText
             style={{
-              color: theme.colors.accent,
+              color: theme.colors.text,
               fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-              fontSize: 10,
-              letterSpacing: 1.6,
+              fontSize: 17,
               marginBottom: spacing.sm,
               textAlign: 'center',
-              textTransform: 'uppercase',
             }}>
             {mode === 'departure' ? 'Choose departure' : 'Choose return'}
           </AppText>

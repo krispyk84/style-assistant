@@ -11,7 +11,7 @@ import { SourcePickerSheet } from '@/components/trip-anchors/SourcePickerSheet';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { FloatingBackButton } from '@/components/ui/floating-back-button';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { parseTripAnchorMode } from '@/lib/trip-route';
 import { useTripAnchorData } from './useTripAnchorData';
@@ -231,7 +231,7 @@ export function TripAnchorsScreen() {
           onPress={() => void handleContinue()}
           style={{
             backgroundColor: canSubmitAnchors && !isGenerating ? theme.colors.text : theme.colors.subtleSurface,
-            borderRadius: 999,
+            borderRadius: radius.sm,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
@@ -250,11 +250,9 @@ export function TripAnchorsScreen() {
           <AppText style={{
             color: canSubmitAnchors && !isGenerating ? theme.colors.inverseText : theme.colors.subtleText,
             fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-            fontSize: 14,
-            letterSpacing: 0.6,
-            textTransform: 'uppercase',
+            fontSize: 16,
           }}>
-            {isGenerating ? 'Building Your Wardrobe…' : 'Build My Travel Wardrobe'}
+            {isGenerating ? 'Building your wardrobe…' : 'Build my travel wardrobe'}
           </AppText>
         </Pressable>
       </View>

@@ -203,7 +203,7 @@ export function TripDayCard({
         {/* Day header */}
         <View style={{ gap: spacing.xs }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 11, letterSpacing: 1.2, textTransform: 'uppercase' }}>
+            <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
               {dayLabel}
             </AppText>
             <View

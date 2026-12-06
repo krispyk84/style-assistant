@@ -114,9 +114,7 @@ export function ToastProvider({ children }: PropsWithChildren) {
                   style={{
                     color: toast.tone === 'success' ? theme.colors.accent : theme.colors.surface,
                     fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-                    fontSize: 13,
-                    letterSpacing: 0.5,
-                    textTransform: 'uppercase',
+                    fontSize: 14,
                   }}>
                   {toast.action.label}
                 </AppText>

@@ -55,7 +55,7 @@ A second, more aggressive pass beyond Phase A–D above — same monochromatic f
 | 3 — Week | Compact calendar row layout. | Done |
 | 4 — Home | Remove promo cards, inline weather, restructure hero surroundings. | Done |
 | 5 — Profile/Settings | Grouped label/value rows, `floatingBack`→`backButton` fix. | Done |
-| 6 — App-wide audit | Sweep remaining screens for the same radius/label/crop/overlap issues; final screenshots. | Not started |
+| 6 — App-wide audit | Sweep remaining screens for the same radius/label/crop/overlap issues; final screenshots. | In progress | Fixed: every standalone-uppercase-eyebrow-as-heading instance found via a full-app grep (trip packing-group headers, outfit framework/piece-list group headers, `SwapOutfitChooserSheet` title — same pattern as the earlier `SourcePickerSheet` fix, plus "Build My Travel Wardrobe"/"Packing List"/toast-action/Retry-button labels); all `floatingBack` call sites audited and confirmed consistent (Profile was the one real mismatch, already fixed in Phase 5); dark-mode color safety spot-checked on every file this pass touched (no hardcoded hex/rgba outside the intentional white-on-photo hero overlay text). Deferred, not claimed done: an exhaustive per-file re-check of every remaining `borderRadius: 999` literal across ~60 files (most are legitimate pills/chips/avatars; the shared primitives are fixed and cover most screens by composition); `WardrobeScoreScreen` (has its own separately-tracked rebuild); final before/after screenshot set; Dynamic Type/VoiceOver pass on the new Create sheet, profile menu, and redesigned Profile/Week rows. |
 
 ## Known cross-cutting items
 
