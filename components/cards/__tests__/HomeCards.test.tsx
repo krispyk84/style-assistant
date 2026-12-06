@@ -36,7 +36,7 @@ vi.mock('@/components/closet/ClosetReadinessTracker', async () => {
   return { ClosetReadinessTracker: () => null, joinWithAnd: actual.joinWithAnd };
 });
 
-const { HeroCardContent, GenerateFromClosetButton, AskStylistCard } = await import('@/components/cards/HomeCards');
+const { HomePlaceholderHeroContent, HomeOutfitHeroContent, GenerateFromClosetButton, AskStylistCard } = await import('@/components/cards/HomeCards');
 
 function textOf(container: HTMLElement) {
   return (container.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -46,20 +46,52 @@ afterEach(() => {
   cleanup();
 });
 
-describe('Home — Build Around a Piece card (top hero)', () => {
+describe('Home — placeholder hero (no plan, no saved look clears the bar)', () => {
   it('renders the canonical "Build Around a Piece" headline', () => {
-    const { container } = render(<HeroCardContent accentColor="#000" inverseColor="#fff" />);
+    const { container } = render(<HomePlaceholderHeroContent onPress={vi.fn()} accentColor="#000" inverseColor="#fff" />);
     expect(textOf(container)).toContain('Build Around a Piece');
   });
 
-  it('renders the preferred supporting copy', () => {
-    render(<HeroCardContent accentColor="#000" inverseColor="#fff" />);
-    expect(screen.getByText('Start with something you own and create complete looks around it.')).toBeTruthy();
+  it('renders the empty-state copy explaining why nothing is shown', () => {
+    render(<HomePlaceholderHeroContent onPress={vi.fn()} accentColor="#000" inverseColor="#fff" />);
+    expect(screen.getByText("Save a few favorite looks and I'll surface the best match for your day automatically.")).toBeTruthy();
   });
 
-  it('no longer renders the old "Create a New Look" headline', () => {
-    const { container } = render(<HeroCardContent accentColor="#000" inverseColor="#fff" />);
-    expect(textOf(container)).not.toContain('Create a New Look');
+  it('tapping it fires onPress', () => {
+    const onPress = vi.fn();
+    const { container } = render(<HomePlaceholderHeroContent onPress={onPress} accentColor="#000" inverseColor="#fff" />);
+    (container.querySelector('button') as HTMLButtonElement).click();
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Home — outfit hero (planned / carousel state shows the real selected outfit)', () => {
+  const outfitProps = {
+    badgeLabel: 'Planned for today',
+    title: 'Olive Knit & Wide-Leg Trouser',
+    subtitle: 'Soft texture for a cool, overcast morning.',
+    onWearThis: vi.fn(),
+    onSecondaryAction: vi.fn(),
+    secondaryActionLabel: "Change today's plan",
+  };
+
+  it("renders the outfit's actual title and reasoning, not generic marketing copy", () => {
+    const { container } = render(<HomeOutfitHeroContent {...outfitProps} />);
+    expect(textOf(container)).toContain('Olive Knit & Wide-Leg Trouser');
+    expect(textOf(container)).toContain('Soft texture for a cool, overcast morning.');
+    expect(textOf(container)).toContain('Planned for today');
+  });
+
+  it('"Wear this" and the secondary action fire their own distinct handlers', () => {
+    const onWearThis = vi.fn();
+    const onSecondaryAction = vi.fn();
+    const { container } = render(<HomeOutfitHeroContent {...outfitProps} onWearThis={onWearThis} onSecondaryAction={onSecondaryAction} />);
+    const buttons = container.querySelectorAll('button');
+    (buttons[0] as HTMLButtonElement).click();
+    expect(onWearThis).toHaveBeenCalledTimes(1);
+    expect(onSecondaryAction).not.toHaveBeenCalled();
+    (buttons[1] as HTMLButtonElement).click();
+    expect(onSecondaryAction).toHaveBeenCalledTimes(1);
   });
 });
 

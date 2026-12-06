@@ -7,13 +7,7 @@ import { useCurrentWeather } from '@/hooks/use-current-weather';
 import { evaluateClosetReadiness, type ClosetReadiness } from '@/lib/closet-readiness';
 import { recordError } from '@/lib/crashlytics';
 import { homeReadiness } from '@/lib/home-readiness';
-import { loadSavedOutfits } from '@/lib/saved-outfits-storage';
-import {
-  buildSavedOutfitPreview,
-  getSavedPreviewImageUrls,
-  sortSavedStylePreviews,
-  type SavedStylePreview,
-} from '@/lib/saved-style-preview';
+import { resolveTodaysHomeOutfit, type HomeOutfitSelection } from '@/lib/home-outfit-selection';
 import { closetService } from '@/services/closet';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -26,18 +20,24 @@ export function useHomeData() {
   const { weather, isLoading: weatherLoading, errorMessage: weatherError } = useCurrentWeather();
   const { profile } = useAppSession();
 
-  const [carouselImages, setCarouselImages] = useState<string[]>([]);
-  const [savedPreviews, setSavedPreviews] = useState<SavedStylePreview[]>([]);
-  const [isResolved, setIsResolved] = useState(false);
+  const [homeOutfit, setHomeOutfit] = useState<HomeOutfitSelection | null>(null);
+  const [isHomeOutfitResolved, setIsHomeOutfitResolved] = useState(false);
   const [closetReadiness, setClosetReadiness] = useState<ClosetReadiness | null>(null);
   const [closetCarouselImages, setClosetCarouselImages] = useState<string[]>([]);
   const [isClosetCarouselResolved, setIsClosetCarouselResolved] = useState(false);
-  // Single shared tick drives both carousels so the hero card and the closet
-  // card change on the exact same beat, rather than each running its own
-  // interval started whenever ITS OWN image list happened to resolve.
+  // Drives the "Generate from closet" card's own image carousel (unrelated to
+  // the hero -- that one shows a single resolved outfit, not a slideshow).
   const [carouselTick, setCarouselTick] = useState(0);
   // Track focus so the carousel is skipped when on another tab
   const isFocusedRef = useRef(true);
+
+  // Read via a ref inside resolveHomeOutfit (below) rather than as a
+  // useFocusEffect dependency -- weather's own object identity can change
+  // across renders independent of a real focus event, and this hook only
+  // wants to react to genuine screen-focus transitions plus weather's
+  // loading->loaded transition (handled by the separate effect below it).
+  const weatherStateRef = useRef({ weather, weatherLoading });
+  weatherStateRef.current = { weather, weatherLoading };
 
   useFocusEffect(
     useCallback(() => {
@@ -46,6 +46,41 @@ export function useHomeData() {
         isFocusedRef.current = false;
       };
     }, []),
+  );
+
+  const resolveHomeOutfit = useCallback(async () => {
+    const { weather: currentWeather, weatherLoading: stillLoading } = weatherStateRef.current;
+    if (stillLoading) return;
+    try {
+      const selection = await resolveTodaysHomeOutfit(currentWeather);
+      const imageUrl = selection.state === 'planned' ? selection.outfit.sketchImageUrl : selection.state === 'carousel' ? selection.outfits[0]?.sketchImageUrl : null;
+      if (imageUrl) {
+        await Promise.race([Image.prefetch(imageUrl), new Promise<void>((resolve) => setTimeout(resolve, 1500))]);
+      }
+      setHomeOutfit(selection);
+    } catch (error) {
+      recordError(error, 'home_outfit_selection');
+      setHomeOutfit({ state: 'placeholder' });
+    } finally {
+      setIsHomeOutfitResolved(true);
+    }
+  }, []);
+
+  // Initial resolution, once weather finishes its first load (or fails) --
+  // the ranking uses current weather as a bonus signal when available.
+  useEffect(() => {
+    if (!weatherLoading) void resolveHomeOutfit();
+  }, [weatherLoading, resolveHomeOutfit]);
+
+  // Re-resolve on every return to this tab -- e.g. after planning today in
+  // Week, or saving/deleting a favourite elsewhere. Also covers the initial
+  // mount-as-focus case; resolveHomeOutfit no-ops via the ref check above if
+  // weather hasn't loaded yet, and the effect above picks up the slack once
+  // it does.
+  useFocusEffect(
+    useCallback(() => {
+      void resolveHomeOutfit();
+    }, [resolveHomeOutfit]),
   );
 
   useFocusEffect(
@@ -75,7 +110,7 @@ export function useHomeData() {
         setIsClosetCarouselResolved(true);
       }).catch((error) => {
         recordError(error, 'home_closet_carousel_load');
-        // Mirrors the hero carousel's own .catch(() => setIsResolved(true)) below —
+        // Mirrors the hero's own .catch(() => setIsHomeOutfitResolved(true)) above —
         // without this, a throw here would leave isClosetCarouselResolved stuck
         // false forever, which permanently blocks the splash overlay from hiding.
         if (isMounted) setIsClosetCarouselResolved(true);
@@ -86,36 +121,8 @@ export function useHomeData() {
     }, []),
   );
 
-  useEffect(() => {
-    async function loadImages() {
-      const saved = await loadSavedOutfits();
-      const previews = sortSavedStylePreviews(saved.map(buildSavedOutfitPreview));
-      const urls = getSavedPreviewImageUrls(previews);
-      // Shuffle so a different outfit leads each session
-      const shuffled = [...urls].sort(() => Math.random() - 0.5);
-
-      if (shuffled.length > 0) {
-        // Await the first image (with a 1.5 s cap) so the hero card opens with
-        // the real image already in cache — no default → carousel flash.
-        await Promise.race([
-          Image.prefetch(shuffled[0]!),
-          new Promise<void>((resolve) => setTimeout(resolve, 1500)),
-        ]);
-        // Prefetch the rest in the background
-        if (shuffled.length > 1) void Image.prefetch(shuffled.slice(1));
-      }
-
-      setSavedPreviews(previews);
-      setCarouselImages(shuffled);
-      setIsResolved(true);
-    }
-    void loadImages().catch(() => setIsResolved(true));
-  }, []);
-
   // One interval, started once, ticking for the lifetime of the screen —
-  // each carousel just indexes into its own (possibly differently-sized)
-  // image list with `tick % length`, so both stay in lockstep regardless of
-  // which list resolved first or how long either one is.
+  // the closet card indexes into its own image list with `tick % length`.
   useEffect(() => {
     const interval = setInterval(() => {
       if (!isFocusedRef.current) return;
@@ -125,31 +132,27 @@ export function useHomeData() {
     return () => clearInterval(interval);
   }, []);
 
-  const hasRealImages = carouselImages.length > 0;
-  const currentImageUrl = carouselImages.length ? carouselImages[carouselTick % carouselImages.length]! : null;
   const closetCurrentImageUrl = closetCarouselImages.length
     ? closetCarouselImages[carouselTick % closetCarouselImages.length]!
     : null;
 
   // Publishes to the root layout's splash overlay (lib/home-readiness.ts) —
-  // once every piece of Home's initial content has settled (hero carousel,
-  // closet carousel, weather resolved or failed), the splash can safely hide
-  // without Home visibly popping pieces into place underneath it.
+  // once every piece of Home's initial content has settled (hero outfit
+  // resolved, closet carousel, weather resolved or failed), the splash can
+  // safely hide without Home visibly popping pieces into place underneath it.
   useEffect(() => {
-    if (isResolved && isClosetCarouselResolved && !weatherLoading) {
+    if (isHomeOutfitResolved && isClosetCarouselResolved && !weatherLoading) {
       homeReadiness.setReady(true);
     }
-  }, [isResolved, isClosetCarouselResolved, weatherLoading]);
+  }, [isHomeOutfitResolved, isClosetCarouselResolved, weatherLoading]);
 
   return {
     weather,
     weatherLoading,
     weatherError,
     profile,
-    hasRealImages,
-    currentImageUrl,
-    savedPreviews,
-    isResolved,
+    homeOutfit,
+    isHomeOutfitResolved,
     closetReadiness,
     closetCurrentImageUrl,
     isClosetCarouselResolved,

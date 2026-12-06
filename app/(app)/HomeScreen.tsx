@@ -1,16 +1,17 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { GenerateOutfitsModal } from '@/components/closet/GenerateOutfitsModal';
 import { useGenerateOutfits } from '@/components/closet/useGenerateOutfits';
 import { FashionTrendReportModal } from '@/components/cards/fashion-trend-report-modal';
-import { AskStylistCard, GenerateFromClosetButton, HeroCardContent } from '@/components/cards/HomeCards';
+import { AskStylistCard, GenerateFromClosetButton, HomeOutfitHeroContent, HomePlaceholderHeroContent } from '@/components/cards/HomeCards';
 import { WeatherCard } from '@/components/cards/weather-card';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
+import { useToast } from '@/components/ui/toast-provider';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { splashShrinkOverlay } from '@/lib/splash-shrink-overlay';
@@ -20,14 +21,41 @@ import { useHomeData } from './useHomeData';
 
 // ── Screen ─────────────────────────────────────────────────────────────────────
 
+const HERO_HEIGHT = 560;
+
 export function HomeScreen() {
   const {
-    weather, weatherLoading, weatherError, profile, currentImageUrl, isResolved, closetReadiness,
+    weather, weatherLoading, weatherError, profile, homeOutfit, isHomeOutfitResolved, closetReadiness,
     closetCurrentImageUrl, isClosetCarouselResolved,
   } = useHomeData();
   const { theme } = useTheme();
   const generateOutfits = useGenerateOutfits();
   const trendReport = useFashionTrendReport();
+  const { showToast } = useToast();
+
+  // Which candidate is showing in the carousel state — swipe or the "See
+  // another match" button both advance this. Reset whenever the resolved
+  // selection itself changes (a fresh refocus resolution, a different
+  // number of candidates) so a stale index never points past the new list.
+  const [carouselIndex, setCarouselIndex] = useState(0);
+  const [heroWidth, setHeroWidth] = useState(0);
+  const heroScrollRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    setCarouselIndex(0);
+    heroScrollRef.current?.scrollTo({ x: 0, animated: false });
+  }, [homeOutfit]);
+
+  function handleHeroScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    if (heroWidth <= 0) return;
+    setCarouselIndex(Math.round(e.nativeEvent.contentOffset.x / heroWidth));
+  }
+
+  function handleSeeAnotherMatch() {
+    if (homeOutfit?.state !== 'carousel' || homeOutfit.outfits.length <= 1) return;
+    const next = (carouselIndex + 1) % homeOutfit.outfits.length;
+    setCarouselIndex(next);
+    heroScrollRef.current?.scrollTo({ x: next * heroWidth, animated: true });
+  }
   // Hidden while the root layout's splash-to-Home shrink overlay is still
   // animating on top of this exact spot — otherwise both logos show at once.
   const isShrinkOverlayActive = useSyncExternalStore(splashShrinkOverlay.subscribe, splashShrinkOverlay.getSnapshot);
@@ -43,7 +71,7 @@ export function HomeScreen() {
   const scrollRef = useRef<ScrollView>(null);
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [isResolved, isClosetCarouselResolved, weatherLoading, closetReadiness]);
+  }, [isHomeOutfitResolved, isClosetCarouselResolved, weatherLoading, closetReadiness]);
 
   return (
     <AppScreen scrollable scrollRef={scrollRef} avoidsKeyboard={false}>
@@ -82,18 +110,17 @@ export function HomeScreen() {
           </Pressable>
         </View>
 
-        {/* Hero card */}
-        <Pressable
-          onPress={() => router.push({ pathname: '/create-look', params: { fresh: String(Date.now()) } })}
-          style={{ borderRadius: 24, overflow: 'hidden' }}>
-          <View style={{ minHeight: 320 }}>
-            {/* Dark base */}
-            <View style={[StyleSheet.absoluteFillObject, { backgroundColor: '#2A1F14' }]} />
+        {/* Hero — today's outfit, immersive and edge to edge (DESIGN.md's Home
+            screen brief: ~60-75% of the content viewport). Three states from
+            lib/home-outfit-selection.ts: planned / carousel (swipeable) /
+            placeholder. No longer a single Pressable to /create-look — the
+            outfit itself now drives the content, with its own explicit
+            actions, rather than the whole card being one generic CTA. */}
+        <View style={{ borderRadius: 24, overflow: 'hidden', height: HERO_HEIGHT }} onLayout={(e) => setHeroWidth(e.nativeEvent.layout.width)}>
+          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: '#1C1C1E' }]} />
 
-            {/* Default placeholder — shown only after we've confirmed there are no
-                saved looks. Hidden during the initial async resolution so the card
-                never flashes the default before swapping to a saved-look image. */}
-            {isResolved && !currentImageUrl && (
+          {!isHomeOutfitResolved || !homeOutfit ? null : homeOutfit.state === 'placeholder' ? (
+            <>
               <Image
                 contentFit="cover"
                 source={
@@ -103,26 +130,87 @@ export function HomeScreen() {
                 }
                 style={StyleSheet.absoluteFillObject}
               />
-            )}
-
-            {/* Carousel image — already prefetched when isResolved=true, so the
-                transition only plays on later cycling, not the initial appearance */}
-            {isResolved && currentImageUrl ? (
+              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(0,0,0,0.42)' }]} />
+              <HomePlaceholderHeroContent
+                onPress={() => router.push({ pathname: '/create-look', params: { fresh: String(Date.now()) } })}
+                accentColor={theme.colors.accent}
+                inverseColor={theme.colors.inverseText}
+              />
+            </>
+          ) : homeOutfit.state === 'planned' ? (
+            <>
               <Image
                 contentFit="cover"
-                source={{ uri: currentImageUrl }}
+                source={
+                  homeOutfit.outfit.sketchImageUrl
+                    ? { uri: homeOutfit.outfit.sketchImageUrl }
+                    : profile.gender === 'woman'
+                      ? require('../../assets/images/defaultoutfit-female.jpg')
+                      : require('../../assets/images/defaultoutfit.png')
+                }
                 style={StyleSheet.absoluteFillObject}
-                transition={600}
+                transition={300}
               />
-            ) : null}
-
-            {/* Dark gradient overlay for readability */}
-            <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(18, 12, 6, 0.40)' }]} />
-
-            {/* Content */}
-            <HeroCardContent accentColor={theme.colors.accent} inverseColor={theme.colors.inverseText} />
-          </View>
-        </Pressable>
+              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(0,0,0,0.42)' }]} />
+              <HomeOutfitHeroContent
+                badgeLabel="Planned for today"
+                title={homeOutfit.outfit.title}
+                subtitle={homeOutfit.outfit.subtitle}
+                onWearThis={() => showToast(`Wearing "${homeOutfit.outfit.title}" today.`)}
+                onSecondaryAction={() => router.push('/week')}
+                secondaryActionLabel="Change today's plan"
+              />
+            </>
+          ) : (
+            <>
+              <ScrollView
+                ref={heroScrollRef}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                scrollEventThrottle={16}
+                onScroll={handleHeroScroll}
+                style={StyleSheet.absoluteFillObject}>
+                {homeOutfit.outfits.map((outfit) => (
+                  <View key={outfit.id} style={{ width: heroWidth || undefined, height: HERO_HEIGHT }}>
+                    <Image
+                      contentFit="cover"
+                      source={
+                        outfit.sketchImageUrl
+                          ? { uri: outfit.sketchImageUrl }
+                          : profile.gender === 'woman'
+                            ? require('../../assets/images/defaultoutfit-female.jpg')
+                            : require('../../assets/images/defaultoutfit.png')
+                      }
+                      style={StyleSheet.absoluteFillObject}
+                    />
+                  </View>
+                ))}
+              </ScrollView>
+              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(0,0,0,0.42)' }]} pointerEvents="none" />
+              {homeOutfit.outfits.length > 1 ? (
+                <View style={{ position: 'absolute', top: spacing.md, right: spacing.md, flexDirection: 'row', gap: 5 }}>
+                  {homeOutfit.outfits.map((outfit, i) => (
+                    <View
+                      key={outfit.id}
+                      style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#FFFFFF', opacity: i === carouselIndex ? 0.95 : 0.4 }}
+                    />
+                  ))}
+                </View>
+              ) : null}
+              {homeOutfit.outfits[carouselIndex] ? (
+                <HomeOutfitHeroContent
+                  badgeLabel="From your saved looks"
+                  title={homeOutfit.outfits[carouselIndex]!.title}
+                  subtitle={homeOutfit.outfits[carouselIndex]!.subtitle}
+                  onWearThis={() => showToast(`Wearing "${homeOutfit.outfits[carouselIndex]!.title}" today.`)}
+                  onSecondaryAction={handleSeeAnotherMatch}
+                  secondaryActionLabel="See another match"
+                />
+              ) : null}
+            </>
+          )}
+        </View>
 
         {/* Generate from closet */}
         {closetReadiness ? (

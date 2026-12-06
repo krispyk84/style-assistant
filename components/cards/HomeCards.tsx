@@ -120,38 +120,27 @@ export function GenerateFromClosetButton({
   );
 }
 
-export function HeroCardContent({ accentColor, inverseColor }: { accentColor: string; inverseColor: string }) {
+/**
+ * Placeholder hero content — shown when there's no plan for today and no
+ * saved outfit clears the selection bar (lib/home-outfit-selection.ts).
+ * Repurposes the original generic "Build Around a Piece" CTA, which used
+ * to be the hero's ONLY content regardless of what was behind it — now it's
+ * specifically the empty-state fallback rather than the default.
+ */
+export function HomePlaceholderHeroContent({ onPress, accentColor, inverseColor }: { onPress: () => void; accentColor: string; inverseColor: string }) {
   return (
-    <View
-      style={{
-        flex: 1,
-        justifyContent: 'flex-end',
-        minHeight: 320,
-        padding: spacing.lg,
-        gap: spacing.md,
-      }}>
+    <Pressable onPress={onPress} style={{ flex: 1, justifyContent: 'flex-end', padding: spacing.lg, gap: spacing.md }}>
       <View style={{ gap: spacing.xs }}>
         <AppText variant="eyebrow" style={{ color: 'rgba(255,255,255,0.7)', letterSpacing: 2 }}>
-          Start your journey
+          Nothing planned for today
         </AppText>
         <AppText variant="hero" style={{ color: '#FFFFFF' }}>
           Build Around{'\n'}a Piece
         </AppText>
       </View>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'flex-end',
-          justifyContent: 'space-between',
-        }}>
-        <AppText
-          style={{
-            color: 'rgba(255,255,255,0.72)',
-            fontSize: 14,
-            lineHeight: 20,
-            maxWidth: '65%',
-          }}>
-          Start with something you own and create complete looks around it.
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+        <AppText style={{ color: 'rgba(255,255,255,0.72)', fontSize: 14, lineHeight: 20, maxWidth: '65%' }}>
+          Save a few favorite looks and I&apos;ll surface the best match for your day automatically.
         </AppText>
         <View
           style={{
@@ -164,6 +153,70 @@ export function HeroCardContent({ accentColor, inverseColor }: { accentColor: st
           }}>
           <AppIcon color={inverseColor} name="arrow-right" size={20} />
         </View>
+      </View>
+    </Pressable>
+  );
+}
+
+/**
+ * Outfit-specific hero content — the "planned" and "carousel" states from
+ * lib/home-outfit-selection.ts. Unlike the old HeroCardContent (generic
+ * marketing copy regardless of what image was behind it), this shows the
+ * actual selected outfit's title/reasoning, per DESIGN.md's Home screen brief.
+ */
+export function HomeOutfitHeroContent({
+  badgeLabel,
+  title,
+  subtitle,
+  onWearThis,
+  onSecondaryAction,
+  secondaryActionLabel,
+}: {
+  badgeLabel: string;
+  title: string;
+  subtitle: string;
+  onWearThis: () => void;
+  onSecondaryAction: () => void;
+  secondaryActionLabel: string;
+}) {
+  const { theme } = useTheme();
+  return (
+    <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+      <View style={{ padding: spacing.lg, gap: spacing.sm }}>
+        <View
+          style={{
+            alignSelf: 'flex-start',
+            backgroundColor: 'rgba(255,255,255,0.16)',
+            borderRadius: 999,
+            paddingHorizontal: spacing.sm + 2,
+            paddingVertical: 5,
+          }}>
+          <AppText style={{ color: '#FFFFFF', fontSize: 12, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
+            {badgeLabel}
+          </AppText>
+        </View>
+        <AppText variant="display" numberOfLines={2} style={{ color: '#FFFFFF' }}>
+          {title}
+        </AppText>
+        <AppText numberOfLines={2} style={{ color: 'rgba(255,255,255,0.82)', fontSize: 14, lineHeight: 19 }}>
+          {subtitle}
+        </AppText>
+      </View>
+      <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
+        <Pressable
+          onPress={onWearThis}
+          style={{ flex: 1, height: 48, borderRadius: 999, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+          <AppText style={{ color: theme.colors.text, fontSize: 15, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
+            Wear this
+          </AppText>
+        </Pressable>
+        <Pressable
+          onPress={onSecondaryAction}
+          style={{ flex: 1, height: 48, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)', alignItems: 'center', justifyContent: 'center' }}>
+          <AppText numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 14, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
+            {secondaryActionLabel}
+          </AppText>
+        </Pressable>
       </View>
     </View>
   );
