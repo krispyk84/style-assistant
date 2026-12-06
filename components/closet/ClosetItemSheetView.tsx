@@ -251,7 +251,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                     }}
                     style={{ width: cellWidth, flex: 1 }}>
                     {images.map((uri, i) => (
-                      <Image key={i} contentFit="contain" source={{ uri }} style={{ width: cellWidth, height: '100%' }} />
+                      <Image key={i} contentFit="cover" source={{ uri }} style={{ width: cellWidth, height: '100%' }} />
                     ))}
                   </ScrollView>
                   {images.length > 1 ? (
@@ -273,7 +273,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                 </>
               ) : images.length > 0 ? (
                 // cellWidth not yet measured — show first image statically to avoid flicker
-                <Image contentFit="contain" source={{ uri: images[0]! }} style={{ height: '100%', width: '100%' }} />
+                <Image contentFit="cover" source={{ uri: images[0]! }} style={{ height: '100%', width: '100%' }} />
               ) : item?.sketchStatus === 'pending' ? (
                 // Matches the pending state used everywhere else a sketch generates
                 // (GeneratedSketchPanel etc.) — a spinner, not a static icon.
