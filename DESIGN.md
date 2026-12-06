@@ -112,11 +112,20 @@ Avoid:
 
 ## Navigation architecture
 
-Current structure: 5 tabs — **Home, Week, Looks, Closet, More** (More opens a sheet: Travel Planner, Haircut Planner, Settings, sign out). This is kept as-is: 5 is within HIG's practical tab-bar limit, and each tab maps to a genuinely distinct top-level mode (today's look / the week ahead / the archive of past looks / the wardrobe itself / everything infrequent). A deeper IA change is not warranted by the visual redesign alone.
+Current structure: 5 tabs — **Home, Week, Create, Looks, Closet**. Create is the one exception to "every tab is a destination": tapping it never navigates — it's intercepted (`tabPress` → `e.preventDefault()`, same mechanism the old More tab used) and opens the global **Create sheet** instead, so the user always lands back on whichever tab they were already on when they dismiss it. It renders as a raised black circle with a white plus, not a conventional icon+label tab — the one place DESIGN.md's "pills are reserved for genuine pill shapes" rule explicitly includes a circular control.
+
+**Create sheet** ("Create a look", `components/create/CreateSheet.tsx`): exactly 3 plain rows, no promotional cards —
+1. **Style a piece** — "Start with one garment. Explore what goes with it." → the open-ended anchor-item flow (`/create-look`, no preselected item); may suggest items the user doesn't own.
+2. **Build from closet** — "Create looks using only what you own." → the existing closet-constrained `GenerateOutfitsModal` flow, unchanged; disabled with a short readiness hint when the closet doesn't yet meet the minimum variety bar.
+3. **Ask a stylist** — "Tell us what you need. Get a personalized look." → the conversational stylist flow (`/stylist-outfit`).
+
+These three stay functionally distinct — different recommendation logic, never merged — per their own descriptions above.
+
+**Profile/menu entry point**: the destinations the old More tab held (Travel Planner, Haircut Planner, Settings, sign out) relocated into Home's existing header button, which now opens `components/profile/profile-menu-sheet.tsx` — a plain hairline-divided row list (Profile, Travel Planner, Haircut Planner, Settings, Sign out), not a tab. Triggered from Home specifically (not globally) since that's where the entry point already lived; one tap back to Home reaches it from anywhere.
 
 - Infrequent, non-navigational actions (regenerate, delete, change photo) belong in a contextual sheet or inline menu at their point of use — never a new tab or a permanently visible toolbar.
 - Prefer a native sheet (modal, action sheet) for a focused sub-task over pushing a new full screen, when the task doesn't need its own back-stack entry.
-- Any new top-level feature is evaluated against "does this deserve a tab, or is it a card/entry point from Home or Closet" — default to the latter.
+- Any new top-level feature is evaluated against "does this deserve a tab, or is it a card/entry point from Home, the Create sheet, or Closet" — default to the latter.
 
 ## Component anatomy
 

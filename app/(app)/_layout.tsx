@@ -1,19 +1,25 @@
 import { Redirect, router, Tabs } from 'expo-router';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Animated, Easing, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { MoreBottomSheet } from '@/components/more/more-bottom-sheet';
+import { CreateSheet } from '@/components/create/CreateSheet';
+import { GenerateOutfitsModal } from '@/components/closet/GenerateOutfitsModal';
+import { useGenerateOutfits } from '@/components/closet/useGenerateOutfits';
+import { ProfileMenuSheet } from '@/components/profile/profile-menu-sheet';
 import { AppIcon } from '@/components/ui/app-icon';
 import { BrandSplash } from '@/components/ui/brand-splash';
 import { AppText } from '@/components/ui/app-text';
 import { HOME_HEADER_WORDMARK_CONSTANTS, SPLASH_WORDMARK_SIZE } from '@/app/(app)/home-header-logo-constants';
-import { spacing, theme as staticTheme } from '@/constants/theme';
+import { radius, spacing, theme as staticTheme } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/contexts/theme-context';
 import { useAppSession } from '@/hooks/use-app-session';
+import { evaluateClosetReadiness, type ClosetReadiness } from '@/lib/closet-readiness';
 import { homeReadiness } from '@/lib/home-readiness';
+import { registerProfileMenuHandler } from '@/lib/profile-menu-bridge';
 import { splashShrinkOverlay } from '@/lib/splash-shrink-overlay';
+import { closetService } from '@/services/closet';
 import { useLogout } from './useLogout';
 
 // Upper bound on how long the splash overlay waits for Home's own data
@@ -70,7 +76,10 @@ export default function AppTabsLayout() {
   const { user } = useAuth();
   const { theme } = useTheme();
   const { handleLogout } = useLogout();
-  const [moreSheetVisible, setMoreSheetVisible] = useState(false);
+  const [profileMenuVisible, setProfileMenuVisible] = useState(false);
+  const [createSheetVisible, setCreateSheetVisible] = useState(false);
+  const [closetReadiness, setClosetReadiness] = useState<ClosetReadiness | null>(null);
+  const generateOutfits = useGenerateOutfits();
   const isHomeReady = useSyncExternalStore(homeReadiness.subscribe, homeReadiness.getSnapshot);
   const [homeReadyTimedOut, setHomeReadyTimedOut] = useState(false);
   const insets = useSafeAreaInsets();
@@ -112,6 +121,22 @@ export default function AppTabsLayout() {
       router.replace('/auth');
     }
   }, [user]);
+
+  // Opened from Home's header button via a sibling-screen bridge — see
+  // lib/profile-menu-bridge.ts.
+  useEffect(() => registerProfileMenuHandler(() => setProfileMenuVisible(true)), []);
+
+  const refreshClosetReadiness = useCallback(() => {
+    void closetService.getItems().then((response) => {
+      if (response.success && response.data) {
+        setClosetReadiness(evaluateClosetReadiness(response.data.items));
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    refreshClosetReadiness();
+  }, [refreshClosetReadiness]);
 
   // Starts counting only once we actually begin waiting on Home, so a slow
   // session hydration doesn't eat into this budget.
@@ -172,12 +197,21 @@ export default function AppTabsLayout() {
 
   return (
     <View style={{ flex: 1 }}>
-      {moreSheetVisible ? (
-        <MoreBottomSheet
-          onClose={() => setMoreSheetVisible(false)}
+      {profileMenuVisible ? (
+        <ProfileMenuSheet
+          onClose={() => setProfileMenuVisible(false)}
           onSignOut={handleLogout}
         />
       ) : null}
+      {createSheetVisible ? (
+        <CreateSheet
+          onClose={() => setCreateSheetVisible(false)}
+          onBuildFromCloset={generateOutfits.open}
+          isClosetReady={closetReadiness?.ready ?? true}
+          closetReadinessHint={closetReadiness && !closetReadiness.ready ? `Add ${closetReadiness.missing[0]} to unlock` : null}
+        />
+      ) : null}
+      <GenerateOutfitsModal hook={generateOutfits} />
       <Tabs
         screenOptions={{
           headerShown: false,
@@ -193,9 +227,7 @@ export default function AppTabsLayout() {
           },
           tabBarLabelStyle: {
             fontFamily: staticTheme.fonts.sansMedium,
-            fontSize: 10,
-            letterSpacing: 0.3,
-            textTransform: 'uppercase',
+            fontSize: 11,
           },
           sceneStyle: {
             backgroundColor: theme.colors.background,
@@ -220,6 +252,34 @@ export default function AppTabsLayout() {
           }}
         />
         <Tabs.Screen
+          name="create"
+          options={{
+            title: 'Create',
+            tabBarIcon: ({ focused }) => (
+              <View
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: theme.colors.text,
+                  borderRadius: radius.pill,
+                  height: 44,
+                  justifyContent: 'center',
+                  marginTop: -20,
+                  opacity: focused ? 0.85 : 1,
+                  width: 44,
+                }}>
+                <AppIcon name="add" color={theme.colors.inverseText} size={22} strokeWidth={1.8} />
+              </View>
+            ),
+          }}
+          listeners={{
+            tabPress: (e) => {
+              e.preventDefault();
+              refreshClosetReadiness();
+              setCreateSheetVisible(true);
+            },
+          }}
+        />
+        <Tabs.Screen
           name="history"
           options={{
             title: 'Looks',
@@ -235,21 +295,6 @@ export default function AppTabsLayout() {
             tabBarIcon: ({ color, focused }) => (
               <AppIcon name="closet" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 1.6 : 1.1} />
             ),
-          }}
-        />
-        <Tabs.Screen
-          name="more"
-          options={{
-            title: 'More',
-            tabBarIcon: ({ color }) => (
-              <AppIcon name="nav-menu-vertical" color={color} size={TAB_ICON_SIZE} />
-            ),
-          }}
-          listeners={{
-            tabPress: (e) => {
-              e.preventDefault();
-              setMoreSheetVisible(true);
-            },
           }}
         />
         <Tabs.Screen name="travel-planner"       options={{ href: null }} />

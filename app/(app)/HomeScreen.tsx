@@ -16,6 +16,7 @@ import { Wordmark } from '@/components/ui/wordmark';
 import { useToast } from '@/components/ui/toast-provider';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { openProfileMenu } from '@/lib/profile-menu-bridge';
 import { splashShrinkOverlay } from '@/lib/splash-shrink-overlay';
 import { HOME_HEADER_WORDMARK_CONSTANTS } from './home-header-logo-constants';
 import { useFashionTrendReport } from './useFashionTrendReport';
@@ -104,8 +105,8 @@ export function HomeScreen() {
             <Wordmark size={HOME_HEADER_WORDMARK_CONSTANTS.fontSize} />
           </View>
           <Pressable
-            accessibilityLabel="View and edit your profile"
-            onPress={() => router.push('/profile')}
+            accessibilityLabel="Open profile and settings menu"
+            onPress={openProfileMenu}
             style={{
               alignItems: 'center',
               backgroundColor: theme.colors.surface,
