@@ -1,8 +1,22 @@
+import { Image, type ImageContentFit } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, ImageStyle, StyleProp, View } from 'react-native';
+import { ImageStyle, StyleProp, View } from 'react-native';
 
 import { spacing, theme } from '@/constants/theme';
 import { AppText } from '@/components/ui/app-text';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
+
+// See GeneratedSketchPanel.tsx's own copy of this note: expo-image's
+// contentFit has no 'stretch' value (RN Image's naming) -- its equivalent
+// is 'fill'. Kept local since each file's public resizeMode prop predates
+// the expo-image move and already has real callers passing RN-style values.
+function toContentFit(resizeMode: 'cover' | 'contain' | 'stretch' | 'center'): ImageContentFit {
+  if (resizeMode === 'stretch') return 'fill';
+  if (resizeMode === 'center') return 'none';
+  return resizeMode;
+}
+
+const IMAGE_CROSSFADE_MS = 250;
 
 /** Standard portrait aspect ratio for all generated outfit sketches (width:height = 2:3). */
 export const SKETCH_ASPECT_RATIO = 2 / 3;
@@ -77,7 +91,8 @@ export function RemoteImagePanel({
           setIsLoading(false);
         }}
         onLoad={() => setIsLoading(false)}
-        resizeMode={resizeMode}
+        contentFit={toContentFit(resizeMode)}
+        transition={IMAGE_CROSSFADE_MS}
         style={[
           {
             aspectRatio,
@@ -100,7 +115,7 @@ export function RemoteImagePanel({
             right: 0,
             top: 0,
           }}>
-          <ActivityIndicator color={theme.colors.text} />
+          <VestureOrbit size="standard" />
         </View>
       ) : null}
     </View>

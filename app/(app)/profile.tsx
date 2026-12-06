@@ -31,7 +31,7 @@ export default function ProfileScreen() {
   if (!isHydrated) {
     return (
       <AppScreen backButton>
-        <LoadingState label="Loading profile..." />
+        <LoadingState label="Loading your profile." />
       </AppScreen>
     );
   }

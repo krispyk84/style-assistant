@@ -82,8 +82,6 @@ export function ClosetOutfitCard({
           mode="compact"
           status={outfit.sketchStatus}
           imageUrl={outfit.sketchImageUrl}
-          pendingTitle="Sketching this outfit..."
-          pendingMessage="The illustration will appear automatically when it's ready."
           failedLabel="Sketch unavailable"
         />
       </Pressable>

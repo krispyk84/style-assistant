@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
@@ -7,6 +7,7 @@ import { ClosetReadinessTracker, joinWithAnd } from '@/components/closet/ClosetR
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { FloatingBackButton } from '@/components/ui/floating-back-button';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { recordError } from '@/lib/crashlytics';
@@ -226,7 +227,7 @@ export function TripModeScreen() {
           </View>
         ) : readiness === null ? (
           <View style={{ alignItems: 'center', paddingVertical: spacing.md }}>
-            <ActivityIndicator color={theme.colors.mutedText} size="small" />
+            <VestureOrbit size="small" />
           </View>
         ) : null}
 
@@ -262,13 +263,13 @@ export function TripModeScreen() {
             opacity: isBuilding ? 0.6 : 1,
             paddingVertical: spacing.md,
           }}>
-          {isBuilding ? null : <AppIcon name="arrow-right" color={theme.colors.inverseText} size={15} />}
+          {isBuilding ? <VestureOrbit size="small" color={theme.colors.inverseText} /> : <AppIcon name="arrow-right" color={theme.colors.inverseText} size={15} />}
           <AppText style={{
             color: theme.colors.inverseText,
-            fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+            fontFamily: theme.fonts.sansMedium,
             fontSize: 16,
           }}>
-            {isBuilding ? 'Building your wardrobe…' : 'Build my travel wardrobe'}
+            {isBuilding ? 'Curating your travel wardrobe' : 'Build my travel wardrobe'}
           </AppText>
         </Pressable>
       </View>

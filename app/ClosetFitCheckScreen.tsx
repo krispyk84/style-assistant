@@ -6,7 +6,7 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { ErrorState } from '@/components/ui/error-state';
-import { LoadingState, extendedFashionLoadingMessages } from '@/components/ui/loading-state';
+import { LoadingState } from '@/components/ui/loading-state';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { fontFamilies, spacing, theme } from '@/constants/theme';
@@ -57,7 +57,7 @@ export function ClosetFitCheckScreen() {
     return (
       <AppScreen>
         <View style={{ flex: 1, justifyContent: 'center' }}>
-          <LoadingState label="Evaluating against your closet..." messages={extendedFashionLoadingMessages} />
+          <LoadingState label="Considering the possibilities." />
         </View>
       </AppScreen>
     );

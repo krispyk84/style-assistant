@@ -35,7 +35,7 @@ export function WeekScreen() {
       <View style={{ gap: spacing.xl }}>
         <AppText variant="heroSmall" style={{ marginTop: spacing.sm }}>Your Week</AppText>
 
-        {isLoadingWeek ? <LoadingState label="Loading your week..." /> : null}
+        {isLoadingWeek ? <LoadingState label="Planning your week." /> : null}
 
         <View>
         {!isLoadingWeek

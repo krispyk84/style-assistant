@@ -243,7 +243,7 @@ export function ProfileFormView({
       </FormField>
 
       <View style={{ gap: spacing.sm }}>
-        <PrimaryButton disabled={disabled} label={disabled ? 'Saving...' : submitLabel} onPress={handleSubmit} />
+        <PrimaryButton disabled={disabled} loading={disabled} label={disabled ? 'Saving' : submitLabel} onPress={handleSubmit} />
         <AppText tone="muted">Saved on this device and used for personalized guidance.</AppText>
       </View>
 

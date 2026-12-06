@@ -1,7 +1,8 @@
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { radius, spacing, theme, typography } from '@/constants/theme';
 
 // ── OptionalItemRow ───────────────────────────────────────────────────────────
@@ -75,7 +76,7 @@ export function ActionPill({ label, icon, onPress, disabled = false, loading = f
         paddingHorizontal: spacing.md,
       }}>
       {loading ? (
-        <ActivityIndicator color={theme.colors.accent} size={14} />
+        <VestureOrbit size="small" color={theme.colors.accent} />
       ) : icon ? (
         <AppIcon color={theme.colors.text} name={icon} size={16} />
       ) : null}

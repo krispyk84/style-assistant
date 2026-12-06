@@ -5,7 +5,7 @@ import { OutfitResultCard } from '@/components/cards/outfit-result-card';
 import { AppText } from '@/components/ui/app-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
-import { LoadingState } from '@/components/ui/loading-state';
+import { SkeletonOutfitCards } from '@/components/ui/skeleton';
 import { spacing } from '@/constants/theme';
 import type { LookTierSlug } from '@/types/look-request';
 import type { SavedOutfit } from '@/types/style';
@@ -32,7 +32,7 @@ export function LooksFavouritesTab({ data, tierFilter, seasonFilter, onAddToWeek
     closetFavourites, handleDeleteClosetFavourite,
   } = data;
 
-  if (favouritesLoading) return <LoadingState label="Loading saved outfits..." />;
+  if (favouritesLoading) return <SkeletonOutfitCards />;
   if (favouritesError) return <ErrorState title="Favourites unavailable" message={favouritesError} />;
 
   const filtered = favourites.filter((r) => {

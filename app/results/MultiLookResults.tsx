@@ -8,7 +8,7 @@ import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { ErrorState } from '@/components/ui/error-state';
-import { LoadingState, extendedFashionLoadingMessages } from '@/components/ui/loading-state';
+import { LoadingState } from '@/components/ui/loading-state';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser-modal';
@@ -349,10 +349,7 @@ export function MultiLookResults({
     return (
       <AppScreen>
         <View style={{ flex: 1, justifyContent: 'center' }}>
-          <LoadingState
-            label={`Generating ${totalLooks} ${totalLooks === 1 ? 'look' : 'looks'}...`}
-            messages={extendedFashionLoadingMessages}
-          />
+          <LoadingState label={totalLooks === 1 ? 'Creating your look.' : 'Creating your looks.'} />
         </View>
         <SaveToClosetModal
           visible={closetModalVisible}
@@ -411,7 +408,7 @@ export function MultiLookResults({
                 <AppText variant="eyebrow" style={{ color: themeCtx.colors.mutedText, letterSpacing: 1.6 }}>
                   Look {index + 1} of {totalLooks}
                 </AppText>
-                <LoadingState label="Generating outfit..." progress={{ current: index, total: totalLooks }} />
+                <LoadingState label="Creating your look." progress={{ current: index, total: totalLooks }} />
               </View>
             );
           }

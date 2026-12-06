@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   View,
@@ -10,6 +9,7 @@ import { useFocusEffect } from 'expo-router';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { fontFamilies, spacing, theme as staticTheme } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { wardrobeScoreService } from '@/services/wardrobe-score';
@@ -384,9 +384,9 @@ export function WardrobeScoreScreen() {
 
         {/* Loading state */}
         {isLoading ? (
-          <View style={{ alignItems: 'center', paddingVertical: spacing.xxl }}>
-            <ActivityIndicator size="large" color={theme.colors.accent} />
-            <AppText tone="muted" style={{ marginTop: spacing.md, fontSize: 13 }}>Analysing your wardrobe…</AppText>
+          <View style={{ alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xxl }}>
+            <VestureOrbit size="large" />
+            <AppText tone="muted" style={{ fontSize: 13 }}>Reviewing your wardrobe.</AppText>
           </View>
 
         ) : error ? (

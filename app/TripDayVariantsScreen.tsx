@@ -32,7 +32,7 @@ export function TripDayVariantsScreen() {
 
         {isLoading ? (
           <View style={{ paddingVertical: spacing.md }}>
-            <LoadingState label="Styling alternatives..." />
+            <LoadingState label="Styling alternatives." />
           </View>
         ) : errorMessage ? (
           <ErrorState title="Couldn't generate variants" message={errorMessage} />

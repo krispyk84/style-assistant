@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { spacing, theme } from '@/constants/theme';
 import { STYLISTS, type StylistId } from '@/lib/stylists';
 import type { SecondOpinionSubject } from '@/types/api';
@@ -159,9 +160,9 @@ export function StylistChooserModal({ visible, subject, onClose }: StylistChoose
 
                 {isLoading ? (
                   <View style={{ alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md }}>
-                    <ActivityIndicator color={theme.colors.accent} />
+                    <VestureOrbit size="small" />
                     <AppText tone="muted" style={{ fontSize: 13, textAlign: 'center' }}>
-                      {selectedStylist?.name ?? 'Stylist'} is reviewing the look...
+                      {selectedStylist?.name ?? 'Your stylist'} is considering the look.
                     </AppText>
                   </View>
                 ) : (

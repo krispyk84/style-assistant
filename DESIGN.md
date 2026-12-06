@@ -200,13 +200,94 @@ These three stay functionally distinct — different recommendation logic, never
 - Transitions exist to orient the user (where did this content come from, where is it going), not to decorate. A swipe between alternative looks, an expand-into-detail push, a sheet's slide-up — all purposeful; nothing is animated purely for flourish.
 - Respect `AccessibilityInfo.isReduceMotionEnabled` — any non-essential transition (parallax, decorative scale/fade) degrades to an instant cut when the user has reduce-motion on; essential transitions (navigation push/pop, sheet present/dismiss) keep working, just without the extra flourish layered on top.
 
-## Empty, loading, and error states
+## Motion, Loading & Progress
 
-These get the same design attention as the "happy path" — a blank screen or a generic spinner is a finding, not acceptable filler.
+Vesture's loading experience is a deliberate extension of the brand, not a default inherited from React Native or a component library — the vermilion dot that ends the wordmark is the same one that travels the Orbit and occasionally marks progress. Precise, quiet, continuous, restrained: **even waiting should feel designed.**
 
-- **Empty**: state the situation plainly and offer the one obvious next action — never a decorative illustration standing in for real content, and never silence (an empty Home before any outfit exists is still a composed screen, not a placeholder).
-- **Loading**: `AnimatedLoadingBar`'s existing shimmer convention, sized to the content it's replacing (no layout jump when real content arrives) — never a generic centered spinner for content that has a known shape.
-- **Error/failed**: state what happened in plain language; when a real underlying reason is available (see `GeneratedSketchPanel`'s `failedDetail` pattern), show it as fine print rather than hiding it behind a generic message. Always offer retry where retry is meaningful.
+### Vesture Orbit
+
+`components/ui/vesture-orbit.tsx`'s `VestureOrbit` is the branded loading indicator — a thin neutral track (1pt) with a single Swiss Vermilion dot (4–6pt, scaled to the indicator size) traveling clockwise at a constant linear speed, evoking a Swiss railway clock's second hand. No gradients, shadows, glow, or trailing particles.
+
+| Size | Diameter | Use |
+|---|---|---|
+| `small` | 16pt | Inline actions, buttons |
+| `standard` | 24pt | General loading states |
+| `large` | 40pt | Image generation, immersive processing |
+
+Motion: 1500ms per revolution, linear easing, constant angular velocity, no bounce/acceleration, no visible seam between loop cycles. Built from plain `View`s (a ring via `borderWidth`+`borderRadius`, a dot via a small filled circle), rotated with the core `Animated` API — deliberately **not** `react-native-svg`, even though `AppIcon` already uses it elsewhere: Orbit is used inside widely-shared primitives (`PrimaryButton`, `ActionPill`, `GeneratedSketchPanel`) that tests render for real rather than always mocking, and this project's vitest setup can't transform `react-native-svg`'s source. Reduce Motion collapses it to a static dot (no rotation) rather than removing it — the indicator itself still communicates "this is loading" via its presence and the accompanying label.
+
+`color` defaults to `theme.colors.brandAccent` but accepts an override — **always pass the themed text/ink color inside an ordinary button or control** (per the Signature accent color rule: buttons stay monochromatic), and leave it at the vermilion default for standalone status indicators (a panel's own loading state, a Stylist "considering" indicator).
+
+### Vesture Signature
+
+`components/ui/vesture-signature.tsx`'s `VestureSignature` is the branded full-screen treatment for **application initialization only** (`BrandSplash`) — not a general-purpose spinner. The `vesture` lettering is completely static (no scale, bounce, or movement); only the vermilion period pulses (opacity 35%–100%, ~1800ms per cycle, ease-in-out). No spinner beneath it — the pulse alone is the signal. Respects the native splash-screen handoff (see [Wordmark](#wordmark)) and never artificially prolongs startup to show the animation — it only ever appears for as long as the app is actually still initializing.
+
+### Vesture Linear
+
+`components/ui/vesture-linear.tsx`'s `VestureLinear` is the horizontal progress indicator — a thin (2pt) neutral track, a crisp vermilion fill, minimal corner rounding (a deliberate departure from the rest of the app's pill-shaped bars: this one reads as a precise measurement, not soft chrome). Determinate when a real `progress` (0–1) is passed; indeterminate (a short vermilion segment sweeping the track) when it isn't. **Never fabricates a percentage or simulates completion** — a caller either knows real progress or it doesn't.
+
+### Skeletons
+
+`components/ui/skeleton.tsx`'s `SkeletonBlock` (a neutral placeholder matching the exact dimensions of the content it stands in for) and `SkeletonOutfitCards` (a Lookbook-shaped composition built from it) replace a spinner/message panel for image-led, known-shape content — the Closet grid, the Looks/Lookbook lists. An exceptionally subtle opacity breathe (never a shimmer sweep or animated gradient), collapsing to fully static under Reduce Motion. Nothing shifts when the real content arrives because the placeholder already occupies the real shape.
+
+### Loading hierarchy
+
+Different operations get different treatments — never replace every wait with the same large branded animation:
+
+| Experience | Treatment |
+|---|---|
+| Application initialization | Vesture Signature |
+| Quick network requests | Small or Standard Orbit (`LoadingState`) |
+| Button processing | Small inline Orbit (`PrimaryButton`/`ActionPill`'s `loading` prop) |
+| Outfit generation/visualization | Large Orbit + editorial heading, within the image canvas (`GeneratedSketchPanel`'s large mode) |
+| Garment/paired-item sketch generation | Orbit within the image frame, no text (`GeneratedSketchPanel`'s compact mode) |
+| Closet loading | Neutral skeleton grid (`SkeletonBlock`) |
+| Lookbook loading | Image-proportioned skeleton cards (`SkeletonOutfitCards`) |
+| Photo uploads | Vesture Linear with real progress |
+| Wardrobe analysis / travel wardrobe generation | Orbit + contextual message |
+| Stylist processing | Small Orbit (the vermilion dot alone) + contextual message |
+| Pull to refresh | Native refresh behavior |
+
+### The outfit generation experience
+
+`GeneratedSketchPanel`'s large-mode pending/loading state **is** the generation experience for tier results, trip days, and closet-generated outfits — not a separate modal. It preserves the eventual image's exact canvas (same `minHeight`/border/radius the ready image will occupy, so nothing shifts when it arrives): a Large Orbit, a concise `itemTitle`-weight heading ("Visualizing your outfit."), optional `secondaryBody` supporting text, no enclosing card beyond the canvas itself. When the image becomes available, `expo-image`'s `transition` prop crossfades it in over ~250ms (the 200–350ms range) — both `GeneratedSketchPanel` and `RemoteImagePanel` use real `expo-image`, not RN's bundled `Image`, specifically so this crossfade exists.
+
+### Loading language
+
+Concise, present-tense, editorial, ending in a period — never a rotating list of unrelated messages (a progress bar or Orbit already communicates "still working"; rotating text doesn't make it faster, it just performs motion). A handful of approved examples:
+
+| Operation | Message |
+|---|---|
+| Outfit generation | Creating your look. |
+| Outfit visualization | Visualizing your outfit. |
+| Build from closet | Exploring your wardrobe. |
+| Stylist consultation | Considering your style. |
+| Wardrobe analysis | Reviewing your wardrobe. |
+| Garment/paired-item sketch | Visualizing your piece(s). |
+| Product import | Adding to your closet. |
+| Travel planning | Curating your travel wardrobe. |
+| Purchase evaluation ("Does it work?") | Considering the possibilities. |
+| Weekly outfit planning | Planning your week. |
+
+**Prohibited**: "Processing request…", "Please wait…", "Loading AI response…", any "magic is happening"/enthusiastic-AI-assistant voice, technical terminology that exposes implementation details, and a rotating array of otherwise-unrelated messages whose only purpose is to create an impression of progress (the exact anti-pattern this replaced — a 27-entry joke-message array previously shown during real outfit generation).
+
+### Button processing states
+
+A processing button **never resizes** — the same `minHeight`/padding apply whether idle or loading. `PrimaryButton`'s `loading` prop (and `ActionPill`'s matching one) adds a `small` Orbit beside the label rather than replacing the button's content or changing its dimensions; both also set `disabled` automatically to prevent duplicate submissions, and `accessibilityState={{ busy: loading }}` for VoiceOver. The label itself still changes to communicate state (e.g. "Saving" instead of "Save profile") — drop the trailing ellipsis once there's a real visual Orbit doing that job; the text doesn't need to perform activity too.
+
+### Error and recovery
+
+Same attention as the happy path — a blank screen or a silently-endless spinner is a finding, not acceptable filler.
+
+- **Empty**: state the situation plainly, offer the one obvious next action — never a decorative illustration standing in for real content, and never silence.
+- **Error/failed**: state what happened in plain language; when a real underlying reason is available (`GeneratedSketchPanel`'s `failedDetail` pattern), show it as fine print rather than hiding it behind a generic message. Always offer retry where retry is meaningful. Never show an indefinite loading state once an operation has actually failed, stalled, or timed out — distinguish loading/success/failure/cancellation/retry as real, distinct states driven by the operation's actual status, never by an arbitrary timer alone.
+
+### Accessibility
+
+- Reduce Motion: continuous rotation (Orbit) and opacity pulse (Signature) both collapse to a static state — the indicator's presence plus its label still communicate "loading," just without the animation. This is built into the shared components themselves, not left to each call site.
+- VoiceOver: Orbit carries `accessibilityRole="progressbar"` and a label; don't announce every animation cycle, only the operation's actual state changes (started, progressed meaningfully, finished, failed).
+- Color is never the only channel — a vermilion Orbit dot or Linear fill is always paired with real content (a label, a percentage, a changing image) that communicates the same state without relying on color perception alone.
+- Cancellation/retry controls, where an operation genuinely supports them, are real buttons with real accessibility labels — never a bare icon with no label.
 
 ## Accessibility
 

@@ -10,6 +10,7 @@ import { AppText } from '@/components/ui/app-text';
 import { CategoryFilterModal } from '@/components/closet/CategoryFilterModal';
 import { ClosetGridRow, ClosetGridRowSeparator } from '@/components/closet/ClosetGrid';
 import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
+import { SkeletonBlock } from '@/components/ui/skeleton';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { ClosetItem } from '@/types/closet';
@@ -62,8 +63,6 @@ export type ClosetScreenViewProps = {
   onPressItem: (item: ClosetItem) => void;
   flatListRef: React.RefObject<FlatList<ClosetRow> | null>;
   sectionListRef: React.RefObject<SectionList<ClosetRow> | null>;
-  // Animation
-  translateX: Animated.Value;
   // Pair 2 items into a new combined closet item (e.g. blazer + trousers -> suit)
   isPairSelectMode: boolean;
   onTogglePairSelectMode: () => void;
@@ -108,7 +107,6 @@ export function ClosetScreenView({
   onPressItem,
   flatListRef,
   sectionListRef,
-  translateX,
   isPairSelectMode,
   onTogglePairSelectMode,
   pairSelectedIds,
@@ -265,37 +263,19 @@ export function ClosetScreenView({
         </View>
       ) : null}
 
-      {/* Loading bar */}
-      {isLoading ? (
-        <View
-          style={{
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
-            borderRadius: 28,
-            borderWidth: 1,
-            padding: spacing.xl,
-            gap: spacing.md,
-            alignItems: 'center',
-          }}>
-          <View
-            style={{
-              backgroundColor: theme.colors.border,
-              borderRadius: 999,
-              height: 10,
-              overflow: 'hidden',
-              width: '100%',
-            }}>
-            <Animated.View
-              style={{
-                backgroundColor: theme.colors.accent,
-                borderRadius: 999,
-                height: '100%',
-                transform: [{ translateX }],
-                width: 140,
-              }}
-            />
-          </View>
-          <AppText tone="muted">Loading your wardrobe...</AppText>
+      {/* Closet loading — neutral, grid-shaped skeleton placeholders (DESIGN.md's
+          loading hierarchy: "Closet loading -> neutral skeleton placeholders"),
+          matching ClosetGridItem's own aspect ratio/radius so nothing shifts
+          when real thumbnails arrive. */}
+      {isLoading && cellWidth > 0 ? (
+        <View style={{ gap: spacing.sm }}>
+          {[0, 1].map((row) => (
+            <View key={row} style={{ flexDirection: 'row', gap: spacing.sm }}>
+              {[0, 1, 2].map((col) => (
+                <SkeletonBlock key={col} width={cellWidth} height={cellWidth * (4 / 3)} borderRadius={16} />
+              ))}
+            </View>
+          ))}
         </View>
       ) : null}
 

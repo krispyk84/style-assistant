@@ -3,6 +3,7 @@ import { AppText } from '@/components/ui/app-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
+import { SkeletonOutfitCards } from '@/components/ui/skeleton';
 import { spacing } from '@/constants/theme';
 import type { LookTierSlug } from '@/types/look-request';
 import type { SavedOutfit } from '@/types/style';
@@ -55,7 +56,7 @@ export function LooksHistoryTab({ data, tierFilter, seasonFilter, onAddToWeek }:
     handleDelete,
   } = data;
 
-  if (historyLoading) return <LoadingState label="Loading history..." />;
+  if (historyLoading) return <SkeletonOutfitCards />;
   if (historyError) return <ErrorState title="History unavailable" message={historyError} />;
 
   const filtered = historyCards.filter((c) => {
@@ -110,7 +111,7 @@ export function LooksHistoryTab({ data, tierFilter, seasonFilter, onAddToWeek }:
 
       {/* Pagination indicator */}
       {historyLoadingMore ? (
-        <LoadingState label="Loading more..." />
+        <LoadingState label="Loading more." />
       ) : !historyHasMore ? (
         <AppText
           tone="muted"

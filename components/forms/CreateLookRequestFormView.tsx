@@ -567,7 +567,8 @@ export function CreateLookRequestFormView({ anchorForm, lookForm, onContinue, lo
 
       <PrimaryButton
         disabled={!hasAnyInput || isUploading}
-        label={isUploading ? 'Uploading image...' : 'Review Request'}
+        loading={isUploading}
+        label={isUploading ? 'Uploading image' : 'Review request'}
         onPress={onContinue}
       />
     </View>

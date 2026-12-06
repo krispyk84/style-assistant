@@ -1,11 +1,27 @@
-import { ActivityIndicator, Image, Pressable, View } from 'react-native';
+import { Image } from 'expo-image';
+import { Pressable, View } from 'react-native';
 
-import { AnimatedLoadingBar } from '@/components/generated/AnimatedLoadingBar';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { RemoteImagePanel, SKETCH_ASPECT_RATIO } from '@/components/ui/remote-image-panel';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+
+// Image crossfade duration when a sketch finishes and the real illustration
+// replaces the loading composition -- DESIGN.md's "Motion, Loading &
+// Progress" section calls for ~200-350ms; 250ms is the chosen value.
+const IMAGE_CROSSFADE_MS = 250;
+
+// This component's own `resizeMode` prop predates its move to expo-image
+// and still allows RN Image's 'stretch' value; expo-image's contentFit has
+// no such value (its equivalent is 'fill') -- map rather than change the
+// prop's public type, since every existing caller already passes a RN-style value.
+function toContentFit(resizeMode: 'cover' | 'contain' | 'stretch' | 'center'): 'cover' | 'contain' | 'fill' | 'none' {
+  if (resizeMode === 'stretch') return 'fill';
+  if (resizeMode === 'center') return 'none';
+  return resizeMode;
+}
 
 export type GeneratedSketchStatus =
   | 'ready'
@@ -32,7 +48,6 @@ type GeneratedSketchPanelProps = {
   fallbackMessage?: string;
   /** Set only for status === 'failed' -- the real underlying failure reason, appended to fallbackMessage so a diagnosable cause isn't hidden behind the generic copy. */
   failedDetail?: string | null;
-  loadingLabel?: string;
   idleLabel?: string;
   failedLabel?: string;
   actionLabel?: string;
@@ -51,18 +66,17 @@ export function GeneratedSketchPanel({
   aspectRatio = SKETCH_ASPECT_RATIO,
   borderRadius = 22,
   resizeMode = 'contain',
-  pendingTitle = 'Rendering sketch...',
+  pendingTitle = 'Visualizing your outfit.',
   pendingMessage = 'This illustration will appear automatically when it is ready.',
   fallbackTitle = 'Sketch unavailable',
   fallbackMessage = 'The outfit details are still usable even when the illustration is unavailable.',
-  loadingLabel = 'Generating sketch...',
   idleLabel = 'No sketch yet',
   failedLabel = 'Sketch failed. Try again.',
   actionLabel = 'Generate sketch',
   failedActionLabel = 'Retry sketch',
   failedDetail = null,
   isRegenerating = false,
-  regeneratingLabel = 'Finding a new outfit...',
+  regeneratingLabel = 'Finding a new outfit.',
   onAction,
 }: GeneratedSketchPanelProps) {
   const { theme } = useTheme();
@@ -74,7 +88,8 @@ export function GeneratedSketchPanel({
         <Image
           source={{ uri: imageUrl! }}
           style={{ aspectRatio, width: '100%' }}
-          resizeMode={resizeMode}
+          contentFit={toContentFit(resizeMode)}
+          transition={IMAGE_CROSSFADE_MS}
         />
       );
     }
@@ -99,7 +114,7 @@ export function GeneratedSketchPanel({
           <AppText style={{ color: theme.colors.mutedText, fontSize: 12, textAlign: 'center' }}>
             {regeneratingLabel}
           </AppText>
-          <AnimatedLoadingBar height={3} marginBottom={0} />
+          <VestureOrbit size="small" />
         </View>
       );
     }
@@ -111,14 +126,11 @@ export function GeneratedSketchPanel({
             alignItems: 'center',
             aspectRatio,
             backgroundColor: theme.colors.subtleSurface,
-            gap: spacing.xs,
+            gap: spacing.sm,
             justifyContent: 'center',
             width: '100%',
           }}>
-          <ActivityIndicator color={theme.colors.subtleText} size="small" />
-          <AppText style={{ color: theme.colors.mutedText, fontSize: 12 }}>
-            {loadingLabel}
-          </AppText>
+          <VestureOrbit size="small" />
         </View>
       );
     }
@@ -150,7 +162,7 @@ export function GeneratedSketchPanel({
             <AppText
               style={{
                 color: theme.colors.inverseText,
-                fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+                fontFamily: theme.fonts.sansMedium,
                 fontSize: 13,
               }}>
               {status === 'failed' ? failedActionLabel : actionLabel}
@@ -179,6 +191,12 @@ export function GeneratedSketchPanel({
   // an edge-to-edge hero placement (borderRadius=0) omits it since the outer container already frames it.
   const boxed = borderRadius > 0;
 
+  // The large-mode pending/loading composition -- DESIGN.md's "Outfit
+  // generation experience" section: preserve the eventual image's canvas
+  // (same minHeight/border/radius the ready image will occupy, so there's
+  // no layout shift when it arrives), a Large Orbit, a concise heading,
+  // optional supporting text. No enclosing extra card beyond the canvas
+  // itself.
   if (status === 'pending' || status === 'loading' || !status) {
     return (
       <View
@@ -191,10 +209,11 @@ export function GeneratedSketchPanel({
           justifyContent: 'center',
           minHeight,
           padding: spacing.lg,
+          gap: spacing.lg,
         }}>
-        <AnimatedLoadingBar />
+        <VestureOrbit size="large" />
         <View style={{ gap: spacing.xs }}>
-          <AppText variant="sectionTitle" style={{ textAlign: 'center' }}>
+          <AppText variant="itemTitle" style={{ textAlign: 'center' }}>
             {pendingTitle}
           </AppText>
           <AppText tone="muted" style={{ textAlign: 'center' }}>
@@ -218,7 +237,7 @@ export function GeneratedSketchPanel({
         padding: spacing.lg,
       }}>
       <View style={{ gap: spacing.xs }}>
-        <AppText variant="sectionTitle" style={{ textAlign: 'center' }}>
+        <AppText variant="itemTitle" style={{ textAlign: 'center' }}>
           {fallbackTitle}
         </AppText>
         <AppText tone="muted" style={{ textAlign: 'center' }}>

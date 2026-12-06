@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 
@@ -11,6 +11,7 @@ import { SourcePickerSheet } from '@/components/trip-anchors/SourcePickerSheet';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { FloatingBackButton } from '@/components/ui/floating-back-button';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { parseTripAnchorMode } from '@/lib/trip-route';
@@ -182,7 +183,7 @@ export function TripAnchorsScreen() {
         {/* Loading state while draft loads */}
         {!draft && !draftError && (
           <View style={{ alignItems: 'center', paddingVertical: spacing.xl }}>
-            <ActivityIndicator color={theme.colors.accent} />
+            <VestureOrbit size="standard" />
           </View>
         )}
 
@@ -239,7 +240,7 @@ export function TripAnchorsScreen() {
             paddingVertical: spacing.md,
           }}>
           {isGenerating ? (
-            <ActivityIndicator size="small" color={theme.colors.inverseText} />
+            <VestureOrbit size="small" color={theme.colors.inverseText} />
           ) : (
             <AppIcon
               name="sparkles"
@@ -249,10 +250,10 @@ export function TripAnchorsScreen() {
           )}
           <AppText style={{
             color: canSubmitAnchors && !isGenerating ? theme.colors.inverseText : theme.colors.subtleText,
-            fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+            fontFamily: theme.fonts.sansMedium,
             fontSize: 16,
           }}>
-            {isGenerating ? 'Building your wardrobe…' : 'Build my travel wardrobe'}
+            {isGenerating ? 'Curating your travel wardrobe' : 'Build my travel wardrobe'}
           </AppText>
         </Pressable>
       </View>

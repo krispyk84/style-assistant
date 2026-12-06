@@ -244,10 +244,7 @@ export function SaveFragranceForm({
 
           {/* Unified identify action */}
           {isGeneratingSketch || isIdentifying ? (
-            <LoadingState
-              label={isIdentifying ? 'Identifying fragrance...' : 'Sketching the bottle...'}
-              messages={['Reading the label.', 'Matching notes and accords.', 'Sketching the bottle.']}
-            />
+            <LoadingState label={isIdentifying ? 'Identifying your fragrance.' : 'Visualizing your piece.'} />
           ) : (
             <Pressable
               onPress={onIdentify}

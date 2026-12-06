@@ -16,7 +16,6 @@ import { closetService } from '@/services/closet';
 import type { ClosetItem } from '@/types/closet';
 import { COLUMN_COUNT } from './closet-grid-utils';
 import { FragranceClosetSection } from './FragranceClosetSection';
-import { useClosetAnimations } from './useClosetAnimations';
 import { useClosetData } from './useClosetData';
 import { useClosetNavigation } from './useClosetNavigation';
 import { ClosetScreenView } from './ClosetScreenView';
@@ -75,9 +74,6 @@ export default function ClosetScreen() {
       return items.find((i) => i.id === current.id) ?? current;
     });
   }, [items, setEditingItem]);
-
-  // ── Step 3: Animation — consumes only isLoading from step 1 ──────────────
-  const { translateX } = useClosetAnimations(isLoading);
 
   // ── Step 4: Help Me Pick + Closet Analyser + Generate 5 Outfits ──────────
   const helpMePick = useHelpMePick();
@@ -203,7 +199,6 @@ export default function ClosetScreen() {
         onPressItem={(item) => { setOpenInEditMode(false); setEditingItem(item); }}
         flatListRef={flatListRef}
         sectionListRef={sectionListRef}
-        translateX={translateX}
         isPairSelectMode={isPairSelectMode}
         onTogglePairSelectMode={togglePairSelectMode}
         pairSelectedIds={pairSelectedIds}

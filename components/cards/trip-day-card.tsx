@@ -193,8 +193,7 @@ export function TripDayCard({
         resizeMode="cover"
         isRegenerating={isRegenerating}
         onAction={onGenerateSketch}
-        loadingLabel="Generating sketch..."
-        regeneratingLabel="Finding a new outfit..."
+        regeneratingLabel="Finding a new outfit."
       />
 
       {/* ── Content ──────────────────────────────────────────────────────── */}

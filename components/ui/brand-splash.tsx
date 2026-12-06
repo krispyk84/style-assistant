@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 
 import { spacing, theme } from '@/constants/theme';
 import { AppText } from '@/components/ui/app-text';
-import { Wordmark } from '@/components/ui/wordmark';
+import { VestureSignature } from '@/components/ui/vesture-signature';
 import { SPLASH_WORDMARK_SIZE } from '@/app/(app)/home-header-logo-constants';
 
 type BrandSplashProps = {
@@ -38,9 +38,12 @@ export function BrandSplash({ subtitle, messages, hideLogo }: BrandSplashProps) 
         justifyContent: 'center',
         paddingHorizontal: spacing.xl,
       }}>
-      {/* Wordmark centered on its own — subtitle text below is out of flow so it cannot shift it. */}
+      {/* Wordmark centered on its own — subtitle text below is out of flow so it cannot shift it.
+          Vesture Signature (a pulsing vermilion period, static lettering) while this screen is
+          actually showing — the shrink-transition overlay that takes over once the app is ready
+          (app/(app)/_layout.tsx) renders its own plain, static wordmark, since by then loading is over. */}
       <View style={{ opacity: hideLogo ? 0 : 1 }}>
-        <Wordmark size={SPLASH_WORDMARK_SIZE} />
+        <VestureSignature size={SPLASH_WORDMARK_SIZE} />
       </View>
       {activeSubtitle ? (
         <View

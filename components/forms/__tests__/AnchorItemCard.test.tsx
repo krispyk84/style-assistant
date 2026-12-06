@@ -25,6 +25,7 @@ vi.mock('react-native', () => ({
 vi.mock('expo-image', () => ({ Image: () => null }));
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
 vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => <>{props.children}</> }));
+vi.mock('@/components/ui/vesture-orbit', () => ({ VestureOrbit: () => null }));
 vi.mock('@/hooks/use-uploaded-image', () => ({
   useUploadedImage: () => ({
     image: null,

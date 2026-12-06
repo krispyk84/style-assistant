@@ -410,10 +410,7 @@ export function SaveToClosetForm({
 
           {/* AI Autofill */}
           {isAnalyzing ? (
-            <LoadingState
-              label="Identifying piece..."
-              messages={['Identifying your piece.', 'Checking the fabric situation.', 'Cataloguing with intention.']}
-            />
+            <LoadingState label="Adding to your closet." />
           ) : (
             <Pressable
               onPress={onAIAutofill}

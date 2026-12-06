@@ -309,7 +309,6 @@ export default function AppTabsLayout() {
         <Tabs.Screen name="WeekScreen"          options={{ href: null }} />
         <Tabs.Screen name="useClosetData"       options={{ href: null }} />
         <Tabs.Screen name="useClosetNavigation" options={{ href: null }} />
-        <Tabs.Screen name="useClosetAnimations" options={{ href: null }} />
         <Tabs.Screen name="closet-grid-utils"   options={{ href: null }} />
         <Tabs.Screen name="useFavouritesData"   options={{ href: null }} />
         <Tabs.Screen name="useHistoryData"      options={{ href: null }} />

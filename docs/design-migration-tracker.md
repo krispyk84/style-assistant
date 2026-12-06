@@ -73,6 +73,22 @@ Alongside this, introduced **Swiss Vermilion** (`theme.colors.brandAccent`, `#C8
 | Full before/after screenshot set across every named screen | Not started | Deferred alongside Phase 6's same deferred item above. |
 | Dynamic Type / VoiceOver pass specific to the new font | Not started | No font-specific accessibility regression expected (Switzer scales the same way system fonts do), but not separately re-verified on-device yet. |
 
+## Motion, Loading & Progress system (in progress)
+
+Introduces three branded, reusable loading primitives (`components/ui/vesture-orbit.tsx`, `vesture-signature.tsx`, `vesture-linear.tsx`) plus a skeleton-placeholder primitive (`components/ui/skeleton.tsx`), replacing bare `ActivityIndicator`s and a 27-entry joke-message array with the loading hierarchy and approved-language tables documented in `DESIGN.md`'s "Motion, Loading & Progress" section. Orbit is deliberately built from plain `View`s, not `react-native-svg` — the latter can't be transformed by this project's vitest setup, and Orbit lives inside widely-shared primitives (`PrimaryButton`, `ActionPill`) that tests render for real rather than always mocking (one existing test, `AnchorItemCard.test.tsx`, needed a new `vi.mock` for `vesture-orbit` as a result — same pattern every other SVG-based shared component, e.g. `AppIcon`, already required).
+
+| Area | Status | Notes |
+|---|---|---|
+| Core components (Orbit/Signature/Linear/Skeleton) | Done | See `DESIGN.md` for the full spec (sizes, timing, easing). |
+| `LoadingState` rewrite | Done | Standard Orbit + concise message, or `VestureLinear` when real progress is known; the old rotating-joke-message array (`extendedFashionLoadingMessages`) is deleted, not just unused. |
+| `GeneratedSketchPanel` — the outfit-generation experience | Done | Large mode: canvas-preserving Large Orbit + heading + optional subtext composition, replacing a generic bordered loading card. Compact mode: Orbit only (no text, matches "Orbit within the frame" for garment/paired-item sketches). Both `GeneratedSketchPanel` and `RemoteImagePanel` migrated from RN's bundled `Image` to `expo-image` specifically for the ~250ms ready-image crossfade. |
+| `PrimaryButton`/`ActionPill` button-processing states | Done (capability); partial (adoption) | Both gained/kept a `loading` prop showing a small monochromatic Orbit without resizing the button, auto-setting `disabled` + `accessibilityState.busy`. Wired into 2 high-traffic submits (Profile save, Create-Look review) as the demonstrated pattern; the many other existing `disabled` + label-text-swap buttons across the app are left as they are (a safe, still-valid pattern) rather than mass-migrated. |
+| Closet loading → skeleton grid | Done | Replaced a hand-rolled sliding bar in `ClosetScreenView.tsx`; the now-dead `useClosetAnimations` hook was deleted. |
+| Looks/Lookbook loading → skeleton cards | Done | `LooksFavouritesTab`/`LooksHistoryTab`'s initial load. |
+| Stylist / Wardrobe analysis / Travel wardrobe generation loading | Done | `StylistChooserModalView`, `WardrobeScoreScreen`, `TripModeScreen`, `TripAnchorsScreen` — swapped to Orbit + contextual copy. |
+| Loading-language sweep | Partial | Fixed every call site that passed the joke-message array or an otherwise-rotating message list, plus the explicitly-named operations' default copy. Not an exhaustive pass over all ~35 files that still use a bare `ActivityIndicator` (auth screens' own buttons, several closet/haircut/trip modals) — those keep working, just not yet re-skinned to Orbit. |
+| Final on-device visual validation (light/dark, Reduce Motion, slow network, cancellation, repeated requests) | Not started | Deferred alongside the same item for the two prior design passes. |
+
 ## Known cross-cutting items
 
 - **Wordmark**: done — `components/ui/wordmark.tsx`, a typographic component (Switzer Medium, vermilion period), replacing the old gold crest `logo.png` everywhere in JS (Home header, BrandSplash, the shrink-transition overlay, the Auth welcome screen). The one place it can't reach is the native OS launch screen, which still needs a static image — regenerated for Switzer + vermilion via a one-off PIL script (`assets/images/splash-wordmark.png`), not blocked on an exported asset from the user.
