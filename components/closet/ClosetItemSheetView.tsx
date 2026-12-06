@@ -216,7 +216,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                   </>
                 ) : null}
                 {editor.isEditing ? (
-                  <Pressable hitSlop={8} onPress={() => { editor.setIsEditing(false); editor.setError(null); }}>
+                  <Pressable hitSlop={8} onPress={() => { editor.setIsEditing(false); editor.setError(null); submit.clearSketchError(); }}>
                     <AppText style={{ color: theme.colors.mutedText, fontSize: 15, fontFamily: theme.fonts.sans }}>Cancel</AppText>
                   </Pressable>
                 ) : (
@@ -411,6 +411,41 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                     Fills empty fields only — your existing data is preserved
                   </AppText>
                 )}
+
+                {/* Generate / Regenerate Sketch — needs a real photo (the sketch is
+                    rendered FROM it); unlike AI autofill, an existing sketch alone
+                    isn't a valid source to generate another sketch from. */}
+                <Pressable
+                  onPress={() => void submit.handleGenerateSketch(editor.getFields())}
+                  disabled={submit.isGeneratingSketch || !item?.uploadedImageUrl}
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: theme.colors.card,
+                    borderColor: theme.colors.accent,
+                    borderRadius: 14,
+                    borderWidth: 1,
+                    flexDirection: 'row',
+                    gap: spacing.sm,
+                    justifyContent: 'center',
+                    opacity: submit.isGeneratingSketch || !item?.uploadedImageUrl ? 0.45 : 1,
+                    paddingHorizontal: spacing.md,
+                    paddingVertical: spacing.sm + 2,
+                  }}>
+                  <AppIcon color={theme.colors.accent} name="sparkles" size={16} />
+                  <AppText style={{ color: theme.colors.accent, fontSize: 14, fontFamily: staticTheme.fonts.sansMedium, fontWeight: '600' }}>
+                    {submit.isGeneratingSketch ? 'Generating sketch...' : item?.sketchImageUrl ? 'Regenerate Sketch' : 'Generate Sketch'}
+                  </AppText>
+                </Pressable>
+                {!item?.uploadedImageUrl ? (
+                  <AppText tone="muted" style={{ fontSize: 12, textAlign: 'center', marginTop: -spacing.xs }}>
+                    Add a photo to generate a sketch
+                  </AppText>
+                ) : null}
+                {submit.sketchError ? (
+                  <AppText style={{ color: theme.colors.danger, fontSize: 12, textAlign: 'center', marginTop: -spacing.xs }}>
+                    {submit.sketchError}
+                  </AppText>
+                ) : null}
 
                 {/* ── Basics ── */}
                 <EditSectionLabel label="BASICS" />
