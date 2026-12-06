@@ -285,8 +285,16 @@ export const openAiClient = {
    * different angle) while preserving the person's actual identity.
    * `inputFidelity: 'high'` is OpenAI's purpose-built mechanism for this —
    * confirmed current via their own "face preservation" cookbook example —
-   * not a workaround. Model-unavailable fallback mirrors generateImage's
-   * own loop exactly.
+   * not a workaround, BUT it's only a valid parameter for the gpt-image-1
+   * family; gpt-image-2.x (this app's default outfitSketchModel) doesn't
+   * support it at all and the endpoint hard-rejects an unsupported
+   * model/parameter combination (400) rather than silently ignoring it --
+   * confirmed as the live cause of a 100% failure rate on real-device
+   * testing. Only sent when the resolved candidate model is actually a
+   * gpt-image-1-family model; gpt-image-2.x already processes every edit
+   * at high fidelity by default per OpenAI's own 2.6 prompting guide, so
+   * omitting it there isn't a quality tradeoff, just correctness. Model-
+   * unavailable fallback mirrors generateImage's own loop exactly.
    */
   async editImage(input: EditImageInput): Promise<{ mimeType: string; base64: string }> {
     const apiKey = await requireApiKey();
@@ -321,7 +329,10 @@ export const openAiClient = {
             formData.append('prompt', input.prompt);
             formData.append('size', size);
             formData.append('quality', quality);
-            formData.append('input_fidelity', inputFidelity);
+            // gpt-image-1-family only -- see this method's own doc comment.
+            if (candidateModel.startsWith('gpt-image-1')) {
+              formData.append('input_fidelity', inputFidelity);
+            }
             formData.append('image', {
               uri: input.imageUri,
               name: `photo.${outputFormat === 'jpeg' ? 'jpg' : outputFormat}`,
