@@ -135,6 +135,7 @@ function buildNegativeInstruction(
     lines.push('Do not depict a narrow waist, flat belly, or thin build — the physique must show visible mass, fullness, and body weight.');
   } else if (isMuscular) {
     lines.push('Do not render a slim or average build — the physique must show visibly muscular and large proportions.');
+    lines.push('Do not shrink or under-scale the head to compensate for broad shoulders or a muscular frame — broader shoulders require a proportionally LARGER head, not a smaller one. The head must stay a realistic ~1/7.5 to 1/8 of total body height, with shoulders spanning no more than roughly 3 head-widths across. A muscular figure with a small-looking head is still a critical anatomical failure.');
   } else if (isSlim) {
     lines.push('Do not render a heavy, muscular, or bulky build — the physique should appear lean and light.');
   }
@@ -210,8 +211,9 @@ export function buildSubjectRenderingBrief(input: SubjectRenderingInput): Subjec
   // an oversized body. This is a hard anatomical constraint, independent of
   // how bulky or lean the physique instruction above is.
   attributeLines.push(
-    'HEAD-TO-BODY PROPORTION: realistic adult human proportions -- the head is approximately 1/7.5 to 1/8 of the figure\'s total height, scaled to match the body\'s actual size and build. ' +
-    'A head that reads as small relative to the shoulders, chest, or torso is a critical anatomical failure, regardless of how broad, muscular, or large the physique is -- a bigger, broader body requires a proportionally larger head, never a smaller one.'
+    'HEAD-TO-BODY PROPORTION: realistic adult human proportions -- the head is approximately 1/7.5 to 1/8 of the figure\'s total height, AND the shoulders span no more than roughly 3 head-widths across, scaled to match the body\'s actual size and build. ' +
+    'A head that reads as small relative to the shoulders, chest, or torso is a critical anatomical failure, regardless of how broad, muscular, or large the physique is -- a bigger, broader body requires a proportionally larger head, never a smaller one. ' +
+    'This matters most for tall and/or muscular profiles, where the instinct is to enlarge the torso and shoulders without scaling the head to match -- resist that instinct.'
   );
 
   // Height
