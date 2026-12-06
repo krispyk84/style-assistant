@@ -67,6 +67,7 @@ describe('Home — placeholder hero (no plan, no saved look clears the bar)', ()
 
 describe('Home — outfit hero (planned / carousel state shows the real selected outfit)', () => {
   const outfitProps = {
+    dateLabel: 'Monday, December 7',
     badgeLabel: 'Planned for today',
     title: 'Olive Knit & Wide-Leg Trouser',
     subtitle: 'Soft texture for a cool, overcast morning.',

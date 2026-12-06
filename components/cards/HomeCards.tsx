@@ -165,6 +165,7 @@ export function HomePlaceholderHeroContent({ onPress, accentColor, inverseColor 
  * actual selected outfit's title/reasoning, per DESIGN.md's Home screen brief.
  */
 export function HomeOutfitHeroContent({
+  dateLabel,
   badgeLabel,
   title,
   subtitle,
@@ -172,6 +173,8 @@ export function HomeOutfitHeroContent({
   onSecondaryAction,
   secondaryActionLabel,
 }: {
+  /** Today's date, e.g. "Monday, December 7" -- minimal date/occasion typography per DESIGN.md's Home screen brief. */
+  dateLabel: string;
   badgeLabel: string;
   title: string;
   subtitle: string;
@@ -182,20 +185,13 @@ export function HomeOutfitHeroContent({
   const { theme } = useTheme();
   return (
     <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-      <View style={{ padding: spacing.lg, gap: spacing.sm }}>
-        <View
-          style={{
-            alignSelf: 'flex-start',
-            backgroundColor: 'rgba(255,255,255,0.16)',
-            borderRadius: 999,
-            paddingHorizontal: spacing.sm + 2,
-            paddingVertical: 5,
-          }}>
-          <AppText style={{ color: theme.colors.inverseText, fontSize: 12, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
-            {badgeLabel}
-          </AppText>
+      <View style={{ padding: spacing.lg, gap: spacing.xs }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+          <AppText style={{ color: 'rgba(255,255,255,0.72)', fontSize: 13 }}>{dateLabel}</AppText>
+          <View style={{ width: 3, height: 3, borderRadius: 1.5, backgroundColor: 'rgba(255,255,255,0.5)' }} />
+          <AppText style={{ color: 'rgba(255,255,255,0.72)', fontSize: 13 }}>{badgeLabel}</AppText>
         </View>
-        <AppText variant="display" numberOfLines={2} style={{ color: theme.colors.inverseText }}>
+        <AppText variant="hero" numberOfLines={2} style={{ color: theme.colors.inverseText }}>
           {title}
         </AppText>
         <AppText numberOfLines={2} style={{ color: 'rgba(255,255,255,0.82)', fontSize: 14, lineHeight: 19 }}>

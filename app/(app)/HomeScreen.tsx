@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { GenerateOutfitsModal } from '@/components/closet/GenerateOutfitsModal';
@@ -11,17 +12,25 @@ import { AskStylistCard, GenerateFromClosetButton, HomeOutfitHeroContent, HomePl
 import { WeatherCard } from '@/components/cards/weather-card';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
+import { Wordmark } from '@/components/ui/wordmark';
 import { useToast } from '@/components/ui/toast-provider';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { splashShrinkOverlay } from '@/lib/splash-shrink-overlay';
-import { HOME_HEADER_LOGO_RECT_CONSTANTS } from './home-header-logo-constants';
+import { HOME_HEADER_WORDMARK_CONSTANTS } from './home-header-logo-constants';
 import { useFashionTrendReport } from './useFashionTrendReport';
 import { useHomeData } from './useHomeData';
 
 // ── Screen ─────────────────────────────────────────────────────────────────────
 
-const HERO_HEIGHT = 560;
+// Mirrors app/(app)/_layout.tsx's tabBarStyle.height -- the tab bar is native
+// chrome outside this screen's own layout, so computing the hero against the
+// true visible viewport (DESIGN.md: "~60-75% of the content viewport, excludes
+// status bar/tab bar chrome") has to subtract it explicitly.
+const TAB_BAR_HEIGHT = 88;
+const HERO_VIEWPORT_FRACTION = 0.68;
+const HERO_MIN_HEIGHT = 440;
+const HERO_MAX_HEIGHT = 660;
 
 export function HomeScreen() {
   const {
@@ -32,6 +41,12 @@ export function HomeScreen() {
   const generateOutfits = useGenerateOutfits();
   const trendReport = useFashionTrendReport();
   const { showToast } = useToast();
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const availableViewportHeight = windowHeight - insets.top - insets.bottom - TAB_BAR_HEIGHT - HOME_HEADER_WORDMARK_CONSTANTS.rowHeight;
+  const heroHeight = Math.max(HERO_MIN_HEIGHT, Math.min(HERO_MAX_HEIGHT, availableViewportHeight * HERO_VIEWPORT_FRACTION));
+  // Minimal date/occasion typography in the hero (DESIGN.md's Home screen brief) -- computed once per render, not stored in state, since "today" never needs to update within a single screen session.
+  const todayLabel = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
   // Which candidate is showing in the carousel state — swipe or the "See
   // another match" button both advance this. Reset whenever the resolved
@@ -77,18 +92,16 @@ export function HomeScreen() {
     <AppScreen scrollable scrollRef={scrollRef} avoidsKeyboard={false}>
       <View style={{ gap: spacing.xl, paddingBottom: spacing.xl }}>
 
-        {/* Header — logo size/position kept in lockstep with the root
-            layout's splash-to-Home shrink transition via shared constants
-            (home-header-logo-constants.ts), not a runtime measurement. */}
-        <View style={{ height: HOME_HEADER_LOGO_RECT_CONSTANTS.rowHeight, justifyContent: 'center' }}>
-          <View
-            style={{
-              alignSelf: 'center',
-              height: HOME_HEADER_LOGO_RECT_CONSTANTS.height,
-              opacity: isShrinkOverlayActive ? 0 : 1,
-              width: HOME_HEADER_LOGO_RECT_CONSTANTS.width,
-            }}>
-            <Image contentFit="contain" source={require('../../logo.png')} style={{ height: '100%', width: '100%' }} />
+        {/* Header — restrained: the wordmark (centered, a declared brand-
+            moment exception to the grid's left-alignment default) plus the
+            profile entry point. Deliberately compact so the hero below
+            claims the bulk of the initial viewport. Size/position kept in
+            lockstep with the root layout's splash-to-Home shrink transition
+            via shared constants (home-header-logo-constants.ts), not a
+            runtime measurement. */}
+        <View style={{ height: HOME_HEADER_WORDMARK_CONSTANTS.rowHeight, justifyContent: 'center' }}>
+          <View style={{ alignItems: 'center', opacity: isShrinkOverlayActive ? 0 : 1 }}>
+            <Wordmark size={HOME_HEADER_WORDMARK_CONSTANTS.fontSize} />
           </View>
           <Pressable
             accessibilityLabel="View and edit your profile"
@@ -103,21 +116,25 @@ export function HomeScreen() {
               justifyContent: 'center',
               position: 'absolute',
               right: 0,
-              top: (HOME_HEADER_LOGO_RECT_CONSTANTS.rowHeight - 36) / 2,
+              top: (HOME_HEADER_WORDMARK_CONSTANTS.rowHeight - 36) / 2,
               width: 36,
             }}>
             <AppIcon color={theme.colors.text} name="person" size={16} />
           </Pressable>
         </View>
 
-        {/* Hero — today's outfit, immersive and edge to edge (DESIGN.md's Home
-            screen brief: ~60-75% of the content viewport). Three states from
-            lib/home-outfit-selection.ts: planned / carousel (swipeable) /
-            placeholder. No longer a single Pressable to /create-look — the
-            outfit itself now drives the content, with its own explicit
-            actions, rather than the whole card being one generic CTA. */}
-        <View style={{ borderRadius: 24, overflow: 'hidden', height: HERO_HEIGHT }} onLayout={(e) => setHeroWidth(e.nativeEvent.layout.width)}>
-          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: '#1C1C1E' }]} />
+        {/* Hero — today's outfit, truly full-bleed (DESIGN.md's grid system:
+            full-bleed imagery extends to the physical screen edge, never a
+            near-zero approximation) via a negative margin canceling
+            AppScreen's own content margin, sized to ~68% of the real visible
+            viewport (heroHeight, computed above net of safe-area/tab-bar
+            chrome). Three states from lib/home-outfit-selection.ts: planned /
+            carousel (swipeable) / placeholder. No longer a single Pressable
+            to /create-look — the outfit itself now drives the content, with
+            its own explicit actions, rather than the whole card being one
+            generic CTA. */}
+        <View style={{ marginHorizontal: -spacing.lg, overflow: 'hidden', height: heroHeight }} onLayout={(e) => setHeroWidth(e.nativeEvent.layout.width)}>
+          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.colors.text }]} />
 
           {!isHomeOutfitResolved || !homeOutfit ? null : homeOutfit.state === 'placeholder' ? (
             <>
@@ -153,6 +170,7 @@ export function HomeScreen() {
               />
               <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(0,0,0,0.42)' }]} />
               <HomeOutfitHeroContent
+                dateLabel={todayLabel}
                 badgeLabel="Planned for today"
                 title={homeOutfit.outfit.title}
                 subtitle={homeOutfit.outfit.subtitle}
@@ -172,7 +190,7 @@ export function HomeScreen() {
                 onScroll={handleHeroScroll}
                 style={StyleSheet.absoluteFillObject}>
                 {homeOutfit.outfits.map((outfit) => (
-                  <View key={outfit.id} style={{ width: heroWidth || undefined, height: HERO_HEIGHT }}>
+                  <View key={outfit.id} style={{ width: heroWidth || undefined, height: heroHeight }}>
                     <Image
                       contentFit="cover"
                       source={
@@ -193,13 +211,14 @@ export function HomeScreen() {
                   {homeOutfit.outfits.map((outfit, i) => (
                     <View
                       key={outfit.id}
-                      style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#FFFFFF', opacity: i === carouselIndex ? 0.95 : 0.4 }}
+                      style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.inverseText, opacity: i === carouselIndex ? 0.95 : 0.4 }}
                     />
                   ))}
                 </View>
               ) : null}
               {homeOutfit.outfits[carouselIndex] ? (
                 <HomeOutfitHeroContent
+                  dateLabel={todayLabel}
                   badgeLabel="From your saved looks"
                   title={homeOutfit.outfits[carouselIndex]!.title}
                   subtitle={homeOutfit.outfits[carouselIndex]!.subtitle}
@@ -229,11 +248,10 @@ export function HomeScreen() {
             outfit. Does not replace either hero card above. */}
         <AskStylistCard onPress={() => router.push('/stylist-outfit')} />
 
-        {/* Weather section */}
+        {/* Weather — no standalone label: the card's own icon/temperature/
+            description already make its purpose self-evident (DESIGN.md:
+            delete labels whose content is self-evident from position/type). */}
         <View style={{ gap: spacing.md }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
-            Current Context
-          </AppText>
           <WeatherCard
             weather={weather}
             isLoading={weatherLoading}
