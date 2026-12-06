@@ -19,21 +19,25 @@ export type ClosetItemPairPiece = {
   silhouette?: string | null;
 };
 
+// Vesture Editorial Realism -- same visual system as the single closet-item
+// illustrations (closet-item-sketch.prompts.ts) and the outfit sketches
+// (sketch-style-preamble.ts), minus the human figure. See DESIGN.md
+// "Outfit sketch illustration style."
 const PAIR_STYLE_PREAMBLE =
-  'Create a consistent editorial menswear fashion illustration in the exact same visual language across generations. ' +
-  'Use an atmospheric hand-rendered watercolor sketch treatment throughout. ' +
-  'The background must be a warm off-white watercolor paper field with visible paper grain, soft beige-gray wash, uneven transparency, subtle pigment blooms, faint edge staining, cloudy tonal variation, and loose brush residue around the subject — never a flat white or clean digital background. ' +
-  'The linework should feel organic and slightly imperfect: scratchy graphite-and-ink contours, light hand jitter, and softly broken outlines rather than crisp polished edges. ' +
-  'Apply transparent layered watercolor fills with rich, accurate garment color and gentle pooling and bleeding of pigment at folds, seams, edges, and shadow areas. ' +
+  'Create a consistent editorial fashion product illustration in the exact same visual language across generations: Vesture Editorial Realism -- a sophisticated, hand-rendered fine-art illustration with a subtle painterly finish and accurate, realistic proportions. ' +
+  'Confident, deliberate linework beneath restrained, controlled color and tonal shading -- the quality of a contemporary luxury fashion lookbook product page. ' +
+  'NOT a cartoon, NOT a flat vector graphic, NOT exaggerated or stylized, and NOT a literal fully photorealistic photograph -- the hand-rendered, illustrated quality must stay visible even though proportions and material are accurate. ' +
+  'Background: a seamless, near-white to very light neutral-grey studio backdrop -- clean, minimal, and consistent across every set. No paper grain, no decorative watercolor wash or bloom, no beige or warm toned-paper vignette, no environment or scenery of any kind. Only a soft, subtle, natural grounding shadow beneath the pieces -- nothing else breaks the backdrop. ' +
+  'Apply richly saturated, true-to-life garment color with precise tonal shading at folds, seams, edges, and shadow areas -- no pigment pooling, bleeding, or bloom. ' +
   'Fabric textures, weave patterns, stitching, and material sheen should be rendered with high fidelity. ' +
-  'The overall image must be tactile, painterly, and editorial — like a luxury stylist\'s sketchbook page. ' +
-  'Avoid vector cleanliness, sterile negative space, hard digital edges, glossy rendering, flat color blocking, cartoon polish, or overly neat app-illustration treatment. ' +
+  'The overall image must be tactile, refined, and editorial — like a page from a luxury fashion lookbook. ' +
+  'Avoid sterile negative space, hard digital edges, glossy rendering, flat color blocking, cartoon polish, or overly neat app-illustration treatment. ' +
   'The subject is a matched two-piece SET, not a single item and not a full worn outfit — there is NO figure, NO mannequin, NO body, NO face, NO hands anywhere in the image. ' +
   'Render both pieces together in one cohesive product composition so it reads as ONE clothing set photographed together for a product page, not two separate isolated product shots stitched into one frame. ' +
-  'COMPOSITION — HARD CONSTRAINT: arrange the two pieces so BOTH are entirely visible with clear separation between them — e.g. side by side, or the lower piece laid flat below the upper piece with visible space between them. ' +
+  'COMPOSITION — HARD CONSTRAINT: arrange the two pieces so BOTH are entirely visible with clear separation between them — e.g. side by side, or the lower piece laid flat below the upper piece with visible space between them. Together, the two pieces should fill approximately 85-90% of the canvas at its widest and tallest points -- maximize their presence in frame, with only a thin, even margin of backdrop around the pair. A small set adrift in a large empty backdrop is a composition failure. ' +
   'Do NOT stack, layer, or place one piece directly behind or underneath the other in a way that hides, crops, or obscures any part of either piece — every silhouette edge of both pieces must be fully readable, with no overlap between the two garments. ' +
   'If in doubt, favor more separation between the two pieces over a tighter "worn together" arrangement.' +
-  'Keep the same luxury menswear watercolor-paper aesthetic as the other closet-item and outfit illustrations so this image belongs to the exact same visual system.';
+  'Keep the same Vesture Editorial Realism aesthetic as the other closet-item and outfit illustrations so this image belongs to the exact same visual system.';
 
 function describeItem(item: ClosetItemPairPiece): string {
   const color = item.primaryColor || item.colorFamily;

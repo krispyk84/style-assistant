@@ -5,42 +5,47 @@
 // Part 3: CLOSET_ITEM_QUALITY_ADDENDUM (rendering quality + color fidelity)
 // Part 4: CLOSET_ITEM_COMPOSITION_RULES (framing + category-specific layout)
 
+// Vesture Editorial Realism -- same visual system as the outfit sketches
+// (domain/ai-prompts/sketch-style-preamble.ts), minus the human figure: a
+// single-item product rendering rather than a worn look. See DESIGN.md
+// "Outfit sketch illustration style."
 export const CLOSET_ITEM_STYLE_PREAMBLE =
-  'Create a consistent editorial menswear fashion illustration in the exact same visual language across generations. ' +
-  'Use an atmospheric hand-rendered watercolor sketch treatment throughout. ' +
-  'The background must be a warm off-white watercolor paper field with visible paper grain, soft beige-gray wash, uneven transparency, subtle pigment blooms, faint edge staining, cloudy tonal variation, and loose brush residue around the subject — never a flat white or clean digital background. ' +
-  'The linework should feel organic and slightly imperfect: scratchy graphite-and-ink contours, light hand jitter, and softly broken outlines rather than crisp polished edges. ' +
-  'Apply transparent layered watercolor fills with rich, accurate garment color and gentle pooling and bleeding of pigment at folds, seams, edges, and shadow areas. ' +
+  'Create a consistent editorial fashion product illustration in the exact same visual language across generations: Vesture Editorial Realism -- a sophisticated, hand-rendered fine-art illustration with a subtle painterly finish and accurate, realistic proportions. ' +
+  'Confident, deliberate linework beneath restrained, controlled color and tonal shading -- the quality of a contemporary luxury fashion lookbook product page. ' +
+  'NOT a cartoon, NOT a flat vector graphic, NOT exaggerated or stylized, and NOT a literal fully photorealistic photograph -- the hand-rendered, illustrated quality must stay visible even though proportions and material are accurate. ' +
+  'Background: a seamless, near-white to very light neutral-grey studio backdrop -- clean, minimal, and consistent across every item. No paper grain, no decorative watercolor wash or bloom, no beige or warm toned-paper vignette, no environment or scenery of any kind. Only a soft, subtle, natural grounding shadow beneath the item -- nothing else breaks the backdrop. ' +
+  'Apply richly saturated, true-to-life garment color with precise tonal shading at folds, seams, edges, and shadow areas -- no pigment pooling, bleeding, or bloom. ' +
   'Fabric textures, weave patterns, stitching, hardware, sole construction, watch case structure, and material sheen should be rendered with high fidelity. ' +
-  'The overall image must be tactile, painterly, and editorial — like a luxury stylist\'s sketchbook page. ' +
-  'Avoid vector cleanliness, sterile negative space, hard digital edges, glossy rendering, flat color blocking, cartoon polish, or overly neat app-illustration treatment. ' +
-  'The subject is a single closet item, not a full outfit. Render one isolated wardrobe item as the primary focus, centered and scaled large in frame, with a small amount of breathing room around it. ' +
+  'The overall image must be tactile, refined, and editorial — like a page from a luxury fashion lookbook. ' +
+  'Avoid sterile negative space, hard digital edges, glossy rendering, flat color blocking, cartoon polish, or overly neat app-illustration treatment. ' +
+  'The subject is a single closet item, not a full outfit. Render one isolated wardrobe item as the primary focus, filling approximately 85-90% of the canvas at its widest and tallest points -- maximize the subject\'s presence in frame, with only a thin, even margin of backdrop around it. A small, centered product floating in a mostly empty frame is a composition failure. ' +
   'The item should feel elevated, collectible, and fashion-editorial. ' +
-  'Keep the same luxury menswear watercolor-paper aesthetic as the outfit sketches so the closet-item image and outfit image belong to the exact same visual system.';
+  'Keep the same Vesture Editorial Realism aesthetic as the outfit sketches so the closet-item image and outfit image belong to the exact same visual system.';
 
 export const CLOSET_ITEM_QUALITY_ADDENDUM =
-  'Push the rendering away from simple illustration and toward a more elevated, fashion-editorial watercolor product sketch. ' +
+  'Push the rendering toward a more elevated, fashion-editorial product sketch. ' +
   'Make the subject feel luxurious, stylish, modern, and highly considered while staying completely true to the provided item. ' +
   'Increase color fidelity: the item must match the real product color as accurately as possible, prioritizing exact hue, depth, temperature, undertone, and saturation rather than drifting toward generic beige, tan, gray, or muted neutrals. ' +
   'Do not reinterpret the item\'s color; preserve it faithfully. ' +
   'Increase richness and vibrancy slightly while keeping the palette refined and believable so the item feels alive rather than washed out. ' +
   'Add more material realism and construction detail: show seam lines, stitch density, plackets, ribbing, zipper hardware, pull tabs, welt edges, sole shape, leather paneling, laces, buckle form, crown shape, bracelet links, case details, and subtle surface grain with precision. ' +
-  'Use layered transparent watercolor, nuanced shadowing, tonal variation, tactile surface detail, and realistic light falloff so the object feels luxurious and dimensional, not flat or overly illustrated. ' +
-  'Keep the hand-drawn editorial line quality and watercolor-paper background, but make the final result feel closer to a high-end fashion concept sketch or luxury menswear product board than a simplified catalog illustration. ' +
-  'Avoid color drift, generic neutralization, flat fills, cartoon cleanliness, overly soft simplification, or loss of product-specific detail.';
+  'Use layered tonal depth, nuanced shadowing, tonal variation, tactile surface detail, and realistic light falloff so the object feels luxurious and dimensional, not flat or overly illustrated. ' +
+  'Keep the hand-drawn editorial line quality and the clean near-white studio backdrop, but make the final result feel closer to a high-end fashion concept sketch or luxury product board than a simplified catalog illustration. ' +
+  'Avoid color drift, generic neutralization, flat fills, cartoon cleanliness, overly soft simplification, or loss of product-specific detail. ' +
+  'FRAMING CHECK (verify before finalizing): the item should fill roughly 85-90% of the canvas at its widest and tallest points. If there is more backdrop than item visible, the subject is too small -- scale it up and re-render.';
 
 export const CLOSET_ITEM_COMPOSITION_RULES =
-  'The single item must always be fully visible in frame and never cropped. Leave a small margin around the subject so the entire silhouette is clearly shown. Scale the subject generously so it feels prominent and editorial, but do not let any edge touch or cross the frame boundary. ' +
+  'The single item must always be fully visible in frame and never cropped. Scale the subject as large as possible -- filling approximately 85-90% of the canvas at its widest and tallest points -- so it feels prominent, editorial, and immersive, with only a thin, even margin of backdrop around it and no edge touching or crossing the frame boundary. Do not render a small item adrift in a large empty backdrop; that undersized, centered-with-excess-space look is a composition failure, not a stylistic choice. ' +
   'Use category-appropriate composition: ' +
-  'Tops, shirts, jackets, knitwear: render front-facing, symmetrical, isolated, floating naturally, with realistic shoulder shape and garment drape. No body, no face, no mannequin stand; the piece should read like a luxury product sketch suspended on paper. ' +
+  'Tops, shirts, jackets, knitwear: render front-facing, symmetrical, isolated, floating naturally against the studio backdrop, with realistic shoulder shape and garment drape. No body, no face, no mannequin stand; the piece should read like a luxury product sketch suspended in a clean studio space. ' +
   'Trousers: render front-facing and full-length, centered, with waistband, rise, leg shape, hem, and crease structure clearly visible. ' +
   'Shoes: render either as a single hero shoe in elegant 3-quarter view or as a pair in a clean editorial arrangement, depending on the item description. Preserve accurate last shape, sole thickness, stitching lines, and material finish. ' +
-  'Watches: render as a centered hero product sketch with accurate case shape, dial proportions, markers, crown guard, bracelet or strap construction, and reflective material behavior, while keeping the watercolor treatment intact. ' +
+  'Watches: render as a centered hero product sketch with accurate case shape, dial proportions, markers, crown guard, bracelet or strap construction, and reflective material behavior, while keeping the studio-backdrop treatment intact. ' +
   'Bags and accessories: render isolated and centered with realistic structure, handle shape, edge paint, stitching, hardware, and material depth. ' +
-  'Sunglasses: render cleanly with accurate frame shape, lens tint, hinge placement, and subtle reflections, while preserving the hand-rendered watercolor-paper aesthetic. ' +
+  'Sunglasses: render cleanly with accurate frame shape, lens tint, hinge placement, and subtle reflections, while preserving the Vesture Editorial Realism aesthetic. ' +
   'Keep the subject fashion-editorial rather than e-commerce plain. ' +
-  'The final image should feel like a luxury stylist\'s product sketch page in the same universe as the outfit illustrations. ' +
-  'Render this as a collectible editorial product sketch in the exact same watercolor-paper style system as the outfit illustrations, with the item isolated, fully visible, color-accurate, and materially specific.';
+  'The final image should feel like a page from a luxury product sketchbook in the same universe as the outfit illustrations. ' +
+  'Render this as a collectible editorial product sketch in the exact same Vesture Editorial Realism style system as the outfit illustrations, with the item isolated, fully visible, color-accurate, and materially specific.';
 
 export type ClosetItemSketchInput = {
   category: string;
