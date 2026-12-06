@@ -21,7 +21,7 @@ Code-level audit (not a full screenshot inventory) against the expanded DESIGN.m
 | Screen | File(s) | Status | Notes |
 |---|---|---|---|
 | Week | `app/(app)/WeekScreen.tsx`, `useWeekPlan.ts` | Not started | |
-| Week day card | `components/cards/WeekDayCard.tsx` | Done | Day name promoted from an 11px uppercase caption to a `title`-weight heading (the audit's #1 finding for this screen — "strong typographic date hierarchy" from the brief), matching the empty state; outfit title correctly demoted to secondary. |
+| Week day card | `components/cards/WeekDayCard.tsx`, `components/cards/ClosetWeekDayCard.tsx`, `components/cards/week-row-primitives.tsx` | Done | Rebuilt as a disciplined calendar row (Swiss Editorial Refinement Pass, Phase 3): fixed-width date column, hairline divider, no card box; unplanned rows collapsed to one compact line; planned rows get a small `radius.md` thumbnail instead of the old full edge-to-edge sketch card. Both day-card variants now share one row component set. |
 | Week day picker modal | `components/week/week-picker-modal.tsx` | Kept as-is (recent fix) | Short day names + smaller weather text already shipped this session. |
 | Travel Planner (shell + new trip) | `app/(app)/TravelPlannerScreen.tsx`, `TravelPlannerNewTripForm.tsx`, `TravelPlannerSavedTab.tsx` | Not started | |
 | Trip anchors / mode / results / packing list | `app/trip-mode.tsx`, `app/trip-anchors.tsx`, `app/TripResultsScreen.tsx`, `app/packing-list.tsx` | Not started | |
@@ -52,7 +52,7 @@ A second, more aggressive pass beyond Phase A–D above — same monochromatic f
 |---|---|---|
 | 1 — Foundation | `radius` token rewrite (sm=6/md=8/lg=16/pill=999, no xl); `PrimaryButton`/`ActionPill`/`SegmentedControl`/`TextInput`/`ImagePickerField` migrated onto it; uppercase/letter-spacing removed from buttons and segmented controls; `SegmentedControl` gained a `displayLabels` prop (wired for `summerBottomPreference`→"Trousers"/"Shorts OK", `temperatureUnit`→"°C"/"°F"); "Take photo"→"Camera" renamed everywhere (fixes the 3-pill-row wrap in the headshot field); headshot `contentPosition="top"` added to `ImagePickerField`, Haircut Planner, and `ProfileSummaryCard` so a cover crop never cuts off the face; `SourcePickerSheet` radius/eyebrow cleanup. | Done |
 | 2 — Navigation | Central Create tab/sheet (Style a piece / Build from closet / Ask a stylist), relocates More's destinations into Home's header menu (`components/profile/profile-menu-sheet.tsx`, replacing `components/more/more-bottom-sheet.tsx`). | Done |
-| 3 — Week | Compact calendar row layout. | Not started |
+| 3 — Week | Compact calendar row layout. | Done |
 | 4 — Home | Remove promo cards, inline weather, restructure hero surroundings. | Not started |
 | 5 — Profile/Settings | Grouped label/value rows, `floatingBack`→`backButton` fix. | Not started |
 | 6 — App-wide audit | Sweep remaining screens for the same radius/label/crop/overlap issues; final screenshots. | Not started |

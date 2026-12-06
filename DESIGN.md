@@ -214,6 +214,9 @@ Two rendering tiers, by subject-identity source:
 
 ## Component patterns
 
+**Week calendar row** (`components/cards/week-row-primitives.tsx`, used by `WeekDayCard` and `ClosetWeekDayCard`): a disciplined calendar list, not a stack of cards. Every day is one row — a fixed-width date column (day number + short weekday), a hairline `border`-color bottom divider, no card box. An unplanned day is a single compact line ("Unplanned" + weather, tappable straight into the create flow); a planned day adds its title/tier, an inline save action, and a small `radius.md` thumbnail when a sketch is available — never the previous full edge-to-edge sketch card. Both day-card variants (AI-recommended vs. closet-only) share this exact row shape so the list reads as one consistent calendar regardless of which produced the outfit.
+
+
 (Filled in as each pattern is actually rebuilt under this direction — garment galleries, outfit hero, category filters, navigation, buttons, sheets, stylist consultations, analytics, search, empty states, loading states, error handling. Until a pattern has its own entry here, follow the general principles above and the nearest already-migrated component.)
 
 ## Screen status

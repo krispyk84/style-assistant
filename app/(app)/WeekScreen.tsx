@@ -37,6 +37,7 @@ export function WeekScreen() {
 
         {isLoadingWeek ? <LoadingState label="Loading your week..." /> : null}
 
+        <View>
         {!isLoadingWeek
           ? days.map((day) => {
               const assignment = items.find((item) => item.dayKey === day.dayKey);
@@ -76,6 +77,7 @@ export function WeekScreen() {
               );
             })
           : null}
+        </View>
 
         {!isLoadingWeek && !items.length && !closetItems.length ? (
           <EmptyState
