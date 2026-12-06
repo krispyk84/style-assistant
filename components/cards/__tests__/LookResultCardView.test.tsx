@@ -138,9 +138,9 @@ describe('LookResultCardView — Save outfit / Add to week placement', () => {
     expect(screen.getAllByText('Add to week')).toHaveLength(1);
     expect(screen.getByText('Review my outfit')).toBeTruthy();
     expect(screen.getByText('Second opinion')).toBeTruthy();
-    expect(screen.getByText('Ask a question about this look')).toBeTruthy();
+    expect(screen.getByText('Ask about this look')).toBeTruthy();
     expect(screen.getByText('Love it')).toBeTruthy();
-    expect(screen.getByText('Hate it')).toBeTruthy();
+    expect(screen.getByText('Not for me')).toBeTruthy();
   });
 
   it('Save outfit still invokes the existing onSave handler with no arguments (unchanged payload/behavior)', () => {

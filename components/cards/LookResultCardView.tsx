@@ -8,7 +8,7 @@ import { GeneratedSketchPanel } from '@/components/generated/GeneratedSketchPane
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { outfitChatFlow } from '@/lib/outfit-chat-flow';
-import { buildSecondOpinionSubject, formatTierLabel } from '@/lib/outfit-utils';
+import { buildEditorialOutfitTitle, buildSecondOpinionSubject, formatTierLabel } from '@/lib/outfit-utils';
 import type { LookRecommendation } from '@/types/look-request';
 import type { ClosetItem } from '@/types/closet';
 import { AppText } from '@/components/ui/app-text';
@@ -71,6 +71,8 @@ export type LookResultCardViewProps = {
   anchorClosetItemId?: string | null;
   /** Set only when the recommendation came from a named stylist persona (Ask a stylist). */
   stylistName?: string | null;
+  /** Extra context tags shown alongside the tier label in the header's single metadata line (e.g. a tier's "best for" occasions) — omit when the caller has none. */
+  metadataTags?: string[];
 };
 
 // ── View ───────────────────────────────────────────────────────────────────────
@@ -98,8 +100,11 @@ export function LookResultCardView({
   anchorImageUrl,
   anchorClosetItemId,
   stylistName,
+  metadataTags,
 }: LookResultCardViewProps) {
   const { theme } = useTheme();
+  const editorialTitle = useMemo(() => buildEditorialOutfitTitle(recommendation), [recommendation]);
+  const metadataLine = [formatTierLabel(recommendation.tier), ...(metadataTags ?? [])].join(' · ');
   const labeledPieces = useMemo(
     () => buildLabeledPieces(recommendation, closetItems, matchMap, anchorDescription, anchorClosetItemId),
     [recommendation, closetItems, matchMap, anchorDescription, anchorClosetItemId],
@@ -124,14 +129,28 @@ export function LookResultCardView({
     flex: 1,
   };
 
+  // Borderless — used only inside the compact action row, where hairline
+  // dividers (not individual borders) separate the items sharing one row.
+  const actionBarItemStyle = {
+    alignItems: 'center',
+    borderRadius: radius.sm,
+    flex: 1,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    justifyContent: 'center',
+    minHeight: 44,
+  } as const;
+
   return (
     <View style={{ gap: spacing.lg }}>
-      {/* Minimal editorial header — category eyebrow + the outfit's own name */}
+      {/* Minimal editorial header — a short, deterministic title (never an
+          AI rewrite; the full original title stays on `recommendation.title`,
+          shown in the pieces/history views) with one metadata line beneath
+          it, rather than the tier label repeated as its own eyebrow above
+          the title AND again in the nav header. */}
       <View style={{ gap: 2 }}>
-        <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>
-          {formatTierLabel(recommendation.tier)}
-        </AppText>
-        <AppText variant="display">{recommendation.title}</AppText>
+        <AppText variant="display">{editorialTitle}</AppText>
+        <AppText tone="muted" style={{ fontSize: 13 }}>{metadataLine}</AppText>
       </View>
 
       {/* Illustration — dominant, edge to edge, no enclosing card */}
@@ -203,38 +222,51 @@ export function LookResultCardView({
         stylistName={stylistName}
       />
 
-      {/* Compact editorial action bar — preference feedback + Second Opinion,
-          three small buttons in one row rather than three oversized pills.
-          Black/neutral-grey only (never Swiss Vermilion, which is reserved
-          for the wordmark and a short, specific list of functional accents
-          — see DESIGN.md's "Signature accent color" section). */}
+      {/* Compact, borderless editorial action row — preference feedback +
+          Second Opinion share one row, separated by hairline dividers
+          rather than each sitting in its own bordered button. Black/
+          neutral-grey only (never Swiss Vermilion, reserved for the
+          wordmark and a short, specific list of functional accents — see
+          DESIGN.md's "Signature accent color" section); a selected
+          preference fills solid rather than relying on color alone. */}
       {onOutfitFeedback || onSecondOpinion ? (
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <View style={{ flexDirection: 'row' }}>
           {onOutfitFeedback ? (
-            (['love', 'hate'] as const).map((thumb) => {
+            (['love', 'hate'] as const).map((thumb, index) => {
               const isSelected = outfitFeedback === thumb;
               return (
-                <Pressable
-                  key={thumb}
-                  onPress={() => onOutfitFeedback(thumb)}
-                  style={[outlineButtonStyle, isSelected ? { backgroundColor: theme.colors.text, borderColor: theme.colors.text } : null]}>
-                  <AppIcon
-                    color={isSelected ? theme.colors.inverseText : theme.colors.text}
-                    name={thumb === 'love' ? 'heart' : 'thumbs-down'}
-                    size={16}
-                  />
-                  <AppText style={{ color: isSelected ? theme.colors.inverseText : theme.colors.text, fontSize: 13 }}>
-                    {thumb === 'love' ? 'Love it' : 'Hate it'}
-                  </AppText>
-                </Pressable>
+                <View key={thumb} style={{ flex: 1, flexDirection: 'row' }}>
+                  {index > 0 ? <View style={{ backgroundColor: theme.colors.border, marginVertical: spacing.xs, width: 1 }} /> : null}
+                  <Pressable
+                    onPress={() => onOutfitFeedback(thumb)}
+                    style={[
+                      actionBarItemStyle,
+                      index > 0 ? { marginLeft: spacing.xs } : null,
+                      isSelected ? { backgroundColor: theme.colors.text } : null,
+                    ]}>
+                    <AppIcon
+                      color={isSelected ? theme.colors.inverseText : theme.colors.text}
+                      name={thumb === 'love' ? 'heart' : 'thumbs-down'}
+                      size={16}
+                    />
+                    <AppText style={{ color: isSelected ? theme.colors.inverseText : theme.colors.text, fontSize: 13 }}>
+                      {thumb === 'love' ? 'Love it' : 'Not for me'}
+                    </AppText>
+                  </Pressable>
+                </View>
               );
             })
           ) : null}
           {onSecondOpinion ? (
-            <Pressable onPress={onSecondOpinion} style={outlineButtonStyle}>
-              <AppIcon color={theme.colors.text} name="chat" size={16} />
-              <AppText style={{ fontSize: 13 }}>Second opinion</AppText>
-            </Pressable>
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              {onOutfitFeedback ? <View style={{ backgroundColor: theme.colors.border, marginVertical: spacing.xs, width: 1 }} /> : null}
+              <Pressable
+                onPress={onSecondOpinion}
+                style={[actionBarItemStyle, onOutfitFeedback ? { marginLeft: spacing.xs } : null]}>
+                <AppIcon color={theme.colors.text} name="chat" size={16} />
+                <AppText style={{ fontSize: 13 }}>Second opinion</AppText>
+              </Pressable>
+            </View>
           ) : null}
         </View>
       ) : null}
@@ -250,18 +282,17 @@ export function LookResultCardView({
         }}
         style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
         <AppIcon color={theme.colors.mutedText} name="chat" size={14} />
-        <AppText tone="muted" style={{ fontSize: 13 }}>Ask a question about this look</AppText>
+        <AppText tone="muted" style={{ fontSize: 13 }}>Ask about this look</AppText>
       </Pressable>
 
-      {/* "Make it yours" — the full outfit selfie review, independent of any
-          per-garment check (that workflow has been removed — see DESIGN.md's
-          "Removed: individual garment verification"). */}
-      <View style={{ borderTopColor: theme.colors.border, borderTopWidth: 1, gap: spacing.sm, paddingTop: spacing.lg }}>
-        <AppText variant="sectionHeading">Make it yours.</AppText>
-        <AppText tone="muted">See how the complete look works on you.</AppText>
+      {/* The full outfit selfie review — independent of any per-garment
+          check (that workflow has been removed — see DESIGN.md's "Removed:
+          individual garment verification"). The action is self-explanatory;
+          no heading or supporting sentence needed above it. */}
+      <View style={{ borderTopColor: theme.colors.border, borderTopWidth: 1, paddingTop: spacing.lg }}>
         <Pressable
           onPress={() => router.push(detailHref)}
-          style={[buttonBase, { alignSelf: 'flex-start', backgroundColor: theme.colors.text, paddingHorizontal: spacing.lg }]}>
+          style={[buttonBase, { backgroundColor: theme.colors.text, width: '100%' }]}>
           <AppIcon color={theme.colors.inverseText} name="camera" size={16} />
           <AppText style={{ color: theme.colors.inverseText }}>Review my outfit</AppText>
         </Pressable>

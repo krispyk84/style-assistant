@@ -24,6 +24,8 @@ type ClosetItemSheetProps = {
   onThumbsDown?: () => void;
   /** 0–100 confidence score for this match. Shown above thumbs when provided. */
   confidencePercent?: number;
+  /** True when this is a direct wardrobe reference (not a fuzzy closet-match) — adds a short explanatory caption clarifying why a non-direct match was chosen. */
+  isDirectReference?: boolean;
 };
 
 /**
@@ -40,6 +42,7 @@ export function ClosetItemSheet({
   onThumbsUp,
   onThumbsDown,
   confidencePercent,
+  isDirectReference = true,
 }: ClosetItemSheetProps) {
   const { theme } = useTheme();
   const backdropOpacity = useRef(new Animated.Value(0)).current;
@@ -138,6 +141,11 @@ export function ClosetItemSheet({
                 Matching for
               </AppText>
               <AppText style={{ color: theme.colors.text, fontSize: 14 }}>{suggestion}</AppText>
+              {!isDirectReference && !isRematching && item !== null ? (
+                <AppText tone="subtle" style={{ fontSize: 12, marginTop: 2 }}>
+                  The highest-ranked match from your closet.
+                </AppText>
+              ) : null}
             </View>
 
             {/* Item image / loading / no-match */}

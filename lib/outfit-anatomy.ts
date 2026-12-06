@@ -1,3 +1,4 @@
+import { shortenGarmentDisplayName } from './garment-display-name';
 import { resolveGarmentIllustrationKey, type GarmentIllustrationKey } from './garment-illustration';
 import type { LabeledPiece } from './outfit-piece-display';
 
@@ -16,8 +17,10 @@ export type AnatomyPiece = {
   key: string;
   /** Category/slot label, e.g. "Top", "Outerwear", "Starting Piece". */
   label: string;
-  /** The ORIGINAL AI recommendation's garment description — always preserved as-is, never overwritten by a matched item's own name. */
+  /** The ORIGINAL AI recommendation's garment description — always preserved as-is, never overwritten by a matched item's own name. Shown in full in the piece's own detail sheet. */
   name: string;
+  /** A concise, deterministically shortened rendering of `name` for the grid tile — see lib/garment-display-name.ts. Never a second AI call; `name` itself is untouched. */
+  displayName: string;
   /** Real wardrobe brand — only ever set from an actual matched ClosetItem, never inferred. */
   brand: string | null;
   /** A real photo/sketch URL, or null (renders `illustrationKey`'s monochrome fallback — never a fabricated or AI-generated picture). */
@@ -76,6 +79,7 @@ export function buildAnatomyPieces(
       key: `${piece.label}-${piece.value}-${index}`,
       label: piece.label,
       name: piece.value,
+      displayName: shortenGarmentDisplayName(piece.value),
       brand: item?.brand || null,
       imageUrl,
       illustrationKey: resolveGarmentIllustrationKey({

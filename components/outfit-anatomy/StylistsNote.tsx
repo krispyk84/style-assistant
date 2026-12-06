@@ -22,22 +22,37 @@ export type StylistsNoteProps = {
   stylistName?: string | null;
 };
 
+/**
+ * The first meaningful sentence of `text` — a deterministic excerpt, never
+ * an AI summary. Falls back to the full string when no sentence boundary is
+ * found (a single short line needs no excerpting).
+ */
+function firstSentence(text: string): string {
+  const match = text.match(/^.*?[.!?](?=\s|$)/);
+  return match ? match[0].trim() : text.trim();
+}
+
 export function StylistsNote({ whyItWorks, stylingDirection, fitNotes, stylistName }: StylistsNoteProps) {
   const { theme } = useTheme();
   const [expanded, setExpanded] = useState(false);
 
   if (!whyItWorks && !stylingDirection && !fitNotes?.length) return null;
 
-  const hasMore = Boolean(stylingDirection || fitNotes?.length);
+  const excerpt = whyItWorks ? firstSentence(whyItWorks) : null;
+  const restOfWhyItWorks = whyItWorks && excerpt && excerpt.length < whyItWorks.trim().length
+    ? whyItWorks.trim().slice(excerpt.length).trim()
+    : null;
+  const hasMore = Boolean(restOfWhyItWorks || stylingDirection || fitNotes?.length);
 
   return (
     <View style={{ gap: spacing.sm }}>
       <AppText variant="sectionHeading">The stylist&apos;s note.</AppText>
 
-      {whyItWorks ? <AppText tone="muted">{whyItWorks}</AppText> : null}
+      {excerpt ? <AppText tone="muted">{excerpt}</AppText> : null}
 
       {expanded ? (
         <View style={{ gap: spacing.sm }}>
+          {restOfWhyItWorks ? <AppText tone="muted">{restOfWhyItWorks}</AppText> : null}
           {stylingDirection ? <AppText tone="muted">{stylingDirection}</AppText> : null}
           {fitNotes?.length ? (
             <View style={{ gap: 2 }}>
@@ -52,7 +67,7 @@ export function StylistsNote({ whyItWorks, stylingDirection, fitNotes, stylistNa
       {hasMore ? (
         <Pressable accessibilityRole="button" onPress={() => setExpanded((v) => !v)} hitSlop={8}>
           <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontSize: 13, fontWeight: '600' }}>
-            {expanded ? 'Show less' : 'Explore the styling'}
+            {expanded ? 'Show less' : 'Read more'}
           </AppText>
         </Pressable>
       ) : null}

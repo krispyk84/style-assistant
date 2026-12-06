@@ -1,5 +1,6 @@
 import type { SecondOpinionSubject } from '@/types/api';
 import type { LookRecommendation, LookTierSlug } from '@/types/look-request';
+import { shortenGarmentDisplayName } from '@/lib/garment-display-name';
 
 /**
  * Backend responses previously (bug, now fixed server-side) carried a raw
@@ -21,6 +22,36 @@ export function formatTierLabel(tier: LookTierSlug): string {
   }
 
   return tier.charAt(0).toUpperCase() + tier.slice(1);
+}
+
+/**
+ * A short editorial headline for the outfit-detail screen — DESIGN.md's
+ * "Editorial Copywriting" section. Never an AI rewrite: derived
+ * deterministically from the anchor item (when one exists), or, failing
+ * that, from the recommendation's own full title. The full original title
+ * is always preserved on `recommendation.title` and shown elsewhere
+ * (piece list, saved/history cards) — this is a presentation-layer
+ * shortening, not a data change.
+ */
+export function buildEditorialOutfitTitle(recommendation: LookRecommendation): string {
+  const anchorSource = recommendation.anchorItem?.trim();
+  if (anchorSource) {
+    const short = shortenGarmentDisplayName(anchorSource);
+    const words = short.split(' ');
+    // Drop the trailing generic garment noun when there's enough left
+    // without it ("Stone bomber jacket" -> "Stone bomber") — the full name
+    // (with "jacket") still appears on the piece's own tile/detail sheet.
+    const core = words.length > 2 ? words.slice(0, -1).join(' ') : short;
+    return `${core}, styled.`;
+  }
+
+  // No anchor — conservatively trim the recommendation's own boilerplate
+  // ("<mood> <tier> with a/an/the <item>" -> "<item>, styled."). Falls back
+  // to the untouched title when that pattern doesn't match rather than
+  // guessing further.
+  const match = recommendation.title.match(/with (?:a|an|the)\s+(.+)$/i);
+  if (match) return `${match[1]}, styled.`;
+  return recommendation.title;
 }
 
 export function buildSecondOpinionSubject(recommendation: LookRecommendation): SecondOpinionSubject {

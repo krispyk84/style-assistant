@@ -5,7 +5,6 @@ import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
-import { resolveOutfitColorHex } from '@/lib/outfit-color-swatch';
 import type { AnatomyPiece } from '@/lib/outfit-anatomy';
 import { GarmentCategoryIllustration } from './GarmentCategoryIllustration';
 
@@ -34,7 +33,6 @@ type Props = {
 
 export function GarmentTile({ piece, onPress }: Props) {
   const { theme } = useTheme();
-  const swatchHex = resolveOutfitColorHex(piece.colorName);
 
   const content = (
     <View style={{ gap: spacing.xs }}>
@@ -42,7 +40,7 @@ export function GarmentTile({ piece, onPress }: Props) {
         style={{
           alignItems: 'center',
           aspectRatio: 3 / 4,
-          backgroundColor: theme.colors.card,
+          backgroundColor: piece.imageUrl ? theme.colors.card : theme.colors.subtleSurface,
           borderRadius: radius.md,
           justifyContent: 'center',
           overflow: 'hidden',
@@ -56,28 +54,29 @@ export function GarmentTile({ piece, onPress }: Props) {
             accessibilityLabel={piece.name}
           />
         ) : (
-          <View style={{ width: '62%', aspectRatio: 1 }}>
+          // An editorial placeholder, not a floating navigation icon: sized
+          // to a generous but not dominant share of the same canvas a real
+          // photo would fill, on a visibly distinct neutral-grey ground
+          // (DESIGN.md's "Closet-first garment imagery").
+          <View style={{ width: '56%', aspectRatio: 1 }}>
             <GarmentCategoryIllustration category={piece.illustrationKey} color={theme.colors.subtleText} />
           </View>
         )}
       </View>
       <View style={{ gap: 2 }}>
         {piece.isAnchor ? (
-          <AppText variant="eyebrow" style={{ color: theme.colors.brandAccent, letterSpacing: 1 }}>
+          <AppText style={{ color: theme.colors.brandAccent, fontFamily: theme.fonts.sansMedium, fontSize: 11 }}>
             Starting piece
           </AppText>
         ) : null}
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
-          {swatchHex ? (
-            <View style={{ backgroundColor: swatchHex, borderColor: theme.colors.border, borderRadius: 3, borderWidth: 1, height: 10, width: 10 }} />
-          ) : null}
-          <AppText numberOfLines={2} style={{ flex: 1, fontFamily: theme.fonts.sansMedium, fontSize: 13, fontWeight: '600' }}>
-            {piece.name}
-          </AppText>
-        </View>
+        <AppText numberOfLines={2} style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13, fontWeight: '600' }}>
+          {piece.displayName}
+        </AppText>
         {/* Brand and provenance share one line ("Lindbergh · Closet match")
             rather than two stacked captions — the same information, more
-            concisely presented (DESIGN.md's "Garment provenance"). */}
+            concisely presented (DESIGN.md's "Garment provenance"). No color
+            swatch here — the garment's leading color word already names it,
+            and the image shows it directly. */}
         <AppText tone="subtle" numberOfLines={1} style={{ fontSize: 11 }}>
           {[piece.brand, provenanceCaption(piece)].filter(Boolean).join(' · ')}
         </AppText>
@@ -110,7 +109,7 @@ export function GarmentTile({ piece, onPress }: Props) {
  */
 function provenanceCaption(piece: AnatomyPiece): string | null {
   if (piece.isOwned) {
-    return piece.isDirectReference ? 'In your closet' : 'Best closet match';
+    return piece.isDirectReference ? 'In your closet' : 'Closet match';
   }
   return 'No closet match';
 }

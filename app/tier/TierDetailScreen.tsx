@@ -4,7 +4,6 @@ import { anchorClosetItemIdFrom } from '@/components/cards/look-result-card-help
 import { LookResultCard } from '@/components/cards/look-result-card';
 import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser-modal';
 import { AppScreen } from '@/components/ui/app-screen';
-import { AppText } from '@/components/ui/app-text';
 import { ErrorState } from '@/components/ui/error-state';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { spacing } from '@/constants/theme';
@@ -77,13 +76,10 @@ export function TierDetailScreen() {
   return (
     <AppScreen scrollable avoidsKeyboard={false}>
       <View style={{ gap: spacing.lg, paddingBottom: spacing.xl }}>
-        <ScreenHeader title={matchedTier.label} showBack />
-
-        {matchedTier.bestFor.length ? (
-          <AppText tone="muted" style={{ fontSize: 13 }}>
-            {matchedTier.bestFor.slice(0, 2).join(' · ')}
-          </AppText>
-        ) : null}
+        {/* Minimal back-only header — the tier label and "best for" context
+            render once, in the card's own metadata line below, rather than
+            repeated here too (DESIGN.md's "Editorial Copywriting"). */}
+        <ScreenHeader showBack />
 
         <LookResultCard
           recommendation={liveRecommendation}
@@ -106,6 +102,7 @@ export function TierDetailScreen() {
           anchorDescription={requestInput?.anchorItemDescription}
           anchorImageUrl={anchorImageUrl}
           anchorClosetItemId={anchorClosetItemId}
+          metadataTags={matchedTier.bestFor.slice(0, 2)}
         />
       </View>
 

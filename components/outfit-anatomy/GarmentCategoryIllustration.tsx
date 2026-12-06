@@ -31,9 +31,13 @@ type IllustrationProps = {
 
 // ── Hand-authored originals (100×100 viewBox) ────────────────────────────────
 
-const STROKE = 3;
-const ACCENT_STROKE = 1.8;
-const ACCENT_OPACITY = 0.45;
+// Lighter than the original pass's 3/1.8/0.45 — on-device testing found the
+// bolder weight read as "heavy" for an editorial placeholder rather than a
+// real photo's own natural line weight (DESIGN.md's "Closet-first garment
+// imagery").
+const STROKE = 2;
+const ACCENT_STROKE = 1.2;
+const ACCENT_OPACITY = 0.35;
 
 function Primary({ d, color }: { d: string; color: string }) {
   return <Path d={d} stroke={color} strokeWidth={STROKE} strokeLinecap="round" strokeLinejoin="round" fill="none" />;
@@ -136,7 +140,7 @@ function Vendored({ children }: { children: React.ReactNode }) {
   );
 }
 
-function VPath({ d, color, strokeWidth = 1.5 }: { d: string; color: string; strokeWidth?: number }) {
+function VPath({ d, color, strokeWidth = 1.2 }: { d: string; color: string; strokeWidth?: number }) {
   return <Path d={d} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" fill="none" />;
 }
 
@@ -228,15 +232,16 @@ function Hoodie({ color }: IllustrationProps) {
   );
 }
 
-// Tabler "jacket" (strokeWidth 2 in source)
+// Tabler "jacket" (strokeWidth 2 in source — lightened to match the rest of
+// this build's thinner editorial linework)
 function Jacket({ color }: IllustrationProps) {
   return (
     <Vendored>
-      <VPath color={color} strokeWidth={2} d="M16 3l-4 5l-4 -5" />
-      <VPath color={color} strokeWidth={2} d="M12 19a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-8.172a2 2 0 0 1 .586 -1.414l.828 -.828a2 2 0 0 0 .586 -1.414v-2.172a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v2.172a2 2 0 0 0 .586 1.414l.828 .828a2 2 0 0 1 .586 1.414v8.172a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2" />
-      <VPath color={color} strokeWidth={2} d="M20 13h-3a1 1 0 0 0 -1 1v2a1 1 0 0 0 1 1h3" />
-      <VPath color={color} strokeWidth={2} d="M4 17h3a1 1 0 0 0 1 -1v-2a1 1 0 0 0 -1 -1h-3" />
-      <VPath color={color} strokeWidth={2} d="M12 19v-11" />
+      <VPath color={color} strokeWidth={1.5} d="M16 3l-4 5l-4 -5" />
+      <VPath color={color} strokeWidth={1.5} d="M12 19a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-8.172a2 2 0 0 1 .586 -1.414l.828 -.828a2 2 0 0 0 .586 -1.414v-2.172a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v2.172a2 2 0 0 0 .586 1.414l.828 .828a2 2 0 0 1 .586 1.414v8.172a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2" />
+      <VPath color={color} strokeWidth={1.5} d="M20 13h-3a1 1 0 0 0 -1 1v2a1 1 0 0 0 1 1h3" />
+      <VPath color={color} strokeWidth={1.5} d="M4 17h3a1 1 0 0 0 1 -1v-2a1 1 0 0 0 -1 -1h-3" />
+      <VPath color={color} strokeWidth={1.5} d="M12 19v-11" />
     </Vendored>
   );
 }
@@ -316,7 +321,7 @@ function Belt({ color }: IllustrationProps) {
 function Watch({ color }: IllustrationProps) {
   return (
     <Vendored>
-      <Circle cx={12} cy={12} r={7} stroke={color} strokeWidth={1.5} fill="none" />
+      <Circle cx={12} cy={12} r={7} stroke={color} strokeWidth={1.2} fill="none" />
       <VPath color={color} d="M16 6L15.7276 4.91043C15.3931 3.5724 15.2258 2.90339 14.7499 2.49004C14.6973 2.44433 14.6423 2.40141 14.5852 2.36145C14.0688 2 13.3792 2 12 2C10.6208 2 9.93119 2 9.41476 2.36145C9.35765 2.40141 9.30268 2.44433 9.25006 2.49004C8.77415 2.90339 8.6069 3.5724 8.27239 4.91043L8 6" />
       <VPath color={color} d="M8 18L8.27239 19.0896C8.6069 20.4276 8.77415 21.0966 9.25006 21.51C9.30268 21.5557 9.35765 21.5986 9.41476 21.6386C9.93119 22 10.6208 22 12 22C13.3792 22 14.0688 22 14.5852 21.6386C14.6423 21.5986 14.6973 21.5557 14.7499 21.51C15.2258 21.0966 15.3931 20.4276 15.7276 19.0896L16 18" />
       <VPath color={color} d="M12 10V12.005L13 13" />
@@ -375,7 +380,7 @@ function Hat({ color }: IllustrationProps) {
 function Sunglasses({ color }: IllustrationProps) {
   return (
     <Vendored>
-      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={1.5} fill="none" />
+      <Circle cx={12} cy={12} r={10} stroke={color} strokeWidth={1.2} fill="none" />
       <VPath color={color} d="M9 16C9.83563 16.6278 10.8744 16.9998 12 16.9998C13.1256 16.9998 14.1644 16.6278 15 16" />
       <VPath color={color} d="M11.5 9.5C9 8 6 7.99999 4 8C4 8 4 13 7 13C9.5 13 11.5 9.5 11.5 9.5Z" />
       <VPath color={color} d="M12.5 9.5C15 8 18 7.99999 20 8C20 8 20 13 17 13C14.5 13 12.5 9.5 12.5 9.5Z" />

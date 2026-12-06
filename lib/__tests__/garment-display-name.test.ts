@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+
+import { shortenGarmentDisplayName } from '../garment-display-name';
+
+// DESIGN.md's "Editorial Copywriting" section gives these exact before/after
+// pairs as the desired style — a deterministic heuristic, never a second AI
+// call. See the file header for why one compound-color case ("pebble-grey")
+// is intentionally approximate rather than exact.
+describe('shortenGarmentDisplayName', () => {
+  it('converts title case to sentence case with no other changes needed', () => {
+    expect(shortenGarmentDisplayName('Stone Bomber Jacket')).toBe('Stone bomber jacket');
+  });
+
+  it('drops filler words and a redundant trailing category word', () => {
+    expect(shortenGarmentDisplayName('Textured off-white knit polo shirt')).toBe('Off-white knit polo');
+  });
+
+  it('drops an intensity qualifier before a color and leads with the color', () => {
+    expect(shortenGarmentDisplayName('Tailored light taupe tapered trousers')).toBe('Taupe tailored trousers');
+  });
+
+  it('drops a redundant generic base color after a more specific shade word', () => {
+    expect(shortenGarmentDisplayName('Soft sage green crew socks')).toBe('Sage crew socks');
+  });
+
+  it('drops filler words with the color already leading', () => {
+    expect(shortenGarmentDisplayName('Clean white leather minimalist sneakers')).toBe('White leather sneakers');
+  });
+
+  it('drops a filler material qualifier before the garment noun', () => {
+    expect(shortenGarmentDisplayName('Matte silver link bracelet watch')).toBe('Silver bracelet watch');
+  });
+
+  it('never alters a short, already-concise name', () => {
+    expect(shortenGarmentDisplayName('Navy chinos')).toBe('Navy chinos');
+  });
+
+  it('never indiscriminately drops a distinguishing material word', () => {
+    expect(shortenGarmentDisplayName('Brown suede loafers')).toBe('Brown suede loafers');
+  });
+});

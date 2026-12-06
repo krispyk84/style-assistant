@@ -6,7 +6,8 @@ import { theme } from '@/constants/theme';
 import { AppText } from '@/components/ui/app-text';
 
 type ScreenHeaderProps = {
-  title: string;
+  /** Omit for a minimal back-only header (e.g. the canonical Outfit Details screen, which already states its own title/context beneath the illustration — repeating it here would be redundant). */
+  title?: string;
   showBack?: boolean;
   /** Override the default router.back() — e.g. to step back one stage within a multi-stage flow. */
   onBack?: () => void;
@@ -22,7 +23,7 @@ export function ScreenHeader({ title, showBack = false, onBack }: ScreenHeaderPr
       ) : (
         <View style={{ width: 24 }} />
       )}
-      <AppText variant="eyebrow" style={{ letterSpacing: 2 }}>{title}</AppText>
+      {title ? <AppText variant="eyebrow" style={{ letterSpacing: 2 }}>{title}</AppText> : <View />}
       <View style={{ width: 24 }} />
     </View>
   );

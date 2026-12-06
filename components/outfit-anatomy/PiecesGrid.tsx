@@ -1,12 +1,10 @@
 import { useMemo, useState } from 'react';
-import { View, type DimensionValue } from 'react-native';
+import { View } from 'react-native';
 
 import { ClosetItemSheet } from '@/components/closet/closet-item-sheet';
-import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { spacing } from '@/constants/theme';
-import { useTheme } from '@/contexts/theme-context';
-import { buildAnatomyPieces, isEntirelyOwned, type AnatomyPiece } from '@/lib/outfit-anatomy';
+import { buildAnatomyPieces, type AnatomyPiece } from '@/lib/outfit-anatomy';
 import type { LabeledPiece } from '@/lib/outfit-piece-display';
 import { GarmentTile } from './GarmentTile';
 import { SuggestedPieceSheet } from './SuggestedPieceSheet';
@@ -51,21 +49,37 @@ export function PiecesGrid({
   onMatchThumbsDown,
   isDirectWardrobeReference = false,
 }: PiecesGridProps) {
-  const { theme } = useTheme();
-  const [selectedOwned, setSelectedOwned] = useState<{ suggestion: string; confidencePercent: number } | null>(null);
+  const [selectedOwned, setSelectedOwned] = useState<{ suggestion: string; confidencePercent: number; isDirectReference: boolean } | null>(null);
   const [selectedSuggested, setSelectedSuggested] = useState<AnatomyPiece | null>(null);
 
   const anatomyPieces = useMemo(
     () => buildAnatomyPieces(pieces, anchorImageUrl, isDirectWardrobeReference),
     [pieces, anchorImageUrl, isDirectWardrobeReference],
   );
-  const entirelyOwned = !isDirectWardrobeReference && isEntirelyOwned(anatomyPieces);
-  // Two columns, always — a disciplined editorial grid reads better with
-  // larger imagery and full, unabbreviated garment names than a denser
-  // three-column layout would allow (a prior pass's piece-count-based
-  // 3-column switch was reverted: it left names truncated and illustrations
-  // too small at typical outfit sizes).
-  const tileBasis = '48.5%' as DimensionValue;
+
+  // One concise summary instead of a separate "From your wardrobe"
+  // row — DESIGN.md's "Editorial Copywriting": say it once, say it
+  // concisely, let the per-tile captions carry the rest.
+  const matchedCount = anatomyPieces.filter((p) => !p.isAnchor && p.isOwned).length;
+  const summary = isDirectWardrobeReference
+    ? 'From your wardrobe'
+    : matchedCount > 0
+      ? `${matchedCount} closet ${matchedCount === 1 ? 'match' : 'matches'}`
+      : null;
+
+  // Two columns, always, built as explicit paired rows rather than a
+  // flex-wrap + percentage-flexBasis grid — a wrapping row combined with a
+  // main-axis `gap` silently overflows once the gap is added on top of two
+  // ~48%-wide items, which pushed every tile onto its own row (a real,
+  // on-device-reported bug). Two `flex: 1` cells sharing one row with a
+  // `gap` between them has no such overflow, and an odd final piece keeps
+  // its own half-width grid position (an invisible flex:1 spacer fills the
+  // other cell) rather than stretching full-width or needing its own
+  // otherwise-empty row.
+  const rows: AnatomyPiece[][] = [];
+  for (let i = 0; i < anatomyPieces.length; i += 2) {
+    rows.push(anatomyPieces.slice(i, i + 2));
+  }
 
   // Derived live from `pieces` (not snapshotted at tap time) so the sheet
   // auto-updates after a rematch, matching OutfitPieceListView's own
@@ -77,7 +91,7 @@ export function PiecesGrid({
 
   function openMatchPreview(piece: AnatomyPiece) {
     const original = pieces.find((p) => p.value === piece.name);
-    setSelectedOwned({ suggestion: piece.name, confidencePercent: original?.confidencePercent ?? 0 });
+    setSelectedOwned({ suggestion: piece.name, confidencePercent: original?.confidencePercent ?? 0, isDirectReference: piece.isDirectReference });
   }
 
   // One tap target per tile: an owned piece (direct reference, closet
@@ -98,23 +112,22 @@ export function PiecesGrid({
         <AppText variant="sectionHeading">The pieces.</AppText>
         <AppText tone="subtle" style={{ fontSize: 12 }}>
           {anatomyPieces.length} {anatomyPieces.length === 1 ? 'piece' : 'pieces'}
+          {summary ? ` · ${summary}` : ''}
         </AppText>
       </View>
 
-      {entirelyOwned ? (
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
-          <AppIcon color={theme.colors.accent} name="check-circle" size={14} />
-          <AppText tone="muted" style={{ fontSize: 12 }}>From your wardrobe</AppText>
-        </View>
-      ) : null}
-
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }}>
-        {anatomyPieces.map((piece) => (
-          <View key={piece.key} style={{ flexBasis: tileBasis, flexGrow: 0 }}>
-            <GarmentTile
-              piece={piece}
-              onPress={piece.isOwned || !piece.isAnchor ? handleTilePress : undefined}
-            />
+      <View style={{ gap: spacing.md }}>
+        {rows.map((row, rowIndex) => (
+          <View key={rowIndex} style={{ flexDirection: 'row', gap: spacing.md }}>
+            {row.map((piece) => (
+              <View key={piece.key} style={{ flex: 1 }}>
+                <GarmentTile
+                  piece={piece}
+                  onPress={piece.isOwned || !piece.isAnchor ? handleTilePress : undefined}
+                />
+              </View>
+            ))}
+            {row.length === 1 ? <View style={{ flex: 1 }} /> : null}
           </View>
         ))}
       </View>
@@ -124,6 +137,7 @@ export function PiecesGrid({
           item={currentOwnedItem}
           suggestion={selectedOwned.suggestion}
           isRematching={isRematching}
+          isDirectReference={selectedOwned.isDirectReference}
           thumbsFeedback={matchFeedbackMap?.[selectedOwned.suggestion] ?? null}
           confidencePercent={selectedOwned.confidencePercent}
           onThumbsUp={onMatchThumbsUp && currentOwnedItem ? () => onMatchThumbsUp(selectedOwned.suggestion, currentOwnedItem.id) : undefined}
