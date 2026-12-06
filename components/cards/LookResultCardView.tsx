@@ -12,9 +12,10 @@ import { buildSecondOpinionSubject, formatTierLabel } from '@/lib/outfit-utils';
 import type { LookRecommendation } from '@/types/look-request';
 import type { ClosetItem } from '@/types/closet';
 import { AppText } from '@/components/ui/app-text';
+import { PiecesGrid } from '@/components/outfit-anatomy/PiecesGrid';
+import { StylistsNote } from '@/components/outfit-anatomy/StylistsNote';
 import { OutfitActionsAccordion } from './OutfitActionsAccordion';
 import { OutfitFrameworkView } from './OutfitFrameworkView';
-import { OutfitPieceListView } from './OutfitPieceListView';
 import { buildLabeledPieces } from './look-result-card-helpers';
 
 // ── Props ──────────────────────────────────────────────────────────────────────
@@ -55,6 +56,10 @@ export type LookResultCardViewProps = {
   onUseForTripDay?: () => void;
   /** Opens the Immersive Outfit Viewer for this look (components/ui/immersive-outfit-viewer.tsx) — the caller screen builds the full `looks` list (every tier/variant currently rendered) and the right initial index, since this card only knows about itself. */
   onViewImage?: () => void;
+  /** The anchor piece's own uploaded photo (CreateLookInput.uploadedAnchorImage.publicUrl), when the caller has it — see lib/outfit-anatomy.ts. */
+  anchorImageUrl?: string | null;
+  /** Set only when the recommendation came from a named stylist persona (Ask a stylist). */
+  stylistName?: string | null;
 };
 
 // ── View ───────────────────────────────────────────────────────────────────────
@@ -79,15 +84,14 @@ export function LookResultCardView({
   swapDayTitle,
   onUseForTripDay,
   onViewImage,
+  anchorImageUrl,
+  stylistName,
 }: LookResultCardViewProps) {
   const { theme } = useTheme();
   const labeledPieces = useMemo(
     () => buildLabeledPieces(recommendation, closetItems, matchMap, anchorDescription),
     [recommendation, closetItems, matchMap, anchorDescription],
   );
-
-  const nonAnchorPieces = labeledPieces.filter((p) => !p.isAnchor);
-  const ownedCount = nonAnchorPieces.filter((p) => p.matchedClosetItem).length;
 
   const quietButtonStyle = {
     alignItems: 'center',
@@ -169,29 +173,18 @@ export function LookResultCardView({
       ) : null}
 
       <View style={{ gap: spacing.lg, padding: spacing.lg }}>
-        {/* Stylist rationale — comes before the itemized breakdown, matching how a stylist actually explains a look */}
-        <View style={{ gap: spacing.xs }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>Why This Works</AppText>
-          <AppText tone="muted">{recommendation.whyItWorks}</AppText>
-        </View>
-
-        <View style={{ gap: spacing.sm }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>The Look</AppText>
-          <OutfitPieceListView
-            pieces={labeledPieces}
-            display="labeled"
-            regeneratingMatches={regeneratingMatches}
-            matchFeedbackMap={matchFeedbackMap}
-            onMatchThumbsUp={onMatchThumbsUp}
-            onMatchThumbsDown={onMatchThumbsDown}
-            hideOwnershipIndicators={!!recommendation.closetItemIds?.length}
-          />
-          {nonAnchorPieces.length > 0 && !recommendation.closetItemIds?.length ? (
-            <AppText tone="subtle" style={{ fontSize: 12 }}>
-              You own {ownedCount} of {nonAnchorPieces.length} pieces
-            </AppText>
-          ) : null}
-        </View>
+        {/* The editorial hierarchy (DESIGN.md's "The Anatomy of a Look"):
+            the pieces before the stylist's rationale — the user understands
+            the outfit's composition before being asked to read about it. */}
+        <PiecesGrid
+          pieces={labeledPieces}
+          anchorImageUrl={anchorImageUrl}
+          regeneratingMatches={regeneratingMatches}
+          matchFeedbackMap={matchFeedbackMap}
+          onMatchThumbsUp={onMatchThumbsUp}
+          onMatchThumbsDown={onMatchThumbsDown}
+          hideOwnershipIndicators={!!recommendation.closetItemIds?.length}
+        />
 
         {recommendation.framework ? <OutfitFrameworkView framework={recommendation.framework} /> : null}
 
@@ -199,14 +192,12 @@ export function LookResultCardView({
           <FragranceRecommendationCard recommendations={recommendation.fragranceRecommendations} />
         ) : null}
 
-        {recommendation.fitNotes.length > 0 ? (
-          <View style={{ gap: spacing.xs }}>
-            <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>Fit Notes</AppText>
-            {recommendation.fitNotes.map((note) => (
-              <AppText key={note} tone="muted">• {note}</AppText>
-            ))}
-          </View>
-        ) : null}
+        <StylistsNote
+          whyItWorks={recommendation.whyItWorks}
+          stylingDirection={recommendation.stylingDirection}
+          fitNotes={recommendation.fitNotes}
+          stylistName={stylistName}
+        />
 
         <OutfitActionsAccordion>
           <Pressable

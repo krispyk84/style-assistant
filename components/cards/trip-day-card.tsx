@@ -12,13 +12,12 @@ import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { outfitChatFlow } from '@/lib/outfit-chat-flow';
-import { piecesToViewerPieces } from '@/lib/immersive-viewer-helpers';
 import { buildTripDayLabeledPieces } from '@/lib/outfit-piece-display';
 import type { TripOutfitDay } from '@/services/trip-outfits';
 import type { ClosetItem } from '@/types/closet';
 import { OutfitActionsAccordion } from './OutfitActionsAccordion';
 import { OutfitItemThumbnailRow, type OutfitThumbnailItem } from './OutfitItemThumbnailRow';
-import { OutfitPieceListView } from './OutfitPieceListView';
+import { PiecesGrid } from '@/components/outfit-anatomy/PiecesGrid';
 import { SwapOutfitChooserSheet, type SwapOutfitWorkflow } from './SwapOutfitChooserSheet';
 
 const MAX_SWAP_SELECTION = 2;
@@ -210,7 +209,7 @@ export function TripDayCard({
                       detail: {
                         title: day.title,
                         subtitle: DAY_TYPE_LABELS[day.dayType] ?? day.dayType,
-                        pieces: piecesToViewerPieces(labeledPieces),
+                        pieces: labeledPieces,
                         whyItWorks: day.rationale,
                       },
                       actions: [
@@ -358,7 +357,7 @@ export function TripDayCard({
             ) : null}
           </View>
         ) : (
-          <OutfitPieceListView pieces={labeledPieces} display="grouped" />
+          <PiecesGrid pieces={labeledPieces} />
         )}
 
         {/* Context tags */}

@@ -41,6 +41,13 @@ vi.mock('@/components/cards/FragranceRecommendationCard', () => ({
   ),
 }));
 vi.mock('@/components/closet/closet-item-sheet', () => ({ ClosetItemSheet: () => null }));
+// PiecesGrid pulls in GarmentTile -> expo-image, whose real source (via
+// expo-modules-core) this vitest setup has never transformed (every other
+// expo-image consumer in this file is already mocked) -- mocked the same
+// way GeneratedSketchPanel is above. StylistsNote has no native deps but is
+// mocked too for a lighter, more targeted render tree.
+vi.mock('@/components/outfit-anatomy/PiecesGrid', () => ({ PiecesGrid: () => <div data-testid="pieces-grid" /> }));
+vi.mock('@/components/outfit-anatomy/StylistsNote', () => ({ StylistsNote: () => null }));
 vi.mock('@/contexts/theme-context', () => ({
   useTheme: () => ({
     theme: {

@@ -264,6 +264,12 @@ export function MultiLookResults({
 
   const viewer = useImmersiveViewer();
 
+  // Set only by the "Ask a Stylist" flow — the original structured-form flow
+  // never sets stylistId, so this always falls through to the original
+  // generic heading there. Computed here (not just where it's shown) so the
+  // viewerLooks memo below can attribute the stylist's note correctly too.
+  const stylist = parsedInput.stylistId ? STYLISTS.find((s) => s.id === parsedInput.stylistId) : null;
+
   // Every ready slot, as one swipeable collection for the Immersive Outfit
   // Viewer (DESIGN.md's "Immersive Outfit Viewer" section) — mirrors
   // [requestId].tsx's own viewerLooks, keyed by requestId since every slot
@@ -281,7 +287,10 @@ export function MultiLookResults({
           id: slot.requestId,
           imageUrl: recommendation.sketchImageUrl!,
           accessibilityLabel: recommendation.title,
-          detail: buildViewerDetailFromRecommendation(recommendation, labeledPieces),
+          detail: buildViewerDetailFromRecommendation(recommendation, labeledPieces, {
+            anchorImageUrl: parsedInput.uploadedAnchorImage?.publicUrl ?? null,
+            stylistName: stylist?.name ?? null,
+          }),
           actions: [
             {
               key: 'save',
@@ -295,7 +304,7 @@ export function MultiLookResults({
         };
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slots, tier, closetItems, matchMaps, parsedInput, savedOutfitIds]);
+  }, [slots, tier, closetItems, matchMaps, parsedInput, savedOutfitIds, stylist]);
 
   // ── Handlers ───────────────────────────────────────────────────────────────
   // Save/assign/feedback bodies are shared with the single-response results
@@ -419,10 +428,6 @@ export function MultiLookResults({
 
   const reviewResponse = slots[0]?.response;
   const reviewInput = reviewResponse?.input ?? parsedInput;
-  // Set only by the "Ask a Stylist" flow — the original structured-form flow
-  // never sets stylistId, so this always falls through to the original
-  // generic heading there.
-  const stylist = parsedInput.stylistId ? STYLISTS.find((s) => s.id === parsedInput.stylistId) : null;
 
   return (
     <AppScreen scrollable floatingBack avoidsKeyboard={false}>
@@ -498,6 +503,8 @@ export function MultiLookResults({
                 closetItems={closetItems}
                 matchMap={matchMaps[slot.requestId]}
                 anchorDescription={parsedInput.anchorItemDescription}
+                anchorImageUrl={parsedInput.uploadedAnchorImage?.publicUrl ?? null}
+                stylistName={stylist?.name ?? null}
                 detailHref={buildSelfieReviewHref(slot.requestId, recommendation, parsedInput.anchorItemDescription)}
                 swapDayTitle={swapDayTitle}
                 onUseForTripDay={swapDayTitle ? () => void handleUseForTripDay(slot) : undefined}

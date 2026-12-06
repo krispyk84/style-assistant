@@ -161,7 +161,13 @@ export default function ResultDetailsScreen() {
         id: recommendation.tier,
         imageUrl: recommendation.sketchImageUrl,
         accessibilityLabel: recommendation.title,
-        detail: buildViewerDetailFromRecommendation(recommendation, labeledPieces),
+        detail: buildViewerDetailFromRecommendation(recommendation, labeledPieces, {
+          anchorImageUrl: parsedInput?.uploadedAnchorImage?.publicUrl ?? null,
+          regeneratingMatches,
+          matchFeedbackMap,
+          onMatchThumbsUp: (suggestion, itemId) => handleMatchThumbsUp(recommendation.tier, suggestion, itemId, recommendation.title),
+          onMatchThumbsDown: (suggestion, itemId) => handleMatchThumbsDown(recommendation.tier, suggestion, itemId, recommendation.title),
+        }),
         actions: [
           { key: 'save', label: isSaved ? 'Saved' : 'Save outfit', icon: 'bookmark' as const, onPress: () => void handleSave(recommendation.tier) },
           { key: 'add-to-week', label: 'Add to week', icon: 'calendar' as const, onPress: () => setWeekPickerTier(recommendation.tier) },
@@ -169,7 +175,7 @@ export default function ResultDetailsScreen() {
         ],
       };
     });
-  }, [response, closetItems, matchMap, parsedInput, savedOutfitIds, tierGenerations, handleSave, setWeekPickerTier, setSecondOpinionTier]);
+  }, [response, closetItems, matchMap, parsedInput, savedOutfitIds, tierGenerations, handleSave, setWeekPickerTier, setSecondOpinionTier, regeneratingMatches, matchFeedbackMap, handleMatchThumbsUp, handleMatchThumbsDown]);
 
   // Closet-add modal: shown during loading when user ticked "save to closet" in the form.
   // Results are gated behind closetModalResolved so the user can fill the form in parallel.
@@ -311,6 +317,7 @@ export default function ResultDetailsScreen() {
               closetItems={closetItems}
               matchMap={matchMap}
               anchorDescription={parsedInput?.anchorItemDescription ?? response.input.anchorItemDescription}
+              anchorImageUrl={parsedInput?.uploadedAnchorImage?.publicUrl ?? null}
               detailHref={buildSelfieReviewHref(
                 response.requestId,
                 recommendation,

@@ -89,7 +89,7 @@ export type ImmersiveViewerLook = {
   onToggleFavourite?: () => void;
 };
 
-export type { ImmersiveViewerAction, ImmersiveViewerDetail, ImmersiveViewerDetailPiece } from '@/components/ui/immersive-viewer-detail-sheet';
+export type { ImmersiveViewerAction, ImmersiveViewerDetail } from '@/components/ui/immersive-viewer-detail-sheet';
 
 type Props = {
   looks: ImmersiveViewerLook[];

@@ -4,35 +4,45 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
+import { PiecesGrid } from '@/components/outfit-anatomy/PiecesGrid';
+import { StylistsNote } from '@/components/outfit-anatomy/StylistsNote';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import type { LabeledPiece } from '@/lib/outfit-piece-display';
 
 // ── Outfit information + contextual actions ─────────────────────────────────
 //
-// DESIGN.md's "Immersive Outfit Viewer" section folds sections 5 ("Outfit
-// information") and 6 ("Contextual actions") of the brief into ONE sheet --
+// DESIGN.md's "The Anatomy of a Look" + "Immersive Outfit Viewer" sections:
+// folds "Outfit information" and "Contextual actions" into ONE sheet --
 // reached by swiping up on the image, tapping the bottom handle, or tapping
-// the top "..." control. Keeping a single surface (rather than a separate
-// info sheet AND a separate actions menu) is the more minimal reading of
-// "exceptionally restrained interface elements" / "progressive disclosure."
-// Built on the same core-Animated + PanResponder sheet convention as
-// CreateSheet/ProfileMenuSheet (not Reanimated) -- it's a content sheet, not
-// the continuous pinch/pan gesture surface; consistency with every other
-// sheet in the app matters more here than using the newer primitives.
-
-export type ImmersiveViewerDetailPiece = {
-  label: string;
-  value: string;
-  owned?: boolean;
-};
+// the top "..." control -- and, per Craft Pass 02, renders that information
+// through the SAME shared PiecesGrid/StylistsNote components every other
+// outfit surface uses, not a competing bespoke layout. Keeping a single
+// surface (rather than a separate info sheet AND a separate actions menu)
+// is the more minimal reading of "exceptionally restrained interface
+// elements" / "progressive disclosure." Built on the same core-Animated +
+// PanResponder sheet convention as CreateSheet/ProfileMenuSheet (not
+// Reanimated) -- it's a content sheet, not the continuous pinch/pan gesture
+// surface; consistency with every other sheet in the app matters more here
+// than using the newer primitives.
 
 export type ImmersiveViewerDetail = {
   title?: string;
   subtitle?: string;
-  pieces?: ImmersiveViewerDetailPiece[];
+  pieces?: LabeledPiece[];
   whyItWorks?: string;
   stylingDirection?: string;
   fitNotes?: string[];
+  /** The anchor piece's own uploaded photo, when the caller has it — see lib/outfit-anatomy.ts. */
+  anchorImageUrl?: string | null;
+  /** Set only when the recommendation came from a named stylist persona (Ask a stylist). */
+  stylistName?: string | null;
+  regeneratingMatches?: Set<string>;
+  matchFeedbackMap?: Record<string, 'up' | 'down' | null>;
+  onMatchThumbsUp?: (suggestion: string, matchedItemId: string) => void;
+  onMatchThumbsDown?: (suggestion: string, matchedItemId: string) => void;
+  /** Every piece is already guaranteed a real owned item (closet-only generation) — see PiecesGrid. */
+  hideOwnershipIndicators?: boolean;
 };
 
 export type ImmersiveViewerAction = {
@@ -142,54 +152,24 @@ export function ImmersiveViewerDetailSheet({ detail, actions, onClose }: Props) 
             </View>
           ) : null}
 
-          {detail?.whyItWorks ? (
-            <View style={{ gap: spacing.xs }}>
-              <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>Why This Works</AppText>
-              <AppText tone="muted">{detail.whyItWorks}</AppText>
-            </View>
-          ) : null}
-
           {detail?.pieces?.length ? (
-            <View style={{ gap: spacing.sm }}>
-              <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>The Look</AppText>
-              <View style={{ gap: spacing.sm }}>
-                {detail.pieces.map((piece, index) => (
-                  <View
-                    key={`${piece.label}-${index}`}
-                    style={{
-                      alignItems: 'center',
-                      borderTopColor: theme.colors.border,
-                      borderTopWidth: index === 0 ? 0 : 1,
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      paddingTop: index === 0 ? 0 : spacing.sm,
-                    }}>
-                    <AppText tone="muted" style={{ fontSize: 13 }}>{piece.label}</AppText>
-                    <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs, flexShrink: 1 }}>
-                      <AppText numberOfLines={1} style={{ flexShrink: 1, textAlign: 'right' }}>{piece.value}</AppText>
-                      {piece.owned ? <AppIcon name="check-circle" color={theme.colors.mutedText} size={13} /> : null}
-                    </View>
-                  </View>
-                ))}
-              </View>
-            </View>
+            <PiecesGrid
+              pieces={detail.pieces}
+              anchorImageUrl={detail.anchorImageUrl}
+              regeneratingMatches={detail.regeneratingMatches}
+              matchFeedbackMap={detail.matchFeedbackMap}
+              onMatchThumbsUp={detail.onMatchThumbsUp}
+              onMatchThumbsDown={detail.onMatchThumbsDown}
+              hideOwnershipIndicators={detail.hideOwnershipIndicators}
+            />
           ) : null}
 
-          {detail?.stylingDirection ? (
-            <View style={{ gap: spacing.xs }}>
-              <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>Styling Direction</AppText>
-              <AppText tone="muted">{detail.stylingDirection}</AppText>
-            </View>
-          ) : null}
-
-          {detail?.fitNotes?.length ? (
-            <View style={{ gap: spacing.xs }}>
-              <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>Fit Notes</AppText>
-              {detail.fitNotes.map((note) => (
-                <AppText key={note} tone="muted">• {note}</AppText>
-              ))}
-            </View>
-          ) : null}
+          <StylistsNote
+            whyItWorks={detail?.whyItWorks}
+            stylingDirection={detail?.stylingDirection}
+            fitNotes={detail?.fitNotes}
+            stylistName={detail?.stylistName}
+          />
 
           {actions?.length ? (
             <View style={{ gap: 2, marginTop: hasInfo ? spacing.xs : 0 }}>
