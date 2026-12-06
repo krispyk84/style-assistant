@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { View, type DimensionValue } from 'react-native';
 
 import { ClosetItemSheet } from '@/components/closet/closet-item-sheet';
-import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
+import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
@@ -13,14 +13,15 @@ import { SuggestedPieceSheet } from './SuggestedPieceSheet';
 
 // ── "The pieces." — DESIGN.md's "The Anatomy of a Look" section ────────────
 //
-// A disciplined image grid replacing the plain text row-list for any screen
-// that wants the full editorial treatment. Still built from the exact same
-// `LabeledPiece[]` every outfit surface already computes — no new closet-
-// matching or piece-resolution logic, only a different presentation of it.
+// A disciplined two-column editorial image grid replacing the plain text
+// row-list for any screen that wants the full editorial treatment. Still
+// built from the exact same `LabeledPiece[]` every outfit surface already
+// computes — no new closet-matching or piece-resolution logic, only a
+// different presentation of it.
 
 export type PiecesGridProps = {
   pieces: LabeledPiece[];
-  /** The anchor piece's own uploaded photo (CreateLookInput.uploadedAnchorImage.publicUrl), when the caller has it — omitted elsewhere, where the anchor tile falls back to the same placeholder as any other image-less piece. */
+  /** The anchor piece's own uploaded photo (CreateLookInput.uploadedAnchorImage.publicUrl), when the caller has it — omitted elsewhere, where the anchor tile falls back to the same monochrome illustration as any other image-less piece. */
   anchorImageUrl?: string | null;
   /** Suggestions currently being rematched — shows a loading state on that tile's sheet. */
   regeneratingMatches?: Set<string>;
@@ -39,17 +40,6 @@ export type PiecesGridProps = {
    * once every tile already says so individually.
    */
   isDirectWardrobeReference?: boolean;
-  /**
-   * Overrides the default tap behavior (open that piece's own detail sheet)
-   * with a caller-driven selection — e.g. Tier Detail's "Check recommended
-   * pieces," where tapping any piece (anchor included) navigates into the
-   * check-piece/selfie flow for that specific item rather than opening its
-   * match preview. Mirrors `OutfitPieceListView`'s own `display="card"` /
-   * `onPieceSelect` contract, applied to the grid instead of a row list.
-   */
-  onPieceSelect?: (piece: AnatomyPiece) => void;
-  /** A small corner badge shown on every tile when `onPieceSelect` is set (e.g. "camera") — see GarmentTile. */
-  trailingIcon?: AppIconName;
 };
 
 export function PiecesGrid({
@@ -60,8 +50,6 @@ export function PiecesGrid({
   onMatchThumbsUp,
   onMatchThumbsDown,
   isDirectWardrobeReference = false,
-  onPieceSelect,
-  trailingIcon,
 }: PiecesGridProps) {
   const { theme } = useTheme();
   const [selectedOwned, setSelectedOwned] = useState<{ suggestion: string; confidencePercent: number } | null>(null);
@@ -72,11 +60,12 @@ export function PiecesGrid({
     [pieces, anchorImageUrl, isDirectWardrobeReference],
   );
   const entirelyOwned = !isDirectWardrobeReference && isEntirelyOwned(anatomyPieces);
-  // 3 columns reads better once there are enough pieces that 2 columns would
-  // make the section unusually tall (e.g. a layered winter outfit with
-  // several accessories) — still generous enough for full garment visibility.
-  const columns = anatomyPieces.length > 6 ? 3 : 2;
-  const tileBasis = `${100 / columns - 3}%` as DimensionValue;
+  // Two columns, always — a disciplined editorial grid reads better with
+  // larger imagery and full, unabbreviated garment names than a denser
+  // three-column layout would allow (a prior pass's piece-count-based
+  // 3-column switch was reverted: it left names truncated and illustrations
+  // too small at typical outfit sizes).
+  const tileBasis = '48.5%' as DimensionValue;
 
   // Derived live from `pieces` (not snapshotted at tap time) so the sheet
   // auto-updates after a rematch, matching OutfitPieceListView's own
@@ -91,15 +80,14 @@ export function PiecesGrid({
     setSelectedOwned({ suggestion: piece.name, confidencePercent: original?.confidencePercent ?? 0 });
   }
 
+  // One tap target per tile: an owned piece (direct reference, closet
+  // match, or a closet-sourced anchor alike) opens the match-preview sheet;
+  // a suggested, unmatched piece opens SuggestedPieceSheet; an unmatched
+  // anchor has nothing to show and stays non-interactive.
   function handleTilePress(piece: AnatomyPiece) {
-    if (onPieceSelect) {
-      onPieceSelect(piece);
-      return;
-    }
-    if (piece.isAnchor) return;
     if (piece.isOwned) {
       openMatchPreview(piece);
-    } else {
+    } else if (!piece.isAnchor) {
       setSelectedSuggested(piece);
     }
   }
@@ -125,9 +113,7 @@ export function PiecesGrid({
           <View key={piece.key} style={{ flexBasis: tileBasis, flexGrow: 0 }}>
             <GarmentTile
               piece={piece}
-              onPress={piece.isAnchor && !onPieceSelect ? undefined : handleTilePress}
-              onViewMatch={piece.isOwned ? openMatchPreview : undefined}
-              trailingIcon={onPieceSelect ? trailingIcon : undefined}
+              onPress={piece.isOwned || !piece.isAnchor ? handleTilePress : undefined}
             />
           </View>
         ))}

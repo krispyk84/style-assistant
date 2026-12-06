@@ -1,10 +1,26 @@
 import { findBestClosetMatch, getMatchConfidencePercent } from '@/lib/closet-match';
 import { resolveClosetConstrainedPieces, type LabeledPiece } from '@/lib/outfit-piece-display';
 import type { ClosetItem } from '@/types/closet';
+import type { UploadedImageAsset } from '@/types/media';
 import type { LookRecommendation, OutfitPiece } from '@/types/look-request';
 import { normalizePiece } from '@/types/look-request';
 
 export type { LabeledPiece };
+
+/**
+ * Extracts the real wardrobe item id out of an anchor's uploaded-image
+ * record, but only when it's a direct closet reference ("Style a piece"
+ * anchors picked from the existing closet grid are converted to the same
+ * `UploadedImageAsset` shape camera/library photos use — see
+ * useAnchorItemsForm.ts's handleClosetItemSelected — tagged
+ * `storageProvider: 'closet-ref'` specifically so this case can be told
+ * apart from an uploaded photo/import). A camera/library/text anchor has no
+ * real id to recover here — correctly resolves to `null`, not a fabricated
+ * guess.
+ */
+export function anchorClosetItemIdFrom(uploadedImage?: Pick<UploadedImageAsset, 'id' | 'storageProvider'> | null): string | null {
+  return uploadedImage?.storageProvider === 'closet-ref' ? uploadedImage.id : null;
+}
 
 // ── Match resolution ───────────────────────────────────────────────────────────
 
@@ -38,11 +54,17 @@ export function buildLabeledPieces(
   recommendation: LookRecommendation,
   closetItems: ClosetItem[],
   matchMap?: Record<string, ClosetItem | null | false>,
-  anchorDescription?: string
+  anchorDescription?: string,
+  anchorClosetItemId?: string | null,
 ): LabeledPiece[] {
   const usedLabels = new Set<string>();
 
-  // Anchor piece is always first and never closet-matched.
+  // Anchor piece is always first. Its garment *role* ("Starting piece") is
+  // independent of ownership — when the anchor was genuinely selected from
+  // the existing closet (anchorClosetItemId set, a direct id, never a fuzzy
+  // search), it resolves to that real item here; a camera/library/text
+  // anchor correctly stays unmatched rather than guessing from its
+  // description or image.
   // Priority: real user text > OpenAI-derived recommendation.anchorItem > generic fallback string > bare label.
   // The generic fallback strings produced by getCanonicalAnchorDescription for image-only anchors
   // ('Anchor item identified from uploaded image', 'Anchor item not provided') are not useful
@@ -54,7 +76,14 @@ export function buildLabeledPieces(
     (userText && !isGeneric)
       ? userText
       : (recommendation.anchorItem?.trim() || userText || 'Starting piece');
-  const anchorPiece: LabeledPiece = { label: 'Starting Piece', value: anchorText, matchedClosetItem: null, confidencePercent: 0, isAnchor: true };
+  const anchorClosetItem = anchorClosetItemId ? closetItems.find((item) => item.id === anchorClosetItemId) ?? null : null;
+  const anchorPiece: LabeledPiece = {
+    label: 'Starting Piece',
+    value: anchorText,
+    matchedClosetItem: anchorClosetItem,
+    confidencePercent: anchorClosetItem ? 100 : 0,
+    isAnchor: true,
+  };
 
   // Normalizer used to deduplicate anchor from keyPieces.
   const normStr = (s: string) =>

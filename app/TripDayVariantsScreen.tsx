@@ -19,7 +19,7 @@ export function TripDayVariantsScreen() {
   const { isLoading, errorMessage, variants, closetItems, swappedItems, selectVariant } = useTripDayVariants();
 
   return (
-    <AppScreen scrollable floatingBack avoidsKeyboard={false}>
+    <AppScreen scrollable avoidsKeyboard={false}>
       <View style={{ gap: spacing.lg, paddingBottom: spacing.xl }}>
         <ScreenHeader title="Choose a Variant" showBack />
 

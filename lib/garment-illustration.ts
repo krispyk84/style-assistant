@@ -21,7 +21,7 @@ export const GARMENT_ILLUSTRATION_KEYS = [
   'suit', 'blazer', 'vest', 'shirt', 'polo', 'tee', 'knitwear', 'cardigan', 'hoodie',
   'jacket', 'coat', 'trousers', 'denim', 'shorts',
   'sneakers', 'loafers', 'boots', 'formal_shoes', 'socks',
-  'belt', 'watch', 'bag', 'scarf', 'hat', 'sunglasses', 'tie', 'pocket-square',
+  'belt', 'watch', 'bag', 'backpack', 'briefcase', 'scarf', 'hat', 'sunglasses', 'tie', 'pocket-square',
   'other',
 ] as const;
 
@@ -42,6 +42,8 @@ const LABEL_FALLBACK: Record<string, GarmentIllustrationKey> = {
   shoes: 'formal_shoes',
   footwear: 'formal_shoes',
   bag: 'bag',
+  backpack: 'backpack',
+  briefcase: 'briefcase',
   accessory: 'other',
 };
 
@@ -67,16 +69,26 @@ export function resolveGarmentIllustrationKey(params: {
   const { matchedClosetItem, name, label } = params;
 
   if (matchedClosetItem) {
-    const fromItem = resolveGroupToIllustrationKey(getItemGarmentGroup(matchedClosetItem));
+    const itemGroup = getItemGarmentGroup(matchedClosetItem);
+    if (itemGroup === 'bag') {
+      const title = matchedClosetItem.title.toLowerCase();
+      if (title.includes('backpack') || title.includes('rucksack')) return 'backpack';
+      if (title.includes('briefcase') || title.includes('attache') || title.includes('attaché')) return 'briefcase';
+    }
+    const fromItem = resolveGroupToIllustrationKey(itemGroup);
     if (fromItem) return fromItem;
   }
 
   if (name) {
-    // Pocket squares share "tie"'s keyword bucket in the matching engine
-    // (both are checked-against-the-same-slot accessories there) — split
-    // back out here since they're visually distinct illustrations.
+    // Pocket squares, backpacks, and briefcases all share a broader keyword
+    // bucket in the matching engine (GARMENT_GROUPS.tie / GARMENT_GROUPS.bag
+    // — grouped there because they're checked against the same outfit slot
+    // for matching purposes) — split back out here since each is a visually
+    // distinct illustration, checked before the shared group lookup below.
     const normalized = name.toLowerCase();
     if (normalized.includes('pocket square')) return 'pocket-square';
+    if (normalized.includes('backpack') || normalized.includes('rucksack')) return 'backpack';
+    if (normalized.includes('briefcase') || normalized.includes('attache') || normalized.includes('attaché')) return 'briefcase';
     const fromName = resolveGroupToIllustrationKey(extractGarmentGroup(name));
     if (fromName) return fromName;
   }

@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import { AppIcon } from '@/components/ui/app-icon';
 import { FragranceRecommendationCard } from '@/components/cards/FragranceRecommendationCard';
 import { GeneratedSketchPanel } from '@/components/generated/GeneratedSketchPanel';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { outfitChatFlow } from '@/lib/outfit-chat-flow';
 import { buildSecondOpinionSubject, formatTierLabel } from '@/lib/outfit-utils';
@@ -14,9 +14,18 @@ import type { ClosetItem } from '@/types/closet';
 import { AppText } from '@/components/ui/app-text';
 import { PiecesGrid } from '@/components/outfit-anatomy/PiecesGrid';
 import { StylistsNote } from '@/components/outfit-anatomy/StylistsNote';
-import { OutfitActionsAccordion } from './OutfitActionsAccordion';
 import { OutfitFrameworkView } from './OutfitFrameworkView';
 import { buildLabeledPieces } from './look-result-card-helpers';
+
+// ── The canonical Outfit Details presentation ────────────────────────────────
+//
+// DESIGN.md's "Canonical Outfit Details" / "The Anatomy of a Look" sections.
+// One open editorial composition — no enclosing card, no pill-shaped
+// buttons — used by Results, Style a piece, Build from closet, Ask a
+// stylist, and Tier Detail (reached from Week) alike. A caller that has no
+// Save/Add-to-week actions for its context (e.g. Tier Detail, where the
+// outfit is already planned) simply omits onSave/onAddToWeek and that row
+// disappears rather than rendering permanently-disabled buttons.
 
 // ── Props ──────────────────────────────────────────────────────────────────────
 
@@ -58,6 +67,8 @@ export type LookResultCardViewProps = {
   onViewImage?: () => void;
   /** The anchor piece's own uploaded photo (CreateLookInput.uploadedAnchorImage.publicUrl), when the caller has it — see lib/outfit-anatomy.ts. */
   anchorImageUrl?: string | null;
+  /** The anchor's real wardrobe item id, only when it was genuinely selected from the closet — see look-result-card-helpers.ts's anchorClosetItemIdFrom(). */
+  anchorClosetItemId?: string | null;
   /** Set only when the recommendation came from a named stylist persona (Ask a stylist). */
   stylistName?: string | null;
 };
@@ -85,176 +96,175 @@ export function LookResultCardView({
   onUseForTripDay,
   onViewImage,
   anchorImageUrl,
+  anchorClosetItemId,
   stylistName,
 }: LookResultCardViewProps) {
   const { theme } = useTheme();
   const labeledPieces = useMemo(
-    () => buildLabeledPieces(recommendation, closetItems, matchMap, anchorDescription),
-    [recommendation, closetItems, matchMap, anchorDescription],
+    () => buildLabeledPieces(recommendation, closetItems, matchMap, anchorDescription, anchorClosetItemId),
+    [recommendation, closetItems, matchMap, anchorDescription, anchorClosetItemId],
   );
 
-  const quietButtonStyle = {
+  // Base style for a standalone button (no flex — sized to its own content).
+  // Row usages below add `flex: 1` explicitly so siblings share the row evenly.
+  const buttonBase = {
     alignItems: 'center',
-    backgroundColor: theme.colors.subtleSurface,
-    borderRadius: 999,
-    flex: 1,
+    borderRadius: radius.sm,
+    flexDirection: 'row',
+    gap: spacing.xs,
     justifyContent: 'center',
-    minHeight: 46,
-    paddingHorizontal: spacing.md,
+    minHeight: 44,
+    paddingHorizontal: spacing.sm,
   } as const;
 
-  const primaryButtonStyle = {
-    alignItems: 'center',
-    borderRadius: 999,
-    justifyContent: 'center',
-    minHeight: 50,
-    paddingHorizontal: spacing.md,
-  } as const;
+  const outlineButtonStyle = {
+    ...buttonBase,
+    borderColor: theme.colors.border,
+    borderWidth: 1,
+    flex: 1,
+  };
 
   return (
-    <View
-      style={{
-        backgroundColor: theme.colors.surface,
-        borderColor: theme.colors.border,
-        borderRadius: 28,
-        borderWidth: 1,
-        overflow: 'hidden',
-      }}>
-      {/* Editorial header — category eyebrow + the outfit's own name as the headline */}
-      <View style={{ gap: 2, paddingBottom: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.lg }}>
-        <AppText variant="eyebrow" style={{ color: theme.colors.accent }}>
+    <View style={{ gap: spacing.lg }}>
+      {/* Minimal editorial header — category eyebrow + the outfit's own name */}
+      <View style={{ gap: 2 }}>
+        <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>
           {formatTierLabel(recommendation.tier)}
         </AppText>
         <AppText variant="display">{recommendation.title}</AppText>
       </View>
 
-      {/* Illustration — edge to edge, no inner framing */}
+      {/* Illustration — dominant, edge to edge, no enclosing card */}
       <GeneratedSketchPanel
         status={recommendation.sketchStatus}
         imageUrl={recommendation.sketchImageUrl}
-        borderRadius={0}
+        borderRadius={radius.md}
         failedDetail={recommendation.sketchErrorMessage}
         onPressImage={onViewImage}
         imageAccessibilityLabel={recommendation.title}
       />
 
-      {/* Primary actions — always visible, directly below the sketch, outside
-          the collapsible ACTIONS section below (which now holds only the
-          secondary tools). */}
-      <View style={{ flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.lg }}>
-        <Pressable
-          disabled={isSaved || isSaving || !onSave}
-          onPress={onSave}
-          style={[quietButtonStyle, isSaved ? { backgroundColor: theme.colors.border } : null]}>
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs, justifyContent: 'center' }}>
-            <AppIcon color={theme.colors.text} name="bookmark" size={16} />
-            <AppText style={{ fontSize: 13 }}>{isSaved ? 'Saved' : isSaving ? 'Saving...' : 'Save outfit'}</AppText>
-          </View>
-        </Pressable>
-        <Pressable disabled={!onAddToWeek} onPress={onAddToWeek} style={quietButtonStyle}>
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs, justifyContent: 'center' }}>
-            <AppIcon color={theme.colors.text} name="calendar" size={16} />
-            <AppText style={{ fontSize: 13 }}>Add to week</AppText>
-          </View>
-        </Pressable>
-      </View>
-
-      {onUseForTripDay ? (
-        <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm }}>
-          <Pressable
-            onPress={onUseForTripDay}
-            style={[primaryButtonStyle, { backgroundColor: theme.colors.accent, flexDirection: 'row', gap: spacing.xs }]}>
-            <AppIcon color={theme.colors.inverseText} name="swap" size={18} />
-            <AppText style={{ color: theme.colors.inverseText }}>
-              {swapDayTitle ? `Use for ${swapDayTitle}` : 'Use for this day'}
-            </AppText>
-          </Pressable>
+      {/* Save / Add to week — only when this context actually offers them (an
+          already-planned outfit, e.g. Tier Detail from Week, has neither). */}
+      {onSave || onAddToWeek ? (
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          {onSave ? (
+            <Pressable
+              disabled={isSaved || isSaving}
+              onPress={onSave}
+              style={[outlineButtonStyle, isSaved ? { backgroundColor: theme.colors.card } : null]}>
+              <AppIcon color={theme.colors.text} name="bookmark" size={16} />
+              <AppText style={{ fontSize: 13 }}>{isSaved ? 'Saved' : isSaving ? 'Saving...' : 'Save outfit'}</AppText>
+            </Pressable>
+          ) : null}
+          {onAddToWeek ? (
+            <Pressable onPress={onAddToWeek} style={outlineButtonStyle}>
+              <AppIcon color={theme.colors.text} name="calendar" size={16} />
+              <AppText style={{ fontSize: 13 }}>Add to week</AppText>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
 
-      <View style={{ gap: spacing.lg, padding: spacing.lg }}>
-        {/* The editorial hierarchy (DESIGN.md's "The Anatomy of a Look"):
-            the pieces before the stylist's rationale — the user understands
-            the outfit's composition before being asked to read about it. */}
-        <PiecesGrid
-          pieces={labeledPieces}
-          anchorImageUrl={anchorImageUrl}
-          regeneratingMatches={regeneratingMatches}
-          matchFeedbackMap={matchFeedbackMap}
-          onMatchThumbsUp={onMatchThumbsUp}
-          onMatchThumbsDown={onMatchThumbsDown}
-          isDirectWardrobeReference={!!recommendation.closetItemIds?.length}
-        />
+      {onUseForTripDay ? (
+        <Pressable
+          onPress={onUseForTripDay}
+          style={[buttonBase, { alignSelf: 'flex-start', backgroundColor: theme.colors.accent, paddingHorizontal: spacing.lg }]}>
+          <AppIcon color={theme.colors.inverseText} name="swap" size={18} />
+          <AppText style={{ color: theme.colors.inverseText }}>
+            {swapDayTitle ? `Use for ${swapDayTitle}` : 'Use for this day'}
+          </AppText>
+        </Pressable>
+      ) : null}
 
-        {recommendation.framework ? <OutfitFrameworkView framework={recommendation.framework} /> : null}
+      {/* The editorial hierarchy (DESIGN.md's "The Anatomy of a Look"):
+          the pieces before the stylist's rationale — the user understands
+          the outfit's composition before being asked to read about it. */}
+      <PiecesGrid
+        pieces={labeledPieces}
+        anchorImageUrl={anchorImageUrl}
+        regeneratingMatches={regeneratingMatches}
+        matchFeedbackMap={matchFeedbackMap}
+        onMatchThumbsUp={onMatchThumbsUp}
+        onMatchThumbsDown={onMatchThumbsDown}
+        isDirectWardrobeReference={!!recommendation.closetItemIds?.length}
+      />
 
-        {recommendation.fragranceRecommendations?.length ? (
-          <FragranceRecommendationCard recommendations={recommendation.fragranceRecommendations} />
-        ) : null}
+      {recommendation.framework ? <OutfitFrameworkView framework={recommendation.framework} /> : null}
 
-        <StylistsNote
-          whyItWorks={recommendation.whyItWorks}
-          stylingDirection={recommendation.stylingDirection}
-          fitNotes={recommendation.fitNotes}
-          stylistName={stylistName}
-        />
+      {recommendation.fragranceRecommendations?.length ? (
+        <FragranceRecommendationCard recommendations={recommendation.fragranceRecommendations} />
+      ) : null}
 
-        <OutfitActionsAccordion>
-          <Pressable
-            onPress={() => router.push(detailHref)}
-            style={[primaryButtonStyle, { backgroundColor: theme.colors.text, flexDirection: 'row', gap: spacing.xs }]}>
-            <AppIcon color={theme.colors.inverseText} name="camera" size={18} />
-            <AppText style={{ color: theme.colors.inverseText }}>Selfie Check</AppText>
-          </Pressable>
+      <StylistsNote
+        whyItWorks={recommendation.whyItWorks}
+        stylingDirection={recommendation.stylingDirection}
+        fitNotes={recommendation.fitNotes}
+        stylistName={stylistName}
+      />
 
-          <Pressable
-            onPress={onSecondOpinion}
-            style={[
-              primaryButtonStyle,
-              { borderColor: theme.colors.accent, borderWidth: 1, flexDirection: 'row', gap: spacing.xs },
-            ]}>
-            <AppIcon color={theme.colors.accent} name="chat" size={18} />
-            <AppText style={{ color: theme.colors.accent }}>Second Opinion</AppText>
-          </Pressable>
-
-          <Pressable
-            onPress={() => {
-              outfitChatFlow.setPendingContext({
-                ...buildSecondOpinionSubject(recommendation),
-                sketchImageUrl: recommendation.sketchImageUrl,
-              });
-              router.push('/outfit-chat');
-            }}
-            style={[primaryButtonStyle, { borderColor: theme.colors.border, borderWidth: 1, flexDirection: 'row', gap: spacing.xs }]}>
-            <AppIcon color={theme.colors.text} name="chat" size={18} />
-            <AppText>Ask Questions</AppText>
-          </Pressable>
-        </OutfitActionsAccordion>
-
-        {onOutfitFeedback ? (
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            {(['love', 'hate'] as const).map((thumb) => {
+      {/* Compact editorial action bar — preference feedback + Second Opinion,
+          three small buttons in one row rather than three oversized pills.
+          Black/neutral-grey only (never Swiss Vermilion, which is reserved
+          for the wordmark and a short, specific list of functional accents
+          — see DESIGN.md's "Signature accent color" section). */}
+      {onOutfitFeedback || onSecondOpinion ? (
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          {onOutfitFeedback ? (
+            (['love', 'hate'] as const).map((thumb) => {
               const isSelected = outfitFeedback === thumb;
               return (
                 <Pressable
                   key={thumb}
                   onPress={() => onOutfitFeedback(thumb)}
-                  style={[quietButtonStyle, isSelected ? { backgroundColor: theme.colors.text } : null]}>
-                  <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs, justifyContent: 'center' }}>
-                    <AppIcon
-                      color={isSelected ? theme.colors.inverseText : theme.colors.text}
-                      name={thumb === 'love' ? 'heart' : 'thumbs-down'}
-                      size={16}
-                    />
-                    <AppText style={{ color: isSelected ? theme.colors.inverseText : theme.colors.text, fontSize: 13 }}>
-                      {thumb === 'love' ? 'Love it' : 'Hate it'}
-                    </AppText>
-                  </View>
+                  style={[outlineButtonStyle, isSelected ? { backgroundColor: theme.colors.text, borderColor: theme.colors.text } : null]}>
+                  <AppIcon
+                    color={isSelected ? theme.colors.inverseText : theme.colors.text}
+                    name={thumb === 'love' ? 'heart' : 'thumbs-down'}
+                    size={16}
+                  />
+                  <AppText style={{ color: isSelected ? theme.colors.inverseText : theme.colors.text, fontSize: 13 }}>
+                    {thumb === 'love' ? 'Love it' : 'Hate it'}
+                  </AppText>
                 </Pressable>
               );
-            })}
-          </View>
-        ) : null}
+            })
+          ) : null}
+          {onSecondOpinion ? (
+            <Pressable onPress={onSecondOpinion} style={outlineButtonStyle}>
+              <AppIcon color={theme.colors.text} name="chat" size={16} />
+              <AppText style={{ fontSize: 13 }}>Second opinion</AppText>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      <Pressable
+        hitSlop={8}
+        onPress={() => {
+          outfitChatFlow.setPendingContext({
+            ...buildSecondOpinionSubject(recommendation),
+            sketchImageUrl: recommendation.sketchImageUrl,
+          });
+          router.push('/outfit-chat');
+        }}
+        style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
+        <AppIcon color={theme.colors.mutedText} name="chat" size={14} />
+        <AppText tone="muted" style={{ fontSize: 13 }}>Ask a question about this look</AppText>
+      </Pressable>
+
+      {/* "Make it yours" — the full outfit selfie review, independent of any
+          per-garment check (that workflow has been removed — see DESIGN.md's
+          "Removed: individual garment verification"). */}
+      <View style={{ borderTopColor: theme.colors.border, borderTopWidth: 1, gap: spacing.sm, paddingTop: spacing.lg }}>
+        <AppText variant="sectionHeading">Make it yours.</AppText>
+        <AppText tone="muted">See how the complete look works on you.</AppText>
+        <Pressable
+          onPress={() => router.push(detailHref)}
+          style={[buttonBase, { alignSelf: 'flex-start', backgroundColor: theme.colors.text, paddingHorizontal: spacing.lg }]}>
+          <AppIcon color={theme.colors.inverseText} name="camera" size={16} />
+          <AppText style={{ color: theme.colors.inverseText }}>Review my outfit</AppText>
+        </Pressable>
       </View>
     </View>
   );

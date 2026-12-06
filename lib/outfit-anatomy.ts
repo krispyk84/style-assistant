@@ -85,7 +85,11 @@ export function buildAnatomyPieces(
       }),
       isAnchor: Boolean(piece.isAnchor),
       isOwned: Boolean(item),
-      isDirectReference: Boolean(item) && isDirectWardrobeReference,
+      // The anchor's own matchedClosetItem (when present) is always a
+      // direct id lookup (buildLabeledPieces's anchorClosetItemId path) —
+      // never a fuzzy closet-match — regardless of whether the REST of the
+      // look's pieces came from a closet-only generation.
+      isDirectReference: Boolean(item) && (piece.isAnchor || isDirectWardrobeReference),
       closetItemId: item?.id ?? null,
       colorName: piece.colorName,
     };

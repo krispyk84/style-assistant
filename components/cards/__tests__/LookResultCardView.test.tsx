@@ -5,16 +5,20 @@ import type { LookRecommendation } from '@/types/look-request';
 
 // ── Why this file exists ─────────────────────────────────────────────────────
 //
-// Feature: outfit-card UX (Save outfit / Add to week moved out of the
-// collapsible ACTIONS section, always visible below the sketch). Mirrors
-// MultiLookResults.characterization.test.tsx's established pattern for this
-// codebase: react-native itself can't be imported under vitest/rolldown
-// (Flow syntax), so it's mocked at the module boundary with real DOM
-// semantics (Pressable -> a real <button>, clickable via fireEvent) rather
-// than the pass-through-only mock MultiLookResults' test uses, since this
-// file specifically needs to prove onPress wiring, not just prop shapes.
-// OutfitActionsAccordion is left REAL (not mocked) so this file can prove
-// Save/Add-to-week render OUTSIDE it and stay visible while it's collapsed.
+// Feature: outfit-card UX — Save outfit / Add to week only render when the
+// caller actually provides a handler (a context with neither, e.g. Tier
+// Detail's already-planned outfit, gets no row at all rather than
+// permanently-disabled buttons), and every other action (Second opinion,
+// Love/Hate, Review my outfit) is always visible — no collapsible accordion
+// gates them anymore (DESIGN.md's "Canonical Outfit Details" — crisp,
+// always-visible compact action bar instead of a hidden-by-default one).
+// Mirrors MultiLookResults.characterization.test.tsx's established pattern
+// for this codebase: react-native itself can't be imported under
+// vitest/rolldown (Flow syntax), so it's mocked at the module boundary with
+// real DOM semantics (Pressable -> a real <button>, clickable via
+// fireEvent) rather than the pass-through-only mock MultiLookResults' test
+// uses, since this file specifically needs to prove onPress wiring, not
+// just prop shapes.
 
 vi.mock('react-native', () => ({
   View: (props: { children?: unknown }) => <div>{props.children as any}</div>,
@@ -89,8 +93,8 @@ afterEach(() => {
   cleanup();
 });
 
-describe('LookResultCardView — Save outfit / Add to week always-visible placement', () => {
-  it('Save outfit is visible while ACTIONS is collapsed (the accordion\'s default state)', () => {
+describe('LookResultCardView — Save outfit / Add to week placement', () => {
+  it('Save outfit is visible when onSave is provided', () => {
     render(
       <LookResultCardView
         recommendation={fakeRecommendation()}
@@ -101,7 +105,7 @@ describe('LookResultCardView — Save outfit / Add to week always-visible placem
     expect(screen.getByText('Save outfit')).toBeTruthy();
   });
 
-  it('Add to week is visible while ACTIONS is collapsed', () => {
+  it('Add to week is visible when onAddToWeek is provided', () => {
     render(
       <LookResultCardView
         recommendation={fakeRecommendation()}
@@ -112,23 +116,13 @@ describe('LookResultCardView — Save outfit / Add to week always-visible placem
     expect(screen.getByText('Add to week')).toBeTruthy();
   });
 
-  it('Save outfit and Add to week are NOT inside the collapsible ACTIONS content — Selfie Check (an ACTIONS-only item) is not visible until expanded, while Save/Add already are', () => {
-    render(
-      <LookResultCardView
-        recommendation={fakeRecommendation()}
-        detailHref="/results/req-1"
-        onSave={vi.fn()}
-        onAddToWeek={vi.fn()}
-      />,
-    );
-    // ACTIONS starts collapsed — Selfie Check (moved nowhere, still inside) is not rendered yet.
-    expect(screen.queryByText('Selfie Check')).toBeNull();
-    // Save/Add to week are unaffected by that collapsed state.
-    expect(screen.getByText('Save outfit')).toBeTruthy();
-    expect(screen.getByText('Add to week')).toBeTruthy();
+  it('renders no Save/Add-to-week row at all when neither handler is provided (e.g. an already-planned outfit)', () => {
+    render(<LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" />);
+    expect(screen.queryByText('Save outfit')).toBeNull();
+    expect(screen.queryByText('Add to week')).toBeNull();
   });
 
-  it('toggling ACTIONS open does not hide or duplicate the Save/Add row, and reveals only the secondary tools', () => {
+  it('every other action is always visible, with no accordion gating it', () => {
     render(
       <LookResultCardView
         recommendation={fakeRecommendation()}
@@ -136,15 +130,17 @@ describe('LookResultCardView — Save outfit / Add to week always-visible placem
         onSave={vi.fn()}
         onAddToWeek={vi.fn()}
         onSecondOpinion={vi.fn()}
+        onOutfitFeedback={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByLabelText('Expand actions'));
 
-    expect(screen.getAllByText('Save outfit')).toHaveLength(1); // not duplicated inside ACTIONS
+    expect(screen.getAllByText('Save outfit')).toHaveLength(1);
     expect(screen.getAllByText('Add to week')).toHaveLength(1);
-    expect(screen.getByText('Selfie Check')).toBeTruthy();
-    expect(screen.getByText('Second Opinion')).toBeTruthy();
-    expect(screen.getByText('Ask Questions')).toBeTruthy();
+    expect(screen.getByText('Review my outfit')).toBeTruthy();
+    expect(screen.getByText('Second opinion')).toBeTruthy();
+    expect(screen.getByText('Ask a question about this look')).toBeTruthy();
+    expect(screen.getByText('Love it')).toBeTruthy();
+    expect(screen.getByText('Hate it')).toBeTruthy();
   });
 
   it('Save outfit still invokes the existing onSave handler with no arguments (unchanged payload/behavior)', () => {

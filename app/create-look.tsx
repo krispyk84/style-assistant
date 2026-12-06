@@ -46,7 +46,7 @@ export default function CreateLookScreen() {
     swapFormality && LOOK_TIER_OPTIONS.includes(swapFormality as LookTierSlug) ? (swapFormality as LookTierSlug) : undefined;
 
   return (
-    <AppScreen scrollable floatingBack avoidsKeyboard>
+    <AppScreen scrollable avoidsKeyboard>
       <View style={{ gap: spacing.xl, paddingBottom: spacing.xl }}>
 
         <ScreenHeader title="New Style Brief" showBack />

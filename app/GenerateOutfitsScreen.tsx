@@ -35,7 +35,7 @@ export function GenerateOutfitsScreen() {
   }, [stage]);
 
   return (
-    <AppScreen scrollable floatingBack scrollRef={scrollRef} avoidsKeyboard={false}>
+    <AppScreen scrollable scrollRef={scrollRef} avoidsKeyboard={false}>
       <View style={{ gap: spacing.xl, paddingBottom: spacing.xl }}>
         <ScreenHeader title={isVariations ? 'Outfit Variations' : 'Outfit Ideas'} showBack />
 

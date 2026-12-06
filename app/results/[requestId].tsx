@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { AppIcon } from '@/components/ui/app-icon';
 import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
 import { LookResultCard } from '@/components/cards/look-result-card';
-import { buildLabeledPieces } from '@/components/cards/look-result-card-helpers';
+import { anchorClosetItemIdFrom, buildLabeledPieces } from '@/components/cards/look-result-card-helpers';
 import { LookRequestReviewCard } from '@/components/cards/look-request-review-card';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
@@ -136,6 +136,23 @@ export default function ResultDetailsScreen() {
 
   const viewer = useImmersiveViewer();
 
+  // The anchor's real description/wardrobe-id/image-url, resolved once with
+  // the same fallback-through-response.input chain everywhere it's needed
+  // (the viewer's look list below, and the LookResultCard JSX further down)
+  // — a fresh in-session generation has it on parsedInput; a reopened/
+  // historical result falls back to response.input, which the backend
+  // normalizer (outfits-response-normalizers.ts) reconstructs from legacy
+  // flat fields even when the anchor's real id was dropped (see
+  // anchorClosetItemIdFrom's comment on closet-ref anchors specifically).
+  const anchorInfo = useMemo(() => {
+    const anchorUploadedImage = parsedInput?.uploadedAnchorImage ?? response?.input.uploadedAnchorImage ?? null;
+    return {
+      description: parsedInput?.anchorItemDescription ?? response?.input.anchorItemDescription,
+      closetItemId: anchorClosetItemIdFrom(anchorUploadedImage),
+      imageUrl: anchorUploadedImage?.publicUrl ?? parsedInput?.anchorImage?.uri ?? response?.input.anchorImage?.uri ?? null,
+    };
+  }, [parsedInput, response]);
+
   // Every ready tier on this screen, as one swipeable collection for the
   // Immersive Outfit Viewer (DESIGN.md's "Immersive Outfit Viewer" section)
   // — built once here (not per-card) since a card only knows about itself,
@@ -152,7 +169,8 @@ export default function ResultDetailsScreen() {
         recommendation,
         closetItems,
         matchMap,
-        parsedInput?.anchorItemDescription ?? response.input.anchorItemDescription,
+        anchorInfo.description,
+        anchorInfo.closetItemId,
       );
       const isSaved = savedOutfitIds.includes(
         buildSavedOutfitId(response.requestId, recommendation.tier, tierGenerations[recommendation.tier] ?? 0),
@@ -162,7 +180,7 @@ export default function ResultDetailsScreen() {
         imageUrl: recommendation.sketchImageUrl,
         accessibilityLabel: recommendation.title,
         detail: buildViewerDetailFromRecommendation(recommendation, labeledPieces, {
-          anchorImageUrl: parsedInput?.uploadedAnchorImage?.publicUrl ?? null,
+          anchorImageUrl: anchorInfo.imageUrl,
           regeneratingMatches,
           matchFeedbackMap,
           onMatchThumbsUp: (suggestion, itemId) => handleMatchThumbsUp(recommendation.tier, suggestion, itemId, recommendation.title),
@@ -175,7 +193,7 @@ export default function ResultDetailsScreen() {
         ],
       };
     });
-  }, [response, closetItems, matchMap, parsedInput, savedOutfitIds, tierGenerations, handleSave, setWeekPickerTier, setSecondOpinionTier, regeneratingMatches, matchFeedbackMap, handleMatchThumbsUp, handleMatchThumbsDown]);
+  }, [response, closetItems, matchMap, anchorInfo, savedOutfitIds, tierGenerations, handleSave, setWeekPickerTier, setSecondOpinionTier, regeneratingMatches, matchFeedbackMap, handleMatchThumbsUp, handleMatchThumbsDown]);
 
   // Closet-add modal: shown during loading when user ticked "save to closet" in the form.
   // Results are gated behind closetModalResolved so the user can fill the form in parallel.
@@ -237,7 +255,7 @@ export default function ResultDetailsScreen() {
   }
 
   return (
-    <AppScreen scrollable floatingBack avoidsKeyboard={false}>
+    <AppScreen scrollable avoidsKeyboard={false}>
       <View style={{ gap: spacing.xl, paddingBottom: spacing.xl }}>
         <ScreenHeader title="Outfit Results" showBack />
         <View style={{ gap: spacing.xs }}>
@@ -316,12 +334,13 @@ export default function ResultDetailsScreen() {
               regeneratingMatches={regeneratingMatches}
               closetItems={closetItems}
               matchMap={matchMap}
-              anchorDescription={parsedInput?.anchorItemDescription ?? response.input.anchorItemDescription}
-              anchorImageUrl={parsedInput?.uploadedAnchorImage?.publicUrl ?? null}
+              anchorDescription={anchorInfo.description}
+              anchorImageUrl={anchorInfo.imageUrl}
+              anchorClosetItemId={anchorInfo.closetItemId}
               detailHref={buildSelfieReviewHref(
                 response.requestId,
                 recommendation,
-                parsedInput?.anchorItemDescription ?? response.input.anchorItemDescription,
+                anchorInfo.description,
               )}
             />
           );

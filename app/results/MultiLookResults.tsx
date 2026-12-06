@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { LookResultCard } from '@/components/cards/look-result-card';
-import { buildLabeledPieces } from '@/components/cards/look-result-card-helpers';
+import { anchorClosetItemIdFrom, buildLabeledPieces } from '@/components/cards/look-result-card-helpers';
 import { LookRequestReviewCard } from '@/components/cards/look-request-review-card';
 import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
 import { AppScreen } from '@/components/ui/app-screen';
@@ -270,6 +270,12 @@ export function MultiLookResults({
   // viewerLooks memo below can attribute the stylist's note correctly too.
   const stylist = parsedInput.stylistId ? STYLISTS.find((s) => s.id === parsedInput.stylistId) : null;
 
+  // A fresh, in-session generation — always has the real uploaded-image
+  // record (unlike a reopened historical result), so no response.input
+  // fallback is needed here the way [requestId].tsx's own anchorInfo has.
+  const anchorClosetItemId = anchorClosetItemIdFrom(parsedInput.uploadedAnchorImage);
+  const anchorImageUrl = parsedInput.uploadedAnchorImage?.publicUrl ?? parsedInput.anchorImage?.uri ?? null;
+
   // Every ready slot, as one swipeable collection for the Immersive Outfit
   // Viewer (DESIGN.md's "Immersive Outfit Viewer" section) — mirrors
   // [requestId].tsx's own viewerLooks, keyed by requestId since every slot
@@ -282,13 +288,13 @@ export function MultiLookResults({
       })
       .map((slot) => {
         const recommendation = slot.response!.recommendations.find((r) => r.tier === tier)!;
-        const labeledPieces = buildLabeledPieces(recommendation, closetItems, matchMaps[slot.requestId], parsedInput.anchorItemDescription);
+        const labeledPieces = buildLabeledPieces(recommendation, closetItems, matchMaps[slot.requestId], parsedInput.anchorItemDescription, anchorClosetItemId);
         return {
           id: slot.requestId,
           imageUrl: recommendation.sketchImageUrl!,
           accessibilityLabel: recommendation.title,
           detail: buildViewerDetailFromRecommendation(recommendation, labeledPieces, {
-            anchorImageUrl: parsedInput.uploadedAnchorImage?.publicUrl ?? null,
+            anchorImageUrl,
             stylistName: stylist?.name ?? null,
           }),
           actions: [
@@ -304,7 +310,7 @@ export function MultiLookResults({
         };
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slots, tier, closetItems, matchMaps, parsedInput, savedOutfitIds, stylist]);
+  }, [slots, tier, closetItems, matchMaps, parsedInput, savedOutfitIds, stylist, anchorClosetItemId, anchorImageUrl]);
 
   // ── Handlers ───────────────────────────────────────────────────────────────
   // Save/assign/feedback bodies are shared with the single-response results
@@ -430,7 +436,7 @@ export function MultiLookResults({
   const reviewInput = reviewResponse?.input ?? parsedInput;
 
   return (
-    <AppScreen scrollable floatingBack avoidsKeyboard={false}>
+    <AppScreen scrollable avoidsKeyboard={false}>
       <View style={{ gap: spacing.xl, paddingBottom: spacing.xl }}>
         <ScreenHeader title="Outfit Results" showBack />
         <View style={{ gap: spacing.xs }}>
@@ -503,7 +509,8 @@ export function MultiLookResults({
                 closetItems={closetItems}
                 matchMap={matchMaps[slot.requestId]}
                 anchorDescription={parsedInput.anchorItemDescription}
-                anchorImageUrl={parsedInput.uploadedAnchorImage?.publicUrl ?? null}
+                anchorImageUrl={anchorImageUrl}
+                anchorClosetItemId={anchorClosetItemId}
                 stylistName={stylist?.name ?? null}
                 detailHref={buildSelfieReviewHref(slot.requestId, recommendation, parsedInput.anchorItemDescription)}
                 swapDayTitle={swapDayTitle}
