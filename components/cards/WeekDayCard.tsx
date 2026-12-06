@@ -55,7 +55,7 @@ export function WeekDayCard({
           padding: spacing.lg,
         }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-          <AppText variant="sectionTitle">{day.dayLabel}</AppText>
+          <AppText variant="title">{day.dayLabel}</AppText>
           {forecast ? <WeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
         </View>
         <AppText tone="muted">Nothing planned yet.</AppText>
@@ -90,17 +90,13 @@ export function WeekDayCard({
         />
 
         <View style={{ gap: spacing.md, padding: spacing.lg }}>
-          {/* Day header + weather + remove */}
+          {/* Day header + weather + remove — the day is this card's own
+              heading (DESIGN.md's Week brief: "strong typographic date
+              hierarchy"), matching the empty-state's treatment exactly;
+              the outfit's own title below is secondary. */}
           <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
             <View style={{ alignItems: 'center', flexDirection: 'row', flex: 1, gap: spacing.sm }}>
-              <AppText
-                style={{
-                  color: theme.colors.mutedText,
-                  fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-                  fontSize: 11,
-                  letterSpacing: 1.2,
-                  textTransform: 'uppercase',
-                }}>
+              <AppText variant="title" numberOfLines={1} style={{ flexShrink: 1 }}>
                 {day.dayLabel}
               </AppText>
               {forecast ? <WeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
