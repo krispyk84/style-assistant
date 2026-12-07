@@ -33,6 +33,7 @@ export function StartingPieceEntryOptions({ onCloset, onCamera, onLibrary, onDes
       {ROWS.map((row, index) => (
         <Pressable
           key={row.key}
+          accessibilityRole="button"
           onPress={handlers[row.key]}
           style={({ pressed }) => [
             {

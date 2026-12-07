@@ -96,9 +96,13 @@ export function CreateLookRequestForm({
   const isDisabled = !hasAnyInput || startingPieces.isUploading || lookForm.selectedTiers.length === 0 || isSubmitting;
   const primaryLabel = startingPieces.isUploading
     ? 'Uploading photo'
-    : lookForm.totalLookCount === 1
-      ? 'Create look'
-      : `Create ${lookForm.totalLookCount} looks`;
+    : isSubmitting
+      ? lookForm.totalLookCount === 1
+        ? 'Creating look'
+        : `Creating ${lookForm.totalLookCount} looks`
+      : lookForm.totalLookCount === 1
+        ? 'Create look'
+        : `Create ${lookForm.totalLookCount} looks`;
 
   return (
     <AppScreen
@@ -114,7 +118,7 @@ export function CreateLookRequestForm({
       }>
       <View style={{ gap: spacing.xl }}>
         <ScreenHeader showBack />
-        <AppText variant="heroSmall">Style a piece.</AppText>
+        <AppText variant="pageTitle">Style a piece.</AppText>
         <CreateLookRequestFormView startingPieces={startingPieces} lookForm={lookForm} lockedTier={lockedTier} />
       </View>
     </AppScreen>

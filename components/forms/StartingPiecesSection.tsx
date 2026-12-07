@@ -76,11 +76,11 @@ export function StartingPiecesSection({ form }: { form: ReturnType<typeof useSta
         />
       )}
 
-      {anchorError ? <AppText style={{ color: theme.colors.danger }}>{anchorError}</AppText> : null}
+      {anchorError ? <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>{anchorError}</AppText> : null}
 
       <BottomSheetModal visible={isAddMenuVisible} onClose={closeAddMenu} maxHeight="50%">
         <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>Add a piece</AppText>
+          <AppText variant="itemTitle">Add a piece</AppText>
         </View>
         <View style={{ paddingBottom: spacing.xl, paddingHorizontal: spacing.lg }}>
           <StartingPieceEntryOptions
