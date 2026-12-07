@@ -276,8 +276,9 @@ Motion is how the interface communicates, not decoration on top of it. Every mov
 | `detail` | 340ms | Opening a thumbnail into its full view |
 | `modal` | 340ms | Sheet/modal presentation |
 | `spatial` | 400ms | A full-screen handoff with real spatial meaning |
+| `breathe` | 2000ms | A skeleton's full breathe (in + out) — an ambient pulse, never a transition |
 
-`motion.spring.standard`/`.gentle` are plain `{damping, stiffness, mass}` data, compatible with both the core `Animated` API and Reanimated's `withSpring` — no overshoot or bounce by design; natural deceleration, never elastic. `motion.press.opacityActive`/`.scaleActive` (0.98) are the standard press-feedback values, and `motion.press.opacityDisabled` (0.5) is the one static disabled opacity; `motion.swipeCommitThreshold` (60pt) is the drag distance past which a swipe commits rather than snapping back.
+`motion.spring.standard`/`.gentle` are plain `{damping, stiffness, mass}` data, compatible with both the core `Animated` API and Reanimated's `withSpring` — no overshoot or bounce by design; natural deceleration, never elastic. `motion.press.opacityActive`/`.scaleActive` (0.98) are the standard press-feedback values, and `motion.press.opacityDisabled` (0.5) is the one static disabled opacity; `motion.loading.minOpacity` (0.6) is a skeleton's breathe floor — the dimmest point of the pulse; `motion.swipeCommitThreshold` (60pt) is the drag distance past which a swipe commits rather than snapping back.
 
 **Easing**: `Easing.linear` is reserved for deliberately mechanical indicators (Vesture Orbit's rotation) — everywhere else, prefer `Easing.out(Easing.cubic)` (deceleration, the default for something settling into place) or `Easing.inOut(Easing.ease)` (a symmetric crossfade/pulse). These are cheap RN composables imported directly where needed, not precomputed tokens.
 

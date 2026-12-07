@@ -14,7 +14,7 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { SkeletonBlock } from '@/components/ui/skeleton';
+import { SkeletonGrid } from '@/components/ui/skeleton';
 import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useReduceMotionEnabled } from '@/hooks/use-reduce-motion';
@@ -313,19 +313,7 @@ export function ClosetScreenView({
           when real thumbnails arrive. Caption lines are sketched too, so the
           rows don't grow when the real titles land. */}
       {isLoading && cellWidth > 0 ? (
-        <View style={{ gap: spacing.sm }}>
-          {[0, 1].map((row) => (
-            <View key={row} style={{ flexDirection: 'row', gap: spacing.sm }}>
-              {[0, 1, 2].map((col) => (
-                <View key={col} style={{ gap: spacing.xs }}>
-                  <SkeletonBlock width={cellWidth} height={cellWidth * (4 / 3)} borderRadius={radius.md} />
-                  <SkeletonBlock width={cellWidth * 0.75} height={11} borderRadius={radius.sm} />
-                  <SkeletonBlock width={cellWidth * 0.45} height={11} borderRadius={radius.sm} />
-                </View>
-              ))}
-            </View>
-          ))}
-        </View>
+        <SkeletonGrid columns={3} rows={2} cellWidth={cellWidth} />
       ) : null}
 
       {/* Sort segmented control + (when grouping by Type) the type filter pill */}

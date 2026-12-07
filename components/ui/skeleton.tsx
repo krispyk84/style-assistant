@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, View, type DimensionValue } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Easing, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
 
-import { radius, spacing } from '@/constants/theme';
+import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
-
-const PULSE_MS = 1000;
-const MIN_OPACITY = 0.6;
+import { useReduceMotionEnabled } from '@/hooks/use-reduce-motion';
 
 /**
  * A neutral placeholder matching the dimensions of the content it stands
@@ -25,23 +23,14 @@ export function SkeletonBlock({
   /** Omit when `style` provides an `aspectRatio` instead of a fixed height. */
   height?: DimensionValue;
   borderRadius?: number;
-  style?: object;
+  style?: StyleProp<ViewStyle>;
 }) {
   const { theme } = useTheme();
-  const [reduceMotion, setReduceMotion] = useState(false);
+  // The shared hook, not a second copy of the AccessibilityInfo listener
+  // (02C: this component duplicated it alongside PressableScale and
+  // VestureOrbit).
+  const reduceMotion = useReduceMotionEnabled();
   const opacity = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (mounted) setReduceMotion(enabled);
-    });
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-    return () => {
-      mounted = false;
-      subscription.remove();
-    };
-  }, []);
 
   useEffect(() => {
     if (reduceMotion) {
@@ -50,8 +39,18 @@ export function SkeletonBlock({
     }
     const animation = Animated.loop(
       Animated.sequence([
-        Animated.timing(opacity, { toValue: MIN_OPACITY, duration: PULSE_MS, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 1, duration: PULSE_MS, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(opacity, {
+          toValue: motion.loading.minOpacity,
+          duration: motion.duration.breathe / 2,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(opacity, {
+          toValue: 1,
+          duration: motion.duration.breathe / 2,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
       ])
     );
     animation.start();
@@ -73,6 +72,44 @@ export function SkeletonBlock({
         style,
       ]}
     />
+  );
+}
+
+/**
+ * A grid-shaped skeleton -- rows of tile blocks with caption lines,
+ * matching a grid tile's own aspect ratio and radius so nothing shifts
+ * when the real thumbnails land. One shared composition instead of each
+ * grid screen hand-building its own rows (02C: the Closet gallery's
+ * inline rows are the first consumer). The tile + caption shape is the
+ * Closet grid's; a grid with a different tile shape passes its own
+ * `tileAspectRatio` rather than forking the composition.
+ */
+export function SkeletonGrid({
+  columns = 3,
+  rows = 2,
+  cellWidth,
+  tileAspectRatio = 3 / 4,
+}: {
+  columns?: number;
+  rows?: number;
+  cellWidth: number;
+  /** width / height of a tile (Closet: 3/4). */
+  tileAspectRatio?: number;
+}) {
+  return (
+    <View style={{ gap: spacing.sm }}>
+      {Array.from({ length: rows }).map((_, row) => (
+        <View key={row} style={{ flexDirection: 'row', gap: spacing.sm }}>
+          {Array.from({ length: columns }).map((_, col) => (
+            <View key={col} style={{ gap: spacing.xs }}>
+              <SkeletonBlock width={cellWidth} height={cellWidth / tileAspectRatio} borderRadius={radius.md} />
+              <SkeletonBlock width={cellWidth * 0.75} height={11} borderRadius={radius.sm} />
+              <SkeletonBlock width={cellWidth * 0.45} height={11} borderRadius={radius.sm} />
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
   );
 }
 

@@ -187,6 +187,8 @@ export const motion = {
     modal: 340,
     /** Major spatial transition -- a full-screen handoff with real spatial meaning. */
     spatial: 400,
+    /** Slow ambient pulse -- a skeleton's full breathe (in + out). NOT a transition: never use for state changes, entrances, or exits. */
+    breathe: 2000,
   },
   // Plain data (not `Animated.spring`-bound), compatible with both the core
   // `Animated` API and `react-native-reanimated`'s `withSpring`. No
@@ -204,6 +206,10 @@ export const motion = {
     scaleActive: 0.98,
     /** Resting opacity of a disabled control (PrimaryButton, ActionPill) -- one value, not a per-component guess. Static, not animated. */
     opacityDisabled: 0.5,
+  },
+  /** Loading-state values -- a skeleton's breathe floor, the dimmest point of the pulse. */
+  loading: {
+    minOpacity: 0.6,
   },
   /** Horizontal drag distance (pt) past which a swipe (e.g. the Home hero carousel) commits to advancing rather than snapping back. */
   swipeCommitThreshold: 60,
