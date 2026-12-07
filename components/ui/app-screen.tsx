@@ -2,6 +2,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, type PropsWithChildren, type ReactNode, type RefObject, useState } from 'react';
 import {
   AppState,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   View,
@@ -64,7 +66,11 @@ type AppScreenProps = PropsWithChildren<{
    * scrolling with it — for a screen whose primary action should stay
    * reachable without scrolling to the bottom (e.g. Style a piece's
    * dynamic "Create look(s)" button). Scroll content gets extra bottom
-   * padding automatically so it never renders underneath this.
+   * padding automatically so it never renders underneath this. On a
+   * screen that opts into `avoidsKeyboard`, the footer also rises above
+   * the keyboard (via `KeyboardAvoidingView`); without that opt-in the
+   * footer stays put, so a screen with no text input can't inherit a
+   * phantom keyboard inset (see `avoidsKeyboard` above).
    */
   footer?: ReactNode;
 }>;
@@ -231,17 +237,26 @@ export function AppScreen({
       )}
 
       {footer ? (
-        <View
-          style={{
-            backgroundColor: theme.colors.background,
-            borderTopColor: theme.colors.border,
-            borderTopWidth: 1,
-            paddingBottom: insets.bottom + spacing.sm,
-            paddingHorizontal: spacing.lg,
-            paddingTop: spacing.sm,
-          }}>
-          {footer}
-        </View>
+        <KeyboardAvoidingView
+          // iOS only: Android's windowSoftInputMode already resizes the
+          // window, and this view is inert there. Gated on the same
+          // `avoidsKeyboard` opt-in as the ScrollView's own adjustment, so
+          // a screen with no text input can't inherit a phantom keyboard
+          // inset from a dismissing system sheet (see that prop's comment).
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          enabled={avoidsKeyboard}>
+          <View
+            style={{
+              backgroundColor: theme.colors.background,
+              borderTopColor: theme.colors.border,
+              borderTopWidth: 1,
+              paddingBottom: insets.bottom + spacing.sm,
+              paddingHorizontal: spacing.lg,
+              paddingTop: spacing.sm,
+            }}>
+            {footer}
+          </View>
+        </KeyboardAvoidingView>
       ) : null}
 
       {floatingBack && showFloatingBack ? (
