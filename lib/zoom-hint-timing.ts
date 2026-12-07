@@ -9,12 +9,12 @@
 // math. DESIGN.md's "Immersive Outfit Viewer" → "Gesture discoverability"
 // section is the source of truth for these values.
 
-export const ZOOM_HINT_FADE_IN_MS = 180;
-export const ZOOM_HINT_TRAVEL_MS = 580;
+export const ZOOM_HINT_FADE_IN_MS = 200;
+export const ZOOM_HINT_TRAVEL_MS = 650;
 export const ZOOM_HINT_HOLD_MS = 150;
-export const ZOOM_HINT_FADE_OUT_MS = 400;
+export const ZOOM_HINT_FADE_OUT_MS = 500;
 
-/** ~1.31s total — within the spec's "approximately 1.2-1.5 seconds." */
+/** Exactly 1.5s total — the spec's "approximately 1.5 seconds." */
 export const ZOOM_HINT_TOTAL_DURATION_MS =
   ZOOM_HINT_FADE_IN_MS + ZOOM_HINT_TRAVEL_MS + ZOOM_HINT_HOLD_MS + ZOOM_HINT_FADE_OUT_MS;
 

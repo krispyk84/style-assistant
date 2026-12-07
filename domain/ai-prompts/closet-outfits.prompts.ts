@@ -80,8 +80,9 @@ const FORMALITY_GUIDE: Record<string, string> = {
     'NEVER: sneakers, denim, shorts, t-shirts, resort/vacation pieces, drawstring or elastic-waist trousers, sandals, espadrilles, graphic prints, gym wear.',
   'smart-casual':
     'Smart Casual — elevated and put-together, but NOT businesswear and NOT resort/vacation wear. ' +
-    'Chinos, dark refined denim, knit polos, oxford or button-down shirts, blazers or unstructured jackets worn over a knit, clean leather sneakers, loafers, or boots. ' +
-    'NEVER: camp-collar or Cuban-collar shirts, linen drawstring or pleated resort trousers, espadrilles, swim-adjacent fabrics or prints, gym/athletic wear, ripped or heavily distressed denim, shorts, flip-flops or slides. ' +
+    'Chinos, dark refined denim, knit polos, oxford or button-down shirts, fine-gauge merino crewnecks or turtlenecks, blazers or unstructured jackets worn over a knit, clean leather sneakers, loafers, or boots. ' +
+    'NEVER: a necktie (unless the user explicitly requests one or a specific styling context justifies it), camp-collar or Cuban-collar shirts, linen drawstring or pleated resort trousers, espadrilles, swim-adjacent fabrics or prints, gym/athletic wear, ripped or heavily distressed denim, shorts, flip-flops or slides. ' +
+    'Judge the complete outfit holistically: a blazer or sport coat alone does not make an outfit businesswear, but combining one with a dress shirt, necktie, dark formal trousers, and polished dress shoes collectively reads as business attire — reserve that combination for the business tier. ' +
     'If a piece reads as "vacation" or "resort" rather than "put-together everyday", it does not belong in a smart-casual outfit.',
   casual:
     'Casual — relaxed and comfortable, for everyday wear or weekend downtime. T-shirts, henleys, hoodies, jeans, joggers, sneakers. ' +

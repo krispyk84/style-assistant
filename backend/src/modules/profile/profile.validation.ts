@@ -15,6 +15,7 @@ export const upsertProfileSchema = z.object({
   bodyType: z.string().optional(),
   weightDistribution: z.string().optional(),
   fitTendency: z.string().optional(),
+  headshotImageUrl: z.string().url().optional().nullable(),
   notes: z.string().max(240).optional(),
   onboardingCompleted: z.boolean(),
 });

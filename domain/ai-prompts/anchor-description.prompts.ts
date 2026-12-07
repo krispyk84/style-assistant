@@ -16,7 +16,8 @@ export const ANCHOR_SKETCH_DESCRIPTION_JSON_SCHEMA = {
         description:
           'One sentence with precise colour (warm/cool qualifier) followed by structural identity features, comma-separated. ' +
           'Garments: colour + exact family name, collar type, closure mechanism, lapels present/absent, hem and cuff finish, pocket placement. ' +
-          'Example: "Cool grey-taupe bomber jacket, ribbed band collar, front zip closure, no lapels, patch hip pockets, elasticated hem and cuffs." ' +
+          'For any tailored jacket/blazer/coat: ALWAYS state single-breasted or double-breasted explicitly (never omit this — it is the single most commonly misrendered detail), plus lapel style (notch/peak/shawl) and visible button count. ' +
+          'Example: "Cool grey-taupe single-breasted herringbone sport jacket, notch lapels, two-button front closure, flap hip pockets, welt chest pocket." ' +
           'Footwear: colour + exact family name, toe shape (round/square/pointed), heel type, closure method (lace/buckle/zip/slip-on). ' +
           'Example: "Warm tan suede chelsea boot, round toe, stacked block heel, elasticated side gussets, slip-on." ' +
           'Bags: colour + material + exact family name, handle type, hardware colour, shape (structured/slouchy). ' +
@@ -106,7 +107,8 @@ export const ANCHOR_SKETCH_DESCRIPTION_INSTRUCTIONS =
   'You are a fashion illustrator preparing a brief for a sketch artist and a color-locked generation system. ' +
   'Your three outputs are: a structural description, color metadata with a direct hex sample, and drift-suppression terms.\n\n' +
   'DESCRIPTION: One sentence, comma-separated. Start with precise colour (warm/cool qualifier). ' +
-  'Then list structural features that make this item uniquely identifiable.\n\n' +
+  'Then list structural features that make this item uniquely identifiable. ' +
+  'For a tailored jacket, blazer, sport coat, or coat: state single-breasted or double-breasted explicitly, every time — a sketch model frequently defaults to double-breasted/peak-lapel styling for ANY tailored jacket unless told otherwise, so this detail cannot be left implicit.\n\n' +
   'COLOR METADATA: This is critical. Look at the actual fabric/material and extract the real color.\n' +
   '- dominantColorHex: sample the midtone of the fabric (not the shadow, not the highlight) and give the closest hex code.\n' +
   '- dominantColorName: use compound names for ALL neutrals. A light grey-beige bomber is NOT "beige" — it is "light grey-taupe" or "pale greige".\n' +
@@ -114,7 +116,8 @@ export const ANCHOR_SKETCH_DESCRIPTION_INSTRUCTIONS =
   '  Do NOT collapse to: beige, brown, tan, gray, stone. Always qualify with lightness (light/pale/soft) AND temperature (warm/cool/neutral).\n' +
   '- For multi-color items (stripes, checks, color-blocks): isMultiColor=true, list each color zone in secondaryColors, describe layout in colorPattern.\n\n' +
   'ANTI_DRIFT: What would a fashion illustration model draw INSTEAD of this item when given a formal/business styling prompt? ' +
-  'List those wrong categories AND their distinctive structural features.';
+  'List those wrong categories AND their distinctive structural features. ' +
+  'For a single-breasted jacket, this almost always includes "double-breasted" and its tell-tale features (peak lapels, six-button front, overlapping front panels) — name them explicitly rather than leaving the single-vs-double-breasted distinction implicit in the main description alone.';
 
 export const ANCHOR_SKETCH_DESCRIPTION_USER_TEXT =
   'Describe this fashion item for a sketch artist. Extract the precise color with hex code from the fabric. ' +

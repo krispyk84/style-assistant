@@ -12,9 +12,13 @@ import { spacing } from '@/constants/theme';
 // fontSize + vertical center position rather than a width/height image
 // rect, which is both simpler and has no aspect-ratio/letterboxing concern.
 export const HOME_HEADER_WORDMARK_CONSTANTS = {
-  fontSize: 19,
-  /** Height of the header row the wordmark is vertically centered within. */
-  rowHeight: 56,
+  // ~26% larger than the original 19pt -- within the "confident, contemporary
+  // European fashion brand" brief's 25-35% range, an on-device-reported
+  // follow-up to the original size (the wordmark read as too small relative
+  // to the available header space).
+  fontSize: 24,
+  /** Height of the header row the wordmark is vertically centered within -- tightened from 56 (excessive vertical whitespace, also reported) now that the larger wordmark fills the row better on its own. */
+  rowHeight: 48,
   /** Matches AppScreen's default topInset content padding (paddingTop: spacing.md). */
   topPadding: spacing.md,
 } as const;

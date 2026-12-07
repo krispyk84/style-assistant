@@ -42,6 +42,10 @@ model UserProfile {
   bodyType             String?
   weightDistribution   String?
   fitTendency          String?
+  // Public HTTPS URL of the user's saved identity-reference photo (uploaded
+  // via the profile form) — used as a reference image for personalized
+  // outfit visualization when present. See domain/ai-prompts/identity-reference.ts.
+  headshotImageUrl     String?
   notes                String?
   onboardingCompleted  Boolean              @default(false)
   createdAt            DateTime             @default(now())

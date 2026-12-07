@@ -38,6 +38,8 @@ const TAB_BAR_HEIGHT = 88;
 const HERO_VIEWPORT_FRACTION = 0.68;
 const HERO_MIN_HEIGHT = 440;
 const HERO_MAX_HEIGHT = 660;
+/** Visible diameter of the header's profile avatar -- within the 32-36pt accessible-touch-target range. */
+const AVATAR_SIZE = 34;
 
 export function HomeScreen() {
   const { weather, weatherLoading, weatherError, profile, homeOutfit, isHomeOutfitResolved } = useHomeData();
@@ -117,14 +119,25 @@ export function HomeScreen() {
               borderColor: theme.colors.border,
               borderRadius: 999,
               borderWidth: 1,
-              height: 36,
+              height: AVATAR_SIZE,
               justifyContent: 'center',
+              overflow: 'hidden',
               position: 'absolute',
               right: 0,
-              top: (HOME_HEADER_WORDMARK_CONSTANTS.rowHeight - 36) / 2,
-              width: 36,
+              top: (HOME_HEADER_WORDMARK_CONSTANTS.rowHeight - AVATAR_SIZE) / 2,
+              width: AVATAR_SIZE,
             }}>
-            <AppIcon color={theme.colors.text} name="person" size={16} />
+            {profile.headshotImageUrl ? (
+              <Image
+                accessibilityIgnoresInvertColors
+                source={{ uri: profile.headshotImageUrl }}
+                style={{ height: '100%', width: '100%' }}
+                contentFit="cover"
+                contentPosition="top"
+              />
+            ) : (
+              <AppIcon color={theme.colors.text} name="person" size={16} />
+            )}
           </Pressable>
         </View>
 

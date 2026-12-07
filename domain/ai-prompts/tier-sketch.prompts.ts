@@ -24,6 +24,19 @@ export function buildTierSketchPrompt(input: {
   anchorColorMetadata?: AnchorColorMetadata | null;
   subjectBrief?: string | null;
   recommendation: TierRecommendationDto;
+  /**
+   * Drift-suppression terms extracted directly from the anchor's own photo
+   * by vision (the wrong item types/structural features a sketch model
+   * commonly substitutes under styling pressure — e.g. "double-breasted
+   * blazer, peak lapels, six-button front" for a single-breasted sport
+   * jacket). Computed by resolveAnchorDescriptionForSketch whenever the
+   * anchor has an image, but previously discarded before reaching this
+   * prompt — a real, on-device-reported bug (a single-breasted jacket
+   * rendered double-breasted), not a hypothetical.
+   */
+  anchorAntiDrift?: string | null;
+  /** True when an identity-reference photo (the user's own saved headshot) is attached to this generation call as a reference image — see callers' styleRefImageUrls wiring. Changes nothing about the text below the photo itself; only adds the instruction for how to use it. */
+  hasIdentityReference?: boolean;
 }) {
   const anchor = input.anchorItemDescription.trim();
   const anchorName = shortenPieceName(anchor);
@@ -113,12 +126,29 @@ export function buildTierSketchPrompt(input: {
   const verificationRule =
     `FINAL VERIFICATION CHECKLIST (check every line before finalizing): go through this exact item list one by one — ${allNamedItems}. For each one, confirm it is actually visible on the figure, drawn as its own named color/material/construction — not substituted, not simplified, not omitted. Then confirm nothing else is visible that isn't on this exact list. Both directions are hard failures: a listed item missing from the image, or an unlisted item present in the image.`;
 
+  // ANCHOR CONSTRUCTION LOCK — mirrors the color-lock block above, but for
+  // structural identity rather than color: the anchor's real construction
+  // (single- vs. double-breasted, lapel style, closure, collar, silhouette,
+  // etc.) must survive into the render just as faithfully as its color
+  // does. antiDrift names the SPECIFIC wrong garment a sketch model tends
+  // to substitute under styling pressure, so forbidding it directly is far
+  // more effective than a generic "be accurate" instruction.
+  const anchorConstructionLock = input.anchorAntiDrift?.trim()
+    ? `ANCHOR CONSTRUCTION LOCK — HARD CONSTRAINT: the anchor (${anchorName}) must be rendered with its real, actual construction — do not reinterpret its category, silhouette, closure, collar, lapel style, button count, pocket configuration, or any other structural detail. Specifically, under NO circumstances substitute or drift toward: ${input.anchorAntiDrift.trim()}. If the anchor's own description conflicts with what the requested tier or styling direction would typically suggest, the anchor's real construction always wins — adjust the complementary pieces to suit the occasion, never the anchor itself.`
+    : null;
+
+  const identityReferenceInstruction = input.hasIdentityReference
+    ? 'IDENTITY REFERENCE — a photo of the real person this outfit is for is attached as a reference image. Render the figure\'s face, hair colour, hairstyle, hairline, approximate age, complexion, and distinctive facial characteristics to genuinely resemble this specific person, along with their natural physique and proportions implied by the subject brief above — not an idealized or generic model. The reference image determines the PERSON\'s appearance only; it has no bearing on which clothes are drawn — the outfit itself still comes exclusively from the Outfit list below. Keep the Vesture Editorial Realism illustrated style (STYLE above) even while matching this person\'s real likeness — this is a hand-rendered illustration of them, not a photograph.'
+    : null;
+
   const parts = [
     SUBJECT_GUARD,
     STYLE_GUARD,
     input.subjectBrief ?? null,
+    identityReferenceInstruction,
     STYLE_PREAMBLE,
     anchorColorBlock ?? null,
+    anchorConstructionLock,
     outfitSection,
     exclusivityRule,
     QUALITY_ADDENDUM,

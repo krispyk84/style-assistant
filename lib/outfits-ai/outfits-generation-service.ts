@@ -93,6 +93,16 @@ function resolveAnchorImageDataUrl(imageUrl: string): string | null {
   return localImageToDataUrl(imageUriFor(imageUrl));
 }
 
+// Same resolution pattern as the anchor image above, for the user's own
+// saved identity-reference photo (Settings/Profile). Returns null when no
+// headshot is saved — callers fall back to the existing generic subject
+// brief exactly as before; this is purely additive.
+function resolveHeadshotDataUrl(profile: ProfileRow | null): string | null {
+  if (!profile?.headshotImagePath) return null;
+  if (profile.headshotImagePath.startsWith('data:')) return profile.headshotImagePath;
+  return localImageToDataUrl(imageUriFor(profile.headshotImagePath));
+}
+
 function profileToSubject(profile: ProfileRow | null) {
   return {
     gender: profile?.gender ?? null,
@@ -108,29 +118,32 @@ function profileToSubject(profile: ProfileRow | null) {
 
 /** Generates every tier sketch in this response sequentially, writing status/path onto each recommendation in place. Mirrors tier-sketch.service.ts's queueSketchesForOutfit, made synchronous. */
 async function generateSketchesForOutfit(response: LocalOutfitResponse, profile: ProfileRow | null, onUsage?: OnUsage): Promise<void> {
-  const { description: anchorItemDescription, colorMetadata } = await resolveAnchorDescriptionForSketch(
+  const { description: anchorItemDescription, antiDrift, colorMetadata } = await resolveAnchorDescriptionForSketch(
     response,
     resolveAnchorImageDataUrl,
     onUsage,
   );
   const { buildSubjectRenderingBrief } = await import('@/domain/closet/body-type-severity');
   const { block: subjectBrief } = buildSubjectRenderingBrief(profileToSubject(profile));
+  const headshotDataUrl = resolveHeadshotDataUrl(profile);
 
   for (const recommendation of response.recommendations) {
-    await generateSketchForRecommendation(response.requestId, anchorItemDescription, colorMetadata, subjectBrief, recommendation, onUsage);
+    await generateSketchForRecommendation(response.requestId, anchorItemDescription, antiDrift, colorMetadata, subjectBrief, recommendation, onUsage, headshotDataUrl);
   }
 }
 
 async function generateSketchForRecommendation(
   requestId: string,
   anchorItemDescription: string,
+  anchorAntiDrift: string | null,
   colorMetadata: Awaited<ReturnType<typeof resolveAnchorDescriptionForSketch>>['colorMetadata'],
   subjectBrief: string,
   recommendation: LocalTierRecommendation,
   onUsage?: OnUsage,
+  headshotDataUrl?: string | null,
 ): Promise<void> {
   try {
-    const sketch = await generateTierSketchLocally(requestId, anchorItemDescription, colorMetadata, subjectBrief, recommendation, onUsage);
+    const sketch = await generateTierSketchLocally(requestId, anchorItemDescription, anchorAntiDrift, colorMetadata, subjectBrief, recommendation, onUsage, headshotDataUrl);
     recommendation.sketchStatus = 'ready';
     recommendation.sketchImagePath = sketch.imagePath;
   } catch (error) {
@@ -429,7 +442,7 @@ export async function regenerateTierLocally(
     recommendations: existing.recommendations.map((r) => (r.tier === tier ? newRecommendation : r)),
   };
 
-  await generateSketchForRecommendation(existing.requestId, existing.input.anchorItemDescription, null, '', newRecommendation, onUsage);
+  await generateSketchForRecommendation(existing.requestId, existing.input.anchorItemDescription, null, null, '', newRecommendation, onUsage, resolveHeadshotDataUrl(profile));
   await upsertGeneratedOutfit({ ...mergedResponse, recommendations: [newRecommendation] }, database);
   return findGeneratedOutfit(existing.requestId, database) as Promise<LocalOutfitResponse>;
 }

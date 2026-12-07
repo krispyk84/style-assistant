@@ -36,12 +36,16 @@ export { ZOOM_HINT_TOTAL_DURATION_MS } from '@/lib/zoom-hint-timing';
 // right; the caller just passes the same header/footer-aware box it
 // already measures for ZoomableImage itself (see immersive-outfit-viewer.tsx).
 
-const ARROW_SIZE = 18; // pt — within the 16-22pt spec range
-const STROKE_WIDTH = 1.75; // pt — within the 1.5-2pt spec range
+const ARROW_SIZE = 32; // pt — within the 28-36pt spec range
+const STROKE_WIDTH = 2.25; // pt — within the 2-2.5pt spec range
+const OUTLINE_STROKE_WIDTH = STROKE_WIDTH + 1.5; // a subtle contrasting halo, not a border/badge
 const INITIAL_SEPARATION = 16; // pt between the two arrow tips at rest
-const OUTWARD_TRAVEL = 20; // pt each arrow travels outward
-const PEAK_OPACITY = 0.62; // "subtle," never a fully opaque mark
+const OUTWARD_TRAVEL = 28; // pt — within the 24-32pt spec range
+const PEAK_OPACITY = 0.95; // within the 90-100% spec range — clearly visible, still a hint, not a solid mark
 const DIAGONAL = Math.SQRT1_2; // cos(45°) === sin(45°)
+
+const SHAFT_PATH = 'M7 25 L25 7';
+const HEAD_PATH = 'M14 7 L25 7 L25 18';
 
 type Props = {
   /** Set true once (per viewer session, after the entrance transition has settled) to start the animation. The component plays exactly once per mount — a parent never needs to reset this back to false mid-play. */
@@ -52,23 +56,28 @@ type Props = {
   centerX: number;
   centerY: number;
   reduceMotionEnabled: boolean;
+  /** White by default — see outlineColor below for how it stays visible over a light illustration. */
   color?: string;
+  /** A thin, subtle dark halo drawn behind the white stroke — not a border, card, or shadow, just enough contrast to keep white arrows legible over Vesture Editorial Realism's near-white studio backdrop. */
+  outlineColor?: string;
 };
 
-function ArrowGlyph({ color, rotationDeg }: { color: string; rotationDeg: number }) {
+function ArrowGlyph({ color, outlineColor, rotationDeg }: { color: string; outlineColor: string; rotationDeg: number }) {
   return (
     <View style={{ height: ARROW_SIZE, transform: [{ rotate: `${rotationDeg}deg` }], width: ARROW_SIZE }}>
       <Svg viewBox={`0 0 ${ARROW_SIZE} ${ARROW_SIZE}`} width={ARROW_SIZE} height={ARROW_SIZE} fill="none">
-        {/* Shaft, bottom-left to top-right */}
-        <Path d="M4 14 L14 4" stroke={color} strokeWidth={STROKE_WIDTH} strokeLinecap="round" />
-        {/* Arrowhead at the top-right tip, continuing the same NE direction */}
-        <Path d="M8 4 L14 4 L14 10" stroke={color} strokeWidth={STROKE_WIDTH} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        {/* Outline pass first (wider, behind) — subtle contrast only, never a heavy shadow/border/container. */}
+        <Path d={SHAFT_PATH} stroke={outlineColor} strokeWidth={OUTLINE_STROKE_WIDTH} strokeLinecap="round" strokeOpacity={0.4} />
+        <Path d={HEAD_PATH} stroke={outlineColor} strokeWidth={OUTLINE_STROKE_WIDTH} strokeLinecap="round" strokeLinejoin="round" strokeOpacity={0.4} />
+        {/* The visible white arrow, on top */}
+        <Path d={SHAFT_PATH} stroke={color} strokeWidth={STROKE_WIDTH} strokeLinecap="round" />
+        <Path d={HEAD_PATH} stroke={color} strokeWidth={STROKE_WIDTH} strokeLinecap="round" strokeLinejoin="round" />
       </Svg>
     </View>
   );
 }
 
-export function ZoomHintOverlay({ play, cancelled, centerX, centerY, reduceMotionEnabled, color = '#1C1C1E' }: Props) {
+export function ZoomHintOverlay({ play, cancelled, centerX, centerY, reduceMotionEnabled, color = '#FFFFFF', outlineColor = '#1C1C1E' }: Props) {
   const opacity = useSharedValue(0);
   const travel = useSharedValue(0);
 
@@ -130,10 +139,10 @@ export function ZoomHintOverlay({ play, cancelled, centerX, centerY, reduceMotio
   return (
     <View pointerEvents="none" style={{ bottom: 0, left: 0, position: 'absolute', right: 0, top: 0 }}>
       <Animated.View style={arrowAStyle}>
-        <ArrowGlyph color={color} rotationDeg={0} />
+        <ArrowGlyph color={color} outlineColor={outlineColor} rotationDeg={0} />
       </Animated.View>
       <Animated.View style={arrowBStyle}>
-        <ArrowGlyph color={color} rotationDeg={180} />
+        <ArrowGlyph color={color} outlineColor={outlineColor} rotationDeg={180} />
       </Animated.View>
     </View>
   );

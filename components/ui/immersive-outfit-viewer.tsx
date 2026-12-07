@@ -386,7 +386,6 @@ function ImmersiveOutfitViewerBody({
         centerX={width / 2}
         centerY={headerHeight + (height - headerHeight - footerHeight) / 2}
         reduceMotionEnabled={reduceMotionEnabled}
-        color={CHROME_INK}
       />
 
       {/* A. Top controls -- pinned to the real safe-area top inset, never a

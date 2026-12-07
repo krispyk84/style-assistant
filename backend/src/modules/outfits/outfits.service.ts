@@ -333,7 +333,7 @@ export const outfitsService = {
     };
 
     await outfitsRepository.upsertGeneratedOutfit(input.profileId, response, supabaseUserId);
-    tierSketchService.queueSketchesForOutfit(response, profileToSubject(profile), supabaseUserId).catch((error) => {
+    tierSketchService.queueSketchesForOutfit(response, profileToSubject(profile), supabaseUserId, profile?.headshotImageUrl).catch((error) => {
       logger.error({ requestId: input.requestId, supabaseUserId, error }, 'Outfit sketch batch generation failed');
     });
     outfitsService.pruneOutfitHistory(supabaseUserId).catch((error) => {
@@ -452,7 +452,7 @@ export const outfitsService = {
     };
 
     await outfitsRepository.upsertGeneratedOutfit(undefined, mergedResponse);
-    tierSketchService.queueSketchForTier(mergedResponse, tier, profileToSubject(profile), supabaseUserId).catch((error) => {
+    tierSketchService.queueSketchForTier(mergedResponse, tier, profileToSubject(profile), supabaseUserId, profile?.headshotImageUrl).catch((error) => {
       logger.error({ requestId: existing.requestId, tier, error }, 'Tier sketch regeneration failed');
     });
     return mergedResponse;

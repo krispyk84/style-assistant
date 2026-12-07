@@ -37,16 +37,23 @@ export type GeneratedTierSketch = { imagePath: string; thumbnailPath: string; mi
 export async function generateTierSketchLocally(
   requestId: string,
   anchorItemDescription: string,
+  anchorAntiDrift: string | null,
   anchorColorMetadata: AnchorColorMetadata | null,
   subjectBrief: string,
   recommendation: LocalTierRecommendation,
   onUsage?: OnUsage,
+  /** The user's own saved identity-reference photo, already resolved to a data: URI — null when none is saved. */
+  headshotDataUrl?: string | null,
 ): Promise<GeneratedTierSketch> {
+  const hasIdentityReference = Boolean(headshotDataUrl);
+
   const prompt = buildTierSketchPrompt({
     tierLabel: formatTierLabel(recommendation.tier),
     anchorItemDescription,
+    anchorAntiDrift,
     anchorColorMetadata,
     subjectBrief,
+    hasIdentityReference,
     // buildTierSketchPrompt only reads keyPieces/shoes/accessories off this
     // object -- the remaining TierRecommendationDto fields it declares
     // (sketchImageUrl/sketchStorageKey/sketchMimeType/sketchImageData) have
@@ -82,6 +89,11 @@ export async function generateTierSketchLocally(
     quality: modelConfig.outfitSketchQuality,
     outputFormat: 'jpeg',
     feature: 'outfit-sketch',
+    // Only attached when a real identity reference exists — moves this
+    // specific call onto the reference-image path (a different, more
+    // expensive billing shape than plain text-to-image). A user with no
+    // saved headshot sees no cost change at all.
+    styleRefImageUrls: hasIdentityReference ? [headshotDataUrl!] : undefined,
     logContext: { requestId, tier: recommendation.tier },
     onUsage,
   });

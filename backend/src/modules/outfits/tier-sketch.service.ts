@@ -21,17 +21,25 @@ async function generateSingleTierSketch(
   requestId: string,
   anchorItemDescription: string,
   anchorColorMetadata: AnchorColorMetadata | null,
+  anchorAntiDrift: string | null,
   subjectBrief: string,
   recommendation: TierRecommendationDto,
   supabaseUserId?: string,
+  headshotImageUrl?: string | null,
 ) {
   try {
+    // Only a real, already-uploaded https:// URL is usable as a reference
+    // image — see profile.contracts.ts's headshotImageUrl comment.
+    const hasIdentityReference = Boolean(headshotImageUrl && headshotImageUrl.startsWith('https://'));
+
     const prompt = buildTierSketchPrompt({
       tierLabel: formatTierLabel(recommendation.tier),
       anchorItemDescription,
       anchorColorMetadata,
+      anchorAntiDrift,
       subjectBrief,
       recommendation,
+      hasIdentityReference,
     });
 
     logger.info(
@@ -52,6 +60,13 @@ async function generateSingleTierSketch(
       outputFormat: 'jpeg',
       supabaseUserId,
       feature: 'outfit-sketch',
+      // Only attached when a real identity reference exists — this moves
+      // the call onto the Responses-API reference-image path (a different,
+      // more expensive billing shape than plain text-to-image, see
+      // openai-client.ts's own comment) instead of unconditionally for
+      // every generation. A user with no saved headshot sees no cost
+      // change at all.
+      styleRefImageUrls: hasIdentityReference ? [headshotImageUrl!] : undefined,
       logContext: { requestId, tier: recommendation.tier },
     });
 
@@ -99,15 +114,16 @@ export const tierSketchService = {
     outfit: OutfitResponse,
     subject: SubjectRenderingInput,
     supabaseUserId?: string,
+    headshotImageUrl?: string | null,
   ) {
-    const { description: anchorItemDescription, colorMetadata } =
+    const { description: anchorItemDescription, antiDrift, colorMetadata } =
       await resolveAnchorDescriptionForSketch(outfit, supabaseUserId);
 
     // Build once — identical across all tiers so the figure never changes between Business/Smart Casual/Casual.
     const { block: subjectBrief } = buildSubjectRenderingBrief(subject);
 
     logger.info(
-      { requestId: outfit.requestId, anchorItemDescription, colorMetadata, subjectBrief },
+      { requestId: outfit.requestId, anchorItemDescription, antiDrift, colorMetadata, subjectBrief, hasIdentityReference: Boolean(headshotImageUrl) },
       '[sketch] Anchor + subject brief resolved for tier sketches'
     );
 
@@ -120,7 +136,7 @@ export const tierSketchService = {
         if (index > 0) {
           await new Promise((resolve) => setTimeout(resolve, index * STAGGER_MS));
         }
-        return generateSingleTierSketch(outfit.requestId, anchorItemDescription, colorMetadata, subjectBrief, recommendation, supabaseUserId);
+        return generateSingleTierSketch(outfit.requestId, anchorItemDescription, colorMetadata, antiDrift, subjectBrief, recommendation, supabaseUserId, headshotImageUrl);
       })
     );
   },
@@ -130,15 +146,16 @@ export const tierSketchService = {
     tier: OutfitTierSlug,
     subject: SubjectRenderingInput,
     supabaseUserId?: string,
+    headshotImageUrl?: string | null,
   ) {
     const recommendation = outfit.recommendations.find((item) => item.tier === tier);
     if (!recommendation) return;
 
-    const { description: anchorItemDescription, colorMetadata } =
+    const { description: anchorItemDescription, antiDrift, colorMetadata } =
       await resolveAnchorDescriptionForSketch(outfit, supabaseUserId);
 
     const { block: subjectBrief } = buildSubjectRenderingBrief(subject);
 
-    await generateSingleTierSketch(outfit.requestId, anchorItemDescription, colorMetadata, subjectBrief, recommendation, supabaseUserId);
+    await generateSingleTierSketch(outfit.requestId, anchorItemDescription, colorMetadata, antiDrift, subjectBrief, recommendation, supabaseUserId, headshotImageUrl);
   },
 };

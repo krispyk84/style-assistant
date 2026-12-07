@@ -159,12 +159,16 @@ async function generateOutfitSketch(
   outfit: { title: string; items: MappedClosetItem[] },
   subjectBrief: string,
   supabaseUserId: string,
+  headshotImageUrl?: string | null,
 ) {
   try {
+    const hasIdentityReference = Boolean(headshotImageUrl && headshotImageUrl.startsWith('https://'));
+
     const prompt = buildClosetOutfitSketchPrompt({
       outfitTitle: outfit.title,
       items: outfit.items,
       subjectBrief,
+      hasIdentityReference,
     });
 
     const generatedImage = await openAiClient.generateImage({
@@ -175,6 +179,7 @@ async function generateOutfitSketch(
       outputFormat: 'jpeg',
       supabaseUserId,
       feature: 'outfit-sketch',
+      styleRefImageUrls: hasIdentityReference ? [headshotImageUrl!] : undefined,
       logContext: { jobId, outfitTitle: outfit.title },
     });
 
@@ -250,8 +255,10 @@ async function attachSketchJobs(
   // closet sketch-job endpoint. .catch() is a backstop against generateOutfitSketch's
   // own failure-path DB write itself throwing, which would otherwise escape
   // as an unhandled promise rejection.
+  const headshotImageUrl = (profile as { headshotImageUrl?: string | null } | null)?.headshotImageUrl ?? null;
+
   runWithConcurrencyLimit(withJobs, SKETCH_GENERATION_CONCURRENCY, (outfit) =>
-    generateOutfitSketch(outfit.sketchJobId, outfit, subjectBrief, supabaseUserId),
+    generateOutfitSketch(outfit.sketchJobId, outfit, subjectBrief, supabaseUserId, headshotImageUrl),
   ).catch((error) => {
     logger.error({ supabaseUserId, error }, 'Closet outfit sketch batch generation failed');
   });

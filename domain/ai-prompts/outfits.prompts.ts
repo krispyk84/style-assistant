@@ -1,7 +1,7 @@
 import type { GenerateOutfitsRequest, OutfitResponse, OutfitTierSlug, StylistId } from '../contracts/outfits.contracts.js';
 import { buildStylistGenerationPersonaRules } from './stylist-generation-persona.prompts.js';
 import type { TrendFeedbackValue } from '../seasonal/trend-key.js';
-import { buildBaseOutfitRules, buildStylistCommentaryRule } from './base-stylist-rules.js';
+import { buildAnchorFormalityConflictRule, buildBaseOutfitRules, buildSmartCasualFormalityRule, buildStylistCommentaryRule } from './base-stylist-rules.js';
 import { formatProfileContext } from './prompt-context.js';
 import { buildSeasonalTrendGuidance } from '../seasonal/seasonal-trend-guidance.js';
 import type { ClosetOutfitSlotShortlists } from './closet-outfits.prompts.js';
@@ -126,6 +126,8 @@ export function buildGenerateOutfitsInstructions(selectedTiers: OutfitTierSlug[]
     ...(closetOnly ? buildClosetOnlyInstructions() : []),
     ...(stylistId ? buildStylistGenerationPersonaRules(stylistId, gender) : []),
     buildStylistCommentaryRule(),
+    buildSmartCasualFormalityRule(),
+    buildAnchorFormalityConflictRule(),
     'Return only structured JSON matching the provided schema.',
     `Return only the requested tier recommendations in this order: ${selectedTiers.join(', ')}.`,
     'Anchor the recommendations to the provided item or image evidence.',
@@ -387,6 +389,8 @@ export function buildRegenerateTierInstructions(gender?: string | null, closetOn
     ...buildBaseOutfitRules(gender),
     ...(closetOnly ? buildClosetOnlyInstructions() : []),
     buildStylistCommentaryRule(),
+    buildSmartCasualFormalityRule(),
+    buildAnchorFormalityConflictRule(),
     gender === 'woman'
       ? 'You are regenerating one tier of a womenswear styling recommendation.'
       : 'You are regenerating one tier of a menswear styling recommendation.',

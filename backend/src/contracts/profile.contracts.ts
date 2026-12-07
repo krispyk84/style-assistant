@@ -14,6 +14,8 @@ export type ProfileDto = {
   bodyType: string | null;
   weightDistribution: string | null;
   fitTendency: string | null;
+  /** Public HTTPS URL of the user's saved identity-reference photo, when they've set one — see domain/ai-prompts/identity-reference.ts. */
+  headshotImageUrl: string | null;
   notes: string | null;
   onboardingCompleted: boolean;
   createdAt: string;
@@ -37,6 +39,7 @@ export type UpsertProfileRequest = {
   bodyType?: string;
   weightDistribution?: string;
   fitTendency?: string;
+  headshotImageUrl?: string | null;
   notes?: string;
   onboardingCompleted: boolean;
 };
