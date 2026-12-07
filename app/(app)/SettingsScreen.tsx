@@ -8,6 +8,7 @@ import { radius, spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme, type AppearanceMode } from '@/contexts/theme-context';
 import { useClosetExport } from './useClosetExport';
+import { BuildInfoSection } from './BuildInfoSection';
 import { useLogout } from './useLogout';
 import { useSettings } from './useSettings';
 import { useMigrateCloset } from './useMigrateCloset';
@@ -244,6 +245,9 @@ export function SettingsScreen() {
             <AppText tone="subtle" style={{ fontSize: 12 }}>AI usage this month: ${monthlyAiCost.toFixed(2)}</AppText>
           ) : null}
         </View>
+
+        {/* Build Information (Project Swiss, Phase 02) */}
+        <BuildInfoSection />
 
         {/* OpenAI API key (BYOK — local-first migration) */}
         <View style={cardStyle}>

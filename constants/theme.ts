@@ -87,6 +87,13 @@ export const theme = {
   fonts: FONTS,
 } as const;
 
+// Swiss Editorial design-system version (Project Swiss, Phase 02 — Build
+// Information). A hand-bumped identifier for the design system as a whole,
+// shown in Settings → Build Information so a build can be tied to the
+// design-system revision it shipped with. Bump in the same commit that
+// changes the design system (DESIGN.md, tokens, shared primitives).
+export const DESIGN_SYSTEM_VERSION = '1' as const;
+
 export const spacing = {
   xs: 6,
   sm: 10,
