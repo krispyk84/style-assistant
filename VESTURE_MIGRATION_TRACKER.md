@@ -244,6 +244,12 @@ Three jobs fail; Frontend typecheck passes; Render deploy skipped. Diagnosis fro
 
 Uncertain: exact CI per-file failure lists (API quota exhausted; log-download untestable unauthenticated). The 22-file backend set and 16-file frontend set are inferred from faithful local reproduction, not CI logs — confirm from CI logs when quota returns. No failing test was found invalid; do not exclude or weaken any test.
 
+**CI fixes applied (Dec 7, 2026 — branch `project-swiss/phase-01b-security`, commits `6e3ba602` + `68426c96`; nothing pushed):**
+- Frontend tests: pinned `better-sqlite3` to `^12.11.1` in root `package.json` (lockfile updated). Chosen over a CI Node bump because production runs Node 20, so CI must stay on Node 20. Verified locally: full frontend suite 76 files / 450 tests pass under Node 20.19.5. Caveat: no published 12.x prebuilt for Node 20 linux-x64, so CI falls back to a node-gyp source build (~1–2 min per run).
+- Backend typecheck: added an "Install shared domain dependencies" step (`npm ci` in `domain/`, using the existing `domain/package.json` + lockfile) before backend `npm ci` in both `typecheck-backend` and `test-backend` jobs. Verified in an isolated backend-only repro tree: 55 tsc errors incl. 16× TS2307 → 0 errors.
+- Backend tests: NOT repaired (legacy-only, retire/isolate per triage); migration read paths left intact.
+- **CI-green confirmation still requires a push + GitHub Actions run (not done). Known gap: `render.yaml`'s buildCommand runs `npm install` in `backend/` only and will hit the same missing-`zod` errors on Render, because npm does not install a `file:` dep's own dependencies — the domain install must also be added there before any future push to `main`/`dev`. Left untouched: the backend is being decommissioned, so no new Render deploy is planned; flag if a deploy is ever needed again.
+
 ### 10.5 Local-first qualifications (adopted Dec 7, 2026)
 - **Offline vs online contract (to document):** offline — browse wardrobe, saved looks, existing illustrations, edit metadata, week plans, trips. Needs OpenAI — new styling/illustrations. App must degrade gracefully offline.
 - **Credential handling (to verify):** how OpenAI credentials are provisioned/stored on-device; no developer-owned secret embedded in the bundle; check config committed to Git, bundles, diagnostic reports, local preferences, logs, unencrypted exports.
@@ -287,7 +293,7 @@ Use these five states in the tracker — do not mark native-dependent defects ve
 | Phase 01B (local-first security) | Implemented + automated verification (backend tsc clean, backend 388 passed, frontend 450 passed); native verification pending; not deployed |
 | Legacy dependency audit | Complete — core works without Render; Outfit Chat, PDF import, closet export hard-fail; Supabase Auth is a separate hard gate |
 | Legacy endpoint restriction | Recommended: suspend both Render services (reversible, minutes). NOT executed — needs Karim's authorization |
-| CI triage | Diagnosed — backend typecheck = shared-contract fix; backend tests = retire/isolate (except migration read paths); frontend tests = active defect fix (better-sqlite3/Node 20). Fixes not yet applied |
+| CI triage | Diagnosed + fixed locally — backend typecheck = shared-contract fix (domain `npm ci` step, commit `68426c96`); backend tests = retire/isolate (except migration read paths); frontend tests = active defect fixed (better-sqlite3 pinned to 12.11.1, commit `6e3ba602`; 450 tests pass under Node 20). CI-green confirmation requires a push + GitHub Actions run (not done). Known gap: `render.yaml` buildCommand also needs the domain install before any future Render deploy |
 | Screen migration | 69 surfaces: 1 complete, 32 partial, 32 legacy, 3 defective, 1 not verified (unchanged by Phase 01) |
 | Craft Passes | 01/02 partial, 05 complete in code (not verified on device), 03/04/06/07/08/09 not started, 10 palette only |
 | Functional defects | D1 (sketch) + D5 (outfit-chat) fixed on active paths; D2/D3/D4/D6/D7 flagged for retirement (fallback-only); D8–D34 unchanged |
