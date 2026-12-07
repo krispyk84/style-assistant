@@ -263,12 +263,12 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                     </AppText>
                   </View>
                   <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                    <PrimaryButton label="Cancel" onPress={() => editor.setConfirmDelete(false)} variant="secondary" style={{ flex: 1 }} />
+                    <PrimaryButton label="Cancel" onPress={() => editor.setConfirmDelete(false)} variant="secondary" containerStyle={{ flex: 1 }} />
                     <PrimaryButton
                       label="Remove"
                       onPress={() => submit.handleDelete()}
                       variant="danger"
-                      style={{ flex: 1 }}
+                      containerStyle={{ flex: 1 }}
                     />
                   </View>
                 </View>

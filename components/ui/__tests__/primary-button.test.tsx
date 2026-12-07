@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 
 import { lightTheme } from '@/constants/themes';
+import { motion } from '@/constants/theme';
 
 // ── Why this file exists ─────────────────────────────────────────────────────
 //
@@ -50,6 +51,10 @@ function flatStyle(): Record<string, unknown> {
   return Object.assign({}, ...(captured.props.style as object[]).filter(Boolean));
 }
 
+function flatContainerStyle(): Record<string, unknown> {
+  return Object.assign({}, ...((captured.props.containerStyle as object[]) ?? []).filter(Boolean));
+}
+
 afterEach(() => {
   cleanup();
   captured.props = null;
@@ -94,5 +99,29 @@ describe('PrimaryButton — interaction contract', () => {
     expect(captured.orbits).toBe(1);
     expect(captured.props.disabled).toBe(true);
     expect(captured.props.accessibilityState).toEqual({ disabled: true, busy: true });
+  });
+
+  it('containerStyle reaches PressableScale so flex: 1 equalises row buttons', () => {
+    render(<PrimaryButton label="Save" containerStyle={{ flex: 1 }} />);
+    expect(flatContainerStyle().flex).toBe(1);
+    // The layout flex must NOT also land on the inner node, where it
+    // would do nothing for the row.
+    expect(flatStyle().flex).toBeUndefined();
+  });
+
+  it('disabled and loading dim the OUTER node (the inner dim never rendered)', () => {
+    // 02C: the 02A-era dim lived in `style` (the inner animated node),
+    // whose opacity is `undefined` while disabled (PressableScale) --
+    // the dim was swallowed and a disabled button looked enabled. The
+    // dim now lives on containerStyle, after the caller's layout.
+    render(<PrimaryButton label="Save" disabled />);
+    expect(flatContainerStyle().opacity).toBe(motion.press.opacityDisabled);
+    expect(flatStyle().opacity).toBeUndefined();
+    cleanup();
+    render(<PrimaryButton label="Saving" loading />);
+    expect(flatContainerStyle().opacity).toBe(motion.press.opacityDisabled);
+    cleanup();
+    render(<PrimaryButton label="Save" />);
+    expect(flatContainerStyle().opacity).toBeUndefined();
   });
 });

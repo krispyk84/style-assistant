@@ -34,6 +34,17 @@ type PrimaryButtonProps = {
   accessibilityHint?: string;
   testID?: string;
   style?: StyleProp<ViewStyle>;
+  /**
+   * Layout of the button's outer node -- the node that participates in
+   * the parent's layout. `flex: 1` belongs HERE, never in `style`:
+   * `style` lands on the inner animated node, so a flex in `style` does
+   * NOT make row buttons equal width (02C: the same trap that bit
+   * PressableScale in the 02B Home pilot). The disabled/loading dim
+   * lives here too, not in `style`: the inner node's opacity is
+   * `undefined` while disabled (PressableScale), which swallows a dim
+   * placed in `style` -- the 02A-era dim in `style` never rendered.
+   */
+  containerStyle?: StyleProp<ViewStyle>;
 };
 
 const MIN_HEIGHT: Record<PrimaryButtonSize, number> = { regular: 50, compact: 44 };
@@ -51,9 +62,13 @@ export function PrimaryButton({
   accessibilityHint,
   testID,
   style,
+  containerStyle,
 }: PrimaryButtonProps) {
   const { theme } = useTheme();
   const isCompact = size === 'compact';
+  // Loading implies disabled for interaction (02A) -- and for the dim:
+  // the button is not actionable while its work is in flight.
+  const isDisabled = disabled || loading;
 
   const backgroundColor = variant === 'primary' ? theme.colors.text : theme.colors.surface;
   const textColor =
@@ -62,13 +77,21 @@ export function PrimaryButton({
 
   const button = (
     <PressableScale
-      disabled={disabled || loading}
+      disabled={isDisabled}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled: disabled || loading, busy: loading }}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       testID={testID}
+      containerStyle={[
+        containerStyle,
+        // The dim lives on the OUTER node, after the caller's layout:
+        // the inner node's opacity is `undefined` while disabled, so a
+        // dim in `style` is swallowed and never renders (02C). Last
+        // entry wins, so the dim always holds when disabled.
+        isDisabled ? { opacity: motion.press.opacityDisabled } : undefined,
+      ]}
       style={[
         {
           alignItems: 'center',
@@ -80,7 +103,6 @@ export function PrimaryButton({
           gap: isCompact ? spacing.xs : spacing.sm,
           justifyContent: 'center',
           minHeight: MIN_HEIGHT[size],
-          opacity: disabled ? motion.press.opacityDisabled : 1,
           paddingHorizontal: isCompact ? spacing.md : spacing.lg,
         },
         style,

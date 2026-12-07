@@ -155,32 +155,30 @@ export function LookResultCardView({
           already-planned outfit, e.g. Tier Detail from Week, has neither). */}
       {onSave || onAddToWeek ? (
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          {/* Each button sits in its own flex:1 wrapper: PrimaryButton
-              exposes no containerStyle, so the row share lives on the
-              wrapper, never on the button (see PILOT_NOTES.md). */}
+          {/* Equal halves via containerStyle: a flex in PrimaryButton's
+              `style` would land on the inner animated node and NOT
+              equalise the row (02C). */}
           {onSave ? (
-            <View style={{ flex: 1 }}>
-              <PrimaryButton
-                variant="secondary"
-                size="compact"
-                icon="bookmark"
-                label={isSaved ? 'Saved' : isSaving ? 'Saving' : 'Save'}
-                disabled={isSaved || isSaving}
-                loading={isSaving}
-                onPress={onSave}
-              />
-            </View>
+            <PrimaryButton
+              variant="secondary"
+              size="compact"
+              icon="bookmark"
+              label={isSaved ? 'Saved' : isSaving ? 'Saving' : 'Save'}
+              disabled={isSaved || isSaving}
+              loading={isSaving}
+              onPress={onSave}
+              containerStyle={{ flex: 1 }}
+            />
           ) : null}
           {onAddToWeek ? (
-            <View style={{ flex: 1 }}>
-              <PrimaryButton
-                variant="secondary"
-                size="compact"
-                icon="calendar"
-                label="Add to week"
-                onPress={onAddToWeek}
-              />
-            </View>
+            <PrimaryButton
+              variant="secondary"
+              size="compact"
+              icon="calendar"
+              label="Add to week"
+              onPress={onAddToWeek}
+              containerStyle={{ flex: 1 }}
+            />
           ) : null}
         </View>
       ) : null}
@@ -196,15 +194,14 @@ export function LookResultCardView({
       ) : null}
 
       {onUseForTripDay ? (
-        <View style={{ alignSelf: 'flex-start' }}>
-          <PrimaryButton
-            variant="primary"
-            size="compact"
-            icon="swap"
-            label={swapDayTitle ? `Use for ${swapDayTitle}` : 'Use for this day'}
-            onPress={onUseForTripDay}
-          />
-        </View>
+        <PrimaryButton
+          variant="primary"
+          size="compact"
+          icon="swap"
+          label={swapDayTitle ? `Use for ${swapDayTitle}` : 'Use for this day'}
+          onPress={onUseForTripDay}
+          containerStyle={{ alignSelf: 'flex-start' }}
+        />
       ) : null}
 
       {/* The editorial hierarchy (DESIGN.md's "The Anatomy of a Look"):
