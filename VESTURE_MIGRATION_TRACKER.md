@@ -1,0 +1,295 @@
+# VESTURE_MIGRATION_TRACKER.md
+
+**Project Swiss — Phase 00 re-audit**
+**Branch:** `project-swiss/phase-00-reaudit`
+**Audit date:** 2026-12-07
+**Baseline:** `local-first/migration` @ `cfe8fc66` (worktree `/home/hatch/workspace/vesture/style-assistant-swiss`)
+**Method:** Read-only static audit via Claude Code (3 focused print passes: design-system baseline, screen inventory, duplication + defects). No app code modified. No visual/runtime verification — all classifications are from reading code.
+
+---
+
+## 0. THIS RE-AUDIT SUPERSEDES THE EARLIER WRONG-BRANCH AUDIT
+
+An earlier Phase 00 audit ran against the wrong checkout (`~/workspace/vesture/style-assistant`, branch `migration/self-hosted-nas`, a shallow single-branch clone) and reported **49 surfaces, 0 complete, 0 partial, 43 legacy**, and that the Swiss Editorial design system "does not exist." **That was an audit of the old checkout, not this product. Disregard its counts and its headline finding.**
+
+This re-audit ran against the correct authoritative baseline (`local-first/migration`), which DOES contain the Swiss Editorial system: DESIGN.md (874 lines), Switzer fonts in `assets/fonts/switzer/`, Vermilion `#C83B32`/`#D9534A`, Hugeicons, `components/ui/vesture-orbit.tsx`, commit `d97eed42` (garment-grid + editorial-copy). The corrected findings below replace the earlier audit entirely.
+
+---
+
+## 1. HEADLINE — the Swiss Editorial system IS implemented; adoption is thin and shared primitives break their own rules
+
+Verified by grep and source reading:
+
+| Swiss Editorial element | Present? |
+|---|---|
+| Switzer typography | **Yes.** Six `.otf` files in `assets/fonts/switzer/`, embedded via `expo-font` plugin (`app.config.ts:50-60`), PostScript names in `constants/theme.ts:11-18`. Only non-Switzer font is `Courier` at `app/_layout.tsx:172`, explicitly allowed by DESIGN.md. |
+| Swiss Vermilion brand accent | **Yes.** `#C83B32` light / `#D9534A` dark (`theme.ts:63`, `themes.ts:68,93`). Used in wordmark, signature, Orbit, Linear, Week today-date, "Starting piece" caption, splash-shrink overlay — matching the approved list. |
+| Hugeicons iconography | **Partial.** Path data embedded only in `components/outfit-anatomy/GarmentCategoryIllustration.tsx` (19 of 30 categories real Hugeicons/Tabler; rest hand-drawn originals). `AppIcon` is still entirely Streamline. No Hugeicons npm package. |
+| Vesture Orbit loading animation | **Yes.** `components/ui/vesture-orbit.tsx`: 16/24/40pt sizes, 1500ms linear rotation, plain `View`s, honours Reduce Motion, `accessibilityRole="progressbar"`. Imported by 13 files. |
+| Vesture Motion | **Defined, barely used.** Tokens at `theme.ts:133-169`. Only 3 files use them (`pressable-scale`, `zoomable-image`, `immersive-outfit-viewer`). ~60 hardcoded `duration:` literals elsewhere; sheets use `Easing.out(Easing.quad)` vs prescribed cubic; bouncy springs in `SourcePickerSheet`/`SwapOutfitChooserSheet`/`segmented-control`. Reduce Motion honoured in only 5 files + viewer/hint. |
+| Vesture Editorial Realism | **Yes.** `domain/ai-prompts/sketch-style-preamble.ts` (`STYLE_PREAMBLE`, `buildIdentityReferenceInstruction`); backend `backend/src/ai/prompts/*` files are one-line re-export shims, so the two copies cannot drift. |
+| `vesture.` wordmark | **Yes, with one duplicate.** `components/ui/wordmark.tsx:41-55`. Used only by Home + auth welcome; DESIGN.md also claims Settings/About + onboarding (neither imports it). `_layout.tsx:371-378` and `vesture-signature.tsx` re-implement it inline. |
+| DESIGN.md | **Yes.** 874 lines, the single source of truth for the visual language. |
+
+**Design-system baseline (what actually exists):**
+- Colours: 15 tokens in `constants/themes.ts`, each with light/dark values. The light palette is written out twice (`theme.colors` and `lightTheme.colors`) and stays in sync only by convention.
+- Spacing: 6 steps — `xs` 6, `sm` 10, `md` 16, `lg` 20, `xl` 28, `xxl` 36. Radius: `none` 0, `sm` 6, `md` 8, `lg` 16, `pill` 999.
+- Type: `AppText` role table matches DESIGN.md exactly; plus `typography.button` / `typography.navigation`.
+- Not tokenised: icon sizes (17 distinct `<AppIcon size>` values in practice); animation timings in most files.
+- Hardcoded values bypass tokens widely: 113 raw `borderRadius: 999` + ~110 off-scale radius literals vs 98 `radius.*` token uses; old gold `#A56A1F` still in `packing-list.tsx:46` and `travel-date-picker.tsx:84`; backdrop opacities vary instead of `colors.overlay`; 521 raw `fontSize:` literals in 107 files.
+- **Font weight drift (systemic):** `FONTS.sansMedium` points at Semibold, not Medium (`theme.ts:32`), referenced 192× in 73 files; 133 lines in 50 files add `fontWeight: '600'` on top — every legacy "medium" label renders in Semibold.
+- **Dark mode:** tokens exist and default is `'system'`, but 45 files import the static light-only `theme`. Concrete bugs: `ScreenHeader` back chevron invisible in dark mode (`screen-header.tsx:5,21`); white-on-near-white selected pill (`closet-picker-modal.tsx:70,82`, `ClosetScreenView.tsx:204`).
+- Loading: `VestureOrbit` (13 files), `LoadingState` (11), skeletons (3). Still 31–32 raw `ActivityIndicator` uses in 20–22 files. `BrandSplash` rotates messages every 2200ms, contradicting DESIGN.md's no-rotating-messages rule.
+- `components/ui/` has 33 files. Gaps: `PrimaryButton` has no icon/compact/danger variant and no `accessibilityRole="button"`; `BottomSheetModal` has no drag handle, no swipe/tap-outside dismiss, no keyboard avoidance, no safe-area inset, no Reduce Motion, radius 28 instead of `radius.lg` (only 4 consumers); `ScreenHeader` has no subtitle/right-action/progress slot, title is an uppercase eyebrow with `letterSpacing: 2` overriding the 0.8 token, static theme; `EmptyState` is itself a bordered radius-28 card; `ErrorState` has no `onRetry` callback and no `failedDetail` fine print (DESIGN.md requires both).
+- Primitives live outside `components/ui/` (so nobody finds them): `ActionPill`/`OptionalItemRow` in forms, `GeneratedSketchPanel` in generated, `PillPicker` in closet, `Card`/`FieldLabel`/`ChipGrid` in travel-planner primitives, `WeekDateColumn` in cards, `WeekPickerModal` in week, `SourcePickerSheet`/`AnchorChip` in trip-anchors.
+- Stale docs: CLAUDE.md lists files that don't exist (`useClosetAnimations.ts`, `TravelPlannerNewTripForm.tsx`, `tier-detail-helpers.ts`, `check-piece.tsx` + hooks, `OutfitPieceListView.tsx`, `look-tier-detail-card.tsx`, `weather-card.tsx`, `AnimatedLoadingBar.tsx`, `use-home-preview.ts`, `services/compatibility/`); prompt-file locations point at `backend/src/ai/prompts/` but the real source is `domain/ai-prompts/`; DESIGN.md contradicts itself on `floatingBack`, pill buttons, "Explore the styling", wordmark usage, and Reduce Motion claims.
+
+---
+
+## 2. SCREEN INVENTORY — CORRECTED COUNTS
+
+**Total: 69 surfaces. Complete 1 · Partially migrated 32 · Legacy 32 · Functionally defective 3 · Not verified 1.**
+
+- **Complete (1):** Loading states (shared `loading-state.tsx` / Orbit / Linear — zero hits).
+- **Partially migrated (32):** Launch splash, crash screens, Onboarding, Tab bar/splash-to-Home, Home, Weather forecast sheet, Profile menu sheet, Week planner, Week day actions sheet, Create sheet, Style a piece (brief), Starting piece detail sheet, Build from closet config, Generation loading (Style a piece / Ask a stylist), Generation results, Multi-look results, Build from closet loading, Build from closet lookbook, Outfit collection overview, Outfit customization, Outfit variants (closet), Outfit Details (canonical), Tier Detail, Immersive Outfit Viewer, Suggested-piece sheet, Looks library, Closet item detail/edit, Item image viewer, Add to closet, Profile, Confirmation dialogs (partial — native Alert is an approved exception, custom picker is legacy/defective).
+- **Legacy (32):** Auth welcome, Sign in, Sign up, Forgot password, Fashion trend report, Closet selection picker, Ask a stylist (form — DESIGN.md says deliberately left), Closet-match preview sheet, Second opinion, Outfit chat, Full outfit selfie review, Camera capture, Closet gallery, Closet search, Closet sort/category filter, Closet Options panel, Closet pair mode, Share-to-Vesture fit check, Fragrance management, Fragrance recommendation, Wardrobe analysis, Wardrobe recommendations ("Help me pick"), Travel Planner + saved trips, Trip mode, Trip anchors, Trip results, Trip day variants, Packing list, Haircut planner, Settings, Toasts, Empty and error states.
+- **Functionally defective (3):**
+  1. `WeekPickerModal` — effect loop: `getNextSevenDays()` returns a new array on every render (`lib/week-days.ts:30-37`), and that array is an effect dependency (`week-picker-modal.tsx:33,69`), so the effect re-runs on every render and clears the "Replace planned outfit?" confirmation as soon as it opens.
+  2. New trip itinerary cards — update loop: `ItineraryDayCard.tsx:34-40` effect keyed on `onChangeSummary`, parent passes an inline arrow (`TravelPlannerNewTripScreen.tsx:325`), updater always returns a new array via `.map` (`useTravelPlannerForm.ts:63-65`).
+  3. `/wardrobe-score` — unreachable: hidden with `href: null` (`app/(app)/_layout.tsx:300`), nothing navigates to it.
+- **Not verified (1):** Notifications — no user-facing surface; only a permission helper (`lib/notification-permission.ts`).
+
+**One systemic problem keeps almost everything out of Complete:** even the canonical shared components still contain ad-hoc `fontSize` on `AppText`, `fontWeight: '600'` on top of `theme.fonts.sansMedium` (already Switzer-Semibold), and plain `Pressable` where `PressableScale` is required. Fixing these shared components would move many rows from Partial toward Complete.
+
+**Disagreements with `docs/design-migration-tracker.md`:** Home, Week, Create sheet, Style a piece, Profile, Profile menu, Tab bar are marked "Done" but still have legacy residue. Week picker is marked "Kept as-is" but is defective. Wardrobe Score is marked "In progress" but is unreachable. Looks is marked "Not started" but has been partially migrated.
+
+**Routing leftovers:** stale `TripAnchorsScreen` tab registration (`(app)/_layout.tsx:301` — file lives at `app/TripAnchorsScreen.tsx`); test files under `app/**/__tests__` not hidden (may appear as routes/tabs); root-Stack duplicates (non-route files at app root reachable by deep link); `app/packing-list.tsx` holds the 313-line screen while `app/PackingListScreen.tsx` is a 3-line re-export nothing imports; `stylist-outfit.tsx` holds logic in its route file; dead components (`tier-card.tsx`, `prompt-composer.tsx`, `action-card.tsx`, `profile-card.tsx`, 7 `components/closet/*-picker.tsx`); `AutoPanel` is dead (trip mode never offers `'auto'`); `AppScreen`'s `floatingBack` prop has no callers; untyped route casts (`closet.tsx:187`, `lib/share-handoff.ts:405`, `LooksHistoryTab.tsx:69`, `packing-list.tsx:237`); user-visible debug UI (Settings → Debug section, closet-fit-check `ShareDiagnosticsPanel` at `ClosetFitCheckScreen.tsx:146`).
+
+---
+
+## 3. ARCHITECTURAL DUPLICATION MAP
+
+| Area | Canonical going forward |
+|---|---|
+| Outfit Details | `components/cards/LookResultCardView.tsx:82`. Trip days (`trip-day-card.tsx`) and `TripDayVariantsScreen` are separate layouts with no trip adapter (trip data is `TripOutfitDay`, not `LookRecommendation`). `tier-card.tsx` dead. `closet-outfit-detail-modal` / `look-tier-detail-card` no longer exist (only in comments/CLAUDE.md). |
+| Outfit generation | Shared prompt builders in `domain/ai-prompts/*` + on-device orchestration in `lib/*-ai`. Backend pipelines (`outfits`/`closet`/`trips` services) are parallel copies. **Context:** the app runs generation on-device first; each `services/*/index.ts` only falls back to the backend if `require()` of the on-device module throws at load (never happens at runtime). Backend routes are effectively unused by the app but still deployed and directly callable — so the backend security defects still matter. Drift: backend subject brief omits `hairColor` everywhere and `skinTone` for closet/trip sketches; backend accepts only `https://` reference images; on-device path skips style-guide RAG and seasonal trends. |
+| Profile identity | On-device path is canonical: profile save stores `headshotImagePath` (`local-first-profile-service.ts:77`) → `localImageToDataUrl` → `data:` URI sent as `styleRefImageUrls` + `buildIdentityReferenceInstruction`. Backend chain exists (`outfits.service.ts:336,455` → `tier-sketch.service.ts:69`) but can never receive a headshot (D17). |
+| Garment reference resolution | `findBestClosetMatch` (`lib/closet-match.ts:100`) fuzzy; `resolveClosetConstrainedPieces` (`lib/outfit-piece-display.ts:217`) id-constrained; backend `buildClosetIndex` (`closet-index.ts:15`). `toIndexItem` copied 4× (incl. `domain/outfits/closet-only-resolution.ts:42` which drops silhouette/season/brand); `resolveMatch` single copy but its fallback omits match sensitivity; inline ID lookups in 9+ places. |
+| Garment grids | `PiecesGrid` (paired rows) for outfit pieces; `ClosetGridRow` for the closet. Picker modal re-implements the grid; `OutfitItemThumbnailRow` is a wrap row; `ClosetOutfitOverviewGrid` repeats the 48%-width wrap bug (D20). |
+| Image viewers | `ImmersiveOutfitViewer` + `ZoomableImage` — canonical and real. One-off lightboxes remain in `OutfitChatScreen`, `HaircutGuideView`, `fashion-trend-report-modal`. |
+| Loading indicators | `VestureOrbit` (18 uses), `LoadingState` (14), skeletons. Still 32 raw `ActivityIndicator` uses in 20 files. |
+| Buttons | `PrimaryButton` (57 uses) + `ActionPill` (11). But 302 raw `Pressable`s in 102 files vs 18 `PressableScale`s in 11 files; `borderRadius: 999` appears 113× in 54 files. `PrimaryButton` has no icon/compact variant, so inline styles are the path of least resistance. |
+| Selection controls | `SegmentedControl`, `SelectionSheet`, `SelectorGrid`/`SelectorCard`, `OptionalItemRow` (checkbox). Inline copies in Looks, Closet, travel primitives, HelpMePick, fragrance pickers. `SegmentedControl` uses its own spring, not `motion`. |
+| Property rows | `PropertyRow` (`components/ui/property-row.tsx`) via `WardrobePropertyList` — wardrobe screens only. Copies: `LabelRow`, `DetailRow`, `OutfitFrameworkView`, `ProfileRow`, `DimensionRow`, `ClosetReadinessRow`, `ScoreRow`. |
+| Bottom sheets | `BottomSheetModal` is the candidate but has only 4 consumers (no drag/tap-outside/keyboard/safe-area/motion). 30 raw `Modal` uses in 28 files, many hand-copying backdrop + `translateY` + `PanResponder` with hardcoded durations. `SelectionSheet` has the features but doesn't use `BottomSheetModal`. |
+| Navigation headers | `ScreenHeader` (9 users) + `AppScreen backButton`. Inline headers on trip/onboarding/auth/packing/haircut screens. `ScreenHeader` has no right-action slot. 4 trip screens combine a permanent back arrow with `FloatingBackButton` (the combination CLAUDE.md bans, slipped past because it isn't `AppScreen`'s `floatingBack` prop). |
+| Feedback actions | `useToast` (12 call sites) + `useUndoableRemove` canonical. `Alert.alert` only twice. Inline confirms in closet/fragrance sheets. Deletes use 4 patterns (Alert / inline confirm / undo toast / immediate with no undo). Toast provider itself is pre-Swiss. |
+| Display-name formatting | `formatTierLabel`, `buildEditorialOutfitTitle`, `shortenGarmentDisplayName` canonical — but `TIER_LABEL` in `CreateLookRequestFormView` disagrees on case ("Smart casual" vs "Smart Casual"); backend/frontend tier names differ; `pieceLabel` has two meanings; `shortenGarmentDisplayName` flattens brand names ("common projects"); `trip-day-card.tsx:438` still says "Hate it" vs canonical "Not for me". |
+| Outfit customization | Regenerate tier **unreachable** (`useResultsActions.ts:67` returned, never called). Trip regenerate drops the anchor (D10). Closet customize wired via sheet. `/closet/match` and closet-outfit-sync routes have no callers. |
+
+**Why legacy copies keep bypassing improvements:** (1) canonical components lack features (`PrimaryButton` no icon/compact/danger; `BottomSheetModal` no drag/tap-outside/keyboard/safe-area; `ScreenHeader` no right-action slot); (2) big screens import almost nothing from `components/ui/`; (3) primitives live outside `components/ui/`; (4) two parallel orchestration layers (on-device `lib/*-ai` + backend) with no parity enforcement; (5) CLAUDE.md and the tracker are out of date in places.
+
+---
+
+## 4. FUNCTIONAL DEFECTS (verified on this baseline)
+
+| # | Defect | Severity | Verified on this branch |
+|---|---|---|---|
+| D1 | No login check on outfit reads — `GET /outfits/:id` and sketch reads have no `requireAuth`, no user filter; sketch served `public, immutable`; 24 routers mounted without router-level auth | **High** | Yes |
+| D2 | No login check on uploads — `POST /uploads` and `DELETE /uploads/:id` unauthenticated; `UploadedImage` has no owner column | **High** | Yes |
+| D3 | `regenerateTier` has no ownership check — loads by `requestId` only | **High** | Yes |
+| D4 | `regenerateTier` clears the owner — saves via `upsertGeneratedOutfit(undefined, …)` → `supabaseUserId: null`; look disappears from history, anyone can delete it | **High** | Yes |
+| D5 | Another user's profile via client-supplied `profileId` — `findById` with no owner check; headshot can be pulled into prompts | **High** | Yes |
+| D6 | Another user's upload via `imageId` — no owner check | Med | Yes |
+| D7 | Takeover via client-supplied `requestId` on generate — upsert update branch sets caller as owner | Med | Yes |
+| D8 | On-device `closetItemIds`/`framework` not persisted — lost on Tier Detail, reopening from history, refetch; closet-only looks show "Best closet match" captions | **High** | Yes |
+| D9 | Backend read/poll drops fields — `mapToOutfitResponse` never reads `closetOnly`, `stylistId`, `hemisphere`, `region`, `closetItemIds`, `framework`; poll replaces whole response; per-tier generate overwrites `rawResponse` without merging | Med | Yes |
+| D10 | Trip day regenerate drops the anchor (both paths) | Med | Yes |
+| D11 | All reference images dropped silently — if any URL fails the check (backend `https://` only; device `https:`/`data:`), **every** reference is dropped, fallback to text-to-image, nothing logged | Med (backend) / Low (device) | Yes |
+| D12 | Prompt and attachment disagree on identity photo — brief uses `Boolean(url)` while attachment requires `https`; an `http://` headshot strips the face description and sends no photo | Med | Yes |
+| D13 | Skin-tone negatives contradict the identity photo — `buildNegativeInstruction` emits skin-tone "Do not render…" lines even when `hasIdentityReference` is true | Med | Yes |
+| D14 | "Menswear" hard-coded in the shared sketch preamble — every womenswear outfit sketch gets "Editorial menswear illustration" | Med | Yes |
+| D15 | On-device regenerate loses its sketch inputs — subject brief `''`, anti-drift and color lock `null`, wipes that tier's fragrance picks (latent: regenerate has no UI) | Med (latent) | Yes |
+| D16 | Headshot stored as absolute `file://` path; silent generic fallback — `pathFromUri` exists but unused; missing file returns `null` with no log | Med | Yes |
+| D17 | Backend headshot path unreachable — `headshot` is not an allowed upload category, so `UserProfile.headshotImageUrl` can never be filled from the app | Med | Yes |
+| D18 | No runtime fallback to the backend — "fallback" decided only at module load; an on-device AI failure never tries the backend | Med | Yes |
+| D19 | Week refresh overwrites planned outfits — each Week open deletes and re-inserts every planned day from the live outfit; a regenerated tier silently swaps the planned outfit; a remove/move during refresh can come back or duplicate | Med | Yes |
+| D20 | Overview grid never shows two columns — `width: '48%'` tiles + `gap` only fit two per row at ≥~400pt, so iPhones get one tile per row | **High (UI)** | Yes (code; not checked on device) |
+| D21 | Header back chevron invisible in dark mode | **High (UI)** | Yes (code; not checked in dark mode) |
+| D22 | White on white in dark mode | Med | Yes (code) |
+| D23 | "In your closet" shown for fuzzy matches | Med | Yes |
+| D24 | `DELETE /outfits/:id` probably always fails — raw SQL against `saved_outfits`/`week_plan`, which code comments say aren't reachable on this connection | Med | Partly (needs runtime check) |
+| D25 | Text cost ignores the model — text always priced at gpt-4o-mini rates; reference-path image cost booked under orchestrator model; unknown image model falls back to medium pricing; Gemini text calls record no usage | Med | Yes (live prices not checked) |
+| D26 | Inconsistent sketch cache keys — generate vs read `?v=` differ, DB stores no version, all immutable; no key includes identity | Low | Yes |
+| D27 | Regenerate can reset a sibling tier's sketch — rewrites all tier rows from a stale read | Low | Yes (static) |
+| D28 | Closet delete asks twice; History delete has no confirm and no undo | Low | Yes |
+| D29 | Favourites reload can restore a deleted item — every load upserts all favourites with `deletedAt: null` | Low-Med | Yes |
+| D30 | Sketch-job polling has no user filter — `ClosetSketchJob` has no user column | Low | Yes |
+| D31 | Reference-image request has no `tool_choice` — model text reply instead of image-tool call fails with `OPENAI_IMAGE_INVALID` | Low | Yes (frequency not verified) |
+| D32 | Week rows stacking vertically | Unresolved | No defect found statically — row styles are structurally correct (`week-row-styles.ts:26-30`: `flexDirection: 'row'`, fixed-width date column, `flex: 1` content, fixed-width trailing column; no `flexWrap`, no percentage widths, no `gap`). Needs native verification (RN Inspector frames, confirm installed build contains `d004ded7`/`cfe8fc66`, thumbnail sizing, large Dynamic Type). |
+| D33 | Week thumbnail may render empty — `width: '100%'` on inner node inside an `alignItems: 'center'` parent with no fixed width | Low | No (needs native check) |
+| D34 | Dead code — `tier-card.tsx`, `action-card.tsx`, `profile-card.tsx`, `prompt-composer.tsx`, 7 `components/closet/*-picker.tsx`, `/closet/match`, closet-outfit-sync routes | Low | Yes |
+
+### Identity/headshot pipeline — verdict
+**Works on-device for first-time generation** (tier, closet, trip sketches attach the headshot as `styleRefImageUrls` with `buildIdentityReferenceInstruction`). Breaks at: the latent on-device regenerate path (D15), skin-tone negatives contradicting the photo (D13), the "menswear" preamble (D14), fragile `file://` storage with silent generic fallback (D16). **The backend likeness pipeline is complete in code but can never receive a headshot** (D17), and its closet/trip briefs still omit skin and hair. Photo is resized to ≤1600px JPEG 0.82 before storage — the original is never used. When no profile row exists, a generic `'slim neutral fashion figure'` is hard-coded. Outfit-chat and infer-tier are text-only (no identity).
+
+### Security findings — do they hold on THIS baseline?
+**Yes.** D1–D5 (unauthenticated outfit reads, unauthenticated uploads, `regenerateTier` no ownership + clears owner, profile access via client-supplied `profileId`) were all re-verified by reading the code on `local-first/migration`. They are real and High severity. Important context: the app itself runs generation on-device first, so the backend routes are effectively unused by the app — but they are deployed and directly callable by anyone, which is why the defects still matter. Exploitability was NOT traced (how client `requestId`s are generated, whether `/media` filenames are guessable). Per the reconciliation brief, these are P0 security defects to be verified against the deployed backend with controlled test accounts before any design-migration work that depends on the backend.
+
+---
+
+## 5. ORIGINAL CRAFT PASSES — STATUS AT RE-AUDIT
+
+| Pass | Initiative | Status at re-audit |
+|---|---|---|
+| 01 | Immersive Outfit Viewer | **Partial.** Viewer has zoom, swipe between looks, nested SafeAreaProvider, detail sheet, wired from ~10 surfaces. Missing: `OutfitChatScreen` still has its own lightbox. |
+| 02 | The Anatomy of a Look | **Partial.** `PiecesGrid`/`StylistsNote` in `LookResultCardView` and trip days. Missing: closet-built trip days and `TripDayVariantsScreen` still use `OutfitItemThumbnailRow`; trip rationale is plain text. |
+| 03 | Unified Iconography | **Not started.** `AppIcon` is all Streamline; Hugeicons only in `GarmentCategoryIllustration`. |
+| 04 | Contextual Long-Press Actions | **Not started.** No `onLongPress` in `app/` or `components/`; no context-menu library. |
+| 05 | Swiss Editorial Calendar | **Complete in code; not verified on device.** Commits `be073711` + `d004ded7`; three-region row; `WeekDayActionsSheet` wired. No physical-device confirmation of the stacking fix. |
+| 06 | Side-by-Side Outfit Comparison | **Not started.** No comparison screen or component exists. |
+| 07 | Refined Notification System | **Not started.** Pre-Swiss `toast-provider.tsx` only; no notifications screen. |
+| 08 | Adjustable Closet Density | **Not started.** `COLUMN_COUNT = 3` fixed (`closet-grid-utils.ts:3`). |
+| 09 | Swiss Analytics Design | **Not started.** Wardrobe Score screen exists but is unreachable; Wardrobe analysis modal is Legacy. |
+| 10 | Art-Directed Dark Mode | **Partial (palette only).** Dark palette exists; 45 files use static light `theme`; D21/D22 are concrete failures. |
+
+**Bottom line:** the foundations are real (DESIGN.md, Switzer, Vermilion, Orbit, Motion tokens, Editorial Realism, wordmark, canonical Outfit Details, Immersive Viewer, Anatomy of a Look, Wardrobe Capture, Build-from-closet lookbook, Style-a-piece brief, Week planner rebuild), but adoption is incomplete: 32 of 69 surfaces are still Legacy, 32 more are only Partially migrated, and the shared primitives themselves break the rules they define. The remaining work is (a) fixing the shared primitives so they actually enforce the system, (b) migrating the 32 Legacy surfaces, (c) closing the Partial gaps, (d) the 5 High-severity security/functional defects, and (e) Craft Passes 03, 04, 06, 07, 08, 09 (not started) and 10 (palette only).
+
+---
+
+## 6. WHAT COULD NOT BE VERIFIED
+
+- **Visual / runtime state.** No app run, no simulator/device screenshots. All classifications are static (code-reading) only.
+- **Week planner row defect (D32).** Could not be reproduced statically; needs targeted native rendering verification.
+- **TypeScript errors.** `tsc` could not run (`node_modules` not installed; only `node_modules.nosync`).
+- **Generation-pipeline behaviour.** Verified by reading code, not by running a generation; the one focused live-generation validation (personal likeness) has not been performed in this phase.
+- **Exploitability of the auth defects** (D1, D7, D30) — how client `requestId`s are generated, whether `/media` filenames can be guessed.
+- **Live OpenAI pricing** (D25).
+- **Pass definitions.** Passes 03, 04, 06–10 have no written definition in the repo; statuses are a reading of the code against the brief's titles.
+- **Count precision.** Some hard-coded colours are legitimate (shadows, white overlays on photos); some static-`theme` importers may only use spacing/fonts, so dark-mode counts overstate the problem somewhat.
+
+---
+
+## 7. ESTABLISHED DEPLOYMENT MECHANISM (from CLAUDE.md)
+
+- **Backend (production):** `git push origin main` → GitHub Actions runs typecheck → on green, fires `RENDER_DEPLOY_HOOK_URL` → Render builds + deploys `style-assistant-api`. Render auto-deploy is disabled; the GitHub Action is the sole deploy trigger.
+- **Backend (dev):** `git push origin dev` → same, deploys `style-assistant-api-dev` (separate dev Supabase project).
+- **CI:** `.github/workflows/deploy.yml` runs frontend `tsc --noEmit` and backend `prisma generate + tsc --noEmit` on every PR and every push to `main` / `dev`.
+- **iOS (production):** `npm run deploy` → `expo prebuild --clean -p ios` then xcodebuild Release to the connected iPhone, installs as **Vesture** (`com.krispyk84.styleassistant`).
+- **iOS (dev):** `npm run deploy:dev` → installs as **Vesture Dev** (`com.krispyk84.styleassistant.dev`) alongside production.
+- **Note:** `ios/` is gitignored and regenerated by every prebuild. `node_modules` was not installed in the audit environment (only `node_modules.nosync`), so `tsc` could not be run during this audit.
+
+## 8. RECOMMENDED NEXT STEPS (for the orchestrator)
+
+1. **Fix the High-severity security defects first (P0):** unauthenticated outfit reads (D1), unauthenticated uploads (D2), `regenerateTier` ownership + owner-clearing (D3, D4), profile access via `profileId` (D5). Verify against the deployed backend with controlled test accounts before designing the fix; add regression tests for authorized/unauthorized access. Do not deploy an outdated revision merely to correct a security defect.
+2. **Fix the shared primitives so they enforce the system:** `PrimaryButton` (icon/compact/danger variants, `accessibilityRole`), `BottomSheetModal` (drag handle, tap-outside, keyboard, safe-area, motion tokens), `ScreenHeader` (theme-aware, right-action slot, fix the uppercase-eyebrow title), `EmptyState` (drop the bordered card), `ErrorState` (`onRetry` + `failedDetail`), `PressableScale` (honour Reduce Motion), font-weight drift (`sansMedium` → Medium; remove the 133 `fontWeight: '600'` overrides), `BrandSplash` (stop rotating messages).
+3. **Fix the 3 functional defects:** `WeekPickerModal` effect loop, New-trip itinerary update loop, wire up `/wardrobe-score` or explicitly de-scope it. Hide or remove the user-visible debug UI (Settings → Debug, fit-check `ShareDiagnosticsPanel`).
+4. **Fix the likeness-pipeline breaks:** D13 (skin-tone negatives), D14 ("menswear" preamble), D15 (regenerate sketch inputs), D16 (`file://` storage + silent fallback), D17 (backend headshot upload category). Then perform the one focused live-generation validation.
+5. **Migrate the 32 Legacy surfaces** (auth, closet, travel/trip flows, fragrance, haircut, settings, selfie review, second opinion, outfit chat) and close the Partial gaps on the 32 partially-migrated surfaces, starting with the flagship flows.
+6. **Complete the remaining Craft Passes:** 03 (Iconography), 04 (Long-press), 06 (Comparison), 07 (Notifications), 08 (Closet density), 09 (Analytics), 10 (Dark mode).
+7. **Update CLAUDE.md and `docs/design-migration-tracker.md`** to match the actual code (both are out of date and actively misleading in places), and keep the tracker updated in the same change that migrates each screen.
+8. **Native verification for D32/D33** (Week row stacking, thumbnail sizing) before marking Craft Pass 05 verified.
+
+## 9. AUDIT PROVENANCE
+
+- Pass A (design-system baseline): Claude Code print run, 2026-12-07, 249 lines.
+- Pass B (screen inventory): Claude Code print run, 2026-12-07, 170 lines, 69 surfaces.
+- Pass C (duplication + defects): Claude Code print run, 2026-12-07, 354 lines; four parallel read-only sub-audits; highest-severity findings re-read by the run. The Pass C process was killed after ~25 min once its report was complete on disk (it had finished writing but not exited).
+- Raw pass outputs: `~/workspace/vesture/reaudit/out-A-baseline.md`, `out-B-screens.md`, `out-C-dupdef.md`.
+- Existing tracker updated in the same branch: `docs/design-migration-tracker.md` ("Phase 00 re-audit" section appended).
+- No application code was modified. Only the two tracker documents were created/updated. Branch: `project-swiss/phase-00-reaudit`.
+
+---
+
+## 10. PHASE 01 — SECURITY (revised Dec 7, 2026: local-first only)
+
+### 10.0 Architectural decision — local-first is the future; legacy Render is being decommissioned
+Karim cancelled the production security hotfix (Phase 01A) on Dec 7, 2026. The legacy Render-hosted Vesture backend is being decommissioned that night. **Phase 01 is now local-first only.** Do not repair obsolete backend functionality that will no longer be used; flag it for retirement instead. Do not delete cloud data until Karim approves retirement and recovery is verified (see §10.5).
+
+### 10.1 Phase 01A — CANCELLED, work preserved
+The minimal production hotfix from `main` was completed before cancellation and is preserved, NOT deployed:
+- Branch: `project-swiss/phase-01a-security-hotfix`, commit `f0d913e7`, worktree `~/workspace/vesture/style-assistant-hotfix`. Baseline `main` @ `1de6dbf0` (Nov 24).
+- Fixed D1–D7 (backend only, 17 files, +842/−46): requireAuth + ownership on outfit reads/sketch/uploads, regenerateTier ownership + root owner-preservation fix, profile resolved from authenticated user, mime allowlist, owner column on UploadedImage (migration `20261207120000_add_uploaded_image_owner`).
+- Verification: backend `tsc --noEmit` passes; Vitest 42 files, 391 passed, 1 skipped, 0 failed (19 new authorization regression tests). Migration not run against a live DB. No exploitation evidence found (no usable logs available).
+- **Frontend follow-ups recorded (not yet implemented):** sketch images render via bare `<Image source={{uri}}>` and will 401 once auth is enforced — pass `Authorization: Bearer <token>` in the Image source; upload XHR (`services/uploads/api-uploads-service.ts`) sends no auth header and will 401. These matter only if the 01A hotfix is ever deployed; the backend is being retired instead.
+
+### 10.2 Phase 01B — local-first security (branch `project-swiss/phase-01b-security`, commit `eda982a9`)
+**Active-path determination (core finding):** only FOUR backend calls happen at runtime in the local-first app. Everything else is fallback-only (the `api-*` service is used only if `require()` of the local-first module throws at load — effectively never).
+| Active call | Status |
+|---|---|
+| `GET /outfits/:id/sketch/:tier` | Fixed (D1): `requireAuth` + ownership check; cache header `public, immutable` → `private, max-age=3600`. |
+| `POST /outfit-chat` | Fixed (D5): profile resolved via `findByUserId`; client `profileId` ignored. |
+| `POST /trip-itinerary/extract` | Already `requireAuth`; service uses only `supabaseUserId`; no fix needed. |
+| `GET /diagnostics/cloud-backup-status` | Already `requireAuth` + scoped to own `userId`; no fix needed. |
+
+**App companion change (required):** new `lib/api/authenticated-image-source.ts` attaches the session Bearer token only to URLs under the app's own `apiBaseUrl`, applied in `GeneratedSketchPanel`, `RemoteImagePanel`, `ZoomableImage`. Without it, sketches would 401 after the backend fix. Token never sent to `file://` or third-party URLs (covered by tests).
+**Flagged for retirement (NOT repaired):** `GET /outfits/:id`, `POST /outfits/generate` (D5/D6/D7), `POST /outfits/:id/regenerate-tier` (D3), `GET /outfits/history`, `DELETE /outfits/:id`, `POST /outfits/stylist/infer-tier`, `POST/DELETE /uploads` (D2), `GET/POST /profile`, `POST /stylist-brief/transcribe`, all other `api-*` fallback endpoints. D4's root defect (`upsertGeneratedOutfit` nulling `supabaseUserId`) is left in place — its only writers are fallback-only paths. Ownerless-record policy: never deleted, never bulk-reassigned; authenticated use of legacy rows allowed; writes claim rows for the caller.
+**Files:** 7 modified + 4 new (backend `outfits.routes.ts`, `outfits.service.ts`, `outfits.repository.ts`, `outfit-chat.service.ts`, new `lib/ownership.ts`, 8 new auth tests; app `GeneratedSketchPanel.tsx`, `remote-image-panel.tsx`, `zoomable-image.tsx`, new `authenticated-image-source.ts` + test).
+**Verification:** backend `tsc --noEmit` 0 errors; backend Vitest 44 files, 388 passed, 1 skipped (baseline had 12 pre-existing Prisma failures; +8 new tests pass); frontend `tsc` clean; frontend Vitest 76 files, 450 passed. No live Postgres/Supabase/Render check; sketches not verified on a real device.
+
+### 10.3 Legacy dependency audit (Dec 7, 2026 — read-only)
+**Verdict: the local-first app does NOT fully work without Render — core works, three features hard-fail.**
+- Works without Render: all 17 local-first domains (generation, profile, closet, trips, saved trips, uploads, transcription, wardrobe score, usage) provided the BYOK OpenAI key is saved in Settings.
+- Breaks without Render: (1) Outfit Chat, (2) PDF itinerary import, (3) closet ZIP export. Plus Settings-only losses: cloud-backup diagnostic, one-time cloud imports (profile/closet/favourites/week-plan migration buttons).
+- Separate caveat — Supabase Auth is a hard gate for sign-in/new-device setup even though all data is local; retiring Render alone leaves sign-in intact. Supabase Storage is NOT used (zero `storage.from()` calls). OpenAI on-device (BYOK, Keychain) is the AI path; Gemini has a key slot but no client.
+- **Recommended immediate restriction (NOT executed — needs Karim's explicit authorization):** suspend `style-assistant-api` (prod) and `style-assistant-api-dev` in the Render dashboard. Closes every D1–D5 endpoint at once, fully reversible in minutes (Resume), preserves all data (external Postgres untouched), breaks only the three Render-only features. Before suspending: run the three Settings one-time imports if not already done. Do NOT delete the services (irreversible). No proxy exists to block at; CORS tightening and key rotation do not close D1/D2.
+
+### 10.4 CI triage (Dec 7, 2026 — run 47809423849 on `cfe8fc66`)
+Three jobs fail; Frontend typecheck passes; Render deploy skipped. Diagnosis from local reproduction (clean `cfe8fc66` probe) + public run pages; GitHub API quota was exhausted so CI logs were not pulled.
+| Failing job | Cause | Classification |
+|---|---|---|
+| Backend typecheck | `zod` unresolvable from `domain/` under the backend-only job (Phase 1 extract moved zod-importing modules to top-level `domain/`; backend job runs `npm ci` only in `backend/`, so no root `node_modules` exists there). Local probe: 245 errors; adding a `domain/node_modules/zod` symlink drops to 190 (all 16 TS2307 vanish, zero errors in `domain/`). | Shared contract/schema defect → FIX (packaging/CI config only; domain code is correct and actively consumed on-device). |
+| Backend tests | Vitest/oxc `TSCONFIG_ERROR` transforming `domain/` files — oxc walks up to repo-root `tsconfig.json`, which extends `expo/tsconfig.base`, unresolvable in the backend-only job. 22 of 42 test files reach `domain/`. A minimal `domain/tsconfig.json` in the probe makes the transform succeed. | Legacy-only implementation with VERIFIED absence of consumers → retire or isolate (subjects are backend generation/matching/scoring services; the app never calls them). Exception: migration read paths (`GET /closet/items`, profile `loadSession`) are a migration/recovery defect → keep until migration is done, then retire. Do NOT simply delete the tests without that decision. |
+| Frontend tests | `better-sqlite3` 13.2.0 segfaults under CI's Node 20 (declares `engines: node >=22`, ships N-API 10 prebuilt; Node 20 exposes N-API 9). Reproduced: suite passes 75/75 files under Node 24; under Node 20 exactly the 16 better-sqlite3-dependent files crash (Worker exited unexpectedly). Introduced by Phase 2 commit `24901f90` (Dec 5), not the extract work. | Active application defect → FIX (pin `better-sqlite3` to a Node-20-compatible 12.x, or bump CI to Node 22). No app code or test logic change. |
+
+Uncertain: exact CI per-file failure lists (API quota exhausted; log-download untestable unauthenticated). The 22-file backend set and 16-file frontend set are inferred from faithful local reproduction, not CI logs — confirm from CI logs when quota returns. No failing test was found invalid; do not exclude or weaken any test.
+
+### 10.5 Local-first qualifications (adopted Dec 7, 2026)
+- **Offline vs online contract (to document):** offline — browse wardrobe, saved looks, existing illustrations, edit metadata, week plans, trips. Needs OpenAI — new styling/illustrations. App must degrade gracefully offline.
+- **Credential handling (to verify):** how OpenAI credentials are provisioned/stored on-device; no developer-owned secret embedded in the bundle; check config committed to Git, bundles, diagnostic reports, local preferences, logs, unencrypted exports.
+- **Data recovery is first-class:** before any cloud data deletion, establish a verified recoverable backup of wardrobe records, images, headshots, saved looks, schedules, trip data. Do NOT delete legacy cloud data until Karim approves retirement and recovery is verified.
+
+### 10.6 Likeness — wording corrected (Dec 7, 2026)
+Stop describing likeness as "works on-device for first-time generation." The observable behavior is still defective (generic blond model). Acceptance is three-level: (a) reference image attached, (b) identity conditioning effective, (c) recognizable likeness (Karim's acceptance). Do NOT enable a backend headshot upload category (backend being retired). Plan for a single canonical visualization request contract (identity, garment, composition, rendering inputs) across all active generation workflows. D13–D17 remain open (see §4).
+
+---
+
+## 11. DECISION LOG
+
+### 11.1 Advisory consultation — ChatGPT, "App UI Design Resources" (Dec 7, 2026)
+Verdict: direction supported, with execution refinements. Adopted by Karim.
+- **Phase 02 refined — vertical slices, not pure foundations-first:** 02A contracts → 02B five pilot surfaces (Home, Closet gallery, Style a piece, Outfit Details, Week planner) → 02C refine/stabilize → 02D ratcheting enforcement → 02E scale migration. Do not freeze shared component APIs until proven on real consumers.
+- **Enforcement — ratcheting, not count-based.** No mandatory PressableScale everywhere, no universal BottomSheetModal. Canonical patterns by purpose. Baseline → prevent new violations → remove as surfaces migrate → documented exceptions.
+- **CI triage classification:** active app defect → fix; shared contract/schema defect → fix; migration/recovery defect → fix; legacy-only with VERIFIED absence of consumers → retire or isolate; uncertain → investigate before excluding; invalid/outdated test → correct the test with documented justification. Do not simply exclude failing tests and call the repo healthy. (Applied in §10.4.)
+- **Build provenance moves into Phase 02:** Settings → Build Information (app version, frontend Git revision, build date, design-system revision, active generation architecture, data-schema version, backend connectivity status).
+- **Phase 02 additional acceptance criteria:** Dynamic Type, VoiceOver labels for icon-only controls, Reduced Motion, image containment, gesture arbitration, safe areas, keyboard handling, draft preservation, stable list identity, image memory management, theme readiness (semantic colours, not hardcoded light values), localization readiness (no fixed widths assuming short labels). Dark mode itself stays a later Craft Pass.
+- **Likeness / wardrobe / functional fixes:** may proceed independently where they don't touch shared components — do not serialize them behind all of Phase 02.
+
+### 11.2 Completion-state definitions (adopted Dec 7, 2026)
+Use these five states in the tracker — do not mark native-dependent defects verified by static inspection alone:
+**Implemented → Automated verification → Integration verification → Native verification → Product acceptance (Karim's physical iPhone).**
+
+### 11.3 Phase 02 plan (revised Dec 7, 2026)
+- 02A — Contracts: canonical component/service contracts proven on real consumers before freezing APIs.
+- 02B — Five pilot surfaces: Home, Closet gallery, Style a piece, Outfit Details, Week planner.
+- 02C — Refine/stabilize the pilot surfaces and shared primitives.
+- 02D — Ratcheting enforcement (baseline → prevent new violations → remove as surfaces migrate → documented exceptions).
+- 02E — Scale migration to the remaining 64 surfaces.
+
+---
+
+## 12. EXECUTION DASHBOARD
+
+| Item | Status |
+|---|---|
+| Current phase | Phase 01 complete (revised scope); Phase 02 next |
+| Phase 01A (production hotfix) | CANCELLED — work preserved on `project-swiss/phase-01a-security-hotfix` (`f0d913e7`), not deployed |
+| Phase 01B (local-first security) | Implemented + automated verification (backend tsc clean, backend 388 passed, frontend 450 passed); native verification pending; not deployed |
+| Legacy dependency audit | Complete — core works without Render; Outfit Chat, PDF import, closet export hard-fail; Supabase Auth is a separate hard gate |
+| Legacy endpoint restriction | Recommended: suspend both Render services (reversible, minutes). NOT executed — needs Karim's authorization |
+| CI triage | Diagnosed — backend typecheck = shared-contract fix; backend tests = retire/isolate (except migration read paths); frontend tests = active defect fix (better-sqlite3/Node 20). Fixes not yet applied |
+| Screen migration | 69 surfaces: 1 complete, 32 partial, 32 legacy, 3 defective, 1 not verified (unchanged by Phase 01) |
+| Craft Passes | 01/02 partial, 05 complete in code (not verified on device), 03/04/06/07/08/09 not started, 10 palette only |
+| Functional defects | D1 (sketch) + D5 (outfit-chat) fixed on active paths; D2/D3/D4/D6/D7 flagged for retirement (fallback-only); D8–D34 unchanged |
+| Likeness | Still defective in observable behavior; three-level acceptance adopted (§10.6); D13–D17 open |
+| Deployment | Nothing pushed or deployed in Phase 01. Branches: `project-swiss/phase-01a-security-hotfix` (`f0d913e7`), `project-swiss/phase-01b-security` (`eda982a9`) |
