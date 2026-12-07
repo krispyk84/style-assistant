@@ -88,6 +88,21 @@ export function formatGitRevision(revision: string | null | undefined): string {
   return trimmed;
 }
 
+const UTC_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * Display form of a buildDate ISO string: 'Dec 7, 2026, 10:00 UTC'.
+ * Locale-independent (fixed UTC parts) so the row renders identically
+ * everywhere; 'unknown' (or an unparseable value) stays 'Unknown'.
+ */
+export function formatBuildDate(buildDate: string | null | undefined): string {
+  if (!buildDate || buildDate === 'unknown') return 'Unknown';
+  const date = new Date(buildDate);
+  if (Number.isNaN(date.getTime())) return 'Unknown';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${UTC_MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}, ${date.getUTCFullYear()}, ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())} UTC`;
+}
+
 type BuildExtra = {
   buildGitRevision?: unknown;
   buildDate?: unknown;

@@ -6,6 +6,7 @@ import {
   BACKEND_STATUS_LABELS,
   DB_SCHEMA_VERSION,
   buildDiagnosticsText,
+  formatBuildDate,
   formatGitRevision,
   generationArchitectureLabel,
   getBuildInfo,
@@ -92,6 +93,19 @@ describe('getBuildInfo', () => {
     expect(generationArchitectureLabel('local-first')).toBe('On-device (local-first)');
     expect(generationArchitectureLabel('backend')).toBe('Backend fallback');
     expect(generationArchitectureLabel('mock')).toBe('Mock (no backend configured)');
+  });
+});
+
+describe('formatBuildDate', () => {
+  it('formats an ISO build date as UTC', () => {
+    expect(formatBuildDate('2026-12-07T10:00:00.000Z')).toBe('Dec 7, 2026, 10:00 UTC');
+  });
+
+  it('returns Unknown for unknown, empty, or unparseable input', () => {
+    expect(formatBuildDate('unknown')).toBe('Unknown');
+    expect(formatBuildDate('')).toBe('Unknown');
+    expect(formatBuildDate(null)).toBe('Unknown');
+    expect(formatBuildDate('not-a-date')).toBe('Unknown');
   });
 });
 
