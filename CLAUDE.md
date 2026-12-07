@@ -54,6 +54,8 @@
 
 **Week's calendar row is three fixed horizontal regions (date, flexible content, imagery/action) — never a stack, and never debugged by resizing one child in isolation.** See `DESIGN.md`'s "Week — a disciplined editorial calendar" section for the full contract. A real on-device report once showed these rows stacking vertically instead of forming a row per day; static review of the row styles found no single, calculable defect the way the Anatomy-of-a-Look grid bug had, in EITHER day-card variant (AI-recommended or closet-only) — the honest fix was a full rebuild with simple, defensive layout code, not a claimed root cause that was never actually proven. A planned day's destructive "remove" action lives inside a discreet ellipsis menu (`WeekDayActionsSheet`) alongside its other real actions (View outfit, Change outfit, Move to another day, Save to Looks) — never a large bare X icon sitting directly beneath the outfit again. Short editorial titles here reuse `buildEditorialOutfitTitle`, the same utility Outfit Results already uses — never a second title-shortening scheme. Pure date math (`getNextSevenDays`, `formatWeekRange`, etc.) lives in `lib/week-days.ts`, deliberately free of any import on `lib/db/client.ts` (which pulls in `expo-sqlite`, unusable under vitest) so it stays directly unit-testable — add new pure week-date logic there, not back into `lib/week-plan-storage.ts`.
 
+**Wardrobe metadata (Add to Closet's review step, Closet Item Detail's view/edit) renders through one shared system — `WardrobePropertyList` (`components/closet/wardrobe/`), never a bespoke field list per screen.** See `DESIGN.md`'s "Wardrobe capture and detail" section for the full contract. Capture is item-first (capture → review → save), not form-first — the capture state is a plain list of rows (Library/Camera/Link/Enter manually, plus a real "Add a fragrance instead" row), never a cramped multi-pill row sharing one line (that exact shape — three `ActionPill`s forced into one row once a fourth needed to fit — is what produced a real label-wrap bug). Metadata groups into Essentials / Styling details / Personal details via `PropertyRow` (a label/value row, tap-to-open-`SelectionSheet` for enum fields, inline `TextInput` for free text) — never the old horizontally-scrolling pill-picker row, except color family, which stays a deliberate visual exception (restrained circular swatches, not a text row). Which Styling/Personal rows actually show for an item is category-aware via `wardrobe-field-groups.ts`'s `getWardrobeStylingFields`/`wardrobeItemHasPersonalFit`, which reuse the closet-matching engine's own garment-group taxonomy (`lib/closet-match-scoring.ts`'s `extractGarmentGroup`) rather than a second competing classifier — the same precedent `lib/garment-illustration.ts` already set. Both `SaveToClosetModalContainer` and `ClosetItemSheetView` present through RN's core `Modal` with a nested `SafeAreaProvider`/`SafeAreaView` inside it (the same fix already established for the Immersive Outfit Viewer) — `useSafeAreaInsets()` called from a component merely descended from the app's OUTER provider, but mounted inside a `Modal`'s own native window, cannot be trusted to return real insets for that presentation; this was a real, reported bug (content sliding under the Dynamic Island) before the fix, not a hypothetical. The Closet Item Detail hero image is pinch-and-zoomable via `ClosetItemImmersiveViewer`, which reuses `ZoomableImage` — the EXACT SAME gesture engine the Immersive Outfit Viewer already uses — rather than a second hand-rolled pinch/pan implementation.
+
 ## Project
 
 Vesture is an AI-powered personal style assistant. Users build a digital closet, generate outfit recommendations for occasions and weather, plan trip wardrobes day-by-day, receive second opinions from AI stylists, and plan a 7-day outfit calendar. The backend generates recommendations and fashion sketches via OpenAI.
@@ -213,14 +215,18 @@ components/
     (+ action, profile, mock cards)
   closet/
     closet-item-sheet.tsx   → re-exports ClosetItemSheetView
-    ClosetItemSheetView.tsx Full item view/edit modal
+    ClosetItemSheetView.tsx Full item view/edit screen (safe-area-correct Modal, pinch-zoom hero, WardrobePropertyList)
     useClosetItemEditor.ts  15 form fields + AI autofill + getFields()
     useClosetItemSubmit.ts  updateItem, deleteItem HTTP calls
     save-to-closet-modal.tsx → re-exports SaveToClosetModalContainer
-    SaveToClosetModalContainer.tsx Save flow coordinator
-    SaveToClosetForm.tsx    Save form UI
+    SaveToClosetModalContainer.tsx Save flow coordinator (safe-area-correct full-screen Modal, auto-fires AI autofill on upload)
+    SaveToClosetForm.tsx    Item-first capture/review UI (WardrobePropertyList, fragrance routing row)
     useSaveToClosetForm.ts  Form field state
     useSaveToClosetSubmit.ts HTTP submit
+    wardrobe/
+      WardrobePropertyList.tsx Shared Essentials/Styling details/Personal details grouped rows (used by Add to Closet review + Closet Item Detail view/edit)
+      wardrobe-field-groups.ts Category-aware field gating (reuses closet-match-scoring.ts's garment-group taxonomy)
+      ClosetItemImmersiveViewer.tsx Pinch-zoomable single-item viewer (reuses ZoomableImage)
     closet-picker-modal.tsx Item selection picker
     ClosetGrid.tsx          Grid row + item cells (used by ClosetScreenView)
     CategoryFilterModal.tsx Category filter modal sheet
