@@ -91,12 +91,9 @@ export function SegmentedControl<T extends string>({ options, value, onChange, d
               zIndex: 1,
             }}>
             <AppText
+              variant="label"
               numberOfLines={1}
-              style={{
-                color: isActive ? theme.colors.text : theme.colors.subtleText,
-                fontFamily: isActive ? theme.fonts.sansMedium : theme.fonts.sans,
-                fontSize: 14,
-              }}>
+              style={{ color: isActive ? theme.colors.text : theme.colors.subtleText }}>
               {displayLabels?.[option] ?? option.replaceAll('-', ' ')}
             </AppText>
           </Pressable>

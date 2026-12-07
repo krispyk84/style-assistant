@@ -57,7 +57,7 @@ export function SavedTripCard({ trip, onPress, onDelete }: Props) {
             paddingHorizontal: spacing.sm,
             paddingVertical: 3,
           }}>
-            <AppText style={{ color: theme.colors.mutedText, fontSize: 11, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
+            <AppText style={{ color: theme.colors.mutedText, fontSize: 11, fontFamily: theme.fonts.sansMedium }}>
               {trip.travelParty}
             </AppText>
           </View>
@@ -67,7 +67,7 @@ export function SavedTripCard({ trip, onPress, onDelete }: Props) {
             paddingHorizontal: spacing.sm,
             paddingVertical: 3,
           }}>
-            <AppText style={{ color: theme.colors.mutedText, fontSize: 11, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
+            <AppText style={{ color: theme.colors.mutedText, fontSize: 11, fontFamily: theme.fonts.sansMedium }}>
               {trip.dayCount} {trip.dayCount === 1 ? 'day' : 'days'}
             </AppText>
           </View>
@@ -78,7 +78,7 @@ export function SavedTripCard({ trip, onPress, onDelete }: Props) {
               paddingHorizontal: spacing.sm,
               paddingVertical: 3,
             }}>
-              <AppText style={{ color: theme.colors.mutedText, fontSize: 11, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
+              <AppText style={{ color: theme.colors.mutedText, fontSize: 11, fontFamily: theme.fonts.sansMedium }}>
                 {trip.climateLabel}
               </AppText>
             </View>

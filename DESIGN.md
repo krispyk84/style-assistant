@@ -31,7 +31,7 @@ Vesture's typeface is **Switzer** — a contemporary Swiss grotesk from Fontshar
 
 **Internal family names** (verified with `fontTools` against the actual embedded PostScript names — never guess these from a filename): `Switzer-Light`, `Switzer-Regular`, `Switzer-Italic`, `Switzer-Medium`, `Switzer-Semibold`, `Switzer-Bold`. `constants/theme.ts` exports these as `fontFamilies.{light,regular,italic,medium,semibold,bold}` — reference that object directly in new code, never a raw string literal.
 
-**Weight is never synthesized.** Each Switzer weight is a distinct font file; setting `fontWeight` on top of a specific `fontFamily` does not make it bolder (unlike `'System'`, which doesn't exist as a separate file per weight). Pick the family for the weight you want — `fontFamilies.semibold`, not `fontFamilies.regular` + `fontWeight: '600'`. The same rule applies to italics: real `fontFamilies.italic`, never `fontStyle: 'italic'` on an upright family.
+**Weight is never synthesized — and `fontWeight` is not a no-op.** Each Switzer weight is a distinct font file. Pick the family for the weight you want — `fontFamilies.semibold`, not `fontFamilies.regular` + `fontWeight: '600'`. On React Native iOS (verified against RN 0.81.5's `RCTFontUtils.mm`, see `docs/phase-02a-audit.md` §5), a `fontWeight` beside a custom `fontFamily` is **not ignored**: RN loads the named face, switches to its family ("Switzer"), then picks the face in that family *closest to the requested weight*. So `fontFamilies.regular` + `fontWeight: '600'` silently renders **Semibold**, and `Switzer-Medium` + `'600'` renders Semibold too. That is exactly how `FONTS.sansMedium` + `fontWeight: '600'` rendered Semibold at 130 call sites until Phase 02A removed the pairs. Never put a `fontWeight` on a Switzer style. The one sanctioned exception is React Navigation's `Theme.fonts` (`constants/themes.ts`), whose type requires a weight; there each weight matches its own family's face exactly. The same rule applies to italics: use the real `fontFamilies.italic`, never `fontStyle: 'italic'` on an upright family.
 
 ## Grid system
 
@@ -47,18 +47,20 @@ Vesture's grid is built from the spacing scale that already exists in `constants
 
 `components/ui/app-text.tsx`'s `AppText` is the canonical text primitive — the **only** place font size/weight/line-height combinations are defined. Hierarchy is built from **size, weight, and spacing — never from boxes, pills, or background fills.** A role's numbers change in this one table, not at individual call sites; new screens pick the closest existing role rather than inventing a one-off size.
 
-| Role (variant) | Size/Line height | Weight (family) | Tracking | Use |
-|---|---|---|---|---|
-| `editorialDisplay` (alias: `hero`) | 40/44 | Light | −0.4 | Home's outfit title, a screen-level editorial statement — once per screen, max |
-| `pageTitle` (alias: `heroSmall`) | 32/36 | Medium | −0.3 | Secondary screen header (Settings, "Your Week", ...) |
-| `sectionHeading` (aliases: `display`, `title`) | 24/30 | Medium | −0.2 | Card/section heading |
-| `subheading` | 20/26 | Medium | none | Between a section heading and an item title — available, not mandatory |
-| `itemTitle` (alias: `sectionTitle`) | 17/22 | Medium | none | A single item's name — garment, outfit, saved look |
-| `body` | 16/23 | Regular | none | Default reading text |
-| `secondaryBody` | 14/20 | Regular | none | Supporting copy — hints, descriptions, secondary rows |
-| `metadata` (alias: `meta`) | 12/16 | Regular | none | Small factual text — counts, timestamps, fine print |
-| `link` | 15/22, underlined | Medium | none | Inline text link |
-| `eyebrow` | 11, uppercase | Semibold | +0.8 | Category label — **restricted use, see below** |
+| Semantic role | Variant (legacy alias) | Size/Line height | Weight (family) | Tracking | Use |
+|---|---|---|---|---|---|
+| **Display** | `editorialDisplay` (`hero`) | 40/44 | Light | −0.4 | Home's outfit title, a screen-level editorial statement — once per screen, max |
+| **Heading** (screen) | `pageTitle` (`heroSmall`) | 32/36 | Medium | −0.3 | Secondary screen header (Settings, "Your Week", ...) |
+| **Heading** (section) | `sectionHeading` (`display`, `title`) | 24/30 | Medium | −0.2 | Card/section heading |
+| **Heading** (minor) | `subheading` | 20/26 | Medium | none | Between a section heading and an item title — available, not mandatory |
+| **Title** | `itemTitle` (`sectionTitle`) | 17/22 | Medium | none | A single item's name — garment, outfit, saved look |
+| **Body** | `body` | 16/23 | Regular | none | Default reading text |
+| **Supporting** | `secondaryBody` | 14/20 | Regular | none | Supporting copy — hints, descriptions, secondary rows, error messages |
+| **Metadata** | `metadata` (`meta`) | 12/16 | Regular | none | Small factual text — brand, category, tier, dates, counts, fine print |
+| **Label** | `label` | 13/18 | Medium | none | A control's own text — chip/segment/option labels, input field labels, compact text actions in a row or panel |
+| **Numeric** | `numeric` | 22/26 | Medium | none | A number that *is* the content — Week's date numeral, a measurement, a score in a row |
+| — | `link` | 15/22, underlined | Medium | none | Inline text link |
+| — (Metadata, restricted) | `eyebrow` | 11, uppercase | Semibold | +0.8 | Category label — **restricted use, see below** |
 
 Two more roles exist outside `AppText` because they style a raw `Text`/native config, not a component (`constants/theme.ts`'s `typography` export):
 
@@ -67,7 +69,14 @@ Two more roles exist outside `AppText` because they style a raw `Text`/native co
 | `typography.button` | 15/20 | Medium | `PrimaryButton`, `ActionPill` labels |
 | `typography.navigation` | 11/15 | Medium | Tab bar labels |
 
-The legacy variant names (`hero`, `heroSmall`, `display`, `title`, `sectionTitle`, `meta`) still work — they're aliases resolving to the roles above — but new code should use the semantic name. `display` and `title` are the same role: a deliberate merge of two historically-identical variants, not two separate sizes to pick between.
+The legacy variant names (`hero`, `heroSmall`, `display`, `title`, `sectionTitle`, `meta`) still work — they're aliases resolving to the roles above — but new code should use the current variant name. `display` and `title` are the same role: a deliberate merge of two historically-identical variants, not two separate sizes to pick between. **Watch the name collision:** the legacy `display` and `title` aliases are *not* the semantic Display/Title roles — both resolve to `sectionHeading`. Semantic Display is `editorialDisplay`; semantic Title is `itemTitle`.
+
+The **Semantic role** column (Phase 02A) is the vocabulary to reason and review in. It maps onto the existing variants, not a parallel API, and only `label` and `numeric` were genuinely new variants. Notes on those two:
+
+- **`label`** covers the single most common raw size in the app (13pt, ~170 literals at the Phase 02A audit, nearly all control labels). A **selection control keeps one role for both states**: segmented control, chips, option cards and pill pickers all render selected and unselected in `label`, and signal "selected" with fill/border/colour. Each of those controls already has such a cue, so a Regular-vs-Medium weight swap per state is no longer used. Full-size button labels stay on `typography.button` (15/20). Tab labels stay on `typography.navigation`.
+- **`numeric`** needs no `fontVariant: ['tabular-nums']`. Switzer's default figures are already tabular (every digit 576 units wide; the font has no `tnum` feature, checked with fontTools), so dates and measurements align in columns as-is. A headline score that earns the reserved Semibold emphasis (Weight discipline, below) names `fontFamilies.semibold` explicitly. That is a deliberate emphasis, not this role.
+- **Native `TextInput`** text can't be an `AppText`. Take its family/size from the table with `textRoleStyle(variant)` (exported from `app-text.tsx`): usually `body`, or the role of the read-only text it mirrors. Apply only `fontFamily`/`fontSize`, because a `lineHeight` on a single-line iOS `TextInput` shifts the glyphs off centre.
+- **Not yet a role, deliberately:** dense 2–3-column grid captions at 10–11pt (`ClosetGrid`, `GarmentTile`'s provenance line, `closet-picker-modal`). The candidate is a `caption` role at about 11/14, to be decided on the Phase 02B Closet/Outfit Details pilots rather than added speculatively. See `docs/phase-02a-typography-baseline.md` for the full raw-size baseline that Phase 02D ratchets against.
 
 ### Tracking and kerning
 
@@ -80,7 +89,7 @@ The legacy variant names (`hero`, `heroSmall`, `display`, `title`, `sectionTitle
 - **Light is for `editorialDisplay` only** — a large standalone heading, never body text or anything small enough that a thin weight would hurt legibility.
 - **Semibold and Bold are reserved for meaningful emphasis** — a confidence score, a price, a genuinely critical callout. Not a default "make the heading pop" move; `sectionHeading`/`pageTitle` already carry enough weight at Medium.
 - **No more than two weights visible in a single viewport's worth of text** (e.g. Medium for a heading, Regular for the body) — a third weight reads as indecision, not emphasis.
-- **Never synthesize weight or italics.** Switzer's weights are separate font files (`fontFamilies.light/regular/medium/semibold/bold`, plus `fontFamilies.italic`) — setting `fontWeight` or `fontStyle: 'italic'` on top of the wrong family does nothing (or renders inconsistently across platforms). Pick the file for the weight/style you actually want.
+- **Never synthesize weight or italics.** Switzer's weights are separate font files (`fontFamilies.light/regular/medium/semibold/bold`, plus `fontFamilies.italic`). Setting `fontWeight` on top of a family does **not** do nothing: on iOS it re-selects the closest-weight Switzer face, silently overriding the family you named (see [Typeface](#typeface)). `fontStyle: 'italic'` on an upright family is equally unreliable. Pick the file for the weight/style you actually want, and put no `fontWeight` beside it.
 
 ### Uppercase discipline
 
@@ -119,7 +128,7 @@ The single biggest tell that a screen still reads as "generic dashboard" is uppe
 ```
 
 - **Prohibited**: a raw `fontFamily: 'Switzer-...'` string literal outside `constants/theme.ts` — always go through `fontFamilies`/`typography`/an `AppText` variant.
-- **Prohibited**: `fontWeight` or `fontStyle: 'italic'` layered on top of a Switzer family (see "Weight discipline" above) — it's a no-op or worse, not a bolder/italic render.
+- **Prohibited**: `fontWeight` or `fontStyle: 'italic'` layered on top of a Switzer family (see "Weight discipline" above). On iOS, `fontWeight` swaps in a different Switzer face, which is how 130 "Medium" labels rendered Semibold until Phase 02A.
 - **Prohibited**: a new bespoke `fontSize`/`lineHeight` pairing invented at a call site when an existing role is a close enough fit — extend the role table instead if every screen needs something a role doesn't yet cover.
 - **Approved exception**: the root `app/_layout.tsx` `ErrorBoundary` (the outermost crash screen, which can render before providers/fonts are guaranteed ready) and its stack-trace display (`fontFamily: 'Courier'`, deliberately monospace) stay on system fonts — robustness for a screen that exists because something else already went wrong outranks brand consistency there.
 - **Approved exception**: native OS-controlled surfaces (the keyboard, system alerts/action sheets, share sheets) render in the system font regardless — Vesture doesn't and can't restyle them, and shouldn't try to.
@@ -706,7 +715,7 @@ A real on-device report showed the Week screen's rows stacking vertically — da
 ### The row contract
 
 Every day — planned or not — is exactly one row, three fixed regions, left to right:
-- **Date** (`WeekDateColumn`, `components/cards/week-row-primitives.tsx`) — a fixed 48pt-wide column: a two-digit date numeral (Switzer Medium, 22pt) over an abbreviated weekday (12pt, muted). Today's numeral alone carries Swiss Vermilion — Week's one approved functional accent application, never the whole row or its background.
+- **Date** (`WeekDateColumn`, `components/cards/week-row-primitives.tsx`) — a fixed 48pt-wide column: a two-digit date numeral (the `numeric` role, Switzer Medium 22/26) over an abbreviated weekday (`metadata`, muted). Until Phase 02A this numeral actually rendered Semibold through the `sansMedium` defect. Today's numeral alone carries Swiss Vermilion — Week's one approved functional accent application, never the whole row or its background.
 - **Content** (flexible, `flex: 1`) — an unplanned day shows "Unplanned" plus a compact weather badge when a forecast exists; a planned day shows a short editorial title (`lib/outfit-utils.ts`'s `buildEditorialOutfitTitle`, the exact same deterministic utility already used by Outfit Results — never a second title-shortening scheme) over its tier label and weather. The date/weekday are never repeated here.
 - **Imagery/action** (fixed-width) — unplanned gets a plain `add` icon aligned right; planned gets a 56pt-wide `contentFit="contain"` thumbnail (reusing the existing cached sketch, `GeneratedSketchPanel`'s `compact` mode — no regeneration, ever) plus a small `more-horizontal` ellipsis button.
 

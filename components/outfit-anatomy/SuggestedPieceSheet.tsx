@@ -83,7 +83,7 @@ export function SuggestedPieceSheet({ piece, onClose }: Props) {
 
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
             <AppIcon color={theme.colors.subtleText} name="sparkles" size={14} />
-            <AppText tone="muted" style={{ fontSize: 13 }}>
+            <AppText variant="secondaryBody" tone="muted">
               Suggested piece — not currently in your closet.
             </AppText>
           </View>

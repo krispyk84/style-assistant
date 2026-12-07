@@ -201,7 +201,7 @@ export function AppScreen({
             paddingBottom: spacing.xs,
           }}>
           <AppIcon color={theme.colors.text} name="chevron-left" size={18} />
-          <AppText style={{ fontSize: 15 }}>Back</AppText>
+          <AppText variant="secondaryBody">Back</AppText>
         </Pressable>
       ) : null}
       {scrollable ? (
@@ -267,7 +267,7 @@ export function AppScreen({
             shadowRadius: 8,
           }}>
           <AppIcon color={theme.colors.text} name="arrow-left" size={16} />
-          <AppText style={{ fontSize: 14 }}>Back</AppText>
+          <AppText variant="secondaryBody">Back</AppText>
         </Pressable>
       ) : null}
     </SafeAreaView>

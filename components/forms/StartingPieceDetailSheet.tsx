@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { AppText } from '@/components/ui/app-text';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
 import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
@@ -14,6 +14,10 @@ import { ActionPill } from './look-form-primitives';
 // One sheet, two entry paths: tapping an existing grid tile (edit), or the
 // "Describe" entry point (a blank draft that's discarded on close if it's
 // never given a description or photo — see useStartingPieces.closeSheet).
+
+// Typed text takes the `body` role's family/size (no lineHeight on a
+// TextInput -- see components/ui/text-input.tsx).
+const INPUT_TEXT = textRoleStyle('body');
 
 type Props = {
   item: LookAnchorItem | null;
@@ -97,8 +101,8 @@ export function StartingPieceDetailSheet({
             backgroundColor: theme.colors.subtleSurface,
             borderRadius: radius.sm,
             color: theme.colors.text,
-            fontFamily: theme.fonts.sans,
-            fontSize: 16,
+            fontFamily: INPUT_TEXT.fontFamily,
+            fontSize: INPUT_TEXT.fontSize,
             minHeight: 48,
             paddingHorizontal: spacing.md,
             paddingVertical: spacing.sm,
@@ -115,7 +119,7 @@ export function StartingPieceDetailSheet({
               name={saveToCloset ? 'check-circle' : 'circle'}
               size={20}
             />
-            <AppText tone="muted" style={{ flex: 1, fontSize: 14 }}>Save this piece to my closet</AppText>
+            <AppText variant="secondaryBody" tone="muted" style={{ flex: 1 }}>Save this piece to my closet</AppText>
           </Pressable>
         ) : null}
 

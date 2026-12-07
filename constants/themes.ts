@@ -112,10 +112,16 @@ export function buildNavTheme(appTheme: AppTheme): Theme {
       border: appTheme.colors.border,
       notification: appTheme.colors.accent,
     },
+    // React Navigation's `Theme.fonts` type requires a `fontWeight` on each
+    // entry -- the one sanctioned place a weight sits beside a Switzer family.
+    // Each weight matches its family's own face exactly, so RN's
+    // closest-weight-in-family lookup resolves to that same file (no
+    // synthesis, no face swap). `bold` names Semibold explicitly rather than
+    // borrowing `FONTS.sansMedium` (now Medium).
     fonts: {
       regular: { fontFamily: FONTS.sans, fontWeight: '400' },
       medium: { fontFamily: fontFamilies.medium, fontWeight: '500' },
-      bold: { fontFamily: FONTS.sansMedium, fontWeight: '600' },
+      bold: { fontFamily: fontFamilies.semibold, fontWeight: '600' },
       heavy: { fontFamily: fontFamilies.bold, fontWeight: '700' },
     },
   };

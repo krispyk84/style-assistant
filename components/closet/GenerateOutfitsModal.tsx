@@ -139,7 +139,7 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
                     <Text
                       accessibilityRole="link"
                       onPress={handleBuildAroundPiece}
-                      style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontWeight: '600', textDecorationLine: 'underline' }}>
+                      style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, textDecorationLine: 'underline' }}>
                       Start with a specific piece
                     </Text>{' '}
                     instead.

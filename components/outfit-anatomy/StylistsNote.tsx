@@ -66,14 +66,14 @@ export function StylistsNote({ whyItWorks, stylingDirection, fitNotes, stylistNa
 
       {hasMore ? (
         <Pressable accessibilityRole="button" onPress={() => setExpanded((v) => !v)} hitSlop={8}>
-          <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontSize: 13, fontWeight: '600' }}>
+          <AppText variant="label" style={{ color: theme.colors.accent }}>
             {expanded ? 'Show less' : 'Read more'}
           </AppText>
         </Pressable>
       ) : null}
 
       {stylistName ? (
-        <AppText tone="subtle" style={{ fontSize: 12 }}>
+        <AppText variant="metadata" tone="subtle">
           — {stylistName}
         </AppText>
       ) : null}

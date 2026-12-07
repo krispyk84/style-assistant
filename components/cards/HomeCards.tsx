@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
-import { spacing } from '@/constants/theme';
+import { spacing, typography } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 // ── Home's hero content ──────────────────────────────────────────────────────
@@ -36,7 +36,7 @@ export function HomePlaceholderHeroContent({ onPress, accentColor, inverseColor 
         </AppText>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <AppText style={{ color: 'rgba(255,255,255,0.72)', fontSize: 14, lineHeight: 20, maxWidth: '65%' }}>
+        <AppText variant="secondaryBody" style={{ color: 'rgba(255,255,255,0.72)', maxWidth: '65%' }}>
           Save a few favorite looks and I&apos;ll surface the best match for your day automatically.
         </AppText>
         <View
@@ -93,18 +93,18 @@ export function HomeOutfitHeroContent({
         disabled={!weatherLabel || !onWeatherPress}
         onPress={onWeatherPress}
         style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start' }}>
-        <AppText style={{ color: 'rgba(255,255,255,0.72)', fontSize: 13 }}>{dateLabel}</AppText>
+        <AppText variant="metadata" style={{ color: 'rgba(255,255,255,0.72)' }}>{dateLabel}</AppText>
         {weatherLabel ? (
           <>
             <View style={{ width: 3, height: 3, borderRadius: 1.5, backgroundColor: 'rgba(255,255,255,0.5)' }} />
-            <AppText style={{ color: 'rgba(255,255,255,0.72)', fontSize: 13 }}>{weatherLabel}</AppText>
+            <AppText variant="metadata" style={{ color: 'rgba(255,255,255,0.72)' }}>{weatherLabel}</AppText>
           </>
         ) : null}
       </Pressable>
       <AppText variant="hero" numberOfLines={2} style={{ color: theme.colors.inverseText }}>
         {title}
       </AppText>
-      <AppText numberOfLines={2} style={{ color: 'rgba(255,255,255,0.82)', fontSize: 14, lineHeight: 19 }}>
+      <AppText variant="secondaryBody" numberOfLines={2} style={{ color: 'rgba(255,255,255,0.82)' }}>
         {subtitle}
       </AppText>
     </View>
@@ -123,14 +123,14 @@ export function HomeOutfitHeroContent({
         <PressableScale
           onPress={onWearThis}
           style={{ flex: 1, height: 48, borderRadius: 999, backgroundColor: theme.colors.inverseText, alignItems: 'center', justifyContent: 'center' }}>
-          <AppText style={{ color: theme.colors.text, fontSize: 15, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
+          <AppText style={[typography.button, { color: theme.colors.text }]}>
             Wear this
           </AppText>
         </PressableScale>
         <PressableScale
           onPress={onSecondaryAction}
           style={{ flex: 1, height: 48, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)', alignItems: 'center', justifyContent: 'center' }}>
-          <AppText numberOfLines={1} style={{ color: theme.colors.inverseText, fontSize: 14, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
+          <AppText numberOfLines={1} style={[typography.button, { color: theme.colors.inverseText }]}>
             {secondaryActionLabel}
           </AppText>
         </PressableScale>

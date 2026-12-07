@@ -10,6 +10,22 @@ import { useTheme } from '@/contexts/theme-context';
 // call site. Values are Switzer-specific starting points from the design
 // brief, refined against Switzer's real metrics on-device; a role's
 // numbers change here, in one place, not at 100 call sites.
+//
+// Semantic role vocabulary (Phase 02A) -> the variant that implements it.
+// These are documentation names, not extra variants -- most already existed
+// under a repo-specific name, and only `label` and `numeric` are new:
+//   Display    -> editorialDisplay
+//   Heading    -> pageTitle (screen) / sectionHeading (section) / subheading
+//   Title      -> itemTitle (an outfit/garment/look name)
+//   Body       -> body
+//   Supporting -> secondaryBody
+//   Metadata   -> metadata (brand/category/dates/attributes; eyebrow for a
+//                 restricted uppercase category tag)
+//   Label      -> label (inputs/controls); typography.button for buttons,
+//                 typography.navigation for tab labels
+//   Numeric    -> numeric (calendar dates, measurements, scores in a row)
+// NB: the legacy aliases `display` and `title` do NOT mean Display/Title --
+// both resolve to sectionHeading (see legacyAliases below).
 type TextVariant =
   | 'editorialDisplay'
   | 'pageTitle'
@@ -20,8 +36,10 @@ type TextVariant =
   | 'secondaryBody'
   | 'metadata'
   | 'link'
+  | 'label'
+  | 'numeric'
   | 'eyebrow'
-  // Legacy aliases, kept so the ~90 existing call sites across the app
+  // Legacy aliases, kept so the existing call sites across the app
   // keep compiling and rendering correctly without a mechanical rename --
   // new code should prefer the semantic names above.
   | 'hero'
@@ -50,7 +68,7 @@ type AppTextProps = PropsWithChildren<{
 // buttons, or navigation labels.
 const roleStyles: Record<
   | 'editorialDisplay' | 'pageTitle' | 'sectionHeading' | 'subheading' | 'itemTitle'
-  | 'body' | 'secondaryBody' | 'metadata' | 'link' | 'eyebrow',
+  | 'body' | 'secondaryBody' | 'metadata' | 'link' | 'label' | 'numeric' | 'eyebrow',
   TextStyle
 > = {
   // Home's outfit title, a screen-level editorial statement. Light weight
@@ -117,6 +135,29 @@ const roleStyles: Record<
     lineHeight: 22,
     textDecorationLine: 'underline',
   },
+  // A control's own text -- a chip/segment/option label, an input's field
+  // label, a compact text action inside a row or panel. 13pt is the single
+  // most common raw size in the app (~170 literals, nearly all control
+  // labels), which is why it earns a role rather than being forced to 12 or
+  // 14. Selection controls keep this one role for both states and signal
+  // "selected" with fill/border/colour, not a weight swap. Full-size button
+  // labels use `typography.button` (15/20) instead.
+  label: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  // A number that is the content itself -- a calendar date numeral, a
+  // measurement, a score in a row. Switzer's default figures are already
+  // tabular (every digit is 576 units wide; the font has no `tnum`
+  // feature), so columns of these align without a fontVariant. A headline
+  // score that needs DESIGN.md's reserved Semibold emphasis names
+  // `fontFamilies.semibold` explicitly -- it is not this role.
+  numeric: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 22,
+    lineHeight: 26,
+  },
   // The one deliberate uppercase exception (DESIGN.md's "Uppercase
   // discipline") -- a genuine category/taxonomy tag directly beside its
   // subject, never a standalone section header.
@@ -142,6 +183,16 @@ const legacyAliases: Record<'hero' | 'heroSmall' | 'display' | 'title' | 'sectio
 function resolveRole(variant: TextVariant): keyof typeof roleStyles {
   return variant in legacyAliases ? legacyAliases[variant as keyof typeof legacyAliases] : (variant as keyof typeof roleStyles);
 }
+
+// For a text surface that can't be an AppText -- a native `TextInput`'s own
+// typed text -- so it still takes its numbers from this one table instead
+// of restating fontFamily/fontSize/lineHeight locally. Colour is the
+// caller's (no tone is applied).
+export function textRoleStyle(variant: TextVariant): TextStyle {
+  return roleStyles[resolveRole(variant)];
+}
+
+export type { TextVariant };
 
 export function AppText({ children, variant = 'body', tone = 'default', style, numberOfLines }: AppTextProps) {
   const { theme: t } = useTheme();

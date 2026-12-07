@@ -2,13 +2,17 @@ import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { AppText } from '@/components/ui/app-text';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
 import { SelectionSheet, type SelectionSheetOption } from '@/components/ui/selection-sheet';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { WeatherSeason } from '@/types/weather';
 import { OptionalItemRow } from './look-form-primitives';
 import type { useCreateLookRequestForm } from './useCreateLookRequestForm';
+
+// Typed text takes the `body` role's family/size (no lineHeight on a
+// TextInput -- see components/ui/text-input.tsx).
+const INPUT_TEXT = textRoleStyle('body');
 
 const VIBE_SUGGESTIONS = ['Old Money', 'Resort', 'Minimalist', 'European Summer', 'Streetwear', 'Coastal'];
 
@@ -65,7 +69,7 @@ export function PreferencesSection({ lookForm }: { lookForm: ReturnType<typeof u
         <View style={{ flex: 1, gap: 2, paddingRight: spacing.md }}>
           <AppText variant="sectionHeading">Preferences.</AppText>
           {!isPreferencesExpanded && summaryParts.length ? (
-            <AppText numberOfLines={1} tone="muted" style={{ fontSize: 13 }}>{summaryParts.join(' · ')}</AppText>
+            <AppText variant="metadata" numberOfLines={1} tone="muted">{summaryParts.join(' · ')}</AppText>
           ) : null}
         </View>
         <AppIcon color={theme.colors.text} name={isPreferencesExpanded ? 'chevron-up' : 'chevron-down'} size={18} />
@@ -103,7 +107,7 @@ export function PreferencesSection({ lookForm }: { lookForm: ReturnType<typeof u
                       paddingHorizontal: spacing.sm,
                       paddingVertical: 6,
                     }}>
-                    <AppText style={{ color: isSelected ? theme.colors.inverseText : theme.colors.text, fontSize: 13 }}>
+                    <AppText variant="label" style={{ color: isSelected ? theme.colors.inverseText : theme.colors.text }}>
                       {keyword}
                     </AppText>
                   </Pressable>
@@ -120,8 +124,8 @@ export function PreferencesSection({ lookForm }: { lookForm: ReturnType<typeof u
                 backgroundColor: theme.colors.subtleSurface,
                 borderRadius: radius.sm,
                 color: theme.colors.text,
-                fontFamily: theme.fonts.sans,
-                fontSize: 15,
+                fontFamily: INPUT_TEXT.fontFamily,
+                fontSize: INPUT_TEXT.fontSize,
                 minHeight: 44,
                 paddingHorizontal: spacing.md,
                 paddingVertical: spacing.sm,
@@ -151,8 +155,8 @@ export function PreferencesSection({ lookForm }: { lookForm: ReturnType<typeof u
                 backgroundColor: theme.colors.subtleSurface,
                 borderRadius: radius.sm,
                 color: theme.colors.text,
-                fontFamily: theme.fonts.sans,
-                fontSize: 15,
+                fontFamily: INPUT_TEXT.fontFamily,
+                fontSize: INPUT_TEXT.fontSize,
                 minHeight: 72,
                 paddingHorizontal: spacing.md,
                 paddingTop: spacing.sm,

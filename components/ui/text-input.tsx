@@ -2,9 +2,14 @@ import { useState } from 'react';
 import { Pressable, TextInput as RNTextInput, View, type TextInputProps as RNTextInputProps } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { AppText } from '@/components/ui/app-text';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+
+// Typed text takes the `body` role's family/size. lineHeight is deliberately
+// not applied -- on iOS a lineHeight on a single-line TextInput shifts the
+// glyphs off the vertical centre.
+const INPUT_TEXT = textRoleStyle('body');
 
 type TextInputProps = {
   label?: string;
@@ -24,7 +29,7 @@ export function TextInput({ label, error, secureTextEntry = false, ...rest }: Te
   return (
     <View style={{ gap: spacing.xs }}>
       {label ? (
-        <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>
+        <AppText variant="label" tone="muted">
           {label}
         </AppText>
       ) : null}
@@ -48,8 +53,8 @@ export function TextInput({ label, error, secureTextEntry = false, ...rest }: Te
           style={{
             color: theme.colors.text,
             flex: 1,
-            fontFamily: theme.fonts.sans,
-            fontSize: 16,
+            fontFamily: INPUT_TEXT.fontFamily,
+            fontSize: INPUT_TEXT.fontSize,
             paddingVertical: 2,
           }}
           onBlur={(e) => {
@@ -72,7 +77,7 @@ export function TextInput({ label, error, secureTextEntry = false, ...rest }: Te
         ) : null}
       </View>
       {error ? (
-        <AppText style={{ color: theme.colors.danger, fontSize: 13 }}>{error}</AppText>
+        <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>{error}</AppText>
       ) : null}
     </View>
   );

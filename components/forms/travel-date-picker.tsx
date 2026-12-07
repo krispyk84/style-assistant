@@ -289,7 +289,7 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
           <AppText
             style={{
               color: theme.colors.text,
-              fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+              fontFamily: theme.fonts.sansMedium,
               fontSize: 17,
               marginBottom: spacing.sm,
               textAlign: 'center',
@@ -305,7 +305,7 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
             <AppText
               style={{
                 flex: 1,
-                fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+                fontFamily: theme.fonts.sansMedium,
                 fontSize: 15,
                 textAlign: 'center',
               }}>
@@ -323,7 +323,7 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
                 <AppText
                   style={{
                     color: theme.colors.subtleText,
-                    fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+                    fontFamily: theme.fonts.sansMedium,
                     fontSize: 11,
                     letterSpacing: 0.4,
                   }}>

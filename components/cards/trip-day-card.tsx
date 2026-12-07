@@ -232,7 +232,7 @@ export function TripDayCard({
         {/* Day header */}
         <View style={{ gap: spacing.xs }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
+            <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
               {dayLabel}
             </AppText>
             <View
@@ -242,7 +242,7 @@ export function TripDayCard({
                 paddingHorizontal: spacing.sm,
                 paddingVertical: 3,
               }}>
-              <AppText style={{ color: theme.colors.mutedText, fontSize: 11, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
+              <AppText style={{ color: theme.colors.mutedText, fontSize: 11, fontFamily: theme.fonts.sansMedium }}>
                 {DAY_TYPE_LABELS[day.dayType] ?? day.dayType}
               </AppText>
             </View>
@@ -324,7 +324,7 @@ export function TripDayCard({
                   />
                   <AppText style={{
                     color: hasHat ? theme.colors.inverseText : theme.colors.subtleText,
-                    fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+                    fontFamily: theme.fonts.sansMedium,
                     fontSize: 12,
                   }}>
                     {hasHat ? 'Hat added' : 'Add hat'}
@@ -350,7 +350,7 @@ export function TripDayCard({
                   />
                   <AppText style={{
                     color: hasBag ? theme.colors.inverseText : theme.colors.subtleText,
-                    fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+                    fontFamily: theme.fonts.sansMedium,
                     fontSize: 12,
                   }}>
                     {hasBag ? 'Bag added' : 'Add bag'}
@@ -406,7 +406,7 @@ export function TripDayCard({
             />
             <AppText style={{
               color: isLoved ? theme.colors.inverseText : theme.colors.subtleText,
-              fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+              fontFamily: theme.fonts.sansMedium,
               fontSize: 12,
             }}>
               Love it
@@ -432,7 +432,7 @@ export function TripDayCard({
             />
             <AppText style={{
               color: isHated ? theme.colors.inverseText : theme.colors.subtleText,
-              fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+              fontFamily: theme.fonts.sansMedium,
               fontSize: 12,
             }}>
               Hate it
@@ -446,7 +446,7 @@ export function TripDayCard({
               onPress={onGenerateSketch}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <AppIcon name="sparkles" color={theme.colors.accent} size={11} />
-              <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 11, letterSpacing: 0.4 }}>
+              <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontSize: 11, letterSpacing: 0.4 }}>
                 Redo sketch
               </AppText>
             </Pressable>

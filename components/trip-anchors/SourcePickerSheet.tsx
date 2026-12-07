@@ -61,13 +61,7 @@ export function SourcePickerSheet({
               padding: spacing.lg,
               gap: spacing.sm,
             }}>
-              <AppText style={{
-                color: theme.colors.text,
-                fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-                fontSize: 17,
-                textAlign: 'center',
-                marginBottom: spacing.xs,
-              }}>
+              <AppText variant="itemTitle" style={{ textAlign: 'center', marginBottom: spacing.xs }}>
                 Add anchor piece
               </AppText>
 
@@ -88,11 +82,7 @@ export function SourcePickerSheet({
                     opacity: opt.disabled ? 0.5 : 1,
                   }}>
                   <AppIcon name={opt.icon} color={opt.disabled ? theme.colors.subtleText : theme.colors.text} size={18} />
-                  <AppText style={{
-                    fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-                    fontSize: 14,
-                    color: opt.disabled ? theme.colors.subtleText : theme.colors.text,
-                  }}>
+                  <AppText variant="label" style={{ color: opt.disabled ? theme.colors.subtleText : theme.colors.text }}>
                     {opt.label}
                   </AppText>
                 </Pressable>
@@ -105,7 +95,7 @@ export function SourcePickerSheet({
                   paddingVertical: spacing.md,
                   marginTop: spacing.xs,
                 }}>
-                <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
+                <AppText variant="label" tone="muted">
                   Cancel
                 </AppText>
               </Pressable>

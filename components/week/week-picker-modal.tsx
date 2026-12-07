@@ -185,7 +185,7 @@ export function WeekPickerModal({ visible, onClose, onSelectDay }: WeekPickerMod
                       {forecast ? (
                         <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
                           <AppIcon color={theme.colors.subtleText} name={weatherIcon(forecast.weatherCode)} size={14} />
-                          <AppText tone="muted" style={{ fontSize: 12 }}>
+                          <AppText variant="metadata" tone="muted">
                             {formatTemperatureRange(forecast.highTempC, forecast.lowTempC, profile.temperatureUnit)}
                           </AppText>
                         </View>

@@ -1,10 +1,15 @@
 import { TextInput, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { AppText } from '@/components/ui/app-text';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+
+// The editable value matches the read-only value's `secondaryBody` role
+// (family/size only -- no lineHeight on a single-line TextInput, see
+// text-input.tsx).
+const VALUE_TEXT = textRoleStyle('secondaryBody');
 
 // ── A single label/value wardrobe property row ──────────────────────────────
 //
@@ -56,7 +61,7 @@ export function PropertyRow({
         minHeight: 48,
         paddingVertical: spacing.sm,
       }}>
-      <AppText tone="muted" style={{ fontSize: 14 }}>{label}</AppText>
+      <AppText variant="secondaryBody" tone="muted">{label}</AppText>
 
       {onChangeText ? (
         <TextInput
@@ -71,8 +76,8 @@ export function PropertyRow({
           style={{
             color: theme.colors.text,
             flex: 1,
-            fontFamily: theme.fonts.sans,
-            fontSize: 15,
+            fontFamily: VALUE_TEXT.fontFamily,
+            fontSize: VALUE_TEXT.fontSize,
             marginLeft: spacing.md,
             paddingVertical: 0,
             textAlign: 'right',
@@ -81,11 +86,11 @@ export function PropertyRow({
       ) : (
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4, marginLeft: spacing.md }}>
           <AppText
+            variant="secondaryBody"
             numberOfLines={1}
             style={{
               color: value ? theme.colors.text : theme.colors.subtleText,
               flexShrink: 1,
-              fontSize: 15,
               textAlign: 'right',
             }}>
             {value || placeholder || '—'}

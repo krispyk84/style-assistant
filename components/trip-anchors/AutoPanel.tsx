@@ -99,7 +99,7 @@ export function AutoPanel({
                   paddingHorizontal: spacing.sm,
                   paddingVertical: 2,
                 }}>
-                  <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 10, letterSpacing: 0.8, textTransform: 'uppercase' }}>
+                  <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 10, letterSpacing: 0.8, textTransform: 'uppercase' }}>
                     {anchor.category}
                   </AppText>
                 </View>
@@ -110,7 +110,7 @@ export function AutoPanel({
                   Looking for: {anchor.slotLabel}
                 </AppText>
               )}
-              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
+              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
                 {anchor.source === 'ai_suggested' ? anchor.label : anchor.closetItemTitle ?? anchor.label}
               </AppText>
               {anchor.rationale && (
@@ -138,7 +138,7 @@ export function AutoPanel({
                   <AppIcon name="refresh" color={hasAlts ? theme.colors.accent : theme.colors.subtleText} size={12} />
                   <AppText style={{
                     color: hasAlts ? theme.colors.accent : theme.colors.subtleText,
-                    fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+                    fontFamily: theme.fonts.sansMedium,
                     fontSize: 12,
                   }}>
                     {hasAlts ? 'Try something else' : 'Only match'}
@@ -162,7 +162,7 @@ export function AutoPanel({
                   <AppIcon name="swap" color={theme.colors.text} size={12} />
                   <AppText style={{
                     color: theme.colors.text,
-                    fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+                    fontFamily: theme.fonts.sansMedium,
                     fontSize: 12,
                   }}>
                     Replace manually
@@ -191,7 +191,7 @@ export function AutoPanel({
             paddingVertical: spacing.md,
           }}>
           <AppIcon name="add" color={theme.colors.mutedText} size={14} />
-          <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
+          <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
             Add anchor piece
           </AppText>
         </Pressable>

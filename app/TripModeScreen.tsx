@@ -152,7 +152,7 @@ export function TripModeScreen() {
           <View style={{ flex: 1, gap: 4 }}>
             <AppText variant="heroSmall">How should I build your outfits?</AppText>
             {draft && (
-              <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 12, marginTop: 4 }}>
+              <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontSize: 12, marginTop: 4 }}>
                 {draft.destinationLabel} · {draft.numDays} day{draft.numDays !== 1 ? 's' : ''}
               </AppText>
             )}
@@ -189,7 +189,7 @@ export function TripModeScreen() {
                   <AppIcon color={isActive ? theme.colors.inverseText : theme.colors.subtleText} name={m.icon} size={20} />
                 </View>
                 <View style={{ flex: 1, gap: 4 }}>
-                  <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 16 }}>{m.title}</AppText>
+                  <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 16 }}>{m.title}</AppText>
                   <AppText tone="muted" style={{ fontSize: 13, lineHeight: 18 }}>{m.copy}</AppText>
                 </View>
                 {isActive ? <AppIcon color={theme.colors.text} name="check-circle" size={20} /> : null}
@@ -214,7 +214,7 @@ export function TripModeScreen() {
             <View style={{ gap: spacing.xs }}>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
                 <AppIcon color={theme.colors.subtleText} name="closet" size={18} />
-                <AppText tone="subtle" style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
+                <AppText tone="subtle" style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
                   Building from your closet isn't available yet
                 </AppText>
               </View>

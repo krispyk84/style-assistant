@@ -36,11 +36,11 @@ export function StartingPieceTile({ item, onPress }: { item: LookAnchorItem; onP
           <AppIcon color={theme.colors.subtleText} name="shirt" size={26} />
         )}
       </View>
-      <AppText numberOfLines={1} style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13, fontWeight: '600' }}>
+      <AppText variant="label" numberOfLines={1}>
         {name}
       </AppText>
       {item.brand ? (
-        <AppText numberOfLines={1} tone="muted" style={{ fontSize: 11 }}>{item.brand}</AppText>
+        <AppText variant="metadata" numberOfLines={1} tone="muted">{item.brand}</AppText>
       ) : null}
     </Pressable>
   );
@@ -62,7 +62,7 @@ export function AddStartingPieceTile({ onPress, disabled = false }: { onPress: (
           justifyContent: 'center',
         }}>
         <AppIcon color={theme.colors.mutedText} name="add" size={18} />
-        <AppText tone="muted" style={{ fontSize: 12 }}>Add piece</AppText>
+        <AppText variant="label" tone="muted">Add piece</AppText>
       </View>
     </Pressable>
   );

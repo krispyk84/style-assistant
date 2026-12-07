@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { StylistsNote } from '@/components/outfit-anatomy/StylistsNote';
-import { radius, spacing } from '@/constants/theme';
+import { radius, spacing, typography } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 // ── A light preview + navigation launcher, not a second Outfit Details ──────
@@ -161,7 +161,7 @@ export function ImmersiveViewerDetailSheet({ detail, actions, onOutfitDetails, o
               { opacity: pressed ? 0.85 : 1 },
             ]}>
             <AppIcon name="shirt" size={16} color={theme.colors.inverseText} />
-            <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
+            <AppText style={[typography.button, { color: theme.colors.inverseText }]}>
               Outfit details
             </AppText>
           </Pressable>

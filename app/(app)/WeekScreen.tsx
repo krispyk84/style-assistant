@@ -49,7 +49,7 @@ export function WeekScreen() {
         <View style={{ gap: spacing.xs }}>
           <AppText variant="heroSmall" style={{ marginTop: spacing.sm }}>Your week.</AppText>
           <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-            <AppText tone="muted" style={{ fontSize: 14 }}>{weekRange}</AppText>
+            <AppText variant="secondaryBody" tone="muted">{weekRange}</AppText>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
               {weekOffset !== 0 ? (
                 <Pressable
@@ -58,7 +58,7 @@ export function WeekScreen() {
                   onPress={() => setWeekOffset(0)}
                   hitSlop={8}
                   style={{ paddingHorizontal: spacing.xs, paddingVertical: 4 }}>
-                  <AppText style={{ color: theme.colors.accent, fontSize: 13 }}>Today</AppText>
+                  <AppText variant="label" style={{ color: theme.colors.accent }}>Today</AppText>
                 </Pressable>
               ) : null}
               <Pressable

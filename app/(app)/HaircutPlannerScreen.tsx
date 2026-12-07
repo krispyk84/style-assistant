@@ -85,7 +85,7 @@ export function HaircutPlannerScreen() {
               onPress={() => void trendReport.open()}
               style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs, justifyContent: 'center' }}>
               <AppIcon color={theme.colors.accent} name="sparkles" size={16} />
-              <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
+              <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
                 Hairstyle Trend Report
               </AppText>
             </Pressable>
@@ -307,7 +307,7 @@ function SavedHaircutCard({
           )}
         </Pressable>
       </View>
-      <AppText style={{ fontSize: 12, fontFamily: theme.fonts.sansMedium, fontWeight: '600', paddingHorizontal: spacing.xs, paddingBottom: spacing.xs }} numberOfLines={1}>
+      <AppText style={{ fontSize: 12, fontFamily: theme.fonts.sansMedium, paddingHorizontal: spacing.xs, paddingBottom: spacing.xs }} numberOfLines={1}>
         {saved.styleLabel}
       </AppText>
     </Pressable>
@@ -335,7 +335,7 @@ function HaircutOptionCard({ option, onPress }: { option: HaircutOption; onPress
         )}
       </View>
       <View style={{ padding: spacing.sm }}>
-        <AppText style={{ fontSize: 13, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>{option.styleLabel}</AppText>
+        <AppText style={{ fontSize: 13, fontFamily: theme.fonts.sansMedium }}>{option.styleLabel}</AppText>
       </View>
     </Pressable>
   );

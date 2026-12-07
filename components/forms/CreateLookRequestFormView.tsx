@@ -56,7 +56,7 @@ export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier
               paddingVertical: spacing.md,
             }}>
             <AppText>{TIER_LABEL[lockedTier]}</AppText>
-            <AppText tone="muted" style={{ fontSize: 13 }}>Matches this day</AppText>
+            <AppText variant="metadata" tone="muted">Matches this day</AppText>
           </View>
         ) : (
           <View>

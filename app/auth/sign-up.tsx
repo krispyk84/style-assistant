@@ -91,7 +91,7 @@ export default function SignUpScreen() {
             }}>
             <AppText style={{
               color: theme.colors.inverseText,
-              fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+              fontFamily: theme.fonts.sansMedium,
               fontSize: 15,
             }}>
               Go to Sign In
@@ -180,7 +180,7 @@ export default function SignUpScreen() {
           ) : (
             <AppText style={{
               color: theme.colors.inverseText,
-              fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+              fontFamily: theme.fonts.sansMedium,
               fontSize: 15,
             }}>
               Create Account

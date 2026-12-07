@@ -15,7 +15,7 @@ export function PillPicker<T extends string>({ label, options, value, onChange }
   const { theme } = useTheme();
   return (
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>
+      <AppText variant="label" tone="muted">
         {label}
       </AppText>
       <ScrollView
@@ -36,7 +36,7 @@ export function PillPicker<T extends string>({ label, options, value, onChange }
                 backgroundColor: active ? theme.colors.accent : theme.colors.surface,
                 borderColor: active ? theme.colors.accent : theme.colors.border,
               }}>
-              <AppText style={{ fontSize: 13, color: active ? theme.colors.inverseText : theme.colors.text }}>
+              <AppText variant="label" style={{ color: active ? theme.colors.inverseText : theme.colors.text }}>
                 {opt.label}
               </AppText>
             </Pressable>

@@ -43,16 +43,10 @@ export function WeekDateColumn({ dayKey }: { dayKey: string }) {
   const isToday = dayKey === getLocalDayKey(new Date());
   return (
     <View style={{ alignItems: 'center', flexShrink: 0, width: DATE_COLUMN_WIDTH }}>
-      <AppText
-        style={{
-          color: isToday ? theme.colors.brandAccent : theme.colors.text,
-          fontFamily: theme.fonts.sansMedium,
-          fontSize: 22,
-          lineHeight: 26,
-        }}>
+      <AppText variant="numeric" style={{ color: isToday ? theme.colors.brandAccent : theme.colors.text }}>
         {String(date.getDate()).padStart(2, '0')}
       </AppText>
-      <AppText tone="muted" style={{ fontSize: 12 }}>
+      <AppText variant="metadata" tone="muted">
         {date.toLocaleDateString(undefined, { weekday: 'short' })}
       </AppText>
     </View>
@@ -73,7 +67,7 @@ export function WeekWeatherBadge({
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row' }}>
       <AppIcon color={theme.colors.subtleText} name={weatherIcon(forecast.weatherCode)} size={13} />
-      <AppText style={{ color: theme.colors.mutedText, fontSize: 12, marginLeft: 4 }}>
+      <AppText variant="metadata" tone="muted" style={{ marginLeft: 4 }}>
         {formatTemperatureRangeCompact(forecast.highTempC, forecast.lowTempC, temperatureUnit)}
       </AppText>
     </View>

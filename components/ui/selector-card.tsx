@@ -57,10 +57,9 @@ export function SelectorCard({
       {/* Label */}
       <View style={{ alignItems: 'center', paddingHorizontal: spacing.xs, paddingVertical: spacing.sm }}>
         <AppText
+          variant="label"
           style={{
             color: selected ? theme.colors.accent : theme.colors.text,
-            fontFamily: selected ? theme.fonts.sansMedium : theme.fonts.sans,
-            fontSize: 13,
             textAlign: 'center',
             textTransform: 'capitalize',
           }}>

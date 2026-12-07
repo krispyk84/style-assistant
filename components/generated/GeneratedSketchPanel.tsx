@@ -136,7 +136,7 @@ export function GeneratedSketchPanel({
             paddingHorizontal: spacing.lg,
             width: '100%',
           }}>
-          <AppText style={{ color: theme.colors.mutedText, fontSize: 12, textAlign: 'center' }}>
+          <AppText variant="metadata" tone="muted" style={{ textAlign: 'center' }}>
             {regeneratingLabel}
           </AppText>
           <VestureOrbit size="small" />
@@ -172,7 +172,7 @@ export function GeneratedSketchPanel({
           width: '100%',
         }}>
         <AppIcon name="sparkles" color={theme.colors.subtleText} size={22} />
-        <AppText style={{ color: theme.colors.mutedText, fontSize: 12, textAlign: 'center' }}>
+        <AppText variant="metadata" tone="muted" style={{ textAlign: 'center' }}>
           {status === 'failed' ? failedLabel : idleLabel}
         </AppText>
         {onAction ? (
@@ -184,12 +184,7 @@ export function GeneratedSketchPanel({
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.xs,
             }}>
-            <AppText
-              style={{
-                color: theme.colors.inverseText,
-                fontFamily: theme.fonts.sansMedium,
-                fontSize: 13,
-              }}>
+            <AppText variant="label" style={{ color: theme.colors.inverseText }}>
               {status === 'failed' ? failedActionLabel : actionLabel}
             </AppText>
           </Pressable>
@@ -271,7 +266,7 @@ export function GeneratedSketchPanel({
           {fallbackMessage}
         </AppText>
         {status === 'failed' && failedDetail ? (
-          <AppText style={{ color: theme.colors.subtleText, fontSize: 11, textAlign: 'center' }}>
+          <AppText variant="metadata" tone="subtle" style={{ textAlign: 'center' }}>
             {failedDetail}
           </AppText>
         ) : null}

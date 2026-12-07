@@ -95,7 +95,7 @@ export function TripAnchorsScreen() {
               paddingHorizontal: spacing.lg,
               paddingVertical: spacing.sm,
             }}>
-            <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
+            <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
               Go Back
             </AppText>
           </Pressable>
@@ -131,7 +131,7 @@ export function TripAnchorsScreen() {
                   : 'Choose the core pieces for your trip.'}
             </AppText>
             {draft && (
-              <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 12, marginTop: 4 }}>
+              <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontSize: 12, marginTop: 4 }}>
                 {draft.destinationLabel} · {draft.numDays} day{draft.numDays !== 1 ? 's' : ''}
               </AppText>
             )}

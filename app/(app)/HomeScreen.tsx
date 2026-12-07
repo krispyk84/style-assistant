@@ -328,7 +328,7 @@ export function HomeScreen() {
             </AppText>
           </View>
         ) : !weatherLoading && !weather && weatherError ? (
-          <AppText tone="subtle" style={{ fontSize: 13 }}>{weatherError}</AppText>
+          <AppText variant="secondaryBody" tone="subtle">{weatherError}</AppText>
         ) : null}
 
         {/* Upcoming planned outfits — a light read-only preview (see
@@ -353,7 +353,7 @@ export function HomeScreen() {
                     <WeekDateColumn dayKey={day.dayKey} />
                     <View style={{ flex: 1, gap: 2 }}>
                       <AppText numberOfLines={1}>{day.title}</AppText>
-                      <AppText tone="muted" style={{ fontSize: 13 }}>{formatTierLabel(day.tierLabel)}</AppText>
+                      <AppText variant="metadata" tone="muted">{formatTierLabel(day.tierLabel)}</AppText>
                     </View>
                     {day.sketchImageUrl ? (
                       <View style={{ width: WEEK_THUMBNAIL_WIDTH, borderRadius: radius.md, overflow: 'hidden' }}>
@@ -373,7 +373,7 @@ export function HomeScreen() {
           {trendReport.isNewReport ? (
             <View style={{ backgroundColor: theme.colors.accent, borderRadius: 999, height: 6, width: 6 }} />
           ) : null}
-          <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
+          <AppText variant="label" style={{ color: theme.colors.accent }}>
             Fashion Trend Report
           </AppText>
         </Pressable>

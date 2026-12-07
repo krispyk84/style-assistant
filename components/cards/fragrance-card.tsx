@@ -60,7 +60,7 @@ export function FragranceCard({ item, cellWidth, onPress }: FragranceCardProps) 
         ) : null}
       </View>
       <View style={{ gap: 1 }}>
-        <AppText numberOfLines={1} style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
+        <AppText numberOfLines={1} style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
           {item.fragrance.brand}
         </AppText>
         <AppText numberOfLines={1} tone="muted" style={{ fontSize: 12 }}>

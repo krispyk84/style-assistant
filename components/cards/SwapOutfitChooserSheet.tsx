@@ -57,7 +57,7 @@ export function SwapOutfitChooserSheet({ visible, onPick, onDismiss }: SwapOutfi
             }}>
               <AppText style={{
                 color: theme.colors.text,
-                fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+                fontFamily: theme.fonts.sansMedium,
                 fontSize: 17,
                 textAlign: 'center',
                 marginBottom: spacing.xs,
@@ -81,7 +81,7 @@ export function SwapOutfitChooserSheet({ visible, onPick, onDismiss }: SwapOutfi
                   }}>
                   <AppIcon name={opt.icon} color={theme.colors.text} size={18} />
                   <View style={{ flex: 1, gap: 2 }}>
-                    <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14, color: theme.colors.text }}>
+                    <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14, color: theme.colors.text }}>
                       {opt.label}
                     </AppText>
                     <AppText style={{ fontSize: 12, color: theme.colors.mutedText }}>
@@ -98,7 +98,7 @@ export function SwapOutfitChooserSheet({ visible, onPick, onDismiss }: SwapOutfi
                   paddingVertical: spacing.md,
                   marginTop: spacing.xs,
                 }}>
-                <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
+                <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
                   Cancel
                 </AppText>
               </Pressable>

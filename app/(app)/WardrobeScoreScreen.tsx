@@ -87,7 +87,7 @@ function DimensionBar({ label, score, maxScore = 100 }: { label: string; score: 
     <View style={{ gap: 6 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <AppText style={{ fontSize: 13, color: theme.colors.mutedText }}>{label}</AppText>
-        <AppText style={{ fontFamily: staticTheme.fonts.sansMedium, fontSize: 13, color: theme.colors.text }}>{score}</AppText>
+        <AppText style={{ fontFamily: fontFamilies.semibold, fontSize: 13, color: theme.colors.text }}>{score}</AppText>
       </View>
       <View style={{ height: 4, backgroundColor: theme.colors.subtleSurface, borderRadius: 2 }}>
         <View style={{ height: 4, width: `${pct}%`, backgroundColor: fill, borderRadius: 2 }} />

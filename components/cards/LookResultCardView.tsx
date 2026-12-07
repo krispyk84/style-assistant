@@ -153,7 +153,7 @@ export function LookResultCardView({
           the title AND again in the nav header. */}
       <View style={{ gap: 2 }}>
         <AppText variant="display">{editorialTitle}</AppText>
-        <AppText tone="muted" style={{ fontSize: 13 }}>{metadataLine}</AppText>
+        <AppText variant="metadata" tone="muted">{metadataLine}</AppText>
       </View>
 
       {/* Illustration — dominant, edge to edge, no enclosing card */}
@@ -176,13 +176,13 @@ export function LookResultCardView({
               onPress={onSave}
               style={[outlineButtonStyle, isSaved ? { backgroundColor: theme.colors.card } : null]}>
               <AppIcon color={theme.colors.text} name="bookmark" size={16} />
-              <AppText style={{ fontSize: 13 }}>{isSaved ? 'Saved' : isSaving ? 'Saving...' : 'Save'}</AppText>
+              <AppText variant="label">{isSaved ? 'Saved' : isSaving ? 'Saving...' : 'Save'}</AppText>
             </Pressable>
           ) : null}
           {onAddToWeek ? (
             <Pressable onPress={onAddToWeek} style={outlineButtonStyle}>
               <AppIcon color={theme.colors.text} name="calendar" size={16} />
-              <AppText style={{ fontSize: 13 }}>Add to week</AppText>
+              <AppText variant="label">Add to week</AppText>
             </Pressable>
           ) : null}
         </View>
@@ -191,7 +191,7 @@ export function LookResultCardView({
       {onCustomize ? (
         <Pressable onPress={onCustomize} style={[buttonBase, { borderColor: theme.colors.border, borderWidth: 1, width: '100%' }]}>
           <AppIcon color={theme.colors.text} name="sparkles" size={16} />
-          <AppText style={{ fontSize: 13 }}>Customize look</AppText>
+          <AppText variant="label">Customize look</AppText>
         </Pressable>
       ) : null}
 
@@ -259,7 +259,7 @@ export function LookResultCardView({
                       name={thumb === 'love' ? 'heart' : 'thumbs-down'}
                       size={16}
                     />
-                    <AppText style={{ color: isSelected ? theme.colors.inverseText : theme.colors.text, fontSize: 13 }}>
+                    <AppText variant="label" style={{ color: isSelected ? theme.colors.inverseText : theme.colors.text }}>
                       {thumb === 'love' ? 'Love it' : 'Not for me'}
                     </AppText>
                   </Pressable>
@@ -274,7 +274,7 @@ export function LookResultCardView({
                 onPress={onSecondOpinion}
                 style={[actionBarItemStyle, onOutfitFeedback ? { marginLeft: spacing.xs } : null]}>
                 <AppIcon color={theme.colors.text} name="chat" size={16} />
-                <AppText style={{ fontSize: 13 }}>Second opinion</AppText>
+                <AppText variant="label">Second opinion</AppText>
               </Pressable>
             </View>
           ) : null}
@@ -292,7 +292,7 @@ export function LookResultCardView({
         }}
         style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
         <AppIcon color={theme.colors.mutedText} name="chat" size={14} />
-        <AppText tone="muted" style={{ fontSize: 13 }}>Ask about this look</AppText>
+        <AppText variant="label" tone="muted">Ask about this look</AppText>
       </Pressable>
 
       {/* The full outfit selfie review — independent of any per-garment

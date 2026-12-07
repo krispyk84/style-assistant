@@ -6,7 +6,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { AppText } from '@/components/ui/app-text';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
 import { CategoryFilterModal } from '@/components/closet/CategoryFilterModal';
 import { ClosetGridRow, ClosetGridRowSeparator } from '@/components/closet/ClosetGrid';
 import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
@@ -20,6 +20,10 @@ import {
 import type { ClosetSortMode } from './useClosetNavigation';
 
 // ── Props ─────────────────────────────────────────────────────────────────────
+
+// The search field types at the `body` role's family/size (no lineHeight on
+// a single-line TextInput -- see components/ui/text-input.tsx).
+const SEARCH_TEXT = textRoleStyle('body');
 
 export type ClosetScreenViewProps = {
   // Data
@@ -250,8 +254,8 @@ export function ClosetScreenView({
             style={{
               color: theme.colors.text,
               flex: 1,
-              fontFamily: theme.fonts.sans,
-              fontSize: 15,
+              fontFamily: SEARCH_TEXT.fontFamily,
+              fontSize: SEARCH_TEXT.fontSize,
               paddingVertical: spacing.xs,
             }}
           />
@@ -381,8 +385,8 @@ export function ClosetScreenView({
                     }}>
                     <AppIcon color={theme.colors.accent} name="sparkles" size={18} />
                     <View style={{ flex: 1, gap: 2 }}>
-                      <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>Help me pick an anchor</AppText>
-                      <AppText tone="muted" style={{ fontSize: 12 }}>Let a stylist choose your starting piece</AppText>
+                      <AppText variant="label">Help me pick an anchor</AppText>
+                      <AppText variant="metadata" tone="muted">Let a stylist choose your starting piece</AppText>
                     </View>
                     <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
                   </Pressable>
@@ -402,8 +406,8 @@ export function ClosetScreenView({
                     }}>
                     <AppIcon color={theme.colors.accent} name="layers" size={18} />
                     <View style={{ flex: 1, gap: 2 }}>
-                      <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>Analyse My Closet</AppText>
-                      <AppText tone="muted" style={{ fontSize: 12 }}>See how complete and versatile your wardrobe is</AppText>
+                      <AppText variant="label">Analyse My Closet</AppText>
+                      <AppText variant="metadata" tone="muted">See how complete and versatile your wardrobe is</AppText>
                     </View>
                     <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
                   </Pressable>
@@ -423,14 +427,14 @@ export function ClosetScreenView({
                     }}>
                     <AppIcon color={theme.colors.accent} name="magic-wand" size={18} />
                     <View style={{ flex: 1, gap: 2 }}>
-                      <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>Generate 5 Outfits</AppText>
-                      <AppText tone="muted" style={{ fontSize: 12 }}>Built entirely from what you already own</AppText>
+                      <AppText variant="label">Generate 5 Outfits</AppText>
+                      <AppText variant="metadata" tone="muted">Built entirely from what you already own</AppText>
                     </View>
                     <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
                   </Pressable>
                 </>
               ) : eligibleItemCount > 0 ? (
-                <AppText tone="muted" style={{ fontSize: 12 }}>
+                <AppText variant="metadata" tone="muted">
                   Add {10 - eligibleItemCount} more top{10 - eligibleItemCount === 1 ? '' : 's'}, bottom{10 - eligibleItemCount === 1 ? '' : 's'}, or outerwear to unlock Help Me Pick and Analyse My Closet.
                 </AppText>
               ) : null}
@@ -452,8 +456,8 @@ export function ClosetScreenView({
                 }}>
                 <AppIcon color={theme.colors.accent} name="search" size={18} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>Does this work in my closet?</AppText>
-                  <AppText tone="muted" style={{ fontSize: 12 }}>Check a piece you&apos;re considering against your wardrobe</AppText>
+                  <AppText variant="label">Does this work in my closet?</AppText>
+                  <AppText variant="metadata" tone="muted">Check a piece you&apos;re considering against your wardrobe</AppText>
                 </View>
                 <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
               </Pressable>
@@ -475,10 +479,10 @@ export function ClosetScreenView({
                   }}>
                   <AppIcon color={theme.colors.accent} name={isPairSelectMode ? 'close' : 'add-circle'} size={18} />
                   <View style={{ flex: 1, gap: 2 }}>
-                    <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>
+                    <AppText variant="label">
                       {isPairSelectMode ? 'Cancel pairing' : 'Pair two items'}
                     </AppText>
-                    <AppText tone="muted" style={{ fontSize: 12 }}>
+                    <AppText variant="metadata" tone="muted">
                       {isPairSelectMode ? 'Tap two items below, or cancel' : 'Combine e.g. a blazer + trousers into a suit'}
                     </AppText>
                   </View>
@@ -641,7 +645,7 @@ export function ClosetScreenView({
             top: spacing.md,
           }}>
           <AppIcon color={theme.colors.text} name="add" size={16} />
-          <AppText style={{ fontSize: 14 }}>Add</AppText>
+          <AppText variant="label">Add</AppText>
         </Pressable>
       ) : null}
 
@@ -661,10 +665,10 @@ export function ClosetScreenView({
             right: 0,
           }}>
           {pairError ? (
-            <AppText style={{ color: theme.colors.danger, fontSize: 13, paddingBottom: spacing.sm }}>{pairError}</AppText>
+            <AppText variant="secondaryBody" style={{ color: theme.colors.danger, paddingBottom: spacing.sm }}>{pairError}</AppText>
           ) : null}
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.md, justifyContent: 'space-between' }}>
-            <AppText tone="muted" style={{ fontSize: 13 }}>
+            <AppText variant="metadata" tone="muted">
               {pairSelectedIds.length}/2 selected
             </AppText>
             <Pressable
@@ -685,7 +689,7 @@ export function ClosetScreenView({
               ) : (
                 <AppIcon color={pairSelectedIds.length === 2 ? theme.colors.inverseText : theme.colors.subtleText} name="add-circle" size={16} />
               )}
-              <AppText style={{ color: pairSelectedIds.length === 2 ? theme.colors.inverseText : theme.colors.subtleText, fontSize: 14 }}>
+              <AppText variant="label" style={{ color: pairSelectedIds.length === 2 ? theme.colors.inverseText : theme.colors.subtleText }}>
                 {isCreatingPair ? 'Creating...' : 'Create Pair'}
               </AppText>
             </Pressable>
@@ -755,11 +759,11 @@ const ClosetSearchResultRow = React.memo(function ClosetSearchResultRow({
       <View style={{ flex: 1, gap: 2 }}>
         <AppText
           numberOfLines={2}
-          style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
+          style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
           {item.title}
         </AppText>
         {item.brand ? (
-          <AppText tone="muted" numberOfLines={1} style={{ fontSize: 12 }}>
+          <AppText variant="metadata" tone="muted" numberOfLines={1}>
             {item.brand}
           </AppText>
         ) : null}

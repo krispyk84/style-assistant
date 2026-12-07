@@ -46,7 +46,7 @@ export function StartingPiecesSection({ form }: { form: ReturnType<typeof useSta
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
         <AppText variant="sectionHeading">Starting pieces.</AppText>
         {hasPieces ? (
-          <AppText tone="subtle" style={{ fontSize: 13 }}>{items.length}/{MAX_STARTING_PIECES}</AppText>
+          <AppText variant="metadata" tone="subtle">{items.length}/{MAX_STARTING_PIECES}</AppText>
         ) : null}
       </View>
 

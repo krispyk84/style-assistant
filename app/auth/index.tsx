@@ -99,7 +99,7 @@ export default function AuthWelcomeScreen() {
             }}>
             <AppText style={{
               color: theme.colors.inverseText,
-              fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+              fontFamily: theme.fonts.sansMedium,
               fontSize: 15,
             }}>
               Create account with email
@@ -121,7 +121,7 @@ export default function AuthWelcomeScreen() {
             }}>
             <AppText style={{
               color: theme.colors.text,
-              fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+              fontFamily: theme.fonts.sansMedium,
               fontSize: 15,
             }}>
               Sign in with email
@@ -186,7 +186,7 @@ function SocialButton({ icon, label, loading, disabled, onPress, style, textColo
       )}
       <AppText style={{
         color: textColor,
-        fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+        fontFamily: theme.fonts.sansMedium,
         fontSize: 15,
       }}>
         {label}

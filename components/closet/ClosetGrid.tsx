@@ -126,7 +126,7 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
           ) : null}
         </View>
         <View style={{ gap: 2 }}>
-          <AppText style={{ fontSize: 11, fontFamily: theme.fonts.sansMedium, fontWeight: '600', letterSpacing: 0.2 }} numberOfLines={2}>
+          <AppText style={{ fontSize: 11, fontFamily: theme.fonts.sansMedium, letterSpacing: 0.2 }} numberOfLines={2}>
             {item.title}
           </AppText>
           {item.brand ? (

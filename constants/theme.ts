@@ -17,19 +17,28 @@ export const fontFamilies = {
   bold: 'Switzer-Bold',
 } as const;
 
-// Legacy triad -- kept because ~170 existing call sites reference
-// `theme.fonts.sans` / `sansMedium` / `serif` directly alongside an
-// explicit numeric fontWeight. Every one of those call sites already pairs
-// `sans` with fontWeight '400' and `sansMedium` with fontWeight '600'
-// (confirmed via a full-repo grep before this migration), so repointing
-// these three names at the matching real Switzer file renders every one of
-// them at the correct weight with zero other edits required. `serif` --
-// the old "distinct display face" slot -- now points at Light, matching
-// DESIGN.md's "Light selectively for large editorial headings." New code
-// should reference `fontFamilies` directly instead of this triad.
+// Legacy triad -- kept because ~160 existing call sites still reference
+// `theme.fonts.sans` / `sansMedium` / `serif` directly. Each name points at
+// the Switzer file its name says: `sansMedium` is Switzer-Medium (it pointed
+// at Semibold until Phase 02A -- see docs/phase-02a-audit.md §5). `serif`,
+// the old "distinct display face" slot, points at Light, matching DESIGN.md's
+// "Light selectively for large editorial headings."
+//
+// No call site may layer `fontWeight` on top of these (or any
+// `fontFamilies` value). On React Native iOS, `fontWeight` is NOT a no-op
+// for a custom font: RN loads the named face, switches to its family
+// ("Switzer"), then picks the face in that family closest to the requested
+// weight -- so `sansMedium` + `fontWeight: '600'` renders Semibold whatever
+// `sansMedium` points at. Repointing this constant was therefore only safe
+// together with removing the 130 `fontWeight: '600'` pairs that used to sit
+// on it (done in the same Phase 02A change). Anything that genuinely needs
+// Semibold (a score, a price) names `fontFamilies.semibold` explicitly.
+//
+// New code should use an AppText role (components/ui/app-text.tsx) or
+// `fontFamilies` directly, never this triad.
 export const FONTS = {
   sans: fontFamilies.regular,
-  sansMedium: fontFamilies.semibold,
+  sansMedium: fontFamilies.medium,
   serif: fontFamilies.light,
 } as const;
 

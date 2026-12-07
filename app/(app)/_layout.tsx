@@ -56,7 +56,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => voi
             paddingHorizontal: spacing.lg,
             paddingVertical: spacing.sm,
           }}>
-          <AppText style={{ color: theme.colors.inverseText, fontSize: 16, fontFamily: staticTheme.fonts.sansMedium, fontWeight: '600' }}>
+          <AppText style={{ color: theme.colors.inverseText, fontSize: 16, fontFamily: staticTheme.fonts.sansMedium }}>
             Retry
           </AppText>
         </View>

@@ -110,7 +110,7 @@ export function PiecesGrid({
     <View style={{ gap: spacing.md }}>
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
         <AppText variant="sectionHeading">The pieces.</AppText>
-        <AppText tone="subtle" style={{ fontSize: 12 }}>
+        <AppText variant="metadata" tone="subtle">
           {anatomyPieces.length} {anatomyPieces.length === 1 ? 'piece' : 'pieces'}
           {summary ? ` · ${summary}` : ''}
         </AppText>

@@ -71,7 +71,7 @@ export function GuidedPanel({
               }}>
                 <AppText style={{
                   color: slot.required ? theme.colors.inverseText : theme.colors.mutedText,
-                  fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+                  fontFamily: theme.fonts.sansMedium,
                   fontSize: 10,
                   letterSpacing: 0.8,
                   textTransform: 'uppercase',
@@ -81,7 +81,7 @@ export function GuidedPanel({
               </View>
               <AppText style={{
                 color: theme.colors.mutedText,
-                fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+                fontFamily: theme.fonts.sansMedium,
                 fontSize: 10,
                 letterSpacing: 0.8,
                 textTransform: 'uppercase',
@@ -90,7 +90,7 @@ export function GuidedPanel({
               </AppText>
             </View>
 
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
+            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
               {slot.label}
             </AppText>
             <AppText style={{ color: theme.colors.mutedText, fontSize: 12, lineHeight: 17 }}>
@@ -107,7 +107,7 @@ export function GuidedPanel({
                   <AppIcon name="refresh" color={theme.colors.accent} size={11} />
                   <AppText style={{
                     color: theme.colors.accent,
-                    fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+                    fontFamily: theme.fonts.sansMedium,
                     fontSize: 12,
                   }}>
                     Replace item
@@ -132,7 +132,7 @@ export function GuidedPanel({
                 <AppIcon name="add" color={theme.colors.mutedText} size={14} />
                 <AppText style={{
                   color: theme.colors.mutedText,
-                  fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+                  fontFamily: theme.fonts.sansMedium,
                   fontSize: 13,
                 }}>
                   Add anchor piece
@@ -160,7 +160,7 @@ export function GuidedPanel({
             paddingVertical: spacing.md,
           }}>
           <AppIcon name="add" color={theme.colors.mutedText} size={14} />
-          <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
+          <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
             Add anchor piece
           </AppText>
         </Pressable>

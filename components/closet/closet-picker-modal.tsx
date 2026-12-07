@@ -119,7 +119,7 @@ export function ClosetPickerModal({ visible, items, onSelect, onClose }: ClosetP
                 </View>
                 <AppText
                   numberOfLines={2}
-                  style={{ fontSize: 11, fontFamily: theme.fonts.sansMedium, fontWeight: '600', letterSpacing: 0.2 }}>
+                  style={{ fontSize: 11, fontFamily: theme.fonts.sansMedium, letterSpacing: 0.2 }}>
                   {item.title}
                 </AppText>
               </Pressable>

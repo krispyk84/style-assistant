@@ -98,7 +98,7 @@ function FragranceItemSheetInner({ item, onClose, onSaved, onDeleted }: Required
             ) : null}
 
             <View style={{ gap: 2 }}>
-              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 18 }}>{item.fragrance.brand}</AppText>
+              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 18 }}>{item.fragrance.brand}</AppText>
               <AppText tone="muted" style={{ fontSize: 15 }}>{item.fragrance.name}</AppText>
             </View>
 

@@ -385,7 +385,7 @@ function ResultCard({ result, onUseItem, onPickAgain, onClose }: ResultCardProps
           />
         </View>
         <View style={{ gap: 1 }}>
-          <AppText style={{ fontSize: 13, fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>{stylist.name}</AppText>
+          <AppText style={{ fontSize: 13, fontFamily: theme.fonts.sansMedium }}>{stylist.name}</AppText>
           <AppText tone="muted" style={{ fontSize: 11 }}>recommends</AppText>
         </View>
       </View>

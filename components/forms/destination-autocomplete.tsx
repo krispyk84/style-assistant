@@ -192,7 +192,7 @@ export function DestinationAutocomplete({ value, onChange }: Props) {
                   <AppText
                     style={{
                       color: theme.colors.mutedText,
-                      fontFamily: theme.fonts.sansMedium, fontWeight: '600',
+                      fontFamily: theme.fonts.sansMedium,
                       fontSize: 10,
                       letterSpacing: 0.5,
                       textTransform: 'uppercase',

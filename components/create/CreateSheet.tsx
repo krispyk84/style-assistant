@@ -168,7 +168,7 @@ export function CreateSheet({ onClose, onBuildFromCloset, isClosetReady, closetR
               ]}>
               <AppIcon color={theme.colors.text} name={row.icon} size={20} />
               <View style={{ flex: 1, gap: 2 }}>
-                <AppText style={{ fontFamily: theme.fonts.sansMedium, fontWeight: '600' }}>{row.title}</AppText>
+                <AppText style={{ fontFamily: theme.fonts.sansMedium }}>{row.title}</AppText>
                 <AppText tone="muted" style={{ fontSize: 13, lineHeight: 18 }}>
                   {row.disabled && row.disabledHint ? row.disabledHint : row.description}
                 </AppText>

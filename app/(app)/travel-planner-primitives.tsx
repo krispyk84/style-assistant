@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
-import { AppText } from '@/components/ui/app-text';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+
+// The inline "+ Add something else" entry types at the chips' own `label`
+// size so it reads as one more chip (family/size only -- no lineHeight on a
+// single-line TextInput).
+const CUSTOM_ENTRY_TEXT = textRoleStyle('label');
 
 // ── Card wrapper ──────────────────────────────────────────────────────────────
 
@@ -27,11 +32,8 @@ export function Card({ children }: { children: React.ReactNode }) {
 // ── Field label ───────────────────────────────────────────────────────────────
 
 export function FieldLabel({ children }: { children: string }) {
-  const { theme } = useTheme();
   return (
-    <AppText
-      variant="eyebrow"
-      style={{ color: theme.colors.mutedText, letterSpacing: 1.6, marginBottom: spacing.xs }}>
+    <AppText variant="label" tone="muted" style={{ marginBottom: spacing.xs }}>
       {children}
     </AppText>
   );
@@ -82,12 +84,7 @@ export function ChipGrid({ options, values, onChange, onAddCustom }: ChipGridPro
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.sm - 2,
             }}>
-            <AppText
-              style={{
-                color: active ? theme.colors.inverseText : theme.colors.subtleText,
-                fontFamily: active ? theme.fonts.sansMedium : theme.fonts.sans,
-                fontSize: 13,
-              }}>
+            <AppText variant="label" style={{ color: active ? theme.colors.inverseText : theme.colors.subtleText }}>
               {opt}
             </AppText>
           </Pressable>
@@ -108,8 +105,8 @@ export function ChipGrid({ options, values, onChange, onAddCustom }: ChipGridPro
               backgroundColor: theme.colors.subtleSurface,
               borderRadius: 999,
               color: theme.colors.text,
-              fontFamily: theme.fonts.sans,
-              fontSize: 13,
+              fontFamily: CUSTOM_ENTRY_TEXT.fontFamily,
+              fontSize: CUSTOM_ENTRY_TEXT.fontSize,
               minWidth: 160,
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.sm - 2,
@@ -126,7 +123,7 @@ export function ChipGrid({ options, values, onChange, onAddCustom }: ChipGridPro
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.sm - 2,
             }}>
-            <AppText style={{ color: theme.colors.subtleText, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 13 }}>
+            <AppText variant="label" tone="subtle">
               + Add something else
             </AppText>
           </Pressable>

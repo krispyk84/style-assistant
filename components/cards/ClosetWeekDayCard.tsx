@@ -99,7 +99,7 @@ export function ClosetWeekDayCard({
           <View style={WEEK_CONTENT_COLUMN_STYLE}>
             <AppText variant="itemTitle" numberOfLines={2} style={{ marginBottom: 2 }}>{assignment.outfit.title}</AppText>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <AppText tone="muted" style={{ fontSize: 13, marginRight: spacing.sm }}>{formatTierLabel(assignment.formality)}</AppText>
+              <AppText variant="metadata" tone="muted" style={{ marginRight: spacing.sm }}>{formatTierLabel(assignment.formality)}</AppText>
               {forecast ? <WeekWeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
             </View>
           </View>

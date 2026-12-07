@@ -69,7 +69,7 @@ export function GarmentTile({ piece, onPress }: Props) {
             Starting piece
           </AppText>
         ) : null}
-        <AppText numberOfLines={2} style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13, fontWeight: '600' }}>
+        <AppText variant="label" numberOfLines={2}>
           {piece.displayName}
         </AppText>
         {/* Brand and provenance share one line ("Lindbergh · Closet match")

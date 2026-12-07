@@ -408,7 +408,7 @@ function ImmersiveOutfitViewerBody({
         <ChromeButton icon="close" accessibilityLabel="Close" onPress={() => handleClose()} />
         {positionLabel ? (
           <View accessible accessibilityLabel={`Look ${currentIndex + 1} of ${looks.length}`}>
-            <AppText style={{ color: CHROME_INK, fontSize: 12 }}>{positionLabel}</AppText>
+            <AppText variant="metadata" style={{ color: CHROME_INK }}>{positionLabel}</AppText>
           </View>
         ) : (
           <View />
@@ -456,18 +456,18 @@ function ImmersiveOutfitViewerBody({
           }}>
           <View style={{ flex: 1, gap: 1 }}>
             {footerTitle ? (
-              <AppText numberOfLines={1} style={{ color: CHROME_INK, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 15 }}>
+              <AppText variant="itemTitle" numberOfLines={1} style={{ color: CHROME_INK }}>
                 {footerTitle}
               </AppText>
             ) : null}
             {footerSubtitle ? (
-              <AppText numberOfLines={1} style={{ color: CHROME_MUTED, fontSize: 12 }}>
+              <AppText variant="metadata" numberOfLines={1} style={{ color: CHROME_MUTED }}>
                 {footerSubtitle}
               </AppText>
             ) : null}
           </View>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
-            <AppText style={{ color: CHROME_MUTED, fontSize: 12 }}>Outfit details</AppText>
+            <AppText variant="metadata" style={{ color: CHROME_MUTED }}>Outfit details</AppText>
             <AppIcon name="chevron-right" color={CHROME_MUTED} size={12} />
           </View>
         </Pressable>

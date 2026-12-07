@@ -111,11 +111,8 @@ export function ToastProvider({ children }: PropsWithChildren) {
                   action?.onPress();
                 }}>
                 <AppText
-                  style={{
-                    color: toast.tone === 'success' ? theme.colors.accent : theme.colors.surface,
-                    fontFamily: theme.fonts.sansMedium, fontWeight: '600',
-                    fontSize: 14,
-                  }}>
+                  variant="label"
+                  style={{ color: toast.tone === 'success' ? theme.colors.accent : theme.colors.surface }}>
                   {toast.action.label}
                 </AppText>
               </Pressable>
