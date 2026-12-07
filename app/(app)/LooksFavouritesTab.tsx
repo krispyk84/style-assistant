@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { View } from 'react-native';
 
-import { ClosetOutfitCard } from '@/components/cards/closet-outfit-card';
+import { ClosetOutfitFavouriteCard } from '@/components/cards/ClosetOutfitFavouriteCard';
 import { OutfitResultCard } from '@/components/cards/outfit-result-card';
 import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
 import { AppText } from '@/components/ui/app-text';
@@ -109,12 +109,12 @@ export function LooksFavouritesTab({ data, tierFilter, seasonFilter, onAddToWeek
       ))}
 
       {filteredClosetOutfits.length ? (
-        <View style={{ gap: spacing.md }}>
-          <AppText variant="sectionTitle">From your closet</AppText>
+        <View>
+          <AppText variant="sectionTitle" style={{ marginBottom: spacing.xs }}>From your closet</AppText>
           {filteredClosetOutfits.map((item) => (
-            <ClosetOutfitCard
+            <ClosetOutfitFavouriteCard
               key={item.id}
-              outfit={item.outfit}
+              item={item}
               onDelete={() => handleDeleteClosetFavourite(item.id)}
             />
           ))}

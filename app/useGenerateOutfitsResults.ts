@@ -12,9 +12,10 @@ import type { LookTierSlug } from '@/types/look-request';
 export type GenerateOutfitsStage = 'loading' | 'outfits' | 'variations-loading' | 'variations' | 'error';
 
 export function useGenerateOutfitsResults() {
-  const params = useLocalSearchParams<{ formality?: string; additionalDetails?: string }>();
+  const params = useLocalSearchParams<{ formality?: string; additionalDetails?: string; count?: string }>();
   const formality = (params.formality as LookTierSlug | undefined) ?? 'smart-casual';
   const additionalDetails = params.additionalDetails;
+  const requestedCount = (Number(params.count) === 1 || Number(params.count) === 3 ? (Number(params.count) as 1 | 3) : 5);
 
   const [stage, setStage] = useState<GenerateOutfitsStage>('loading');
   const [outfits, setOutfits] = useState<ClosetGeneratedOutfit[]>([]);
@@ -26,6 +27,12 @@ export function useGenerateOutfitsResults() {
   const [updatingAccessoryOutfitId, setUpdatingAccessoryOutfitId] = useState<string | null>(null);
   const [weekPickerOutfit, setWeekPickerOutfit] = useState<ClosetGeneratedOutfit | null>(null);
   const [secondOpinionOutfit, setSecondOpinionOutfit] = useState<ClosetGeneratedOutfit | null>(null);
+  // Client-side only — we can't un-submit an already-in-flight generation
+  // request (The Wardrobe Edit, Part II.6's own explicit caveat). Cancelling
+  // just stops polling for further results and tells the UI to stop
+  // presenting any still-pending outfit as "on its way" — any of those that
+  // happen to finish in the background are simply never surfaced.
+  const [isCancelled, setIsCancelled] = useState(false);
   const { showToast } = useToast();
 
   useEffect(() => {
@@ -35,6 +42,7 @@ export function useGenerateOutfitsResults() {
   async function loadOutfits() {
     setStage('loading');
     setError(null);
+    setIsCancelled(false);
     const [weatherContext, settings] = await Promise.all([loadWeatherContext(), loadAppSettings()]);
     const response = await closetService.generateOutfits({
       formality,
@@ -44,6 +52,7 @@ export function useGenerateOutfitsResults() {
       hemisphere: weatherContext?.hemisphere ?? undefined,
       region: weatherContext?.countryCode ?? undefined,
       additionalDetails,
+      count: requestedCount,
     });
     if (!response.success || !response.data) {
       setError(response.error?.message ?? 'Could not generate outfits. Please try again.');
@@ -52,6 +61,14 @@ export function useGenerateOutfitsResults() {
     }
     setOutfits(response.data.outfits);
     setStage('outfits');
+  }
+
+  const readyCount = outfits.filter((o) => o.sketchStatus !== 'pending').length;
+  const isGeneratingMore = stage === 'outfits' && !isCancelled && readyCount < outfits.length;
+
+  function cancelRemainingGeneration() {
+    setIsCancelled(true);
+    showToast('Stopped generating the remaining looks.');
   }
 
   useEffect(() => {
@@ -96,6 +113,8 @@ export function useGenerateOutfitsResults() {
   // in-flight sketches at once) — mirrors the sketch-status polling used for
   // tier/trip/closet-item sketches elsewhere in the app.
   useEffect(() => {
+    if (isCancelled) return;
+
     const pendingIds = [...outfits, ...variations]
       .filter((outfit) => outfit.sketchStatus === 'pending')
       .map((outfit) => outfit.sketchJobId);
@@ -124,7 +143,7 @@ export function useGenerateOutfitsResults() {
     }, 4000);
 
     return () => clearInterval(interval);
-  }, [outfits, variations]);
+  }, [outfits, variations, isCancelled]);
 
   async function handleSaveOutfit(outfit: ClosetGeneratedOutfit) {
     if (savedOutfitIds.includes(outfit.id) || savingOutfitId) return;
@@ -188,6 +207,18 @@ export function useGenerateOutfitsResults() {
     setVariations(applyUpdate);
   }
 
+  /**
+   * Targeted retry for one outfit's failed illustration — reuses
+   * updateOutfitAccessories with its hat/bag state passed back unchanged
+   * (a genuine no-op on item selection), since that call already
+   * regenerates the sketch for exactly this outfit's own items regardless
+   * of whether the selection actually changed. No new API shape, no
+   * re-running the styling request, no effect on any other outfit.
+   */
+  function handleRetrySketch(outfit: ClosetGeneratedOutfit) {
+    void handleToggleAccessory(outfit, {});
+  }
+
   async function handleAssignToWeek(dayKey: string, dayLabel: string) {
     if (!weekPickerOutfit) return;
     try {
@@ -201,6 +232,7 @@ export function useGenerateOutfitsResults() {
 
   return {
     formality,
+    requestedCount,
     stage,
     outfits,
     selectedOutfit,
@@ -213,6 +245,10 @@ export function useGenerateOutfitsResults() {
     setWeekPickerOutfit,
     secondOpinionOutfit,
     setSecondOpinionOutfit,
+    readyCount,
+    isGeneratingMore,
+    isCancelled,
+    cancelRemainingGeneration,
     loadOutfits,
     selectOutfit,
     backToOutfits,
@@ -220,5 +256,6 @@ export function useGenerateOutfitsResults() {
     handleAssignToWeek,
     handleFeedback,
     handleToggleAccessory,
+    handleRetrySketch,
   };
 }

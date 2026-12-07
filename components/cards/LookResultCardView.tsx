@@ -73,6 +73,8 @@ export type LookResultCardViewProps = {
   stylistName?: string | null;
   /** Extra context tags shown alongside the tier label in the header's single metadata line (e.g. a tier's "best for" occasions) — omit when the caller has none. */
   metadataTags?: string[];
+  /** Opens a caller-owned customization sheet (swap/add/remove pieces) — only Build from closet wires this today, since only it has a real wardrobe-constrained swap mechanism to offer. */
+  onCustomize?: () => void;
 };
 
 // ── View ───────────────────────────────────────────────────────────────────────
@@ -101,6 +103,7 @@ export function LookResultCardView({
   anchorClosetItemId,
   stylistName,
   metadataTags,
+  onCustomize,
 }: LookResultCardViewProps) {
   const { theme } = useTheme();
   const editorialTitle = useMemo(() => buildEditorialOutfitTitle(recommendation), [recommendation]);
@@ -183,6 +186,13 @@ export function LookResultCardView({
             </Pressable>
           ) : null}
         </View>
+      ) : null}
+
+      {onCustomize ? (
+        <Pressable onPress={onCustomize} style={[buttonBase, { borderColor: theme.colors.border, borderWidth: 1, width: '100%' }]}>
+          <AppIcon color={theme.colors.text} name="sparkles" size={16} />
+          <AppText style={{ fontSize: 13 }}>Customize look</AppText>
+        </Pressable>
       ) : null}
 
       {onUseForTripDay ? (
