@@ -59,6 +59,23 @@ type AppTextProps = PropsWithChildren<{
   variant?: TextVariant;
   tone?: TextTone;
   style?: StyleProp<TextStyle>;
+  /**
+   * Accessibility role for the text itself (e.g. 'header' for a section
+   * heading). Most text needs none -- the role belongs on the control
+   * around it -- but a heading that IS the label for a section takes it
+   * directly instead of forcing a wrapping View to carry it.
+   */
+  accessibilityRole?: TextProps['accessibilityRole'];
+  /**
+   * Caps Dynamic Type scaling for dense captions (e.g. a 3-column grid
+   * caption that truncates into nothing at accessibility sizes). Only
+   * set where the layout genuinely cannot grow -- never as a way to
+   * dodge a real Dynamic Type reflow.
+   */
+  maxFontSizeMultiplier?: TextProps['maxFontSizeMultiplier'];
+  ellipsizeMode?: TextProps['ellipsizeMode'];
+  accessible?: TextProps['accessible'];
+  testID?: TextProps['testID'];
 }> &
   Pick<TextProps, 'numberOfLines'>;
 
@@ -217,7 +234,18 @@ export function textRoleStyle(variant: TextVariant): TextStyle {
 
 export type { TextVariant };
 
-export function AppText({ children, variant = 'body', tone = 'default', style, numberOfLines }: AppTextProps) {
+export function AppText({
+  children,
+  variant = 'body',
+  tone = 'default',
+  style,
+  numberOfLines,
+  accessibilityRole,
+  maxFontSizeMultiplier,
+  ellipsizeMode,
+  accessible,
+  testID,
+}: AppTextProps) {
   const { theme: t } = useTheme();
   const toneStyle: TextStyle =
     tone === 'muted' ? { color: t.colors.mutedText }
@@ -225,7 +253,14 @@ export function AppText({ children, variant = 'body', tone = 'default', style, n
     : { color: t.colors.text };
 
   return (
-    <Text numberOfLines={numberOfLines} style={[roleStyles[resolveRole(variant)], toneStyle, style]}>
+    <Text
+      numberOfLines={numberOfLines}
+      accessibilityRole={accessibilityRole}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
+      ellipsizeMode={ellipsizeMode}
+      accessible={accessible}
+      testID={testID}
+      style={[roleStyles[resolveRole(variant)], toneStyle, style]}>
       {children}
     </Text>
   );

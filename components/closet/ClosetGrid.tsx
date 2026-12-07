@@ -148,11 +148,15 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
           ) : null}
         </View>
         <View style={{ gap: 2 }}>
-          <AppText variant="caption" numberOfLines={2}>
+          {/* Capped at 1.5x: an 11pt caption in a ~105pt tile truncates to
+              nothing at the largest Dynamic Type sizes, and the tile cannot
+              grow to fit it -- the cap keeps the caption readable without
+              pretending the layout reflows (02C). */}
+          <AppText variant="caption" numberOfLines={2} maxFontSizeMultiplier={1.5}>
             {item.title}
           </AppText>
           {item.brand ? (
-            <AppText variant="caption" tone="muted" numberOfLines={1}>{item.brand}</AppText>
+            <AppText variant="caption" tone="muted" numberOfLines={1} maxFontSizeMultiplier={1.5}>{item.brand}</AppText>
           ) : null}
         </View>
       </PressableScale>
