@@ -4,45 +4,42 @@ import { AppIcon, weatherIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
-import { formatTemperatureRange } from '@/lib/temperature-format';
-import { getLocalDayKey } from '@/lib/week-plan-storage';
+import { formatTemperatureRangeCompact } from '@/lib/temperature-format';
+import { getLocalDayKey, parseDayKey } from '@/lib/week-days';
 import type { WeekForecastDay } from '@/services/weather/current-weather-service';
 import type { TemperatureUnit } from '@/types/profile';
 
 // Shared building blocks for the Week screen's disciplined calendar-row
-// layout (DESIGN.md's Week brief: "strong date typography ... subtle
-// horizontal separators ... not a stack of generic cards"), used by both
-// WeekDayCard (AI-recommended days) and ClosetWeekDayCard (closet-only days)
-// so the two stay visually identical regardless of which produced the outfit.
+// layout (DESIGN.md's "Week — a disciplined editorial calendar" section),
+// used by both WeekDayCard (AI-recommended days) and ClosetWeekDayCard
+// (closet-only days) so the two stay visually identical regardless of which
+// produced the outfit. Three fixed regions, always: a fixed-width date
+// column, a flexible center content column, a fixed-width imagery/action
+// column — every row is built from exactly these three, never improvised.
 
-const DATE_COLUMN_WIDTH = 40;
+export const DATE_COLUMN_WIDTH = 48; // within the 44-52pt spec range
+export const WEEK_THUMBNAIL_WIDTH = 56; // within the 52-64pt spec range
+export const UNPLANNED_ROW_MIN_HEIGHT = 68; // within 64-76pt
+export const PLANNED_ROW_MIN_HEIGHT = 100; // within 96-112pt — a minHeight, not fixed, so Dynamic Type can still grow it
 
-// dayKey is a plain "YYYY-MM-DD" string (lib/week-plan-storage.ts's
-// getLocalDayKey) -- parsed via explicit local-time components, not
-// `new Date(dayKey)`, which would parse as UTC midnight and can read back a
-// day off in a negative-UTC-offset timezone.
-function parseDayKey(dayKey: string): Date {
-  const [year, month, day] = dayKey.split('-').map(Number);
-  return new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1);
-}
-
+// Left region — a fixed-width column: a prominent two-digit date numeral
+// over a smaller abbreviated weekday. Today's numeral (only) carries Swiss
+// Vermilion, Week's one application of the signature accent — a precise
+// functional marker, not a themed day.
 export function WeekDateColumn({ dayKey }: { dayKey: string }) {
   const { theme } = useTheme();
   const date = parseDayKey(dayKey);
-  // Swiss Vermilion's one Week-screen application (DESIGN.md's "Signature
-  // accent color" section) -- today's date number only, nothing else in
-  // the row. A precise functional marker, not a themed day.
   const isToday = dayKey === getLocalDayKey(new Date());
   return (
-    <View style={{ alignItems: 'center', width: DATE_COLUMN_WIDTH }}>
+    <View style={{ alignItems: 'center', flexShrink: 0, width: DATE_COLUMN_WIDTH }}>
       <AppText
         style={{
           color: isToday ? theme.colors.brandAccent : theme.colors.text,
           fontFamily: theme.fonts.sansMedium,
-          fontSize: 20,
-          lineHeight: 24,
+          fontSize: 22,
+          lineHeight: 26,
         }}>
-        {date.getDate()}
+        {String(date.getDate()).padStart(2, '0')}
       </AppText>
       <AppText tone="muted" style={{ fontSize: 12 }}>
         {date.toLocaleDateString(undefined, { weekday: 'short' })}
@@ -51,6 +48,9 @@ export function WeekDateColumn({ dayKey }: { dayKey: string }) {
   );
 }
 
+// Compact weather — a small Hugeicons symbol plus a high/low pair with no
+// repeated unit letter (DESIGN.md's Editorial Copywriting rule — the
+// preferred unit is already established in Settings).
 export function WeekWeatherBadge({
   forecast,
   temperatureUnit,
@@ -60,10 +60,10 @@ export function WeekWeatherBadge({
 }) {
   const { theme } = useTheme();
   return (
-    <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
+    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
       <AppIcon color={theme.colors.subtleText} name={weatherIcon(forecast.weatherCode)} size={13} />
       <AppText style={{ color: theme.colors.mutedText, fontSize: 12 }}>
-        {formatTemperatureRange(forecast.highTempC, forecast.lowTempC, temperatureUnit)}
+        {formatTemperatureRangeCompact(forecast.highTempC, forecast.lowTempC, temperatureUnit)}
       </AppText>
     </View>
   );
@@ -72,5 +72,3 @@ export function WeekWeatherBadge({
 export function weekRowDividerStyle(borderColor: string) {
   return { borderBottomColor: borderColor, borderBottomWidth: 1 };
 }
-
-export const WEEK_THUMBNAIL_WIDTH = 52;

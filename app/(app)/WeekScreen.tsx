@@ -1,16 +1,21 @@
-import { View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, View } from 'react-native';
 
 import { ClosetWeekDayCard } from '@/components/cards/ClosetWeekDayCard';
 import { WeekDayCard } from '@/components/cards/WeekDayCard';
+import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
+import { PrimaryButton } from '@/components/ui/primary-button';
+import { WeekPickerModal } from '@/components/week/week-picker-modal';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useAppSession } from '@/hooks/use-app-session';
 import { buildSavedOutfitId } from '@/lib/saved-outfits-storage';
-import { getNextSevenDays } from '@/lib/week-plan-storage';
+import { formatWeekRange, getNextSevenDays } from '@/lib/week-days';
+import type { WeekPlannedOutfit } from '@/types/style';
 import { useWeekPlan } from './useWeekPlan';
 import { useWeekPlanActions } from './useWeekPlanActions';
 
@@ -23,19 +28,68 @@ export function WeekScreen() {
     items, setItems, savedOutfitIds, setSavedOutfitIds, forecastByDay, isLoadingWeek,
     closetItems, setClosetItems, closetSavedOutfitIds, setClosetSavedOutfitIds,
   } = useWeekPlan();
-  const { savingId, handleSave, handleRemove, handleSaveClosetOutfit, handleRemoveClosetDay } = useWeekPlanActions({
+  const { savingId, handleSave, handleRemove, handleMoveToDay, handleSaveClosetOutfit, handleRemoveClosetDay } = useWeekPlanActions({
     savedOutfitIds, setItems, setSavedOutfitIds,
     closetSavedOutfitIds, setClosetItems, setClosetSavedOutfitIds,
   });
 
-  const days = getNextSevenDays();
+  // Display-only navigation — which 7-day window is currently shown. The
+  // underlying plan data is loaded once for every dayKey regardless (see
+  // useWeekPlan's hydrate), so switching weeks here only changes which of
+  // it is currently rendered — no refetch, no layout flash.
+  const [weekOffset, setWeekOffset] = useState(0);
+  const days = useMemo(() => getNextSevenDays(weekOffset), [weekOffset]);
+  const weekRange = useMemo(() => formatWeekRange(days), [days]);
+
+  const [moveCandidate, setMoveCandidate] = useState<WeekPlannedOutfit | null>(null);
 
   return (
     <AppScreen scrollable avoidsKeyboard={false}>
-      <View style={{ gap: spacing.xl }}>
-        <AppText variant="heroSmall" style={{ marginTop: spacing.sm }}>Your Week</AppText>
+      <View style={{ gap: spacing.lg }}>
+        <View style={{ gap: spacing.xs }}>
+          <AppText variant="heroSmall" style={{ marginTop: spacing.sm }}>Your week.</AppText>
+          <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+            <AppText tone="muted" style={{ fontSize: 14 }}>{weekRange}</AppText>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+              {weekOffset !== 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Return to the current week"
+                  onPress={() => setWeekOffset(0)}
+                  hitSlop={8}
+                  style={{ paddingHorizontal: spacing.xs, paddingVertical: 4 }}>
+                  <AppText style={{ color: theme.colors.accent, fontSize: 13 }}>Today</AppText>
+                </Pressable>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Previous week"
+                onPress={() => setWeekOffset((v) => v - 1)}
+                hitSlop={8}
+                style={{ alignItems: 'center', height: 28, justifyContent: 'center', width: 28 }}>
+                <AppIcon color={theme.colors.text} name="chevron-left" size={18} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Next week"
+                onPress={() => setWeekOffset((v) => v + 1)}
+                hitSlop={8}
+                style={{ alignItems: 'center', height: 28, justifyContent: 'center', width: 28 }}>
+                <AppIcon color={theme.colors.text} name="chevron-right" size={18} />
+              </Pressable>
+            </View>
+          </View>
+        </View>
 
         {isLoadingWeek ? <LoadingState label="Planning your week." /> : null}
+
+        {!isLoadingWeek ? (
+          <PrimaryButton
+            label="Plan my week"
+            href={{ pathname: '/create-look', params: { fresh: String(Date.now()) } }}
+            variant="secondary"
+          />
+        ) : null}
 
         <View>
         {!isLoadingWeek
@@ -73,6 +127,7 @@ export function WeekScreen() {
                   isSaving={savedId !== null && savingId === savedId}
                   onSave={() => assignment && void handleSave(assignment)}
                   onRemove={() => assignment && handleRemove(assignment)}
+                  onMove={() => assignment && setMoveCandidate(assignment)}
                 />
               );
             })
@@ -88,6 +143,15 @@ export function WeekScreen() {
           />
         ) : null}
       </View>
+
+      <WeekPickerModal
+        visible={Boolean(moveCandidate)}
+        onClose={() => setMoveCandidate(null)}
+        onSelectDay={(dayKey, dayLabel) => {
+          if (moveCandidate) void handleMoveToDay(moveCandidate, dayKey, dayLabel);
+          setMoveCandidate(null);
+        }}
+      />
     </AppScreen>
   );
 }

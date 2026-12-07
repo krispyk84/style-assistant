@@ -22,17 +22,17 @@ import type { WeekPlanItemRow } from '@/lib/db/repositories/week-plan-items.repo
 import { appConfig } from '@/constants/config';
 import { randomUuid } from '@/lib/uuid';
 import { stripLegacySketchImageData } from '@/lib/outfit-utils';
+import { getLocalDayKey, getNextSevenDays } from '@/lib/week-days';
 import type { CreateLookInput, LookRecommendation } from '@/types/look-request';
 import type { WeekPlannedOutfit } from '@/types/style';
 
 const SOURCE = 'create-a-look';
 
-export function getLocalDayKey(date: Date) {
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, '0');
-  const day = `${date.getDate()}`.padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
+// getLocalDayKey/getNextSevenDays/parseDayKey/formatWeekRange now live in
+// lib/week-days.ts (a pure, DB-free module, so the date math itself can be
+// unit-tested without expo-sqlite) — re-exported here so every existing
+// import of this file keeps working unchanged.
+export { getLocalDayKey, getNextSevenDays };
 
 export function isFutureWeekDay(dayKey: string) {
   const validDayKeys = new Set(getNextSevenDays().map((day) => day.dayKey));
@@ -71,26 +71,6 @@ function toFrontend(row: WeekPlanItemRow): WeekPlannedOutfit {
   });
 }
 
-export function getNextSevenDays() {
-  const baseDate = new Date();
-  const days = [];
-
-  for (let offset = 0; offset <= 7; offset += 1) {
-    const date = new Date(baseDate);
-    date.setDate(baseDate.getDate() + offset);
-
-    days.push({
-      dayKey: getLocalDayKey(date),
-      dayLabel: date.toLocaleDateString(undefined, {
-        weekday: 'long',
-        month: 'short',
-        day: 'numeric',
-      }),
-    });
-  }
-
-  return days;
-}
 
 export async function loadWeekPlan(): Promise<WeekPlannedOutfit[]> {
   const rows = await getWeekPlanItemsBySource(SOURCE, db);

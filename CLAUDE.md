@@ -52,6 +52,8 @@
 
 **Swiss Vermilion (`theme.colors.brandAccent`, `#C83B32`/`#D9534A` dark) is Vesture's one signature brand color** — see `DESIGN.md`'s "Signature accent color" section for the full approved/prohibited list. It is reserved for the wordmark's period and a short, deliberately-evaluated list of functional accents (today's date in Week, an active filter underline, a small selection marker) — never chrome, never a button fill, never a background/surface tint, and never reused for `danger`'s job (semantic errors) even though both are in the red family. Default to monochromatic; a new accent application needs a specific, visually-justified reason, not just "this spot could take color."
 
+**Week's calendar row is three fixed horizontal regions (date, flexible content, imagery/action) — never a stack, and never debugged by resizing one child in isolation.** See `DESIGN.md`'s "Week — a disciplined editorial calendar" section for the full contract. A real on-device report once showed these rows stacking vertically instead of forming a row per day; static review of the row styles found no single, calculable defect the way the Anatomy-of-a-Look grid bug had, in EITHER day-card variant (AI-recommended or closet-only) — the honest fix was a full rebuild with simple, defensive layout code, not a claimed root cause that was never actually proven. A planned day's destructive "remove" action lives inside a discreet ellipsis menu (`WeekDayActionsSheet`) alongside its other real actions (View outfit, Change outfit, Move to another day, Save to Looks) — never a large bare X icon sitting directly beneath the outfit again. Short editorial titles here reuse `buildEditorialOutfitTitle`, the same utility Outfit Results already uses — never a second title-shortening scheme. Pure date math (`getNextSevenDays`, `formatWeekRange`, etc.) lives in `lib/week-days.ts`, deliberately free of any import on `lib/db/client.ts` (which pulls in `expo-sqlite`, unusable under vitest) so it stays directly unit-testable — add new pure week-date logic there, not back into `lib/week-plan-storage.ts`.
+
 ## Project
 
 Vesture is an AI-powered personal style assistant. Users build a digital closet, generate outfit recommendations for occasions and weather, plan trip wardrobes day-by-day, receive second opinions from AI stylists, and plan a 7-day outfit calendar. The backend generates recommendations and fashion sketches via OpenAI.
@@ -204,7 +206,10 @@ components/
     saved-trip-card.tsx     Saved trip preview card (uses saved-style-preview)
     trip-day-card.tsx       Trip day outfit card (uses GeneratedSketchPanel + OutfitPieceListView)
     weather-card.tsx        Weather display card
-    WeekDayCard.tsx         Week-planner day card (empty + planned states, uses GeneratedSketchPanel)
+    WeekDayCard.tsx         Week-planner day row (unplanned + planned, 3-region layout, uses GeneratedSketchPanel)
+    ClosetWeekDayCard.tsx   Week-planner day row for closet-only outfits (mirrors WeekDayCard)
+    week-row-primitives.tsx Shared WeekDateColumn/WeekWeatherBadge/row-divider building blocks
+    week-day-actions-sheet.tsx Discreet ellipsis-menu sheet for a Week day's actions (View/Change/Move/Save/Remove)
     (+ action, profile, mock cards)
   closet/
     closet-item-sheet.tsx   → re-exports ClosetItemSheetView
@@ -282,7 +287,8 @@ lib/
   crashlytics.ts            recordError wrapper
   app-settings-storage.ts   Sensitivity + other app prefs (AsyncStorage)
   saved-outfits-storage.ts  Favourites CRUD (AsyncStorage)
-  week-plan-storage.ts      Week plan CRUD (AsyncStorage)
+  week-plan-storage.ts      Week plan CRUD (lib/db, local-first) + assignOutfitToWeekDay
+  week-days.ts              Pure week date math (getNextSevenDays, formatWeekRange) — no lib/db import, unit-testable
   closet-storage.ts         Closet counters (AsyncStorage)
   weather-storage.ts        Cached forecast (AsyncStorage)
   match-feedback-storage.ts Match feedback (AsyncStorage)
@@ -290,7 +296,7 @@ lib/
   trip-draft-storage.ts     In-progress trip draft (AsyncStorage)
   trip-outfits-storage.ts   Generated trip outfits cache (AsyncStorage)
   outfit-utils.ts           formatTierLabel, weatherIconName
-  temperature-format.ts     formatTemperatureRange
+  temperature-format.ts     formatTemperatureRange, formatTemperatureRangeCompact (no repeated unit letter)
   stylists.ts               STYLISTS array + StylistId type
   camera-capture-result.ts  pub/sub for camera-capture screen → caller handoff
   supabase.ts               Supabase client
