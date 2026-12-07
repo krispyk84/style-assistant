@@ -172,6 +172,8 @@ export const motion = {
     opacityActive: 0.7,
     /** Pressable scale while held -- per DESIGN.md: 0.97-0.99, never an exaggerated shrink. */
     scaleActive: 0.98,
+    /** Resting opacity of a disabled control (PrimaryButton, ActionPill) -- one value, not a per-component guess. Static, not animated. */
+    opacityDisabled: 0.5,
   },
   /** Horizontal drag distance (pt) past which a swipe (e.g. the Home hero carousel) commits to advancing rather than snapping back. */
   swipeCommitThreshold: 60,

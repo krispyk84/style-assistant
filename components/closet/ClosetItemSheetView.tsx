@@ -267,7 +267,8 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                     <PrimaryButton
                       label="Remove"
                       onPress={() => submit.handleDelete()}
-                      style={{ flex: 1, backgroundColor: theme.colors.danger }}
+                      variant="danger"
+                      style={{ flex: 1 }}
                     />
                   </View>
                 </View>

@@ -211,7 +211,14 @@ These three stay functionally distinct — different recommendation logic, never
 
 ## Component anatomy
 
-- **Buttons**: `accent`-filled pill for the one primary action; text-weight (no fill) for everything secondary. Never more than one filled pill visible in the same viewport.
+- **Buttons**: `components/ui/primary-button.tsx`'s `PrimaryButton`, `radius.sm` (6pt), never a 999pt pill. One `accent`(ink)-filled `primary` action per viewport; everything else is quieter. Variants (Phase 02A):
+  - `variant="primary"` — ink fill, inverse label. The one primary action.
+  - `variant="secondary"` — surface fill, hairline `border`, ink label.
+  - `variant="danger"` — surface fill, semantic `danger` border and label. For a destructive action (Remove, Delete, Sign out), including the confirm step of a two-step delete. Outlined, not filled: a destructive action is never the visually dominant filled button. **Never Swiss Vermilion** — `brandAccent` is brand, never danger's job.
+  - `size="compact"` — 44pt (the touch-target floor) instead of 50pt, `spacing.md` side padding. For a button sharing a row or sitting in a dense panel. Not a way to make a primary action less important; that is `secondary`.
+  - `icon` — an optional leading `AppIcon` (18pt, 16pt compact) in the label colour. `loading` replaces it with the small Orbit rather than adding a second element, so the button never resizes.
+  - Always `accessibilityRole="button"`, labelled by its visible text unless `accessibilityLabel` is passed; `accessibilityState` carries `disabled` and `busy`. Disabled rests at `motion.press.opacityDisabled` (0.5).
+  - `ActionPill` (`components/forms/look-form-primitives.tsx`) is the existing compact secondary-with-icon button on a `subtleSurface` fill. It overlaps `PrimaryButton variant="secondary" size="compact" icon=…`; new code uses `PrimaryButton`, and `ActionPill` folds in once its three consumers are migrated with an on-device check.
 - **Lists**: hairline `border`-colored dividers between rows, not individual card boxes per row, unless the row is independently draggable/swipeable/tappable-as-a-unit (then it's a card, per [Surfaces](#surfaces--cards-are-not-the-default)).
 - **Tags/chips**: pill shape reserved for genuine filter/selection chips (tappable, stateful) — not for displaying static metadata that reads fine as plain text.
 - **Sheets**: `theme.colors.overlay` backdrop, `theme.colors.surface` fill, top corners only rounded (`radius.lg`), drag handle, no separate "header card" inside it.
@@ -235,7 +242,7 @@ Motion is how the interface communicates, not decoration on top of it. Every mov
 | `modal` | 340ms | Sheet/modal presentation |
 | `spatial` | 400ms | A full-screen handoff with real spatial meaning |
 
-`motion.spring.standard`/`.gentle` are plain `{damping, stiffness, mass}` data, compatible with both the core `Animated` API and Reanimated's `withSpring` — no overshoot or bounce by design; natural deceleration, never elastic. `motion.press.opacityActive`/`.scaleActive` (0.98) are the standard press-feedback values; `motion.swipeCommitThreshold` (60pt) is the drag distance past which a swipe commits rather than snapping back.
+`motion.spring.standard`/`.gentle` are plain `{damping, stiffness, mass}` data, compatible with both the core `Animated` API and Reanimated's `withSpring` — no overshoot or bounce by design; natural deceleration, never elastic. `motion.press.opacityActive`/`.scaleActive` (0.98) are the standard press-feedback values, and `motion.press.opacityDisabled` (0.5) is the one static disabled opacity; `motion.swipeCommitThreshold` (60pt) is the drag distance past which a swipe commits rather than snapping back.
 
 **Easing**: `Easing.linear` is reserved for deliberately mechanical indicators (Vesture Orbit's rotation) — everywhere else, prefer `Easing.out(Easing.cubic)` (deceleration, the default for something settling into place) or `Easing.inOut(Easing.ease)` (a symmetric crossfade/pulse). These are cheap RN composables imported directly where needed, not precomputed tokens.
 
@@ -258,10 +265,37 @@ This is the deliberate, simpler substitute the brief's own fallback guidance cal
 
 ### Microinteractions
 
-- Every interactive control acknowledges a touch immediately — `components/ui/pressable-scale.tsx`'s `PressableScale` is the standard wrapper: a small opacity dip (`motion.press.opacityActive`) and scale (`motion.press.scaleActive`, 0.98 — never an exaggerated shrink), animated over `motion.duration.touch` on the native thread (`useNativeDriver: true`), so there's no JS-thread work on the gesture path itself. It's a drop-in replacement for a plain `Pressable` whose `style` was a static object — the same style now lands on the wrapped `Animated.View`, so background/radius/padding are unaffected.
-- `scaleOnPress={false}` for a control whose hit area must stay visually fixed (a checkbox-style row like `OptionalItemRow`) — opacity feedback still applies.
+- Every interactive control acknowledges a touch immediately, with the feedback appropriate to its class (see [Interactive component hierarchy](#interactive-component-hierarchy) below). `components/ui/pressable-scale.tsx`'s `PressableScale` is the standard wrapper: a small opacity dip (`motion.press.opacityActive`) and scale (`motion.press.scaleActive`, 0.98 — never an exaggerated shrink), animated over `motion.duration.touch` on the native thread (`useNativeDriver: true`), so there's no JS-thread work on the gesture path itself. It's a drop-in replacement for a plain `Pressable` whose `style` was a static object — the same style now lands on the wrapped `Animated.View`, so background/radius/padding are unaffected. Layout that positions the control *in its parent* (`flex: 1` in a row, `zIndex`) goes on `containerStyle` instead, which lands on the outer `Pressable`.
+- `scaleOnPress={false}` for a control whose hit area must stay visually fixed (a checkbox-style row like `OptionalItemRow`, a segment inside `SegmentedControl`'s track) — opacity feedback still applies.
+- Under Reduce Motion, `PressableScale` drops the scale and applies the opacity dip instantly — the touch is still acknowledged, without movement.
 - A control entering a loading state never resizes, never shifts neighboring elements, never changes its label's layout — see `PrimaryButton`/`ActionPill`'s `loading` prop (DESIGN.md's "Motion, Loading & Progress" section).
 - Touch targets: 44×44pt floor, including icon-only controls.
+
+### Interactive component hierarchy
+
+The standard is **appropriate, consistent** feedback, not one effect everywhere. Every control gets immediate touch feedback, a visible disabled state, an accessibility role/state, and Reduce Motion behaviour. **Scale is not mandatory**: it suits a discrete object you press (a button, an image tile); it is wrong for a control whose geometry must stay fixed (a checkbox, a segment in a track), a text field, a tab, or a precise small action. Full contract and rationale: `docs/phase-02a-interaction-contracts.md`.
+
+| Control class | Component | Press feedback | Why | Role / state |
+|---|---|---|---|---|
+| Primary / secondary / danger button | `PrimaryButton` | Scale + opacity | A discrete object; the press should feel physical | `button`; `disabled`, `busy` |
+| Compact secondary button with icon | `ActionPill` (→ `PrimaryButton size="compact"`) | Scale + opacity | Same as a button | `button`; `disabled`, `busy` |
+| Image-led option / garment tile | `SelectorCard`, `StartingPieceTile`, grid tiles | Scale + opacity | An object being picked up; scale reads as "this one" | `button`; `selected` where it selects |
+| Checkbox / toggle row | `OptionalItemRow` | Opacity only (`scaleOnPress={false}`) | The tick must not move; the state change is the feedback | `checkbox`; `checked`, `disabled` |
+| Segmented control segment | `SegmentedControl` | Opacity only, plus the pill sliding over `motion.duration.selection` | A segment can't change size inside a fixed track; the pill is the selection feedback | `button`; `selected` |
+| List / action row (sheet row, settings row, Week row) | `PressableScale` (opacity; scale optional) | Opacity; scale only if the row reads as an object | Full-width rows scaling looks like the whole sheet is moving | `button` (or `link` for navigation) |
+| Text input | `TextInput` | None — the caret and keyboard are the feedback | Native focus behaviour; a scale would fight the caret | native |
+| Tab bar | React Navigation tabs | None (native) | Tabs switch modes instantly by design | native |
+| Small icon action (close, back, ellipsis, inline text link) | `PressableScale` `scaleOnPress={false}`, or raw `Pressable` with a pressed opacity | Opacity only | A 20pt glyph scaling 0.98 is invisible; opacity is what reads | `button` + `accessibilityLabel` (required for icon-only) |
+| Gesture surface | `ZoomableImage`, sheets' drag handles, carousels | The gesture itself (the content follows the finger) | Tap feedback would conflict with pan/pinch recognition | per surface |
+| Native control | `Switch`, system alerts, share sheets | Native | Never restyle; never add a duplicate haptic | native |
+
+**Raw `Pressable` stays legitimate** where `PressableScale` would be wrong, not just unconverted: (1) gesture-driven surfaces, where an animated wrapper would intercept or fight a pan/pinch responder; (2) specialised interactions with their own feedback (a backdrop tap-to-dismiss, a `Text` link inside a sentence, a press-and-hold control); (3) a genuine performance reason, e.g. hundreds of cells in a virtualised list where one more animated node per cell costs frames. A raw `Pressable` still needs a role, a label if icon-only, and a visible pressed state (`style={({ pressed }) => …}` with `motion.press.opacityActive`). The ~300 raw `Pressable`s in the app are *not* all defects; they are migrated per screen in Phase 02B onward, not mechanically.
+
+**Disabled**: one resting opacity, `motion.press.opacityDisabled` (0.5), static, plus `accessibilityState.disabled`. `PressableScale` already skips feedback while disabled.
+
+**Haptics in primitives**: none by default. Primitives don't fire haptics on press; a call site fires a named `lib/haptics.ts` haptic at a meaningful moment (see below).
+
+**Reduce Motion** is handled inside the primitives through the shared `hooks/use-reduce-motion.ts` hook: `PressableScale` drops scale and makes opacity instant, and `SegmentedControl` snaps its pill instead of sliding it.
 
 ### Haptics
 
@@ -276,7 +310,7 @@ This is the deliberate, simpler substitute the brief's own fallback guidance cal
 
 ### Accessibility
 
-- `AccessibilityInfo.isReduceMotionEnabled` — every custom continuous/spatial animation in this system (`VestureOrbit`'s rotation, `VestureSignature`'s pulse, a sheet's slide-up) checks this and collapses to an instant/static equivalent; essential transitions (navigation push/pop, sheet present/dismiss) keep working, just without the extra flourish layered on top. This is built into the shared primitives themselves, not left to each call site to remember.
+- `AccessibilityInfo.isReduceMotionEnabled` (shared hook: `hooks/use-reduce-motion.ts`'s `useReduceMotionEnabled`) — every custom continuous/spatial animation in this system (`VestureOrbit`'s rotation, `VestureSignature`'s pulse, a sheet's slide-up, `PressableScale`'s press scale, `SegmentedControl`'s pill) checks this and collapses to an instant/static equivalent; essential transitions (navigation push/pop, sheet present/dismiss) keep working, just without the extra flourish layered on top. This is built into the shared primitives themselves, not left to each call site to remember.
 - VoiceOver, Dynamic Type, and focus management are unaffected by any of the above — motion is additive polish, never load-bearing for understanding the interface.
 
 ### Prohibited patterns
@@ -360,7 +394,7 @@ Concise, present-tense, editorial, ending in a period — never a rotating list 
 
 ### Button processing states
 
-A processing button **never resizes** — the same `minHeight`/padding apply whether idle or loading. `PrimaryButton`'s `loading` prop (and `ActionPill`'s matching one) adds a `small` Orbit beside the label rather than replacing the button's content or changing its dimensions; both also set `disabled` automatically to prevent duplicate submissions, and `accessibilityState={{ busy: loading }}` for VoiceOver. The label itself still changes to communicate state (e.g. "Saving" instead of "Save profile") — drop the trailing ellipsis once there's a real visual Orbit doing that job; the text doesn't need to perform activity too.
+A processing button **never resizes** — the same `minHeight`/padding apply whether idle or loading. `PrimaryButton`'s `loading` prop (and `ActionPill`'s matching one) adds a `small` Orbit beside the label (in place of the leading `icon`, if there is one) rather than replacing the button's content or changing its dimensions; both also set `disabled` automatically to prevent duplicate submissions, and `accessibilityState={{ busy: loading }}` for VoiceOver. The label itself still changes to communicate state (e.g. "Saving" instead of "Save profile") — drop the trailing ellipsis once there's a real visual Orbit doing that job; the text doesn't need to perform activity too.
 
 ### Error and recovery
 

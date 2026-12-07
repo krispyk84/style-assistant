@@ -215,10 +215,10 @@ function FragranceItemSheetInner({ item, onClose, onSaved, onDeleted }: Required
                     Remove this fragrance from your closet? It will no longer be recommended with outfits.
                   </AppText>
                   <PrimaryButton
-                    label={submit.isDeleting ? 'Removing...' : 'Remove from Closet'}
+                    label={submit.isDeleting ? 'Removing' : 'Remove from Closet'}
                     onPress={() => void submit.handleDelete(item)}
-                    disabled={submit.isDeleting}
-                    variant="secondary"
+                    loading={submit.isDeleting}
+                    variant="danger"
                   />
                   <PrimaryButton label="Cancel" onPress={() => setConfirmingDelete(false)} variant="secondary" />
                 </View>

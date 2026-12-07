@@ -1,8 +1,9 @@
 import { type ReactNode } from 'react';
-import { Image, type ImageSourcePropType, Pressable, View } from 'react-native';
+import { Image, type ImageSourcePropType, View } from 'react-native';
 
 import { fontFamilies, spacing, theme } from '@/constants/theme';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 
 type SelectorCardProps = {
   label: string;
@@ -27,9 +28,17 @@ export function SelectorCard({
   thumbnailContent,
   thumbnailHeight = 110,
 }: SelectorCardProps) {
+  const displayLabel = label.replaceAll('-', ' ');
   return (
-    <Pressable
+    // An image-led option tile -- gets the full scale + opacity feedback.
+    // `flex: 1` sits on both nodes: the outer Pressable shares its paired
+    // row with the neighbouring cell, the inner bordered surface fills it.
+    <PressableScale
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={displayLabel}
+      accessibilityState={{ selected }}
+      containerStyle={{ flex: 1 }}
       style={{
         backgroundColor: selected ? theme.colors.subtleSurface : theme.colors.surface,
         borderColor: selected ? theme.colors.accent : theme.colors.border,
@@ -63,10 +72,10 @@ export function SelectorCard({
             textAlign: 'center',
             textTransform: 'capitalize',
           }}>
-          {label.replaceAll('-', ' ')}
+          {displayLabel}
         </AppText>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { Image } from 'expo-image';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -377,19 +377,5 @@ export function ZoomableImage({
   );
 }
 
-/** Thin wrapper so callers don't each re-import AccessibilityInfo. */
-export function useReduceMotionEnabled() {
-  const [enabled, setEnabled] = useState(false);
-  useEffect(() => {
-    let isMounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
-      if (isMounted) setEnabled(value);
-    });
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', (value) => setEnabled(value));
-    return () => {
-      isMounted = false;
-      subscription.remove();
-    };
-  }, []);
-  return enabled;
-}
+/** Moved to `hooks/use-reduce-motion.ts` (so lightweight primitives can share it); re-exported here so existing importers are unchanged. */
+export { useReduceMotionEnabled } from '@/hooks/use-reduce-motion';

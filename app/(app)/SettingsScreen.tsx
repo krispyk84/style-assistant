@@ -2,6 +2,7 @@ import { Pressable, TextInput, View } from 'react-native';
 
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
+import { PrimaryButton } from '@/components/ui/primary-button';
 import { SensitivitySlider } from '@/components/ui/sensitivity-slider';
 import { radius, spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
@@ -710,25 +711,7 @@ export function SettingsScreen() {
         </View>
 
         {/* Sign out */}
-        <Pressable
-          onPress={handleLogout}
-          style={{
-            alignItems: 'center',
-            borderColor: theme.colors.danger,
-            borderRadius: radius.sm,
-            borderWidth: 1,
-            justifyContent: 'center',
-            minHeight: 50,
-            paddingHorizontal: spacing.lg,
-          }}>
-          <AppText style={{
-            color: theme.colors.danger,
-            fontFamily: theme.fonts.sansMedium,
-            fontSize: 16,
-          }}>
-            Sign out
-          </AppText>
-        </Pressable>
+        <PrimaryButton label="Sign out" onPress={handleLogout} variant="danger" />
 
       </View>
     </AppScreen>

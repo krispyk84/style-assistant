@@ -74,6 +74,9 @@ vi.mock('@/components/ui/pressable-scale', () => ({
   ),
 }));
 vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => <>{props.children}</> }));
+// SegmentedControl reads the OS Reduce Motion setting; this file never
+// asserts on motion, so a fixed "off" stands in for AccessibilityInfo.
+vi.mock('@/hooks/use-reduce-motion', () => ({ useReduceMotionEnabled: () => false }));
 vi.mock('@/contexts/theme-context', () => ({
   useTheme: () => ({ theme: { colors: {}, fonts: { sansMedium: 'System' } } }),
 }));

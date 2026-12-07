@@ -388,3 +388,11 @@ Typography-only pass, not a screen redesign. Rows above keep their status. Detai
 - New `AppText` roles: `label` (13/18 Medium) and `numeric` (22/26 Medium). Semantic role vocabulary documented in DESIGN.md.
 - Migrated to roles: `components/ui/*` primitives, ActionPill/OptionalItemRow, GeneratedSketchPanel, PillPicker, travel Card/FieldLabel/ChipGrid, WeekDateColumn, WeekPickerModal, SourcePickerSheet/AnchorChip, and the five pilot surfaces (Home, Week, Closet gallery, Style a piece, Outfit Details). Closet gallery and Outfit Details keep their grid captions on raw sizes pending a `caption` decision.
 - Native verification **not done**. Automated only (tsc + tests).
+
+### Phase 02A — Interaction contracts (pass 3)
+
+Shared primitives only; screen rows above keep their status. Details: `docs/phase-02a-interaction-contracts.md`.
+
+- `PressableScale` honours Reduce Motion (no scale, instant opacity) and gains `containerStyle`. `PrimaryButton` gains `danger` / `size="compact"` / `icon` and `accessibilityRole="button"`. `SegmentedControl` motion moved to tokens; `SelectorCard`, `ActionPill` and `OptionalItemRow` got a11y role/state fixes.
+- Screen touches, all button-level only: Settings "Sign out", Closet item detail "Remove" confirm, and Fragrance "Remove from Closet" confirm now use `PrimaryButton variant="danger"`.
+- Native verification **not done**. Automated only (tsc + tests).

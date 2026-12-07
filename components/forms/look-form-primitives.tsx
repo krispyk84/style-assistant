@@ -4,7 +4,7 @@ import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
-import { radius, spacing, theme, typography } from '@/constants/theme';
+import { motion, radius, spacing, theme, typography } from '@/constants/theme';
 
 // ── OptionalItemRow ───────────────────────────────────────────────────────────
 
@@ -14,20 +14,26 @@ type OptionalItemRowProps = {
   description?: string;
   checked: boolean;
   onToggle: () => void;
+  disabled?: boolean;
 };
 
-export function OptionalItemRow({ label, description, checked, onToggle }: OptionalItemRowProps) {
+export function OptionalItemRow({ label, description, checked, onToggle, disabled = false }: OptionalItemRowProps) {
   return (
     <PressableScale
       scaleOnPress={false}
+      disabled={disabled}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
+      accessibilityState={{ checked, disabled }}
       accessibilityLabel={label}
+      accessibilityHint={description}
+      // 22pt icon + 2 x spacing.xs = 34pt visual row; the slop lifts the touch target to the 44pt floor without changing layout.
+      hitSlop={{ top: 5, bottom: 5 }}
       onPress={onToggle}
       style={{
         alignItems: 'center',
         flexDirection: 'row',
         gap: spacing.sm,
+        opacity: disabled ? motion.press.opacityDisabled : 1,
         paddingVertical: spacing.xs,
       }}>
       <AppIcon
@@ -66,6 +72,9 @@ export function ActionPill({ label, icon, onPress, disabled = false, loading = f
     <PressableScale
       disabled={disabled || loading}
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
       style={{
         alignItems: 'center',
         backgroundColor: theme.colors.subtleSurface,
@@ -77,7 +86,7 @@ export function ActionPill({ label, icon, onPress, disabled = false, loading = f
         gap: spacing.xs,
         justifyContent: 'center',
         minHeight: 44,
-        opacity: disabled ? 0.5 : 1,
+        opacity: disabled ? motion.press.opacityDisabled : 1,
         paddingHorizontal: spacing.md,
       }}>
       {loading ? (

@@ -1,9 +1,11 @@
-import { Animated, Pressable, View } from 'react-native';
+import { Animated, Easing, View } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 
-import { radius } from '@/constants/theme';
+import { motion, radius } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { useReduceMotionEnabled } from '@/hooks/use-reduce-motion';
 
 const INSET = 3;
 const CONTROL_HEIGHT = 42;
@@ -23,23 +25,27 @@ export function SegmentedControl<T extends string>({ options, value, onChange, d
   const pillWidth = containerWidth > 0 ? (containerWidth - INSET * 2) / options.length : 0;
   const translateX = useRef(new Animated.Value(0)).current;
   const hasInitialized = useRef(false);
+  const reduceMotion = useReduceMotionEnabled();
 
   useEffect(() => {
     if (pillWidth === 0) return;
     const toValue = activeIndex * pillWidth;
-    if (!hasInitialized.current) {
+    // First layout and Reduce Motion both place the pill instantly -- the
+    // selected label's colour change still communicates the new selection.
+    if (!hasInitialized.current || reduceMotion) {
       translateX.setValue(toValue);
       hasInitialized.current = true;
       return;
     }
-    Animated.spring(translateX, {
+    // DESIGN.md's timing table: a segmented control's pill is a `selection`
+    // transition (180ms), decelerating into place -- no spring overshoot.
+    Animated.timing(translateX, {
       toValue,
+      duration: motion.duration.selection,
+      easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
-      damping: 18,
-      stiffness: 180,
-      mass: 0.7,
     }).start();
-  }, [activeIndex, pillWidth, translateX]);
+  }, [activeIndex, pillWidth, reduceMotion, translateX]);
 
   const pillBackground = theme.dark ? theme.colors.card : theme.colors.surface;
 
@@ -79,16 +85,19 @@ export function SegmentedControl<T extends string>({ options, value, onChange, d
       {options.map((option) => {
         const isActive = option === value;
         return (
-          <Pressable
+          // Opacity-only press feedback: a segment must not change size inside
+          // a fixed track, and the sliding pill is the selection feedback.
+          <PressableScale
             key={option}
+            scaleOnPress={false}
             accessibilityRole="button"
             accessibilityState={{ selected: isActive }}
             onPress={() => onChange(option)}
+            containerStyle={{ flex: 1, zIndex: 1 }}
             style={{
               alignItems: 'center',
               flex: 1,
               justifyContent: 'center',
-              zIndex: 1,
             }}>
             <AppText
               variant="label"
@@ -96,7 +105,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, d
               style={{ color: isActive ? theme.colors.text : theme.colors.subtleText }}>
               {displayLabels?.[option] ?? option.replaceAll('-', ' ')}
             </AppText>
-          </Pressable>
+          </PressableScale>
         );
       })}
     </View>
