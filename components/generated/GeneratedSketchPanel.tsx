@@ -43,8 +43,7 @@ type GeneratedSketchPanelProps = {
   unavailableMinHeight?: number;
   aspectRatio?: number;
   /** 0 for edge-to-edge hero placements (e.g. the result card) whose outer container already rounds/clips. Defaults to the existing boxed look everywhere else. */
-  borderRadius?: number;
-  resizeMode?: 'cover' | 'contain' | 'stretch' | 'center';
+  borderRadius?: number;  resizeMode?: 'cover' | 'contain' | 'stretch' | 'center';
   pendingTitle?: string;
   pendingMessage?: string;
   fallbackTitle?: string;
@@ -70,7 +69,11 @@ export function GeneratedSketchPanel({
   minHeight = 400,
   unavailableMinHeight = 180,
   aspectRatio = SKETCH_ASPECT_RATIO,
-  borderRadius = 22,
+  // radius.lg (16) -- the old 22 was off-scale. A cross-surface visual
+  // change for every large-mode caller that doesn't pass an explicit
+  // radius (WeekDayCard, ClosetWeekDayCard, trip-day-card): worth a
+  // native eyeball before it ships (02C).
+  borderRadius = radius.lg,
   resizeMode = 'contain',
   pendingTitle = 'Visualizing your outfit.',
   pendingMessage = 'This illustration will appear automatically when it is ready.',
