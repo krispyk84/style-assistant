@@ -283,6 +283,18 @@ Five passes, all on this branch, nothing pushed or deployed. Each pass has its o
 
 ---
 
+## 10B. PHASE 02 — BUILD PROVENANCE (branch `project-swiss/phase-02-buildprov`, merged Dec 7, 2026)
+
+Build Information in Settings + offline/online contract. Merged into `local-first/migration` (merge commit `876f918e`); nothing pushed or deployed.
+
+- **Build Information section** (`lib/build-info.ts`, `app/(app)/BuildInfoSection.tsx` + `useBuildInfo.ts`, 4-line mount in `SettingsScreen.tsx`): app version + build, git revision (short 7-char; "Not recorded" when unknown), build date (UTC), design-system version (`DESIGN_SYSTEM_VERSION = '1'`, `constants/theme.ts`), generation architecture (`local-first`/`backend`/`mock`, from `services/outfits/index.ts`), data-schema version (`DB_SCHEMA_VERSION = 2`, pinned to the drizzle journal entry count by test), backend connectivity. Git revision is captured at build time: `app.config.ts` runs `git rev-parse HEAD` (5s timeout, 40-hex validated, `'unknown'` fallback — can never break prebuild) into `extra.buildGitRevision` + `extra.buildDate`; verified via `npx expo config --type public --json`. Both deploy scripts run `expo prebuild --clean`, so every build carries its own revision. Mounted after the existing App version card (untouched), so version appears twice — the section must stand alone as the provenance record.
+- **Connectivity probe:** `GET {apiBaseUrl}/health`, 5s timeout; any HTTP response = reachable, network error/timeout = unreachable, no base URL = not-configured; never throws. Expected live result is **Unreachable** (Render suspended) — reported as a status, not fixed.
+- **Copy diagnostics:** 10 allow-listed lines (version, revision full + short, build date, design system, generation, schema, backend status, variant, platform). Contains **no** API key, token, URL, or email; `stripSecrets()` second layer (redacts `sk-…`, Bearer tokens, `user:pass@` URLs), covered by hostile-input tests. New dep: `expo-clipboard ~8.0.8`.
+- **Offline / online contract** (`docs/offline-online-contract.md`, documentation only, no behaviour changed): offline — browse wardrobe, saved looks, existing illustrations, edit metadata, week plans, trips; needs OpenAI — new styling/illustrations; weather Open-Meteo (Week swallows failure, Home proceeds without it); product import fetches supplied URL + OpenAI; session persists in AsyncStorage; Outfit Chat / PDF import / closet export hard-fail while Render is suspended. Not verified: exact copy/retry on a failed *text* generation; Home cached weather offline; saved-trips repo internals; no on-device offline run.
+- **Verification:** frontend `tsc` clean; **23 new tests** (`lib/__tests__/build-info.test.ts`), full suite 77 files / 473 tests at branch time. No native/device verification — visual check on a physical iPhone still owed before Product acceptance (none claimed).
+
+---
+
 ## 11. DECISION LOG
 
 ### 11.1 Advisory consultation — ChatGPT, "App UI Design Resources" (Dec 7, 2026)
@@ -321,12 +333,15 @@ Use these five states in the tracker — do not mark native-dependent defects ve
 
 | Item | Status |
 |---|---|
-| Current phase | Phase 02A (contracts) implemented on `project-swiss/phase-02a-contracts`, not pushed; 02B (five pilots) next |
+| Current phase | Phase 02A + Build Provenance merged into `local-first/migration` (13 commits ahead of origin, unpushed — push blocked on GitHub auth); 02B (five pilots) next |
 | Phase 01A (production hotfix) | CANCELLED — work preserved on `project-swiss/phase-01a-security-hotfix` (`f0d913e7`), not deployed |
-| Phase 01B (local-first security) | Implemented + automated verification (backend tsc clean, backend 388 passed, frontend 450 passed); native verification pending; not deployed |
+| Phase 01B (local-first security) | Implemented + automated verification (backend tsc clean, backend 388 passed, frontend 450 passed); native verification pending; not deployed — merged into `local-first/migration` (Dec 7) |
 | Legacy dependency audit | Complete — core works without Render; Outfit Chat, PDF import, closet export hard-fail; Supabase Auth is a separate hard gate |
-| Legacy endpoint restriction | Recommended: suspend both Render services (reversible, minutes). NOT executed — needs Karim's authorization |
-| CI triage | Diagnosed + fixed locally — backend typecheck = shared-contract fix (domain `npm ci` step, commit `68426c96`); backend tests = retire/isolate (except migration read paths); frontend tests = active defect fixed (better-sqlite3 pinned to 12.11.1, commit `6e3ba602`; 450 tests pass under Node 20). CI-green confirmation requires a push + GitHub Actions run (not done). Known gap: `render.yaml` buildCommand also needs the domain install before any future Render deploy |
+| Legacy endpoint restriction | **DONE Dec 7 ~16:33 EST — both Render services SUSPENDED (verified): production `style-assistant` and dev `style-assistant-api-dev` both show Manually suspended. Nothing deleted. Legacy backend closed. Do NOT re-enable.** |
+| CI triage | Diagnosed + fixed locally — backend typecheck = shared-contract fix (domain `npm ci` step, commit `68426c96`); backend tests = retire/isolate (except migration read paths); frontend tests = active defect fixed (better-sqlite3 pinned to 12.11.1, commit `6e3ba602`; 450 tests pass under Node 20). CI-green confirmation requires a push + GitHub Actions run (not done — push blocked on GitHub auth). Known gap: `render.yaml` buildCommand also needs the domain install before any future Render deploy |
+| Phase 02A — contracts | **Merged into `local-first/migration` (Dec 7).** Implemented + automated verification; native verification pending; Product acceptance pending. Branch `project-swiss/phase-02a-contracts` (722531ae, f7476068, b51ea7e6, 58318e72), 106 files, +2,668/−768. APIs explicitly NOT frozen until 02B pilots (§11.4). |
+| Phase 02 — Build Provenance | **Merged into `local-first/migration` (Dec 7, merge `876f918e`).** Settings Build Information section + Copy diagnostics + offline/online contract doc (§10B). Branch `project-swiss/phase-02-buildprov` (d4b986b7, 85cf3f0e, b6343bd0). Automated verification only; native verification pending. |
+| Merged baseline verification (Dec 7) | Frontend `tsc --noEmit` clean; backend `tsc --noEmit` clean; frontend Vitest **84 files / 518 tests passed** (76/450 at 01B + 83/495 at 02A + 77/473 at buildprov; combined 84/518). Note: `expo-clipboard` had to be installed in the main worktree after the buildprov merge (new dep) before tsc passed. |
 | Screen migration | 69 surfaces: 1 complete, 32 partial, 32 legacy, 3 defective, 1 not verified (unchanged by Phase 01) |
 | Craft Passes | 01/02 partial, 05 complete in code (not verified on device), 03/04/06/07/08/09 not started, 10 palette only |
 | Functional defects | D1 (sketch) + D5 (outfit-chat) fixed on active paths; D2/D3/D4/D6/D7 flagged for retirement (fallback-only); D8–D34 unchanged |
@@ -339,4 +354,4 @@ Use these five states in the tracker — do not mark native-dependent defects ve
 | Phase 02A — foundations (pass 5) | Implemented + automated. Native check pending: splash in Light and Dark (now no copy), SourcePickerSheet settle without overshoot |
 | Phase 02D ratchet baselines | `fontSize` 435 · `borderRadius: 999` 105/48 files · raw `Pressable` 296/100 · `ActivityIndicator` 31/22 · raw `Modal` 27/25 · off-scale radius 113/53 · `duration:` 51 (audit §8.3) |
 | Open 02A-adjacent defects (flagged, not fixed) | `WeekPickerModal` effect loop; itinerary update loop; `ClosetOutfitOverviewGrid` wrap-grid overflow (likely one tile per row); Trip screens' double back control; `CreateSheet`/`ProfileMenuSheet` outer-provider insets |
-| Deployment | Nothing pushed or deployed in Phase 01. Branches: `project-swiss/phase-01a-security-hotfix` (`f0d913e7`), `project-swiss/phase-01b-security` (`eda982a9`) |
+| Deployment | Nothing pushed or deployed in Phase 01/02 (push blocked on GitHub auth — no credential on this VM). `local-first/migration` is 13 commits ahead of origin (01B ×5, 02A ×4, buildprov ×3 + merge). Branches: `project-swiss/phase-01a-security-hotfix` (`f0d913e7`), `project-swiss/phase-01b-security` (`eda982a9`), `project-swiss/phase-02a-contracts` (`58318e72`), `project-swiss/phase-02-buildprov` (`b6343bd0`) |
