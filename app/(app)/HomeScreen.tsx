@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { Link, router } from 'expo-router';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
@@ -12,10 +12,11 @@ import { WEEK_THUMBNAIL_WIDTH, WeekDateColumn } from '@/components/cards/week-ro
 import { WeatherForecastModal } from '@/components/weather/weather-forecast-modal';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { Wordmark } from '@/components/ui/wordmark';
 import { useToast } from '@/components/ui/toast-provider';
 import { hapticSaveSuccess } from '@/lib/haptics';
-import { fontFamilies, radius, spacing } from '@/constants/theme';
+import { fontFamilies, motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
@@ -38,7 +39,7 @@ const TAB_BAR_HEIGHT = 88;
 const HERO_VIEWPORT_FRACTION = 0.68;
 const HERO_MIN_HEIGHT = 440;
 const HERO_MAX_HEIGHT = 660;
-/** Visible diameter of the header's profile avatar -- within the 32-36pt accessible-touch-target range. */
+/** Visible diameter of the header's profile avatar -- 34pt visual, lifted to the 44pt touch-target floor by hitSlop (interaction contract). */
 const AVATAR_SIZE = 34;
 
 export function HomeScreen() {
@@ -110,21 +111,26 @@ export function HomeScreen() {
           <View style={{ alignItems: 'center', opacity: isShrinkOverlayActive ? 0 : 1 }}>
             <Wordmark size={HOME_HEADER_WORDMARK_CONSTANTS.fontSize} />
           </View>
-          <Pressable
+          <PressableScale
+            scaleOnPress={false}
+            accessibilityRole="button"
             accessibilityLabel="Open profile and settings menu"
             onPress={openProfileMenu}
+            hitSlop={5}
+            containerStyle={{
+              position: 'absolute',
+              right: 0,
+              top: (HOME_HEADER_WORDMARK_CONSTANTS.rowHeight - AVATAR_SIZE) / 2,
+            }}
             style={{
               alignItems: 'center',
               backgroundColor: theme.colors.surface,
               borderColor: theme.colors.border,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               borderWidth: 1,
               height: AVATAR_SIZE,
               justifyContent: 'center',
               overflow: 'hidden',
-              position: 'absolute',
-              right: 0,
-              top: (HOME_HEADER_WORDMARK_CONSTANTS.rowHeight - AVATAR_SIZE) / 2,
               width: AVATAR_SIZE,
             }}>
             {profile.headshotImageUrl ? (
@@ -138,7 +144,7 @@ export function HomeScreen() {
             ) : (
               <AppIcon color={theme.colors.text} name="person" size={16} />
             )}
-          </Pressable>
+          </PressableScale>
         </View>
 
         {/* Hero — today's outfit, truly full-bleed (DESIGN.md's grid system:
@@ -152,7 +158,7 @@ export function HomeScreen() {
             its own explicit actions, rather than the whole card being one
             generic CTA. */}
         <View style={{ marginHorizontal: -spacing.lg, overflow: 'hidden', height: heroHeight }} onLayout={(e) => setHeroWidth(e.nativeEvent.layout.width)}>
-          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.colors.text }]} />
+          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.colors.onImageCanvas }]} />
 
           {!isHomeOutfitResolved || !homeOutfit ? null : homeOutfit.state === 'placeholder' ? (
             <>
@@ -165,19 +171,19 @@ export function HomeScreen() {
                 }
                 style={StyleSheet.absoluteFillObject}
               />
-              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(0,0,0,0.42)' }]} />
+              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.colors.imageScrim }]} />
               <HomePlaceholderHeroContent
                 onPress={() => router.push({ pathname: '/create-look', params: { fresh: String(Date.now()) } })}
-                accentColor={theme.colors.accent}
-                inverseColor={theme.colors.inverseText}
               />
             </>
           ) : homeOutfit.state === 'planned' ? (
             <>
               {homeOutfit.outfit.sketchImageUrl ? (
-                <Pressable
+                <PressableScale
+                  scaleOnPress={false}
                   accessibilityRole="imagebutton"
                   accessibilityLabel={`View "${homeOutfit.outfit.title}" full screen`}
+                  containerStyle={StyleSheet.absoluteFillObject}
                   style={StyleSheet.absoluteFillObject}
                   onPress={() =>
                     viewer.open({
@@ -205,17 +211,17 @@ export function HomeScreen() {
                       ],
                     })
                   }>
-                  <Image contentFit="cover" source={{ uri: homeOutfit.outfit.sketchImageUrl }} style={StyleSheet.absoluteFillObject} transition={300} />
-                </Pressable>
+                  <Image contentFit="cover" source={{ uri: homeOutfit.outfit.sketchImageUrl }} style={StyleSheet.absoluteFillObject} transition={motion.duration.crossfade} />
+                </PressableScale>
               ) : (
                 <Image
                   contentFit="cover"
                   source={profile.gender === 'woman' ? require('../../assets/images/defaultoutfit-female.jpg') : require('../../assets/images/defaultoutfit.png')}
                   style={StyleSheet.absoluteFillObject}
-                  transition={300}
+                  transition={motion.duration.crossfade}
                 />
               )}
-              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(0,0,0,0.42)' }]} pointerEvents="none" />
+              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.colors.imageScrim }]} pointerEvents="none" />
               <HomeOutfitHeroContent
                 dateLabel={todayLabel}
                 weatherLabel={weatherLabel}
@@ -225,7 +231,7 @@ export function HomeScreen() {
                 detailHref={homeOutfit.outfit.detailHref}
                 onWearThis={() => { hapticSaveSuccess(); showToast(`Wearing "${homeOutfit.outfit.title}" today.`); }}
                 onSecondaryAction={() => router.push('/week')}
-                secondaryActionLabel="Change today's plan"
+                secondaryActionLabel="Change plan"
               />
             </>
           ) : (
@@ -259,9 +265,11 @@ export function HomeScreen() {
                   return (
                     <View key={outfit.id} style={{ width: heroWidth || undefined, height: heroHeight }}>
                       {outfit.sketchImageUrl ? (
-                        <Pressable
+                        <PressableScale
+                          scaleOnPress={false}
                           accessibilityRole="imagebutton"
                           accessibilityLabel={`View "${outfit.title}" full screen`}
+                          containerStyle={StyleSheet.absoluteFillObject}
                           style={StyleSheet.absoluteFillObject}
                           onPress={() => {
                             const index = carouselLooks.findIndex((look) => look.id === outfit.id);
@@ -275,7 +283,7 @@ export function HomeScreen() {
                             });
                           }}>
                           <Image contentFit="cover" source={{ uri: outfit.sketchImageUrl }} style={StyleSheet.absoluteFillObject} />
-                        </Pressable>
+                        </PressableScale>
                       ) : (
                         <Image
                           contentFit="cover"
@@ -287,13 +295,13 @@ export function HomeScreen() {
                   );
                 })}
               </ScrollView>
-              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(0,0,0,0.42)' }]} pointerEvents="none" />
+              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.colors.imageScrim }]} pointerEvents="none" />
               {homeOutfit.outfits.length > 1 ? (
-                <View style={{ position: 'absolute', top: spacing.md, right: spacing.md, flexDirection: 'row', gap: 5 }}>
+                <View style={{ position: 'absolute', top: spacing.md, right: spacing.md, flexDirection: 'row', gap: spacing.xs }}>
                   {homeOutfit.outfits.map((outfit, i) => (
                     <View
                       key={outfit.id}
-                      style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.inverseText, opacity: i === carouselIndex ? 0.95 : 0.4 }}
+                      style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.onImageText, opacity: i === carouselIndex ? 0.95 : 0.4 }}
                     />
                   ))}
                 </View>
@@ -323,7 +331,7 @@ export function HomeScreen() {
             live in the global Create sheet now, not as cards here. */}
         {!weatherLoading && weather?.stylingHint ? (
           <View style={{ borderLeftColor: theme.colors.border, borderLeftWidth: 2, paddingLeft: spacing.md }}>
-            <AppText tone="muted" style={{ fontFamily: fontFamilies.italic, lineHeight: 22 }}>
+            <AppText tone="muted" style={{ fontFamily: fontFamilies.italic }}>
               &quot;{weather.stylingHint}&quot;
             </AppText>
           </View>
@@ -337,51 +345,61 @@ export function HomeScreen() {
             so this reads as the same calendar, just glimpsed from Home. */}
         {upcomingWeekDays.length > 0 ? (
           <View style={{ gap: spacing.md }}>
-            <AppText variant="sectionTitle">Coming up</AppText>
+            <AppText variant="itemTitle">Coming up</AppText>
             <View>
               {upcomingWeekDays.map((day, index) => (
                 <Link key={day.dayKey} href="/week" asChild>
-                  <Pressable
-                    style={{
-                      alignItems: 'center',
-                      borderTopColor: theme.colors.border,
-                      borderTopWidth: index === 0 ? 0 : 1,
-                      flexDirection: 'row',
-                      gap: spacing.md,
-                      paddingVertical: spacing.sm,
-                    }}>
-                    <WeekDateColumn dayKey={day.dayKey} />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <AppText numberOfLines={1}>{day.title}</AppText>
-                      <AppText variant="metadata" tone="muted">{formatTierLabel(day.tierLabel)}</AppText>
-                    </View>
-                    {day.sketchImageUrl ? (
-                      <View style={{ width: WEEK_THUMBNAIL_WIDTH, borderRadius: radius.md, overflow: 'hidden' }}>
-                        <GeneratedSketchPanel mode="compact" status="ready" imageUrl={day.sketchImageUrl} aspectRatio={4 / 5} resizeMode="cover" />
+                  <PressableScale
+                    scaleOnPress={false}
+                    accessibilityRole="link">
+                    {/* Plain View carries the row layout, not the animated node -- the Week row contract (DESIGN.md): a three-region row's flex styles never share a node with touch-animation styles. */}
+                    <View
+                      style={{
+                        alignItems: 'center',
+                        borderTopColor: theme.colors.border,
+                        borderTopWidth: index === 0 ? 0 : 1,
+                        flexDirection: 'row',
+                        gap: spacing.md,
+                        paddingVertical: spacing.sm,
+                      }}>
+                      <WeekDateColumn dayKey={day.dayKey} />
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <AppText numberOfLines={1}>{day.title}</AppText>
+                        <AppText variant="metadata" tone="muted">{formatTierLabel(day.tierLabel)}</AppText>
                       </View>
-                    ) : null}
-                  </Pressable>
+                      {day.sketchImageUrl ? (
+                        <View style={{ width: WEEK_THUMBNAIL_WIDTH, borderRadius: radius.md, overflow: 'hidden' }}>
+                          <GeneratedSketchPanel mode="compact" status="ready" imageUrl={day.sketchImageUrl} aspectRatio={4 / 5} resizeMode="cover" />
+                        </View>
+                      ) : null}
+                    </View>
+                  </PressableScale>
                 </Link>
               ))}
             </View>
           </View>
         ) : null}
 
-        <Pressable
+        <PressableScale
+          scaleOnPress={false}
+          accessibilityRole="button"
+          accessibilityLabel="Fashion trend report"
+          accessibilityHint={trendReport.isNewReport ? 'New report available' : undefined}
           onPress={() => void trendReport.open()}
+          hitSlop={7}
           style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs, justifyContent: 'center', paddingVertical: spacing.xs }}>
           {trendReport.isNewReport ? (
-            <View style={{ backgroundColor: theme.colors.accent, borderRadius: 999, height: 6, width: 6 }} />
+            <View style={{ backgroundColor: theme.colors.accent, borderRadius: 3, height: 6, width: 6 }} />
           ) : null}
           <AppText variant="label" style={{ color: theme.colors.accent }}>
-            Fashion Trend Report
+            Fashion trend report
           </AppText>
-        </Pressable>
+        </PressableScale>
 
         {/* Footer */}
         <View style={{ alignItems: 'center', gap: spacing.sm, paddingTop: spacing.sm }}>
           <View style={{ width: 1, height: 40, backgroundColor: theme.colors.border }} />
-          <AppText variant="eyebrow" tone="subtle" style={{ letterSpacing: 2 }}>
+          <AppText variant="metadata" tone="subtle">
             Est. 2026
           </AppText>
         </View>

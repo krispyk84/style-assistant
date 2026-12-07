@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 
 // ── Why this file exists ─────────────────────────────────────────────────────
 //
-// "Build Around a Piece" is the canonical user-facing name for Vesture's
+// "Build around a piece" is the canonical user-facing name for Vesture's
 // open-ended anchor flow, shown here as Home's placeholder hero CTA.
 // HeroCardContent was split out of HomeScreen.tsx into
 // components/cards/HomeCards.tsx specifically so this file can render the
@@ -52,19 +52,19 @@ afterEach(() => {
 });
 
 describe('Home — placeholder hero (no plan, no saved look clears the bar)', () => {
-  it('renders the canonical "Build Around a Piece" headline', () => {
-    const { container } = render(<HomePlaceholderHeroContent onPress={vi.fn()} accentColor="#000" inverseColor="#fff" />);
-    expect(textOf(container)).toContain('Build Around a Piece');
+  it('renders the canonical "Build around a piece" headline', () => {
+    const { container } = render(<HomePlaceholderHeroContent onPress={vi.fn()} />);
+    expect(textOf(container)).toContain('Build around a piece');
   });
 
   it('renders the empty-state copy explaining why nothing is shown', () => {
-    render(<HomePlaceholderHeroContent onPress={vi.fn()} accentColor="#000" inverseColor="#fff" />);
+    render(<HomePlaceholderHeroContent onPress={vi.fn()} />);
     expect(screen.getByText("Save a few favorite looks and I'll surface the best match for your day automatically.")).toBeTruthy();
   });
 
   it('tapping it fires onPress', () => {
     const onPress = vi.fn();
-    const { container } = render(<HomePlaceholderHeroContent onPress={onPress} accentColor="#000" inverseColor="#fff" />);
+    const { container } = render(<HomePlaceholderHeroContent onPress={onPress} />);
     (container.querySelector('button') as HTMLButtonElement).click();
     expect(onPress).toHaveBeenCalledTimes(1);
   });
@@ -74,6 +74,7 @@ describe('Home — outfit hero (planned / carousel state shows the real selected
   const outfitProps = {
     dateLabel: 'Monday, December 7',
     weatherLabel: '3°C · Partly cloudy',
+    onWeatherPress: vi.fn(),
     title: 'Olive Knit & Wide-Leg Trouser',
     subtitle: 'Soft texture for a cool, overcast morning.',
     onWearThis: vi.fn(),

@@ -83,6 +83,27 @@ export const theme = {
     // to stay legible against this light canvas either way -- see
     // components/ui/immersive-outfit-viewer.tsx.
     viewerCanvas: '#FAFAF8',
+    // On-image chrome -- Home's full-bleed hero (and any later surface
+    // that sets type/controls directly on a darkened photograph). The hero
+    // scrim makes the backdrop predictably dark in BOTH appearances, so
+    // these are deliberately the SAME fixed values in light and dark --
+    // the theme-relative `inverseText`/`text` pair inverts the wrong way
+    // here (dark mode rendered black title text on a dark photo). Same
+    // precedent as `viewerCanvas` above and the viewer's own fixed chrome
+    // colours. Added by the 02B Home pilot; DESIGN.md's Color table lists
+    // them.
+    /** Fixed white -- titles, primary on-image button fill, labels on a dark photo. */
+    onImageText: '#FFFFFF',
+    /** Fixed white at 72% -- supporting copy and metadata over a dark photo. */
+    onImageMutedText: 'rgba(255, 255, 255, 0.72)',
+    /** Fixed ink -- labels sitting on a white on-image fill (e.g. "Wear this"). */
+    onImageInk: '#1C1C1E',
+    /** Fixed white at 50% -- hairline borders of on-image controls (secondary hero button). */
+    onImageBorder: 'rgba(255, 255, 255, 0.5)',
+    /** Functional legibility scrim over full-bleed hero imagery (not a modal backdrop -- `overlay` is for those and differs per appearance). */
+    imageScrim: 'rgba(0, 0, 0, 0.42)',
+    /** Fixed dark backdrop behind full-bleed hero imagery while it loads. */
+    onImageCanvas: '#1C1C1E',
   },
   fonts: FONTS,
 } as const;

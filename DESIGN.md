@@ -664,6 +664,12 @@ A floating, scroll-triggered "Back" pill (`AppScreen`'s `floatingBack` prop) was
 | `dangerSurface` | `#FFF1F0` | `#3A1210` | Error banner/toast background |
 | `overlay` | `rgba(0,0,0,0.5)` | `rgba(0,0,0,0.7)` | Modal backdrop |
 | `brandAccent` | `#C83B32` | `#D9534A` | Swiss Vermilion — Vesture's signature brand color. See below; never a background/surface/button fill. |
+| `onImageText` | `#FFFFFF` | `#FFFFFF` | Fixed white type/controls on a darkened photograph (Home hero). Same value in both appearances — the hero scrim makes the backdrop dark either way; the theme-relative `inverseText` inverts the wrong way here. |
+| `onImageMutedText` | `rgba(255,255,255,0.72)` | `rgba(255,255,255,0.72)` | Fixed muted-white supporting copy over a darkened photograph. |
+| `onImageInk` | `#1C1C1E` | `#1C1C1E` | Fixed ink for labels sitting on a white on-image fill (e.g. "Wear this"). |
+| `onImageBorder` | `rgba(255,255,255,0.5)` | `rgba(255,255,255,0.5)` | Fixed hairline border for on-image controls (secondary hero button). |
+| `imageScrim` | `rgba(0,0,0,0.42)` | `rgba(0,0,0,0.42)` | Functional legibility scrim over full-bleed hero imagery. Not `overlay` (modal backdrops). |
+| `onImageCanvas` | `#1C1C1E` | `#1C1C1E` | Fixed dark backdrop behind full-bleed hero imagery while it loads. |
 
 **Never hardcode a color, font, or radius value in a component — always reference a token.**
 

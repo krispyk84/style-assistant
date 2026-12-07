@@ -342,6 +342,7 @@ Use these five states in the tracker — do not mark native-dependent defects ve
 | Phase 02A — contracts | **Merged into `local-first/migration` (Dec 7).** Implemented + automated verification; native verification pending; Product acceptance pending. Branch `project-swiss/phase-02a-contracts` (722531ae, f7476068, b51ea7e6, 58318e72), 106 files, +2,668/−768. APIs explicitly NOT frozen until 02B pilots (§11.4). |
 | Phase 02 — Build Provenance | **Merged into `local-first/migration` (Dec 7, merge `876f918e`).** Settings Build Information section + Copy diagnostics + offline/online contract doc (§10B). Branch `project-swiss/phase-02-buildprov` (d4b986b7, 85cf3f0e, b6343bd0). Automated verification only; native verification pending. |
 | Merged baseline verification (Dec 7) | Frontend `tsc --noEmit` clean; backend `tsc --noEmit` clean; frontend Vitest **84 files / 518 tests passed** (76/450 at 01B + 83/495 at 02A + 77/473 at buildprov; combined 84/518). Note: `expo-clipboard` had to be installed in the main worktree after the buildprov merge (new dep) before tsc passed. |
+| Phase 02B — Home pilot | **Implemented → Automated verification** (branch `project-swiss/phase-02b-home`, Dec 7). Frontend `tsc` clean; frontend Vitest 84 files / 518 tests passed. Native verification + Product acceptance pending. Details §13. |
 | Screen migration | 69 surfaces: 1 complete, 32 partial, 32 legacy, 3 defective, 1 not verified (unchanged by Phase 01) |
 | Craft Passes | 01/02 partial, 05 complete in code (not verified on device), 03/04/06/07/08/09 not started, 10 palette only |
 | Functional defects | D1 (sketch) + D5 (outfit-chat) fixed on active paths; D2/D3/D4/D6/D7 flagged for retirement (fallback-only); D8–D34 unchanged |
@@ -375,13 +376,13 @@ build in this pilot). **D32, D33 and Craft Pass 05 remain NOT verified.**
 | `WeekDayCard` / `ClosetWeekDayCard` | Day rows opacity-only (`scaleOnPress={false}`) per the interaction hierarchy; `link`/`button` roles added; ellipsis `Pressable` → `PressableScale scaleOnPress={false}`. **Row structure unchanged** — no speculative layout changes (D32). |
 | D32 regression tests | `week-row-primitives.test.ts` strengthened (explicit margins pinned, `alignItems: 'center'`, no `flexWrap`); new `week-day-card-structure.test.tsx` pins the three-region plain-`View` row with layout off the animated PressableScale node and no `gap` in the row subtree; new `week-day-actions-sheet.test.tsx` pins the deferred-action sequencing. |
 | Device verification | Procedure written: `docs/week-planner-device-verification.md` (D32 row layout, D33 thumbnails, large Dynamic Type, VoiceOver, actions sheet, Reduced Motion, safe areas). This is the only path to closing D32/D33. |
-| Pilot notes | `PILOT_NOTES.md` (02A contract gaps found; see below). |
+| Pilot notes | `PILOT_NOTES_WEEK.md` (02A contract gaps found; see below). |
 
 **02A contracts on this pilot:** typography held up (one legacy alias renamed,
 no new role needed); interaction hierarchy held up (rows opacity-only is a
 judgment call — confirm press feedback still reads on device); `BottomSheetModal`
 proved sufficient for the sheet (no API gap — `onDismissed` already provided
-the needed sequencing). Gaps recorded in `PILOT_NOTES.md`: `WeekPickerModal`
+the needed sequencing). Gaps recorded in `PILOT_NOTES_WEEK.md`: `WeekPickerModal`
 still a centered legacy dialog with the effect-loop defect (Phase 04); Dynamic
 Type risk on the fixed 48pt date column vs the 22pt numeral (unverified,
 needs the device check); D19 out of scope (Phase 04); D33's feared
@@ -393,3 +394,27 @@ fixed 56pt width) but still needs the native check.
 shared primitive in `components/ui/` was changed. No other surface touched
 except the Week rows in `docs/design-migration-tracker.md` (Craft Pass 05
 table, 02B row added in the same commit).
+
+---
+
+## 14. PHASE 02B — HOME PILOT (branch `project-swiss/phase-02b-home`, Dec 7, 2026)
+
+**Status: Implemented → Automated verification.** Native verification + Product acceptance pending (no Mac mini / device build in this phase). Nothing pushed or deployed. Detail: `PILOT_NOTES_HOME.md` in this branch.
+
+**Files migrated:** `app/(app)/HomeScreen.tsx`, `components/cards/HomeCards.tsx`, `components/weather/weather-forecast-modal.tsx`; `components/cards/__tests__/HomeCards.test.tsx` updated. `useHomeData.ts` / `useUpcomingWeekPreview.ts` read, unchanged. Wordmark usage verified correct (one of the two approved call sites; no change).
+
+**02A contracts exercised — held, with two findings:**
+- **Typography:** held. Zero raw `fontSize`/`fontWeight` remain in the three migrated files; roles used throughout (`editorialDisplay`, `itemTitle`, `body`, `secondaryBody`, `metadata`, `label`, `typography.button`). Legacy aliases `hero`/`sectionTitle` replaced with semantic names.
+- **Interaction:** mostly held, one contract gap found — `PressableScale`'s `style` lands on the inner `Animated.View`, so `flex: 1` there does NOT make sibling buttons share a row equally (each hero button sized to its content, no side padding). The 02A typography doc's fit measurement ("Change today's plan" 139.2pt in a ≈162pt half-width button) assumed equal halves that never existed. Fixed locally with `containerStyle={{ flex: 1 }}` + `paddingHorizontal: spacing.md`; the interaction-contracts doc should name `containerStyle` as mandatory for equal-width row buttons, and the flagged `ActionPill fullWidth` item needs the same fix. Secondary label shortened "Change today's plan" → "Change plan" (139.2pt does not fit in the 128.5pt a padded half-width button allows on a 375pt screen; measured with fontTools — "Change plan" is 86.2pt).
+- **Modals/sheets:** held. Weather forecast sheet was already on `BottomSheetModal`; it gained `LoadingState` (replacing a bare `ActivityIndicator`), `ErrorState` with `onRetry`, an `itemTitle` header, and a labelled 44pt close button.
+- **Loading:** held — `LoadingState` + "Loading the forecast."; no bare indicators remain on Home.
+- **Brand identity:** wordmark correct. New on-image colour tokens added (see below) because `inverseText` inverts the wrong way over a darkened photo — dark mode rendered black title/secondary-button text on a dark photo.
+- **Motion:** held — image crossfade now uses `motion.duration.crossfade` instead of a hardcoded 300ms; press feedback is opacity-only on full-bleed imagery (`scaleOnPress={false}`).
+
+**Shared change (additive only, for merge review):** six fixed-value on-image tokens in `constants/theme.ts` + `constants/themes.ts` (+ `AppTheme` type) + DESIGN.md Color table — `onImageText`, `onImageMutedText`, `onImageInk`, `onImageBorder`, `imageScrim`, `onImageCanvas` — same value in both appearances, following the `viewerCanvas` precedent. No existing token value changed. No `components/ui/` primitive was modified.
+
+**Secondary hero button 14→15pt verification (02A watch item):** confirmed the label fits only after the fix — with genuinely equal halves + 16pt side padding, "Change today's plan" (139.2pt) exceeds the 128.5pt available on a 375pt screen, so the label was shortened to "Change plan" (86.2pt). Dynamic Type growth to ~1.5× still fits before the ellipsis engages.
+
+**Verification:** frontend `tsc --noEmit` clean; frontend Vitest 84 files / 518 tests passed (baseline 84/518). No native/device verification — visible changes needing eyes on device: hero buttons pill → `radius.sm` with real side padding, white placeholder arrow circle, sentence-case hero copy, "Change plan" label, forecast sheet restyle.
+
+**Out of scope (recorded, not done):** `FashionTrendReportModal` is its own Legacy surface (static light theme, safe-area hack, bare indicators, 16 raw sizes) — left for its own migration. `ProfileMenuSheet` outer-provider insets remain a known open item. `useHomeData`'s closet-carousel state is fetched but no longer displayed; left alone.
