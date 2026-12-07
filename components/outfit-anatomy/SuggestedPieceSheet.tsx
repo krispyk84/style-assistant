@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { resolveOutfitColorHex } from '@/lib/outfit-color-swatch';
 import type { AnatomyPiece } from '@/lib/outfit-anatomy';
@@ -39,17 +40,17 @@ export function SuggestedPieceSheet({ piece, onClose }: Props) {
     <BottomSheetModal visible={visible} onClose={dismiss} onDismissed={onClose} accessibilityLabel={piece.name}>
       <View style={{ gap: spacing.lg, paddingBottom: spacing.xl, paddingHorizontal: spacing.lg, paddingTop: spacing.sm }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>
+          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>
             {piece.label}
           </AppText>
-          <Pressable accessibilityLabel="Close" accessibilityRole="button" hitSlop={12} onPress={dismiss}>
+          <PressableScale scaleOnPress={false} accessibilityLabel="Close" accessibilityRole="button" hitSlop={12} onPress={dismiss}>
             <AppIcon color={theme.colors.mutedText} name="close" size={20} />
-          </Pressable>
+          </PressableScale>
         </View>
 
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
           {swatchHex ? (
-            <View style={{ backgroundColor: swatchHex, borderColor: theme.colors.border, borderRadius: 6, borderWidth: 1, height: 20, width: 20 }} />
+            <View style={{ backgroundColor: swatchHex, borderColor: theme.colors.border, borderRadius: radius.sm, borderWidth: 1, height: 20, width: 20 }} />
           ) : null}
           <AppText variant="itemTitle" style={{ flex: 1 }}>{piece.name}</AppText>
         </View>

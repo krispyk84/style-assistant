@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
@@ -10,8 +11,8 @@ import { useTheme } from '@/contexts/theme-context';
 // A personal note, not a chat bubble or an AI-sparkle card: plain Switzer
 // typography, no border, no icon. Only ever renders content the
 // recommendation actually produced — `whyItWorks` is the lead;
-// `stylingDirection`/`fitNotes` are progressive disclosure behind "Explore
-// the styling," never shown unsolicited if `whyItWorks` alone already reads
+// `stylingDirection`/`fitNotes` are progressive disclosure behind "Read
+// more," never shown unsolicited if `whyItWorks` alone already reads
 // as complete. Nothing here is invented or re-generated.
 
 export type StylistsNoteProps = {
@@ -65,11 +66,16 @@ export function StylistsNote({ whyItWorks, stylingDirection, fitNotes, stylistNa
       ) : null}
 
       {hasMore ? (
-        <Pressable accessibilityRole="button" onPress={() => setExpanded((v) => !v)} hitSlop={8}>
+        <PressableScale
+          scaleOnPress={false}
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          onPress={() => setExpanded((v) => !v)}
+          hitSlop={13}>
           <AppText variant="label" style={{ color: theme.colors.accent }}>
             {expanded ? 'Show less' : 'Read more'}
           </AppText>
-        </Pressable>
+        </PressableScale>
       ) : null}
 
       {stylistName ? (

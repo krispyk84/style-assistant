@@ -21,6 +21,7 @@ import { useTheme } from '@/contexts/theme-context';
 //   Supporting -> secondaryBody
 //   Metadata   -> metadata (brand/category/dates/attributes; eyebrow for a
 //                 restricted uppercase category tag)
+//   Caption    -> caption (dense grid captions, one step below metadata)
 //   Label      -> label (inputs/controls); typography.button for buttons,
 //                 typography.navigation for tab labels
 //   Numeric    -> numeric (calendar dates, measurements, scores in a row)
@@ -35,6 +36,7 @@ type TextVariant =
   | 'body'
   | 'secondaryBody'
   | 'metadata'
+  | 'caption'
   | 'link'
   | 'label'
   | 'numeric'
@@ -68,7 +70,7 @@ type AppTextProps = PropsWithChildren<{
 // buttons, or navigation labels.
 const roleStyles: Record<
   | 'editorialDisplay' | 'pageTitle' | 'sectionHeading' | 'subheading' | 'itemTitle'
-  | 'body' | 'secondaryBody' | 'metadata' | 'link' | 'label' | 'numeric' | 'eyebrow',
+  | 'body' | 'secondaryBody' | 'metadata' | 'caption' | 'link' | 'label' | 'numeric' | 'eyebrow',
   TextStyle
 > = {
   // Home's outfit title, a screen-level editorial statement. Light weight
@@ -128,6 +130,19 @@ const roleStyles: Record<
     fontFamily: fontFamilies.regular,
     fontSize: 12,
     lineHeight: 16,
+  },
+  // Dense captions under 2-3-column thumbnails -- the garment provenance
+  // line and anchor caption in GarmentTile, the reason line in
+  // FragranceRecommendationCard. One step below `metadata` (12 Regular):
+  // the nearest roles would truncate more inside `numberOfLines` tiles.
+  // Decided on the Phase 02B Outfit Details pilot (DESIGN.md's Typography
+  // section). ClosetGrid's 11pt Medium titles were deliberately NOT folded
+  // in -- they are titles in a 3-column grid, a separate decision for the
+  // Closet Gallery pilot.
+  caption: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 11,
+    lineHeight: 14,
   },
   link: {
     fontFamily: fontFamilies.medium,

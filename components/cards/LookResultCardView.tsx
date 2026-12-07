@@ -1,10 +1,12 @@
 import { Href, router } from 'expo-router';
 import { useMemo } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { FragranceRecommendationCard } from '@/components/cards/FragranceRecommendationCard';
 import { GeneratedSketchPanel } from '@/components/generated/GeneratedSketchPanel';
+import { PrimaryButton } from '@/components/ui/primary-button';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { outfitChatFlow } from '@/lib/outfit-chat-flow';
@@ -113,31 +115,14 @@ export function LookResultCardView({
     [recommendation, closetItems, matchMap, anchorDescription, anchorClosetItemId],
   );
 
-  // Base style for a standalone button (no flex — sized to its own content).
-  // Row usages below add `flex: 1` explicitly so siblings share the row evenly.
-  const buttonBase = {
-    alignItems: 'center',
-    borderRadius: radius.sm,
-    flexDirection: 'row',
-    gap: spacing.xs,
-    justifyContent: 'center',
-    minHeight: 44,
-    paddingHorizontal: spacing.sm,
-  } as const;
-
-  const outlineButtonStyle = {
-    ...buttonBase,
-    borderColor: theme.colors.border,
-    borderWidth: 1,
-    flex: 1,
-  };
-
   // Borderless — used only inside the compact action row, where hairline
   // dividers (not individual borders) separate the items sharing one row.
+  // Visual styles only: `flex: 1` and the inter-cell `marginLeft` live on
+  // PressableScale's `containerStyle` (layout in the parent), never on the
+  // animated node (DESIGN.md's Week row contract).
   const actionBarItemStyle = {
     alignItems: 'center',
     borderRadius: radius.sm,
-    flex: 1,
     flexDirection: 'row',
     gap: spacing.xs,
     justifyContent: 'center',
@@ -152,7 +137,7 @@ export function LookResultCardView({
           it, rather than the tier label repeated as its own eyebrow above
           the title AND again in the nav header. */}
       <View style={{ gap: 2 }}>
-        <AppText variant="display">{editorialTitle}</AppText>
+        <AppText variant="sectionHeading">{editorialTitle}</AppText>
         <AppText variant="metadata" tone="muted">{metadataLine}</AppText>
       </View>
 
@@ -170,40 +155,56 @@ export function LookResultCardView({
           already-planned outfit, e.g. Tier Detail from Week, has neither). */}
       {onSave || onAddToWeek ? (
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          {/* Each button sits in its own flex:1 wrapper: PrimaryButton
+              exposes no containerStyle, so the row share lives on the
+              wrapper, never on the button (see PILOT_NOTES.md). */}
           {onSave ? (
-            <Pressable
-              disabled={isSaved || isSaving}
-              onPress={onSave}
-              style={[outlineButtonStyle, isSaved ? { backgroundColor: theme.colors.card } : null]}>
-              <AppIcon color={theme.colors.text} name="bookmark" size={16} />
-              <AppText variant="label">{isSaved ? 'Saved' : isSaving ? 'Saving...' : 'Save'}</AppText>
-            </Pressable>
+            <View style={{ flex: 1 }}>
+              <PrimaryButton
+                variant="secondary"
+                size="compact"
+                icon="bookmark"
+                label={isSaved ? 'Saved' : isSaving ? 'Saving' : 'Save'}
+                disabled={isSaved || isSaving}
+                loading={isSaving}
+                onPress={onSave}
+              />
+            </View>
           ) : null}
           {onAddToWeek ? (
-            <Pressable onPress={onAddToWeek} style={outlineButtonStyle}>
-              <AppIcon color={theme.colors.text} name="calendar" size={16} />
-              <AppText variant="label">Add to week</AppText>
-            </Pressable>
+            <View style={{ flex: 1 }}>
+              <PrimaryButton
+                variant="secondary"
+                size="compact"
+                icon="calendar"
+                label="Add to week"
+                onPress={onAddToWeek}
+              />
+            </View>
           ) : null}
         </View>
       ) : null}
 
       {onCustomize ? (
-        <Pressable onPress={onCustomize} style={[buttonBase, { borderColor: theme.colors.border, borderWidth: 1, width: '100%' }]}>
-          <AppIcon color={theme.colors.text} name="sparkles" size={16} />
-          <AppText variant="label">Customize look</AppText>
-        </Pressable>
+        <PrimaryButton
+          variant="secondary"
+          size="compact"
+          icon="sparkles"
+          label="Customize look"
+          onPress={onCustomize}
+        />
       ) : null}
 
       {onUseForTripDay ? (
-        <Pressable
-          onPress={onUseForTripDay}
-          style={[buttonBase, { alignSelf: 'flex-start', backgroundColor: theme.colors.accent, paddingHorizontal: spacing.lg }]}>
-          <AppIcon color={theme.colors.inverseText} name="swap" size={18} />
-          <AppText style={{ color: theme.colors.inverseText }}>
-            {swapDayTitle ? `Use for ${swapDayTitle}` : 'Use for this day'}
-          </AppText>
-        </Pressable>
+        <View style={{ alignSelf: 'flex-start' }}>
+          <PrimaryButton
+            variant="primary"
+            size="compact"
+            icon="swap"
+            label={swapDayTitle ? `Use for ${swapDayTitle}` : 'Use for this day'}
+            onPress={onUseForTripDay}
+          />
+        </View>
       ) : null}
 
       {/* The editorial hierarchy (DESIGN.md's "The Anatomy of a Look"):
@@ -247,11 +248,14 @@ export function LookResultCardView({
               return (
                 <View key={thumb} style={{ flex: 1, flexDirection: 'row' }}>
                   {index > 0 ? <View style={{ backgroundColor: theme.colors.border, marginVertical: spacing.xs, width: 1 }} /> : null}
-                  <Pressable
+                  <PressableScale
+                    scaleOnPress={false}
                     onPress={() => onOutfitFeedback(thumb)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                    containerStyle={[{ flex: 1 }, index > 0 ? { marginLeft: spacing.xs } : null]}
                     style={[
                       actionBarItemStyle,
-                      index > 0 ? { marginLeft: spacing.xs } : null,
                       isSelected ? { backgroundColor: theme.colors.text } : null,
                     ]}>
                     <AppIcon
@@ -262,7 +266,7 @@ export function LookResultCardView({
                     <AppText variant="label" style={{ color: isSelected ? theme.colors.inverseText : theme.colors.text }}>
                       {thumb === 'love' ? 'Love it' : 'Not for me'}
                     </AppText>
-                  </Pressable>
+                  </PressableScale>
                 </View>
               );
             })
@@ -270,19 +274,27 @@ export function LookResultCardView({
           {onSecondOpinion ? (
             <View style={{ flex: 1, flexDirection: 'row' }}>
               {onOutfitFeedback ? <View style={{ backgroundColor: theme.colors.border, marginVertical: spacing.xs, width: 1 }} /> : null}
-              <Pressable
+              {/* Text-only, deliberately: icon + gap + 'Second opinion'
+                  (13pt Medium, ~91.4pt) needs ~113pt but this cell is
+                  ~105pt wide on a 375pt screen, so the label wrapped onto
+                  two lines; the label alone fits. The chat glyph still
+                  appears on 'Ask about this look' below. */}
+              <PressableScale
+                scaleOnPress={false}
                 onPress={onSecondOpinion}
-                style={[actionBarItemStyle, onOutfitFeedback ? { marginLeft: spacing.xs } : null]}>
-                <AppIcon color={theme.colors.text} name="chat" size={16} />
+                accessibilityRole="button"
+                containerStyle={[{ flex: 1 }, onOutfitFeedback ? { marginLeft: spacing.xs } : null]}
+                style={actionBarItemStyle}>
                 <AppText variant="label">Second opinion</AppText>
-              </Pressable>
+              </PressableScale>
             </View>
           ) : null}
         </View>
       ) : null}
 
-      <Pressable
-        hitSlop={8}
+      <PressableScale
+        scaleOnPress={false}
+        hitSlop={13}
         onPress={() => {
           outfitChatFlow.setPendingContext({
             ...buildSecondOpinionSubject(recommendation),
@@ -290,22 +302,24 @@ export function LookResultCardView({
           });
           router.push('/outfit-chat');
         }}
+        accessibilityRole="button"
         style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
         <AppIcon color={theme.colors.mutedText} name="chat" size={14} />
         <AppText variant="label" tone="muted">Ask about this look</AppText>
-      </Pressable>
+      </PressableScale>
 
       {/* The full outfit selfie review — independent of any per-garment
           check (that workflow has been removed — see DESIGN.md's "Removed:
           individual garment verification"). The action is self-explanatory;
           no heading or supporting sentence needed above it. */}
       <View style={{ borderTopColor: theme.colors.border, borderTopWidth: 1, paddingTop: spacing.lg }}>
-        <Pressable
+        <PrimaryButton
+          variant="primary"
+          size="compact"
+          icon="camera"
+          label="Review my outfit"
           onPress={() => router.push(detailHref)}
-          style={[buttonBase, { backgroundColor: theme.colors.text, width: '100%' }]}>
-          <AppIcon color={theme.colors.inverseText} name="camera" size={16} />
-          <AppText style={{ color: theme.colors.inverseText }}>Review my outfit</AppText>
-        </Pressable>
+        />
       </View>
     </View>
   );
