@@ -1,6 +1,6 @@
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { GeneratedSketchPanel } from '@/components/generated/GeneratedSketchPanel';
 import { AppIcon } from '@/components/ui/app-icon';
@@ -71,6 +71,8 @@ export function WeekDayCard({
     return (
       <Link href={{ pathname: '/create-look', params: { fresh: String(Date.now()) } }} asChild>
         <PressableScale
+          scaleOnPress={false}
+          accessibilityRole="link"
           accessibilityLabel={`${day.dayLabel}, unplanned. Plan an outfit.`}
           style={weekRowDividerStyle(theme.colors.border)}>
           <View style={[WEEK_DAY_ROW_STYLE, { minHeight: UNPLANNED_ROW_MIN_HEIGHT, paddingVertical: spacing.sm }]}>
@@ -114,6 +116,8 @@ export function WeekDayCard({
     <>
       <Link href={detailHref} asChild>
         <PressableScale
+          scaleOnPress={false}
+          accessibilityRole="link"
           accessibilityLabel={`${day.dayLabel}, ${editorialTitle}`}
           style={weekRowDividerStyle(theme.colors.border)}>
           <View style={[WEEK_DAY_ROW_STYLE, { minHeight: PLANNED_ROW_MIN_HEIGHT, paddingVertical: spacing.md }]}>
@@ -172,7 +176,8 @@ export function WeekDayCard({
                 />
               </View>
 
-              <Pressable
+              <PressableScale
+                scaleOnPress={false}
                 hitSlop={10}
                 accessibilityRole="button"
                 accessibilityLabel="Outfit actions"
@@ -182,7 +187,7 @@ export function WeekDayCard({
                 }}
                 style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
                 <AppIcon color={theme.colors.mutedText} name="more-horizontal" size={18} />
-              </Pressable>
+              </PressableScale>
             </View>
           </View>
         </PressableScale>

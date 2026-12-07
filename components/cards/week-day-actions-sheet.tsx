@@ -1,9 +1,11 @@
-import { useEffect, useRef } from 'react';
-import { Animated, Easing, Modal, PanResponder, Pressable, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { View } from 'react-native';
 
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { radius, spacing } from '@/constants/theme';
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 // ── A day's contextual actions — Week's own discreet ellipsis menu ─────────
@@ -16,6 +18,23 @@ import { useTheme } from '@/contexts/theme-context';
 // (CreateSheet/ClosetItemSheet/ImmersiveViewerDetailSheet). "Remove" is
 // still destructive-colored and still a single, deliberate tap away — just
 // no longer visually dominant.
+//
+// Presented through the shared BottomSheetModal (Phase 02A contract), which
+// owns the motion tokens, Reduce Motion, drag-to-dismiss, safe-area insets
+// and backdrop — the hand-rolled Modal/Animated/PanResponder version this
+// replaces had hardcoded durations, a quad easing, a bouncy snap-back
+// spring, no nested SafeAreaProvider and no Reduce Motion handling. The
+// parent mounts this component only while a day's menu is open and unmounts
+// it in `onClose`, so the sheet keeps a local `visible` flag and reports
+// `onClose` only from `onDismissed` — after the exit animation — rather
+// than being torn down mid-slide (the SuggestedPieceSheet pattern).
+//
+// Action timing: tapping a row stores the action and dismisses the sheet;
+// the action itself runs from `onDismissed`, after the sheet is fully
+// gone. "Move to another day" opens WeekPickerModal (another native
+// presentation), which must never be presented over a sheet that is still
+// leaving (DESIGN.md Presentation patterns). Dismissing with no action
+// chosen (backdrop/drag) just closes.
 
 export type WeekDayAction = {
   key: string;
@@ -33,94 +52,50 @@ type Props = {
 
 export function WeekDayActionsSheet({ title, actions, onClose }: Props) {
   const { theme } = useTheme();
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const sheetTranslateY = useRef(new Animated.Value(300)).current;
+  const [visible, setVisible] = useState(true);
+  const pendingActionRef = useRef<WeekDayAction | null>(null);
 
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 1, duration: 180, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 0, duration: 280, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-    ]).start();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function dismiss() {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 150, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 300, duration: 200, useNativeDriver: true }),
-    ]).start(onClose);
+  function handleDismissed() {
+    const action = pendingActionRef.current;
+    pendingActionRef.current = null;
+    onClose();
+    action?.onPress();
   }
 
-  const panResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gs) => gs.dy > 8 && gs.dy > Math.abs(gs.dx),
-      onPanResponderMove: (_, gs) => {
-        if (gs.dy > 0) sheetTranslateY.setValue(gs.dy);
-      },
-      onPanResponderRelease: (_, gs) => {
-        if (gs.dy > 60 || gs.vy > 0.5) dismiss();
-        else Animated.spring(sheetTranslateY, { toValue: 0, useNativeDriver: true }).start();
-      },
-    }),
-  ).current;
-
   return (
-    <Modal animationType="none" transparent visible onRequestClose={dismiss}>
-      <Pressable
-        accessibilityLabel="Dismiss"
-        style={{ bottom: 0, left: 0, position: 'absolute', right: 0, top: 0 }}
-        onPress={dismiss}>
-        <Animated.View
-          style={{
-            backgroundColor: theme.colors.overlay,
-            bottom: 0, left: 0, opacity: backdropOpacity, position: 'absolute', right: 0, top: 0,
-          }}
-        />
-      </Pressable>
-
-      <Animated.View
-        style={{
-          backgroundColor: theme.colors.surface,
-          borderTopLeftRadius: radius.lg,
-          borderTopRightRadius: radius.lg,
-          bottom: 0,
-          left: 0,
-          position: 'absolute',
-          right: 0,
-          transform: [{ translateY: sheetTranslateY }],
-        }}>
-        <View {...panResponder.panHandlers} style={{ alignItems: 'center', paddingTop: spacing.md, paddingBottom: spacing.sm }}>
-          <View style={{ backgroundColor: theme.colors.border, borderRadius: radius.pill, height: 4, width: 40 }} />
+    <BottomSheetModal
+      visible={visible}
+      onClose={() => setVisible(false)}
+      onDismissed={handleDismissed}
+      accessibilityLabel={title}>
+      <View style={{ gap: spacing.sm, paddingBottom: spacing.xl, paddingHorizontal: spacing.lg, paddingTop: spacing.sm }}>
+        <AppText variant="itemTitle" style={{ color: theme.colors.mutedText }} numberOfLines={1}>{title}</AppText>
+        <View>
+          {actions.map((action, index) => (
+            <PressableScale
+              key={action.key}
+              scaleOnPress={false}
+              accessibilityRole="button"
+              accessibilityLabel={action.label}
+              onPress={() => {
+                if (!visible || pendingActionRef.current) return;
+                pendingActionRef.current = action;
+                setVisible(false);
+              }}
+              style={{
+                alignItems: 'center',
+                borderTopColor: theme.colors.border,
+                borderTopWidth: index === 0 ? 0 : 1,
+                flexDirection: 'row',
+                gap: spacing.md,
+                paddingVertical: spacing.md,
+              }}>
+              <AppIcon name={action.icon} size={18} color={action.destructive ? theme.colors.danger : theme.colors.text} />
+              <AppText variant="label" style={action.destructive ? { color: theme.colors.danger } : undefined}>{action.label}</AppText>
+            </PressableScale>
+          ))}
         </View>
-
-        <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xl, gap: spacing.sm }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }} numberOfLines={1}>{title}</AppText>
-          <View>
-            {actions.map((action, index) => (
-              <Pressable
-                key={action.key}
-                onPress={() => {
-                  dismiss();
-                  action.onPress();
-                }}
-                style={({ pressed }) => [
-                  {
-                    alignItems: 'center',
-                    borderTopColor: theme.colors.border,
-                    borderTopWidth: index === 0 ? 0 : 1,
-                    flexDirection: 'row',
-                    gap: spacing.md,
-                    paddingVertical: spacing.md,
-                  },
-                  { backgroundColor: pressed ? theme.colors.subtleSurface : 'transparent' },
-                ]}>
-                <AppIcon name={action.icon} size={18} color={action.destructive ? theme.colors.danger : theme.colors.text} />
-                <AppText style={action.destructive ? { color: theme.colors.danger } : undefined}>{action.label}</AppText>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      </Animated.View>
-    </Modal>
+      </View>
+    </BottomSheetModal>
   );
 }

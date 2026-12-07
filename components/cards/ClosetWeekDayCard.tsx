@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { GeneratedSketchPanel } from '@/components/generated/GeneratedSketchPanel';
 import { AppIcon } from '@/components/ui/app-icon';
@@ -88,6 +88,8 @@ export function ClosetWeekDayCard({
   return (
     <>
       <PressableScale
+        scaleOnPress={false}
+        accessibilityRole="button"
         accessibilityLabel={`${day.dayLabel}, ${assignment.outfit.title}`}
         onPress={openViewer}
         style={weekRowDividerStyle(theme.colors.border)}>
@@ -126,7 +128,8 @@ export function ClosetWeekDayCard({
               />
             </View>
 
-            <Pressable
+            <PressableScale
+              scaleOnPress={false}
               hitSlop={10}
               accessibilityRole="button"
               accessibilityLabel="Outfit actions"
@@ -136,7 +139,7 @@ export function ClosetWeekDayCard({
               }}
               style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
               <AppIcon color={theme.colors.mutedText} name="more-horizontal" size={18} />
-            </Pressable>
+            </PressableScale>
           </View>
         </View>
       </PressableScale>

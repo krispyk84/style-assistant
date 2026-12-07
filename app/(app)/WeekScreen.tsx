@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { ClosetWeekDayCard } from '@/components/cards/ClosetWeekDayCard';
 import { WeekDayCard } from '@/components/cards/WeekDayCard';
@@ -8,6 +8,7 @@ import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { WeekPickerModal } from '@/components/week/week-picker-modal';
 import { spacing } from '@/constants/theme';
@@ -47,36 +48,39 @@ export function WeekScreen() {
     <AppScreen scrollable avoidsKeyboard={false}>
       <View style={{ gap: spacing.lg }}>
         <View style={{ gap: spacing.xs }}>
-          <AppText variant="heroSmall" style={{ marginTop: spacing.sm }}>Your week.</AppText>
+          <AppText variant="pageTitle" style={{ marginTop: spacing.sm }}>Your week.</AppText>
           <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
             <AppText variant="secondaryBody" tone="muted">{weekRange}</AppText>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
               {weekOffset !== 0 ? (
-                <Pressable
+                <PressableScale
+                  scaleOnPress={false}
                   accessibilityRole="button"
                   accessibilityLabel="Return to the current week"
                   onPress={() => setWeekOffset(0)}
                   hitSlop={8}
                   style={{ paddingHorizontal: spacing.xs, paddingVertical: 4 }}>
                   <AppText variant="label" style={{ color: theme.colors.accent }}>Today</AppText>
-                </Pressable>
+                </PressableScale>
               ) : null}
-              <Pressable
+              <PressableScale
+                scaleOnPress={false}
                 accessibilityRole="button"
                 accessibilityLabel="Previous week"
                 onPress={() => setWeekOffset((v) => v - 1)}
                 hitSlop={8}
                 style={{ alignItems: 'center', height: 28, justifyContent: 'center', width: 28 }}>
                 <AppIcon color={theme.colors.text} name="chevron-left" size={18} />
-              </Pressable>
-              <Pressable
+              </PressableScale>
+              <PressableScale
+                scaleOnPress={false}
                 accessibilityRole="button"
                 accessibilityLabel="Next week"
                 onPress={() => setWeekOffset((v) => v + 1)}
                 hitSlop={8}
                 style={{ alignItems: 'center', height: 28, justifyContent: 'center', width: 28 }}>
                 <AppIcon color={theme.colors.text} name="chevron-right" size={18} />
-              </Pressable>
+              </PressableScale>
             </View>
           </View>
         </View>
