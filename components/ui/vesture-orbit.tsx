@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Easing, View } from 'react-native';
 
 import { useTheme } from '@/contexts/theme-context';
+import { useReduceMotionEnabled } from '@/hooks/use-reduce-motion';
 
 export type VestureOrbitSize = 'small' | 'standard' | 'large';
 
@@ -35,29 +36,27 @@ const REVOLUTION_MS = 1500;
 export function VestureOrbit({
   size = 'standard',
   color,
+  accessibilityLabel = 'Loading',
 }: {
   size?: VestureOrbitSize;
   /** Overrides the dot's themed brandAccent color -- e.g. monochromatic inside a button, per DESIGN.md's rule that ordinary buttons stay monochromatic. */
   color?: string;
+  /**
+   * What VoiceOver announces. Defaults to "Loading"; a caller that knows
+   * what's in flight passes the specific work ("Generating sketch",
+   * "Saving outfit") so the spinner says what it is, not just that
+   * something is happening.
+   */
+  accessibilityLabel?: string;
 }) {
   const { theme } = useTheme();
   const diameter = SIZES[size];
   const dotDiameter = Math.min(6, Math.max(4, diameter * 0.2));
   const trackDiameter = diameter - dotDiameter;
-  const [reduceMotion, setReduceMotion] = useState(false);
+  // The shared hook, not a second copy of the AccessibilityInfo listener
+  // (02C: this component duplicated it alongside PressableScale).
+  const reduceMotion = useReduceMotionEnabled();
   const spin = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (mounted) setReduceMotion(enabled);
-    });
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-    return () => {
-      mounted = false;
-      subscription.remove();
-    };
-  }, []);
 
   useEffect(() => {
     if (reduceMotion) return;
@@ -79,7 +78,7 @@ export function VestureOrbit({
   return (
     <View
       accessibilityRole="progressbar"
-      accessibilityLabel="Loading"
+      accessibilityLabel={accessibilityLabel}
       style={{ height: diameter, width: diameter }}>
       <Animated.View style={reduceMotion ? undefined : { height: diameter, width: diameter, transform: [{ rotate }] }}>
         {/* Track — a perfect ring, visually identical under rotation */}
