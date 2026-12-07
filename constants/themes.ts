@@ -22,6 +22,13 @@ export type AppTheme = {
     brandAccent: string;
     /** Immersive Outfit Viewer canvas -- see constants/theme.ts's header comment. Deliberately light in both appearances, independent of the surrounding app theme. */
     viewerCanvas: string;
+    /** On-image chrome -- Home's hero. Fixed values, identical in both appearances; see constants/theme.ts. */
+    onImageText: string;
+    onImageMutedText: string;
+    onImageInk: string;
+    onImageBorder: string;
+    imageScrim: string;
+    onImageCanvas: string;
   };
   fonts: {
     sans: string;
@@ -87,6 +94,15 @@ export const darkTheme: AppTheme = {
     // background in both appearances (DESIGN.md's Immersive Outfit Viewer
     // section), not against the surrounding app chrome's dark/light mode.
     viewerCanvas: '#FAFAF8',
+    // On-image chrome (Home's hero) -- same fixed values as the light
+    // palette, for the same reason as viewerCanvas: the hero scrim makes
+    // the backdrop dark in both appearances.
+    onImageText: '#FFFFFF',
+    onImageMutedText: 'rgba(255, 255, 255, 0.72)',
+    onImageInk: '#1C1C1E',
+    onImageBorder: 'rgba(255, 255, 255, 0.5)',
+    imageScrim: 'rgba(0, 0, 0, 0.42)',
+    onImageCanvas: '#1C1C1E',
   },
   fonts: FONTS,
 };

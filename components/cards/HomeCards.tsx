@@ -1,11 +1,11 @@
 import { Link } from 'expo-router';
 import type { Href } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
-import { spacing, typography } from '@/constants/theme';
+import { radius, spacing, typography } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 // ── Home's hero content ──────────────────────────────────────────────────────
@@ -16,42 +16,54 @@ import { useTheme } from '@/contexts/theme-context';
 // Closet" and "Ask a Stylist" moved into the global Create sheet
 // (components/create/CreateSheet.tsx) and no longer live here as separate
 // promotional cards.
+//
+// On-image colours: the hero sits over a darkened photograph, so all type
+// and chrome here uses the fixed `onImage*` theme tokens (same value in
+// both appearances), never the theme-relative `inverseText`/`text` pair --
+// those invert the wrong way in dark mode (black title on a dark photo).
 
 /**
  * Placeholder hero content — shown when there's no plan for today and no
  * saved outfit clears the selection bar (lib/home-outfit-selection.ts).
- * Repurposes the original generic "Build Around a Piece" CTA, which used
+ * Repurposes the original generic "Build around a piece" CTA, which used
  * to be the hero's ONLY content regardless of what was behind it — now it's
  * specifically the empty-state fallback rather than the default.
  */
-export function HomePlaceholderHeroContent({ onPress, accentColor, inverseColor }: { onPress: () => void; accentColor: string; inverseColor: string }) {
+export function HomePlaceholderHeroContent({ onPress }: { onPress: () => void }) {
+  const { theme } = useTheme();
   return (
-    <Pressable onPress={onPress} style={{ flex: 1, justifyContent: 'flex-end', padding: spacing.lg, gap: spacing.md }}>
+    <PressableScale
+      scaleOnPress={false}
+      accessibilityRole="button"
+      accessibilityLabel="Build around a piece"
+      onPress={onPress}
+      containerStyle={{ flex: 1 }}
+      style={{ flex: 1, justifyContent: 'flex-end', padding: spacing.lg, gap: spacing.md }}>
       <View style={{ gap: spacing.xs }}>
-        <AppText variant="eyebrow" style={{ color: 'rgba(255,255,255,0.7)', letterSpacing: 2 }}>
+        <AppText variant="metadata" style={{ color: theme.colors.onImageMutedText }}>
           Nothing planned for today
         </AppText>
-        <AppText variant="hero" style={{ color: inverseColor }}>
-          Build Around{'\n'}a Piece
+        <AppText variant="editorialDisplay" style={{ color: theme.colors.onImageText }}>
+          Build around a piece
         </AppText>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <AppText variant="secondaryBody" style={{ color: 'rgba(255,255,255,0.72)', maxWidth: '65%' }}>
+        <AppText variant="secondaryBody" style={{ color: theme.colors.onImageMutedText, maxWidth: '65%' }}>
           Save a few favorite looks and I&apos;ll surface the best match for your day automatically.
         </AppText>
         <View
           style={{
             alignItems: 'center',
-            backgroundColor: accentColor,
-            borderRadius: 999,
+            backgroundColor: theme.colors.onImageText,
+            borderRadius: radius.pill,
             height: 48,
             justifyContent: 'center',
             width: 48,
           }}>
-          <AppIcon color={inverseColor} name="arrow-right" size={20} />
+          <AppIcon color={theme.colors.onImageInk} name="arrow-right" size={20} />
         </View>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -87,24 +99,36 @@ export function HomeOutfitHeroContent({
   secondaryActionLabel: string;
 }) {
   const { theme } = useTheme();
+  const dateWeatherRow = (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start' }}>
+      <AppText variant="metadata" style={{ color: theme.colors.onImageMutedText }}>{dateLabel}</AppText>
+      {weatherLabel ? (
+        <>
+          <View style={{ width: 3, height: 3, borderRadius: 1.5, backgroundColor: theme.colors.onImageBorder }} />
+          <AppText variant="metadata" style={{ color: theme.colors.onImageMutedText }}>{weatherLabel}</AppText>
+        </>
+      ) : null}
+    </View>
+  );
   const titleBlock = (
     <View style={{ padding: spacing.lg, gap: spacing.xs }}>
-      <Pressable
-        disabled={!weatherLabel || !onWeatherPress}
-        onPress={onWeatherPress}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start' }}>
-        <AppText variant="metadata" style={{ color: 'rgba(255,255,255,0.72)' }}>{dateLabel}</AppText>
-        {weatherLabel ? (
-          <>
-            <View style={{ width: 3, height: 3, borderRadius: 1.5, backgroundColor: 'rgba(255,255,255,0.5)' }} />
-            <AppText variant="metadata" style={{ color: 'rgba(255,255,255,0.72)' }}>{weatherLabel}</AppText>
-          </>
-        ) : null}
-      </Pressable>
-      <AppText variant="hero" numberOfLines={2} style={{ color: theme.colors.inverseText }}>
+      {weatherLabel && onWeatherPress ? (
+        <PressableScale
+          scaleOnPress={false}
+          accessibilityRole="button"
+          accessibilityLabel={`Weather forecast: ${dateLabel}, ${weatherLabel}`}
+          onPress={onWeatherPress}
+          containerStyle={{ alignSelf: 'flex-start' }}
+          hitSlop={14}>
+          {dateWeatherRow}
+        </PressableScale>
+      ) : (
+        dateWeatherRow
+      )}
+      <AppText variant="editorialDisplay" numberOfLines={2} style={{ color: theme.colors.onImageText }}>
         {title}
       </AppText>
-      <AppText variant="secondaryBody" numberOfLines={2} style={{ color: 'rgba(255,255,255,0.82)' }}>
+      <AppText variant="secondaryBody" numberOfLines={2} style={{ color: theme.colors.onImageMutedText }}>
         {subtitle}
       </AppText>
     </View>
@@ -114,7 +138,13 @@ export function HomeOutfitHeroContent({
     <View style={{ flex: 1, justifyContent: 'flex-end' }}>
       {detailHref ? (
         <Link href={detailHref} asChild>
-          <Pressable accessibilityLabel="See garments and styling notes">{titleBlock}</Pressable>
+          <PressableScale
+            scaleOnPress={false}
+            accessibilityRole="link"
+            accessibilityLabel={title}
+            accessibilityHint="See garments and styling notes">
+            {titleBlock}
+          </PressableScale>
         </Link>
       ) : (
         titleBlock
@@ -122,15 +152,19 @@ export function HomeOutfitHeroContent({
       <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
         <PressableScale
           onPress={onWearThis}
-          style={{ flex: 1, height: 48, borderRadius: 999, backgroundColor: theme.colors.inverseText, alignItems: 'center', justifyContent: 'center' }}>
-          <AppText style={[typography.button, { color: theme.colors.text }]}>
+          accessibilityRole="button"
+          containerStyle={{ flex: 1 }}
+          style={{ height: 48, borderRadius: radius.sm, backgroundColor: theme.colors.onImageText, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md }}>
+          <AppText numberOfLines={1} style={[typography.button, { color: theme.colors.onImageInk }]}>
             Wear this
           </AppText>
         </PressableScale>
         <PressableScale
           onPress={onSecondaryAction}
-          style={{ flex: 1, height: 48, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)', alignItems: 'center', justifyContent: 'center' }}>
-          <AppText numberOfLines={1} style={[typography.button, { color: theme.colors.inverseText }]}>
+          accessibilityRole="button"
+          containerStyle={{ flex: 1 }}
+          style={{ height: 48, borderRadius: radius.sm, borderWidth: 1, borderColor: theme.colors.onImageBorder, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md }}>
+          <AppText numberOfLines={1} style={[typography.button, { color: theme.colors.onImageText }]}>
             {secondaryActionLabel}
           </AppText>
         </PressableScale>

@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { AppIcon, weatherIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { ErrorState } from '@/components/ui/error-state';
+import { LoadingState } from '@/components/ui/loading-state';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { formatTemperature } from '@/lib/temperature-format';
@@ -31,6 +34,8 @@ export function WeatherForecastModal({ visible, onClose }: WeatherForecastModalP
   const [forecast, setForecast] = useState<WeekForecastDay[] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Bumped by ErrorState's retry so the load below re-runs.
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!visible) return;
@@ -45,7 +50,7 @@ export function WeatherForecastModal({ visible, onClose }: WeatherForecastModalP
         setError(err instanceof Error ? err.message : 'Could not load forecast.');
         setIsLoading(false);
       });
-  }, [visible]);
+  }, [visible, reloadKey]);
 
   return (
     <BottomSheetModal visible={visible} onClose={onClose} maxHeight="75%">
@@ -58,28 +63,29 @@ export function WeatherForecastModal({ visible, onClose }: WeatherForecastModalP
           paddingHorizontal: spacing.lg,
           paddingVertical: spacing.md,
         }}>
-        <AppText variant="eyebrow" tone="subtle" style={{ letterSpacing: 1.8 }}>
-          7-Day Forecast
-        </AppText>
-        <Pressable hitSlop={8} onPress={onClose}>
+        <AppText variant="itemTitle">7-day forecast</AppText>
+        <PressableScale
+          scaleOnPress={false}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          hitSlop={11}
+          onPress={onClose}>
           <AppIcon color={theme.colors.mutedText} name="close" size={22} />
-        </Pressable>
+        </PressableScale>
       </View>
 
       <View style={{ height: 1, backgroundColor: theme.colors.border }} />
 
       {/* Content */}
       {isLoading ? (
-        <View style={{ alignItems: 'center', padding: spacing.xl }}>
-          <ActivityIndicator color={theme.colors.accent} />
-          <AppText tone="muted" style={{ marginTop: spacing.sm, fontSize: 14 }}>
-            Loading forecast...
-          </AppText>
-        </View>
+        <LoadingState label="Loading the forecast." />
       ) : error ? (
-        <View style={{ padding: spacing.lg }}>
-          <AppText tone="muted" style={{ textAlign: 'center' }}>{error}</AppText>
-        </View>
+        <ErrorState
+          title="Couldn't load the forecast."
+          message="Check your connection and try again."
+          onRetry={() => setReloadKey((k) => k + 1)}
+          failedDetail={error}
+        />
       ) : forecast ? (
         <ScrollView
           bounces={false}
@@ -96,12 +102,7 @@ export function WeatherForecastModal({ visible, onClose }: WeatherForecastModalP
                 paddingHorizontal: spacing.lg,
                 paddingVertical: spacing.md,
               }}>
-              <AppText
-                style={{
-                  flex: 1,
-                  fontSize: 15,
-                  fontFamily: index === 0 ? theme.fonts.sansMedium : theme.fonts.sans,
-                }}>
+              <AppText variant="body" style={{ flex: 1 }}>
                 {formatDayKey(day.dayKey, index)}
               </AppText>
 
@@ -114,10 +115,10 @@ export function WeatherForecastModal({ visible, onClose }: WeatherForecastModalP
               </View>
 
               <View style={{ alignItems: 'flex-end', minWidth: 80 }}>
-                <AppText style={{ fontSize: 15 }}>
+                <AppText variant="body">
                   {formatTemperature(day.highTempC, profile.temperatureUnit)}
                   {'  '}
-                  <AppText tone="muted" style={{ fontSize: 13 }}>
+                  <AppText variant="secondaryBody" tone="muted">
                     {formatTemperature(day.lowTempC, profile.temperatureUnit)}
                   </AppText>
                 </AppText>
