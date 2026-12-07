@@ -60,21 +60,22 @@ Visual change for existing consumers: top radius 28 → `radius.lg` (16), a drag
 
 ## Raw `Modal` conversion status
 
-27 raw `<Modal>` JSX remain (29 at the audit, minus 2 converted). `bottom-sheet-modal.tsx` itself is one of them.
+26 raw `<Modal>` JSX remain (29 at the audit, minus 2 converted in 02A, minus `SelectionSheet` in 02C). `bottom-sheet-modal.tsx` itself is one of them.
 
-### Converted to `BottomSheetModal` (2)
+### Converted to `BottomSheetModal` (3)
 
 | File | Why it was trivial and safe |
 |---|---|
 | `components/cards/SwapOutfitChooserSheet.tsx` | `visible`-controlled, two options + Cancel. It had a bouncy spring (`bounciness: 4`, prohibited overshoot), an `rgba(0,0,0,0.4)` backdrop, no exit animation, and no handle or safe-area inset. Picking navigates via a router push, which is safe to start while the exit plays. Content and copy are untouched (restyle is 02B). |
 | `components/outfit-anatomy/SuggestedPieceSheet.tsx` | Read-only preview. The parent mounts it while a piece is selected and unmounts it on close, so it keeps a local `visible` and reports `onClose` from `onDismissed` (preserving the exit animation it already had). Gains motion tokens, Reduce Motion, drag-to-dismiss, the home-indicator inset, and a labelled close button. |
+| `components/ui/selection-sheet.tsx` | Mount-driven like `SuggestedPieceSheet` and converted the same way (02C): local `visible`, `onClose` reported from `onDismissed`, option rows as opacity-only `PressableScale`. Public API unchanged — the three call sites (`WardrobePropertyList` ×2, `PreferencesSection`) conditionally mount it and needed no changes. |
 
 ### Deliberately left as raw `Modal`
 
 | File | Purpose (audit) | Why not converted |
 |---|---|---|
 | `components/trip-anchors/SourcePickerSheet.tsx` | Bottom sheet | **Clearest remaining candidate, but not trivial.** Camera/Library launch `expo-image-picker` in the same tick as dismiss. With `BottomSheetModal`'s exit animation the RN `Modal` would still be presented when iOS presents the picker, which risks a failed or self-dismissing presentation. The conversion has to move the launch into `onDismissed`, and that needs an on-device check. (Pass 5 swapped its `bounciness: 4` spring for `motion.spring.gentle` and its backdrop for `motion.duration.crossfade`, so the overshoot is gone. The presentation itself is unchanged.) **02B.** |
-| `components/ui/selection-sheet.tsx` | Selection sheet | Reference sheet implementation, with drag/tap-outside already present. Mount-driven like `SuggestedPieceSheet` and convertible the same way, but it sits under every `PropertyRow` on two key wardrobe screens. Missing: motion tokens, Reduce Motion, bottom inset. **02B, with device check.** |
+| `components/ui/selection-sheet.tsx` | Selection sheet | **Converted in 02C** (see the Converted table above). |
 | `components/create/CreateSheet.tsx` | Bottom sheet | Global Create sheet with its own pan-dismiss and a `dismiss(callback)` navigate-after-close sequence. It calls `useSafeAreaInsets()` from *outside* the `Modal` (the outer provider): a latent instance of checklist item 2. Converting needs `onDismissed`-based navigation. **02B.** |
 | `components/profile/profile-menu-sheet.tsx` | Bottom sheet | Same shape and the same outer-provider insets issue as `CreateSheet` (`dismiss(() => router.push(...))`). **02B.** |
 | `components/cards/week-day-actions-sheet.tsx` | Bottom sheet | Week's contextual menu, with its own pan-dismiss and action-after-dismiss sequencing (Move/Remove open further UI). Week has a documented history of layout regressions that only showed on device. **02B with Week.** |
@@ -82,7 +83,7 @@ Visual change for existing consumers: top radius 28 → `radius.lg` (16), a drag
 | `components/closet/closet-item-sheet.tsx` | Bottom sheet | Complex: own `KeyboardAvoidingView`, `ScrollView`, loading states, 300 lines. Not trivial. |
 | `components/closet/HelpMePickModal.tsx` | Bottom sheet | Multi-step AI flow (430 lines) with its own scroll and loading/result states. Complex sheet. |
 | `components/closet/ClosetAnalyzerModal.tsx` | Bottom sheet | Multi-step AI flow (495 lines). Complex sheet. |
-| `components/closet/ClosetItemSheetView.tsx` | Full screen | Creation/editing. Full screen is correct. Already has a nested `SafeAreaProvider`. |
+| `components/closet/ClosetItemSheetView.tsx` | Full screen | Creation/editing. Full screen is correct. Already has a nested `SafeAreaProvider`. Interior migrated to the canonical patterns in 02C (PressableScale, roles, motion tokens, VestureOrbit) — the presentation itself is unchanged. |
 | `components/closet/SaveToClosetModalContainer.tsx` | Full screen | Creation. Full screen is correct. Already has a nested `SafeAreaProvider`. |
 | `components/cards/fashion-trend-report-modal.tsx` (:93) | Full screen | Long-form report. Full screen is correct. Its inner lightbox (:177) and `InfoModal` (:227) are one-offs flagged by the audit to fold into the Immersive Viewer / a sheet in a later package. |
 | `components/haircut/HairstyleTrendReportModal.tsx` | Full screen | Long-form report. Full screen is correct. |
@@ -93,7 +94,7 @@ Visual change for existing consumers: top radius 28 → `radius.lg` (16), a drag
 | `components/week/week-picker-modal.tsx` | Selection dialog (centered) | Target is a `SelectionSheet`-style sheet, but it carries the known-open effect-loop defect (below). Converting the shell without fixing the loop would just move the bug. **Functional-defect package.** |
 | `components/closet/CategoryFilterModal.tsx` | Selection dialog (centered) | Target: `SelectionSheet`. A centered → bottom presentation change on the Closet pilot screen. **02B Closet pilot.** |
 | `components/forms/ProfileFormView.tsx` (`PickerModal`) | Selection dialog (centered) | Target: `SelectionSheet`. Profile form screen work. **02B.** |
-| `components/second-opinion/StylistChooserModalView.tsx` | Selection dialog (centered) | Image-led stylist grid, not a plain list. Needs a design decision (sheet vs full screen). |
+| `components/second-opinion/StylistChooserModalView.tsx` | Selection dialog (centered) | **Decided in 02C: bottom sheet.** The interaction is a short decision — pick 1 of N stylists, tap Ask, read the result inline in the same sheet — and the result (`StylistOpinionResultView`, stylist name + opinion text) scrolls inside `BottomSheetModal`'s content. A full-screen presentation would be disproportionate for a 2–3 card selection. Conversion itself is deferred to the Second Opinion surface migration (Phase 05): it touches the chooser's state (`selectedId`, result, loading) and the view's static `theme` import, and the surface is Legacy. |
 | `components/closet/GenerateOutfitsModal.tsx` | Centered config form | A form, so the target is full screen or a sheet with keyboard handling. Has its own test suite. Not trivial. |
 | `components/closet/fragrance/FragranceItemSheetView.tsx` | Centered card (named "Sheet") | Detail/edit view. The target is full screen, like `ClosetItemSheetView`. Screen work. |
 
