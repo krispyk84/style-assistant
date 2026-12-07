@@ -1,11 +1,12 @@
 import { Image } from 'expo-image';
 import { useState } from 'react';
-import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { ClosetItem } from '@/types/closet';
 
@@ -20,6 +21,10 @@ type ClosetPickerModalProps = {
  * Bottom-sheet picker for selecting a single closet item.
  * Includes a category filter row and a 3-column image grid.
  * Reused in New Style Brief and the Check Piece flow.
+ *
+ * Interior migrated in 02C (raw Pressables → PressableScale, raw sizes →
+ * roles, hardcoded white → inverseText, literal radii → tokens); the
+ * sheet itself was already on BottomSheetModal.
  */
 export function ClosetPickerModal({ visible, items, onSelect, onClose }: ClosetPickerModalProps) {
   const { theme } = useTheme();
@@ -34,7 +39,7 @@ export function ClosetPickerModal({ visible, items, onSelect, onClose }: ClosetP
 
   return (
     <BottomSheetModal visible={visible} onClose={onClose} maxHeight={screenHeight * 0.82}>
-      {/* Header */}
+      {/* Header — a sheet heading, not a category tag: itemTitle, not eyebrow. */}
       <View
         style={{
           alignItems: 'center',
@@ -43,12 +48,15 @@ export function ClosetPickerModal({ visible, items, onSelect, onClose }: ClosetP
           padding: spacing.lg,
           paddingBottom: spacing.md,
         }}>
-        <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
-          Select from Closet
-        </AppText>
-        <Pressable hitSlop={8} onPress={onClose}>
+        <AppText variant="itemTitle">Select from Closet</AppText>
+        <PressableScale
+          scaleOnPress={false}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          hitSlop={11}
+          onPress={onClose}>
           <AppIcon color={theme.colors.mutedText} name="close" size={22} />
-        </Pressable>
+        </PressableScale>
       </View>
 
       {/* Category filter pills */}
@@ -61,28 +69,26 @@ export function ClosetPickerModal({ visible, items, onSelect, onClose }: ClosetP
             paddingHorizontal: spacing.lg,
             paddingBottom: spacing.md,
           }}>
-          <Pressable
+          <PressableScale
             onPress={() => setSelectedCategory(null)}
-            style={[
-              pillStyle(theme),
-              !selectedCategory ? pillActiveStyle(theme) : null,
-            ]}>
-            <AppText style={{ fontSize: 12, color: !selectedCategory ? '#FFF' : theme.colors.text }}>
+            accessibilityRole="button"
+            accessibilityState={{ selected: !selectedCategory }}
+            style={[pillStyle(theme), !selectedCategory ? pillActiveStyle(theme) : null]}>
+            <AppText variant="label" style={{ color: !selectedCategory ? theme.colors.inverseText : theme.colors.text }}>
               All
             </AppText>
-          </Pressable>
+          </PressableScale>
           {categories.map((cat) => (
-            <Pressable
+            <PressableScale
               key={cat}
               onPress={() => setSelectedCategory(cat)}
-              style={[
-                pillStyle(theme),
-                selectedCategory === cat ? pillActiveStyle(theme) : null,
-              ]}>
-              <AppText style={{ fontSize: 12, color: selectedCategory === cat ? '#FFF' : theme.colors.text }}>
+              accessibilityRole="button"
+              accessibilityState={{ selected: selectedCategory === cat }}
+              style={[pillStyle(theme), selectedCategory === cat ? pillActiveStyle(theme) : null]}>
+              <AppText variant="label" style={{ color: selectedCategory === cat ? theme.colors.inverseText : theme.colors.text }}>
                 {cat}
               </AppText>
-            </Pressable>
+            </PressableScale>
           ))}
         </ScrollView>
       ) : null}
@@ -95,13 +101,19 @@ export function ClosetPickerModal({ visible, items, onSelect, onClose }: ClosetP
         {rows.map((row, rowIdx) => (
           <View key={rowIdx} style={{ flexDirection: 'row', gap: spacing.sm }}>
             {row.map((item) => (
-              <Pressable key={item.id} onPress={() => onSelect(item)} style={{ flex: 1, gap: spacing.xs }}>
+              <PressableScale
+                key={item.id}
+                onPress={() => onSelect(item)}
+                accessibilityRole="button"
+                accessibilityLabel={item.title}
+                containerStyle={{ flex: 1 }}
+                style={{ gap: spacing.xs }}>
                 <View
                   style={{
                     aspectRatio: 3 / 4,
                     backgroundColor: theme.colors.card,
                     borderColor: theme.colors.border,
-                    borderRadius: 16,
+                    borderRadius: radius.lg,
                     borderWidth: 1,
                     overflow: 'hidden',
                     alignItems: 'center',
@@ -117,12 +129,10 @@ export function ClosetPickerModal({ visible, items, onSelect, onClose }: ClosetP
                     <AppIcon color={theme.colors.subtleText} name="shirt" size={22} />
                   )}
                 </View>
-                <AppText
-                  numberOfLines={2}
-                  style={{ fontSize: 11, fontFamily: theme.fonts.sansMedium, letterSpacing: 0.2 }}>
+                <AppText variant="caption" numberOfLines={2} maxFontSizeMultiplier={1.5}>
                   {item.title}
                 </AppText>
-              </Pressable>
+              </PressableScale>
             ))}
             {row.length < 3
               ? Array.from({ length: 3 - row.length }).map((_, i) => (
@@ -140,7 +150,7 @@ function pillStyle(theme: ReturnType<typeof useTheme>['theme']) {
   return {
     backgroundColor: theme.colors.surface,
     borderColor: theme.colors.border,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     borderWidth: 1,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,

@@ -3,15 +3,17 @@ import { Image } from 'expo-image';
 import { AppIcon } from '@/components/ui/app-icon';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, View } from 'react-native';
+import { Animated, Easing, Modal, ScrollView, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/ui/app-text';
 import { LoadingState } from '@/components/ui/loading-state';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { WardrobePropertyList } from '@/components/closet/wardrobe/WardrobePropertyList';
 import { ClosetItemImmersiveViewer } from '@/components/closet/wardrobe/ClosetItemImmersiveViewer';
-import { radius, spacing } from '@/constants/theme';
+import { motion, radius, spacing, typography } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useImagePicker } from '@/hooks/use-image-picker';
 import { incrementClosetItemCounter } from '@/lib/closet-storage';
@@ -53,12 +55,12 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
   const backdropOpacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.timing(backdropOpacity, { toValue: 1, duration: 200, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+    Animated.timing(backdropOpacity, { toValue: 1, duration: motion.duration.crossfade, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function dismissAndClose() {
-    Animated.timing(backdropOpacity, { toValue: 0, duration: 160, useNativeDriver: true }).start(() => onClose());
+    Animated.timing(backdropOpacity, { toValue: 0, duration: motion.duration.crossfade, useNativeDriver: true }).start(() => onClose());
   }
 
   const picker = useImagePicker();
@@ -157,20 +159,20 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                 <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.md }}>
                   {!editor.isEditing ? (
                     <>
-                      <Pressable hitSlop={8} onPress={() => editor.setIsEditing(true)}>
+                      <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Edit item" hitSlop={12} onPress={() => editor.setIsEditing(true)}>
                         <AppIcon color={theme.colors.mutedText} name="pencil" size={20} />
-                      </Pressable>
-                      <Pressable hitSlop={8} onPress={() => editor.setConfirmDelete(true)}>
+                      </PressableScale>
+                      <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Remove from closet" hitSlop={12} onPress={() => editor.setConfirmDelete(true)}>
                         <AppIcon color={theme.colors.danger} name="trash" size={20} />
-                      </Pressable>
-                      <Pressable hitSlop={8} onPress={dismissAndClose}>
+                      </PressableScale>
+                      <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Close" hitSlop={11} onPress={dismissAndClose}>
                         <AppIcon color={theme.colors.mutedText} name="close" size={22} />
-                      </Pressable>
+                      </PressableScale>
                     </>
                   ) : (
-                    <Pressable hitSlop={8} onPress={() => { editor.setIsEditing(false); editor.setError(null); submit.clearSketchError(); }}>
-                      <AppText style={{ color: theme.colors.mutedText, fontSize: 15 }}>Cancel</AppText>
-                    </Pressable>
+                    <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={12} onPress={() => { editor.setIsEditing(false); editor.setError(null); submit.clearSketchError(); }}>
+                      <AppText style={[typography.button, { color: theme.colors.mutedText }]}>Cancel</AppText>
+                    </PressableScale>
                   )}
                 </View>
               </View>
@@ -179,10 +181,12 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                   aspect ratio (1:1 for footwear/accessories, 2:3 for garments)
                   rarely matches this box's fixed 3:4, and `cover` would silently
                   crop the item's own edges (e.g. a bag's handles) to fill it. */}
-              <Pressable
+              <PressableScale
                 disabled={images.length === 0}
                 onPress={() => setZoomViewerOpen(true)}
                 onLayout={(e) => setCellWidth(e.nativeEvent.layout.width)}
+                accessibilityRole="button"
+                accessibilityLabel="View image full screen"
                 style={{
                   aspectRatio: 3 / 4,
                   backgroundColor: theme.colors.card,
@@ -214,7 +218,8 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                             key={i}
                             style={{
                               backgroundColor: theme.colors.accent,
-                              borderRadius: 999,
+                              // Diameter/2 geometry for a 6pt dot, not a pill token.
+                              borderRadius: 3,
                               height: 6,
                               width: 6,
                               opacity: i === activeIndex ? 0.9 : 0.35,
@@ -226,25 +231,25 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                   </>
                 ) : item?.sketchStatus === 'pending' ? (
                   <View style={{ alignItems: 'center', gap: spacing.sm }}>
-                    <ActivityIndicator color={theme.colors.accent} size="small" />
-                    <AppText tone="muted" style={{ fontSize: 12, textAlign: 'center' }}>Sketch generating…</AppText>
+                    <VestureOrbit size="small" accessibilityLabel="Generating sketch" />
+                    <AppText variant="metadata" tone="muted" style={{ textAlign: 'center' }}>Sketch generating…</AppText>
                   </View>
                 ) : item?.sketchStatus === 'failed' && !item?.uploadedImageUrl ? (
-                  <Pressable onPress={() => void handleReplacePhoto()} style={{ alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xl }}>
+                  <PressableScale onPress={() => void handleReplacePhoto()} accessibilityRole="button" accessibilityLabel="Add a photo instead" style={{ alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xl }}>
                     <AppIcon color={theme.colors.subtleText} name={isReplacingPhoto ? 'upload' : 'warning'} size={32} />
-                    <AppText tone="muted" style={{ fontSize: 12, textAlign: 'center' }}>
+                    <AppText variant="metadata" tone="muted" style={{ textAlign: 'center' }}>
                       {isReplacingPhoto ? 'Uploading…' : "Sketch couldn't be generated — tap to add a photo instead"}
                     </AppText>
-                  </Pressable>
+                  </PressableScale>
                 ) : (
-                  <Pressable onPress={() => void handleReplacePhoto()} style={{ alignItems: 'center', gap: spacing.sm }}>
+                  <PressableScale onPress={() => void handleReplacePhoto()} accessibilityRole="button" accessibilityLabel="Add a photo" style={{ alignItems: 'center', gap: spacing.sm }}>
                     <AppIcon color={theme.colors.subtleText} name={isReplacingPhoto ? 'upload' : 'camera'} size={32} />
-                    <AppText tone="muted" style={{ fontSize: 12 }}>
+                    <AppText variant="metadata" tone="muted">
                       {isReplacingPhoto ? 'Uploading…' : 'Tap to add photo'}
                     </AppText>
-                  </Pressable>
+                  </PressableScale>
                 )}
-              </Pressable>
+              </PressableScale>
 
               {/* Primary CTA */}
               {!editor.isEditing && !editor.confirmDelete ? (
@@ -258,7 +263,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                 <View style={{ gap: spacing.md, marginTop: spacing.lg }}>
                   <View style={{ gap: spacing.xs }}>
                     <AppText variant="itemTitle" style={{ color: theme.colors.danger }}>Remove from closet?</AppText>
-                    <AppText tone="muted" style={{ fontSize: 13 }}>
+                    <AppText variant="secondaryBody" tone="muted">
                       This will permanently delete &quot;{item?.title}&quot; from your wardrobe.
                     </AppText>
                   </View>
@@ -277,37 +282,56 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                 /* Edit mode — full metadata form */
                 <View style={{ marginTop: spacing.lg }}>
                   <View style={{ gap: 2, marginBottom: spacing.md }}>
-                    <Pressable onPress={() => void handleReplacePhoto()} disabled={isReplacingPhoto} style={actionRowStyle}>
+                    {/* The disabled dim lives on containerStyle, never in
+                        style: the inner node's opacity is `undefined` while
+                        disabled (PressableScale), which swallows a dim
+                        placed in style (02C). */}
+                    <PressableScale
+                      scaleOnPress={false}
+                      onPress={() => void handleReplacePhoto()}
+                      disabled={isReplacingPhoto}
+                      accessibilityRole="button"
+                      accessibilityLabel={item?.uploadedImageUrl ? 'Replace photo' : 'Add photo'}
+                      containerStyle={{ opacity: isReplacingPhoto ? motion.press.opacityDisabled : 1 }}
+                      style={actionRowStyle}>
                       <AppIcon color={theme.colors.accent} name="camera" size={16} />
-                      <AppText style={{ color: theme.colors.accent, fontSize: 14 }}>
+                      <AppText variant="label" style={{ color: theme.colors.accent }}>
                         {isReplacingPhoto ? 'Uploading photo…' : item?.uploadedImageUrl ? 'Replace photo' : 'Add photo'}
                       </AppText>
-                    </Pressable>
-                    {photoError ? <AppText style={{ color: theme.colors.danger, fontSize: 12 }}>{photoError}</AppText> : null}
+                    </PressableScale>
+                    {photoError ? <AppText variant="metadata" style={{ color: theme.colors.danger }}>{photoError}</AppText> : null}
 
-                    <Pressable
+                    <PressableScale
+                      scaleOnPress={false}
                       onPress={() => void editor.handleAIAutofill()}
                       disabled={editor.isAnalyzing || !(item?.uploadedImageUrl || item?.sketchImageUrl)}
-                      style={[actionRowStyle, { opacity: editor.isAnalyzing || !(item?.uploadedImageUrl || item?.sketchImageUrl) ? 0.45 : 1 }]}>
+                      accessibilityRole="button"
+                      accessibilityLabel="Re-run AI autofill"
+                      containerStyle={{ opacity: editor.isAnalyzing || !(item?.uploadedImageUrl || item?.sketchImageUrl) ? motion.press.opacityDisabled : 1 }}
+                      style={actionRowStyle}>
                       <AppIcon color={theme.colors.accent} name="sparkles" size={16} />
-                      <AppText style={{ color: theme.colors.accent, fontSize: 14 }}>
+                      <AppText variant="label" style={{ color: theme.colors.accent }}>
                         {editor.isAnalyzing ? 'Analyzing image…' : 'Re-run AI autofill'}
                       </AppText>
-                    </Pressable>
+                    </PressableScale>
                     {!(item?.uploadedImageUrl || item?.sketchImageUrl) ? (
-                      <AppText tone="muted" style={{ fontSize: 12 }}>Add a photo to enable AI autofill</AppText>
+                      <AppText variant="metadata" tone="muted">Add a photo to enable AI autofill</AppText>
                     ) : null}
 
-                    <Pressable
+                    <PressableScale
+                      scaleOnPress={false}
                       onPress={() => void submit.handleGenerateSketch(editor.getFields())}
                       disabled={submit.isGeneratingSketch || !item?.uploadedImageUrl}
-                      style={[actionRowStyle, { opacity: submit.isGeneratingSketch || !item?.uploadedImageUrl ? 0.45 : 1 }]}>
+                      accessibilityRole="button"
+                      accessibilityLabel={item?.sketchImageUrl ? 'Regenerate sketch' : 'Generate sketch'}
+                      containerStyle={{ opacity: submit.isGeneratingSketch || !item?.uploadedImageUrl ? motion.press.opacityDisabled : 1 }}
+                      style={actionRowStyle}>
                       <AppIcon color={theme.colors.accent} name="magic-wand" size={16} />
-                      <AppText style={{ color: theme.colors.accent, fontSize: 14 }}>
+                      <AppText variant="label" style={{ color: theme.colors.accent }}>
                         {submit.isGeneratingSketch ? 'Generating sketch…' : item?.sketchImageUrl ? 'Regenerate sketch' : 'Generate sketch'}
                       </AppText>
-                    </Pressable>
-                    {submit.sketchError ? <AppText style={{ color: theme.colors.danger, fontSize: 12 }}>{submit.sketchError}</AppText> : null}
+                    </PressableScale>
+                    {submit.sketchError ? <AppText variant="metadata" style={{ color: theme.colors.danger }}>{submit.sketchError}</AppText> : null}
                   </View>
 
                   <WardrobePropertyList
@@ -328,7 +352,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                     }}
                   />
 
-                  {editor.error ? <AppText style={{ color: theme.colors.danger, fontSize: 13, marginTop: spacing.md }}>{editor.error}</AppText> : null}
+                  {editor.error ? <AppText variant="secondaryBody" style={{ color: theme.colors.danger, marginTop: spacing.md }}>{editor.error}</AppText> : null}
                   <View style={{ marginTop: spacing.lg }}>
                     <PrimaryButton
                       label={submit.isSaving ? 'Saving…' : 'Save changes'}

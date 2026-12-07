@@ -1,18 +1,28 @@
-import { useEffect, useRef } from 'react';
-import { Animated, Easing, Modal, PanResponder, Pressable, View } from 'react-native';
+import { useState } from 'react';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { radius, spacing } from '@/constants/theme';
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 // ── A generic single-select bottom sheet ────────────────────────────────────
 //
 // Replaces a horizontally-scrolling pill row with a tappable property row
 // (PropertyRow) + this sheet — DESIGN.md's wardrobe capture/detail
-// redesign. Same slide-up-sheet convention every other contextual sheet in
-// the app already uses (CreateSheet/ClosetItemSheet/WeekDayActionsSheet):
-// a plain hairline-divided list, no per-row card, no pill geometry.
+// redesign. A plain hairline-divided list, no per-row card, no pill
+// geometry.
+//
+// Presented through the shared BottomSheetModal (02C: the hand-rolled
+// Modal/Animated/PanResponder version had hardcoded 180/280/150/200ms
+// durations, a quad easing, a bouncy snap-back spring, no nested
+// SafeAreaProvider and no Reduce Motion handling). The parent mounts this
+// component only while a sheet is open and unmounts it in `onClose`, so
+// the sheet keeps a local `visible` flag and reports `onClose` only from
+// `onDismissed` — after the exit animation — rather than being torn down
+// mid-slide (the SuggestedPieceSheet pattern).
 
 export type SelectionSheetOption<T extends string> = { value: T; label: string };
 
@@ -27,95 +37,45 @@ type Props<T extends string> = {
 
 export function SelectionSheet<T extends string>({ title, options, value, onSelect, onClose }: Props<T>) {
   const { theme } = useTheme();
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const sheetTranslateY = useRef(new Animated.Value(400)).current;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 1, duration: 180, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 0, duration: 280, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-    ]).start();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function dismiss() {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 150, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 400, duration: 200, useNativeDriver: true }),
-    ]).start(onClose);
-  }
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gs) => gs.dy > 8 && gs.dy > Math.abs(gs.dx),
-      onPanResponderMove: (_, gs) => {
-        if (gs.dy > 0) sheetTranslateY.setValue(gs.dy);
-      },
-      onPanResponderRelease: (_, gs) => {
-        if (gs.dy > 60 || gs.vy > 0.5) dismiss();
-        else Animated.spring(sheetTranslateY, { toValue: 0, useNativeDriver: true }).start();
-      },
-    }),
-  ).current;
+  const [visible, setVisible] = useState(true);
 
   function select(next: T) {
     onSelect(next === value ? undefined : next);
-    dismiss();
+    setVisible(false);
   }
 
   return (
-    <Modal animationType="none" transparent visible onRequestClose={dismiss}>
-      <Pressable accessibilityLabel="Dismiss" style={{ bottom: 0, left: 0, position: 'absolute', right: 0, top: 0 }} onPress={dismiss}>
-        <Animated.View
-          style={{ backgroundColor: theme.colors.overlay, bottom: 0, left: 0, opacity: backdropOpacity, position: 'absolute', right: 0, top: 0 }}
-        />
-      </Pressable>
-
-      <Animated.View
-        style={{
-          backgroundColor: theme.colors.surface,
-          borderTopLeftRadius: radius.lg,
-          borderTopRightRadius: radius.lg,
-          bottom: 0,
-          left: 0,
-          maxHeight: '75%',
-          position: 'absolute',
-          right: 0,
-          transform: [{ translateY: sheetTranslateY }],
-        }}>
-        <View {...panResponder.panHandlers} style={{ alignItems: 'center', paddingBottom: spacing.sm, paddingTop: spacing.md }}>
-          <View style={{ backgroundColor: theme.colors.border, borderRadius: radius.pill, height: 4, width: 40 }} />
-        </View>
-
-        <View style={{ paddingBottom: spacing.sm, paddingHorizontal: spacing.lg }}>
-          <AppText variant="itemTitle">{title}</AppText>
-        </View>
-
-        <View style={{ paddingBottom: spacing.xl, paddingHorizontal: spacing.lg }}>
+    <BottomSheetModal visible={visible} onClose={() => setVisible(false)} onDismissed={onClose} accessibilityLabel={title}>
+      <View style={{ paddingBottom: spacing.xl, paddingHorizontal: spacing.lg, paddingTop: spacing.sm }}>
+        <AppText variant="itemTitle">{title}</AppText>
+        <View style={{ marginTop: spacing.sm }}>
           {options.map((option, index) => {
             const selected = option.value === value;
             return (
-              <Pressable
+              // Opacity-only press feedback: a list row must not change size
+              // on press, and there is no pill to slide.
+              <PressableScale
                 key={option.value}
+                scaleOnPress={false}
+                accessibilityRole="button"
+                accessibilityLabel={option.label}
+                accessibilityState={{ selected }}
                 onPress={() => select(option.value)}
-                style={({ pressed }) => [
-                  {
-                    alignItems: 'center',
-                    borderTopColor: theme.colors.border,
-                    borderTopWidth: index === 0 ? 0 : 1,
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    paddingVertical: spacing.md,
-                  },
-                  { backgroundColor: pressed ? theme.colors.subtleSurface : 'transparent' },
-                ]}>
+                style={{
+                  alignItems: 'center',
+                  borderTopColor: theme.colors.border,
+                  borderTopWidth: index === 0 ? 0 : 1,
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  paddingVertical: spacing.md,
+                }}>
                 <AppText>{option.label}</AppText>
                 {selected ? <AppIcon color={theme.colors.accent} name="check" size={18} /> : null}
-              </Pressable>
+              </PressableScale>
             );
           })}
         </View>
-      </Animated.View>
-    </Modal>
+      </View>
+    </BottomSheetModal>
   );
 }
