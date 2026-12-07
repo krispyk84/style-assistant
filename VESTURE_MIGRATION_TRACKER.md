@@ -355,3 +355,41 @@ Use these five states in the tracker — do not mark native-dependent defects ve
 | Phase 02D ratchet baselines | `fontSize` 435 · `borderRadius: 999` 105/48 files · raw `Pressable` 296/100 · `ActivityIndicator` 31/22 · raw `Modal` 27/25 · off-scale radius 113/53 · `duration:` 51 (audit §8.3) |
 | Open 02A-adjacent defects (flagged, not fixed) | `WeekPickerModal` effect loop; itinerary update loop; `ClosetOutfitOverviewGrid` wrap-grid overflow (likely one tile per row); Trip screens' double back control; `CreateSheet`/`ProfileMenuSheet` outer-provider insets |
 | Deployment | Nothing pushed or deployed in Phase 01/02 (push blocked on GitHub auth — no credential on this VM). `local-first/migration` is 13 commits ahead of origin (01B ×5, 02A ×4, buildprov ×3 + merge). Branches: `project-swiss/phase-01a-security-hotfix` (`f0d913e7`), `project-swiss/phase-01b-security` (`eda982a9`), `project-swiss/phase-02a-contracts` (`58318e72`), `project-swiss/phase-02-buildprov` (`b6343bd0`) |
+
+---
+
+## 13. PHASE 02B — WEEK PLANNER PILOT (Dec 7, 2026)
+
+Branch `project-swiss/phase-02b-week-planner`, commit `535dcdeb` (based on
+`local-first/migration` @ `d12c1919`). Nothing pushed or deployed. Do NOT
+merge without the orchestrator's decision.
+
+**Week planner — Implemented → Automated verification.** Native verification
+and Product acceptance NOT done (no Mac mini access, no physical-device
+build in this pilot). **D32, D33 and Craft Pass 05 remain NOT verified.**
+
+| Change | Detail |
+|---|---|
+| `WeekDayActionsSheet` → `BottomSheetModal` | Hand-rolled Modal/Animated/PanResponder replaced (hardcoded 180/280/150/200ms, `Easing.out(Easing.quad)`, bouncy snap-back, no nested SafeAreaProvider, no Reduce Motion). Chosen actions run from `onDismissed`, so "Move to another day" never presents `WeekPickerModal` over a dismissing sheet. Title `eyebrow` → `itemTitle`; action labels explicit `label` role; rows `PressableScale scaleOnPress={false}`. |
+| `WeekScreen` | `heroSmall` → `pageTitle`; Today/prev/next raw `Pressable`s (no pressed feedback) → `PressableScale scaleOnPress={false}`. |
+| `WeekDayCard` / `ClosetWeekDayCard` | Day rows opacity-only (`scaleOnPress={false}`) per the interaction hierarchy; `link`/`button` roles added; ellipsis `Pressable` → `PressableScale scaleOnPress={false}`. **Row structure unchanged** — no speculative layout changes (D32). |
+| D32 regression tests | `week-row-primitives.test.ts` strengthened (explicit margins pinned, `alignItems: 'center'`, no `flexWrap`); new `week-day-card-structure.test.tsx` pins the three-region plain-`View` row with layout off the animated PressableScale node and no `gap` in the row subtree; new `week-day-actions-sheet.test.tsx` pins the deferred-action sequencing. |
+| Device verification | Procedure written: `docs/week-planner-device-verification.md` (D32 row layout, D33 thumbnails, large Dynamic Type, VoiceOver, actions sheet, Reduced Motion, safe areas). This is the only path to closing D32/D33. |
+| Pilot notes | `PILOT_NOTES.md` (02A contract gaps found; see below). |
+
+**02A contracts on this pilot:** typography held up (one legacy alias renamed,
+no new role needed); interaction hierarchy held up (rows opacity-only is a
+judgment call — confirm press feedback still reads on device); `BottomSheetModal`
+proved sufficient for the sheet (no API gap — `onDismissed` already provided
+the needed sequencing). Gaps recorded in `PILOT_NOTES.md`: `WeekPickerModal`
+still a centered legacy dialog with the effect-loop defect (Phase 04); Dynamic
+Type risk on the fixed 48pt date column vs the 22pt numeral (unverified,
+needs the device check); D19 out of scope (Phase 04); D33's feared
+construction does not occur here on static read (thumbnail wrapper has a
+fixed 56pt width) but still needs the native check.
+
+**Verification:** frontend `tsc --noEmit` clean; frontend Vitest **86 files /
+525 tests passed** (baseline 84/518 at `d12c1919`; +2 files, +7 tests). No
+shared primitive in `components/ui/` was changed. No other surface touched
+except the Week rows in `docs/design-migration-tracker.md` (Craft Pass 05
+table, 02B row added in the same commit).
