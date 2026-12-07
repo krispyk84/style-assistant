@@ -180,6 +180,18 @@ export type SubjectRenderingInput = {
   skinTone?: string | null;
   /** Vesture Editorial Realism only -- a generic head/face description, matched to this instead of any real likeness. Omit entirely when the caller is routing to an identity-preserving image-edit path from a real headshot instead. */
   hairColor?: string | null;
+  /**
+   * True when a real identity-reference photo is being supplied to this same
+   * generation call (via styleRefImageUrls). When true, the SKIN TONE and
+   * HEAD / FACE lines below are suppressed entirely -- face and complexion
+   * are governed by the attached photo, not by text. Emitting both in the
+   * same prompt is a real, previously-shipped bug: the generic HEAD / FACE
+   * line explicitly says "this is not a specific person's likeness" in the
+   * same prompt that separately instructs the model to match the real
+   * person in the attached photo -- a direct contradiction that worked
+   * against identity preservation even when the photo was correctly wired.
+   */
+  hasIdentityReference?: boolean;
 };
 
 /**
@@ -224,8 +236,12 @@ export function buildSubjectRenderingBrief(input: SubjectRenderingInput): Subjec
     }
   }
 
-  // Skin tone
-  const skinSpec = input.skinTone ? SKIN_TONE_RENDERING[input.skinTone] : null;
+  // Skin tone and generic head/face -- both describe facial/complexion
+  // appearance from text, which is exactly what a real identity-reference
+  // photo should govern instead. Suppressed whenever one is attached (see
+  // hasIdentityReference's doc comment) so this brief never contradicts the
+  // identity-preservation instruction that accompanies that photo.
+  const skinSpec = !input.hasIdentityReference && input.skinTone ? SKIN_TONE_RENDERING[input.skinTone] : null;
   if (skinSpec) {
     attributeLines.push(`SKIN TONE: ${skinSpec.description}`);
   }
@@ -233,7 +249,7 @@ export function buildSubjectRenderingBrief(input: SubjectRenderingInput): Subjec
   // Head / face — generic, matched only to hair color + skin tone (no real
   // likeness). Emitted whenever either signal is available, so the figure
   // reads as this specific profile's coloring rather than an arbitrary default.
-  const hairCue = input.hairColor ? HAIR_COLOR_RENDERING[input.hairColor] : null;
+  const hairCue = !input.hasIdentityReference && input.hairColor ? HAIR_COLOR_RENDERING[input.hairColor] : null;
   if (hairCue || skinSpec) {
     const headParts = [hairCue, skinSpec ? 'matching the skin tone above' : null].filter(Boolean).join(', ');
     attributeLines.push(`HEAD / FACE: a natural, relaxed adult face, fully visible and in proportion with the body -- ${headParts}. Generic, unposed, camera-neutral expression -- this is not a specific person's likeness, just a figure consistent with this profile's coloring.`);

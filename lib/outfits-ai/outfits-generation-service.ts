@@ -123,9 +123,12 @@ async function generateSketchesForOutfit(response: LocalOutfitResponse, profile:
     resolveAnchorImageDataUrl,
     onUsage,
   );
-  const { buildSubjectRenderingBrief } = await import('@/domain/closet/body-type-severity');
-  const { block: subjectBrief } = buildSubjectRenderingBrief(profileToSubject(profile));
   const headshotDataUrl = resolveHeadshotDataUrl(profile);
+  const { buildSubjectRenderingBrief } = await import('@/domain/closet/body-type-severity');
+  const { block: subjectBrief } = buildSubjectRenderingBrief({
+    ...profileToSubject(profile),
+    hasIdentityReference: Boolean(headshotDataUrl),
+  });
 
   for (const recommendation of response.recommendations) {
     await generateSketchForRecommendation(response.requestId, anchorItemDescription, antiDrift, colorMetadata, subjectBrief, recommendation, onUsage, headshotDataUrl);

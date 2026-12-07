@@ -2,7 +2,6 @@ import { View } from 'react-native';
 
 import { AppIcon, weatherIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { formatTemperatureRangeCompact } from '@/lib/temperature-format';
 import { getLocalDayKey, parseDayKey } from '@/lib/week-days';
@@ -16,11 +15,23 @@ import type { TemperatureUnit } from '@/types/profile';
 // produced the outfit. Three fixed regions, always: a fixed-width date
 // column, a flexible center content column, a fixed-width imagery/action
 // column — every row is built from exactly these three, never improvised.
+//
+// The row/column flex style constants (WEEK_DAY_ROW_STYLE etc.) live in the
+// sibling week-row-styles.ts, deliberately dependency-free (no react-native
+// component imports), so they can be unit-tested without the full RN
+// runtime — re-exported here for every existing import site.
 
 export const DATE_COLUMN_WIDTH = 48; // within the 44-52pt spec range
 export const WEEK_THUMBNAIL_WIDTH = 56; // within the 52-64pt spec range
 export const UNPLANNED_ROW_MIN_HEIGHT = 68; // within 64-76pt
 export const PLANNED_ROW_MIN_HEIGHT = 100; // within 96-112pt — a minHeight, not fixed, so Dynamic Type can still grow it
+
+export {
+  WEEK_CONTENT_COLUMN_STYLE,
+  WEEK_DATE_COLUMN_WRAPPER_STYLE,
+  WEEK_DAY_ROW_STYLE,
+  WEEK_TRAILING_COLUMN_STYLE,
+} from './week-row-styles';
 
 // Left region — a fixed-width column: a prominent two-digit date numeral
 // over a smaller abbreviated weekday. Today's numeral (only) carries Swiss
@@ -60,9 +71,9 @@ export function WeekWeatherBadge({
 }) {
   const { theme } = useTheme();
   return (
-    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
+    <View style={{ alignItems: 'center', flexDirection: 'row' }}>
       <AppIcon color={theme.colors.subtleText} name={weatherIcon(forecast.weatherCode)} size={13} />
-      <AppText style={{ color: theme.colors.mutedText, fontSize: 12 }}>
+      <AppText style={{ color: theme.colors.mutedText, fontSize: 12, marginLeft: 4 }}>
         {formatTemperatureRangeCompact(forecast.highTempC, forecast.lowTempC, temperatureUnit)}
       </AppText>
     </View>

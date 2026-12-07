@@ -120,7 +120,7 @@ export const tierSketchService = {
       await resolveAnchorDescriptionForSketch(outfit, supabaseUserId);
 
     // Build once — identical across all tiers so the figure never changes between Business/Smart Casual/Casual.
-    const { block: subjectBrief } = buildSubjectRenderingBrief(subject);
+    const { block: subjectBrief } = buildSubjectRenderingBrief({ ...subject, hasIdentityReference: Boolean(headshotImageUrl) });
 
     logger.info(
       { requestId: outfit.requestId, anchorItemDescription, antiDrift, colorMetadata, subjectBrief, hasIdentityReference: Boolean(headshotImageUrl) },
@@ -154,7 +154,7 @@ export const tierSketchService = {
     const { description: anchorItemDescription, antiDrift, colorMetadata } =
       await resolveAnchorDescriptionForSketch(outfit, supabaseUserId);
 
-    const { block: subjectBrief } = buildSubjectRenderingBrief(subject);
+    const { block: subjectBrief } = buildSubjectRenderingBrief({ ...subject, hasIdentityReference: Boolean(headshotImageUrl) });
 
     await generateSingleTierSketch(outfit.requestId, anchorItemDescription, colorMetadata, antiDrift, subjectBrief, recommendation, supabaseUserId, headshotImageUrl);
   },

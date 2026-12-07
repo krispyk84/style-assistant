@@ -12,6 +12,8 @@
 import { db } from '@/lib/db/client';
 import { recordAiUsage } from '@/lib/ai/usage-tracker';
 import { getProfile } from '@/lib/db/repositories/profiles.repository';
+import { imageUriFor } from '@/lib/images/local-image-store';
+import { localImageToDataUrl } from '@/lib/closet-ai/closet-ai-service';
 import {
   generateTripOutfitsLocally,
   regenerateTripDayLocally,
@@ -71,6 +73,13 @@ export const localFirstTripOutfitsService = {
     bag?: string | null;
   }): Promise<TripDaySketchResponse> {
     const profile = await getProfile(db);
+    // Same identity-reference resolution as closet-outfit-sketch-service.ts's
+    // resolveHeadshotDataUrl — a real, previously-confirmed gap: trip-day
+    // sketches never resolved or attached the user's headshot at all, unlike
+    // every other personalized generation workflow.
+    const headshotDataUrl = profile?.headshotImagePath
+      ? (profile.headshotImagePath.startsWith('data:') ? profile.headshotImagePath : localImageToDataUrl(imageUriFor(profile.headshotImagePath)))
+      : null;
     const subjectBrief = buildSubjectRenderingBrief({
       gender: profile?.gender ?? null,
       bodyType: profile?.bodyType ?? null,
@@ -80,9 +89,10 @@ export const localFirstTripOutfitsService = {
       weightDistribution: profile?.weightDistribution ?? null,
       skinTone: profile?.skinTone ?? null,
       hairColor: profile?.hairColor ?? null,
+      hasIdentityReference: Boolean(headshotDataUrl),
     }).block;
 
-    const jobId = await startDaySketchLocally({ ...params, subjectBrief }, recordAiUsage);
+    const jobId = await startDaySketchLocally({ ...params, subjectBrief, headshotDataUrl }, recordAiUsage);
     return { jobId };
   },
 

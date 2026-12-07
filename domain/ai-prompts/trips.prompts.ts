@@ -1,7 +1,7 @@
 import type { GenerateTripDayVariantsRequest, GenerateTripOutfitsRequest, RegenerateTripDayRequest } from '../contracts/trips.contracts.js';
 import type { JsonSchemaConfig } from './openai-request-builder.js';
 import { formatProfileContext } from './prompt-context.js';
-import { SUBJECT_GUARD, STYLE_GUARD, STYLE_PREAMBLE, QUALITY_ADDENDUM, QUALITY_ADDENDUM_2 } from './sketch-style-preamble.js';
+import { SUBJECT_GUARD, STYLE_GUARD, STYLE_PREAMBLE, QUALITY_ADDENDUM, QUALITY_ADDENDUM_2, buildIdentityReferenceInstruction } from './sketch-style-preamble.js';
 import {
   buildTripTemperatureRuleLines,
   TRIP_DAY_BAG_RULE_LINES,
@@ -588,8 +588,10 @@ export function buildTripDaySketchPrompt(params: {
   accessories: string[];
   bag?: string | null;
   subjectBrief: string;
+  /** True when the user's own saved identity-reference photo is attached to this generation call as a reference image — see tier-sketch.prompts.ts's identical flag. */
+  hasIdentityReference?: boolean;
 }): string {
-  const { destination, dayTitle, climateLabel, pieces, shoes, accessories, bag, subjectBrief } = params;
+  const { destination, dayTitle, climateLabel, pieces, shoes, accessories, bag, subjectBrief, hasIdentityReference } = params;
 
   const outfitLines: string[] = [
     ...pieces.map((p) => `- garment: ${p}`),
@@ -645,12 +647,15 @@ export function buildTripDaySketchPrompt(params: {
     'If a name includes "hoodie", draw an attached hood. ' +
     'Match every other named detail (crewneck vs. collar, zip vs. button, short vs. long sleeve, pattern, silhouette) exactly as stated rather than defaulting to the simplest/most generic version of that garment category.';
 
+  const identityReferenceInstruction = buildIdentityReferenceInstruction(hasIdentityReference);
+
   const parts = [
     SUBJECT_GUARD,
     STYLE_GUARD,
     exclusivityRule,
     constructionRule,
     subjectBrief,
+    identityReferenceInstruction,
     STYLE_PREAMBLE,
     'Every listed item is a REAL garment the wearer already owns — render each one true to its stated color, pattern, and material rather than inventing a different interpretation.',
     QUALITY_ADDENDUM,

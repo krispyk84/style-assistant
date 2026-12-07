@@ -16,10 +16,13 @@ import type { TemperatureUnit } from '@/types/profile';
 import type { WeekPlannedOutfit } from '@/types/style';
 import { WeekDayActionsSheet, type WeekDayAction } from './week-day-actions-sheet';
 import {
-  DATE_COLUMN_WIDTH,
   PLANNED_ROW_MIN_HEIGHT,
   UNPLANNED_ROW_MIN_HEIGHT,
+  WEEK_CONTENT_COLUMN_STYLE,
+  WEEK_DATE_COLUMN_WRAPPER_STYLE,
+  WEEK_DAY_ROW_STYLE,
   WEEK_THUMBNAIL_WIDTH,
+  WEEK_TRAILING_COLUMN_STYLE,
   WeekDateColumn,
   WeekWeatherBadge,
   weekRowDividerStyle,
@@ -30,6 +33,10 @@ import {
 // regions — date, flexible content, imagery/actions — always horizontal,
 // never a stack. Unplanned days are a compact single line; planned days
 // grow only as much as their own content (title/tier/weather) needs.
+//
+// PressableScale only ever carries the hairline-divider style here — the
+// actual flex row is a separate, plain `<View>` nested as its single child
+// (see week-row-primitives.tsx's header comment for why).
 
 export type WeekDayCardProps = {
   day: { dayKey: string; dayLabel: string };
@@ -65,17 +72,18 @@ export function WeekDayCard({
       <Link href={{ pathname: '/create-look', params: { fresh: String(Date.now()) } }} asChild>
         <PressableScale
           accessibilityLabel={`${day.dayLabel}, unplanned. Plan an outfit.`}
-          style={[
-            weekRowDividerStyle(theme.colors.border),
-            { alignItems: 'center', flexDirection: 'row', gap: spacing.md, minHeight: UNPLANNED_ROW_MIN_HEIGHT, paddingVertical: spacing.sm },
-          ]}>
-          <WeekDateColumn dayKey={day.dayKey} />
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-            <AppText tone="subtle">Unplanned</AppText>
-            {forecast ? <WeekWeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
-          </View>
-          <View style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
-            <AppIcon color={theme.colors.subtleText} name="add" size={18} />
+          style={weekRowDividerStyle(theme.colors.border)}>
+          <View style={[WEEK_DAY_ROW_STYLE, { minHeight: UNPLANNED_ROW_MIN_HEIGHT, paddingVertical: spacing.sm }]}>
+            <View style={WEEK_DATE_COLUMN_WRAPPER_STYLE}>
+              <WeekDateColumn dayKey={day.dayKey} />
+            </View>
+            <View style={[WEEK_CONTENT_COLUMN_STYLE, { flexDirection: 'row', alignItems: 'center' }]}>
+              <AppText tone="subtle" style={{ marginRight: spacing.sm }}>Unplanned</AppText>
+              {forecast ? <WeekWeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
+            </View>
+            <View style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
+              <AppIcon color={theme.colors.subtleText} name="add" size={18} />
+            </View>
           </View>
         </PressableScale>
       </Link>
@@ -107,72 +115,76 @@ export function WeekDayCard({
       <Link href={detailHref} asChild>
         <PressableScale
           accessibilityLabel={`${day.dayLabel}, ${editorialTitle}`}
-          style={[
-            weekRowDividerStyle(theme.colors.border),
-            { alignItems: 'center', flexDirection: 'row', gap: spacing.md, minHeight: PLANNED_ROW_MIN_HEIGHT, paddingVertical: spacing.md },
-          ]}>
-          <WeekDateColumn dayKey={day.dayKey} />
+          style={weekRowDividerStyle(theme.colors.border)}>
+          <View style={[WEEK_DAY_ROW_STYLE, { minHeight: PLANNED_ROW_MIN_HEIGHT, paddingVertical: spacing.md }]}>
+            <View style={WEEK_DATE_COLUMN_WRAPPER_STYLE}>
+              <WeekDateColumn dayKey={day.dayKey} />
+            </View>
 
-          <View style={{ flex: 1, gap: 2 }}>
-            <AppText variant="itemTitle" numberOfLines={2}>{editorialTitle}</AppText>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-              <AppText tone="muted" style={{ fontSize: 13 }}>{formatTierLabel(assignment.recommendation.tier)}</AppText>
-              {forecast ? <WeekWeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
+            <View style={WEEK_CONTENT_COLUMN_STYLE}>
+              <AppText variant="itemTitle" numberOfLines={2} style={{ marginBottom: 2 }}>{editorialTitle}</AppText>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <AppText tone="muted" style={{ fontSize: 13, marginRight: spacing.sm }}>{formatTierLabel(assignment.recommendation.tier)}</AppText>
+                {forecast ? <WeekWeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
+              </View>
+            </View>
+
+            <View style={WEEK_TRAILING_COLUMN_STYLE}>
+              <View
+                style={{
+                  alignItems: 'center',
+                  aspectRatio: 3 / 4,
+                  backgroundColor: theme.colors.subtleSurface,
+                  borderRadius: radius.sm,
+                  justifyContent: 'center',
+                  marginRight: spacing.sm,
+                  overflow: 'hidden',
+                  width: WEEK_THUMBNAIL_WIDTH,
+                }}>
+                <GeneratedSketchPanel
+                  mode="compact"
+                  status={assignment.recommendation.sketchStatus}
+                  imageUrl={assignment.recommendation.sketchImageUrl}
+                  aspectRatio={3 / 4}
+                  resizeMode="contain"
+                  imageAccessibilityLabel={editorialTitle}
+                  onPressImage={
+                    hasSketch
+                      ? () =>
+                          viewer.open({
+                            looks: [
+                              {
+                                id: assignment.requestId,
+                                imageUrl: assignment.recommendation.sketchImageUrl!,
+                                accessibilityLabel: editorialTitle,
+                                detail: {
+                                  title: editorialTitle,
+                                  subtitle: formatTierLabel(assignment.recommendation.tier),
+                                  whyItWorks: assignment.recommendation.whyItWorks,
+                                  fitNotes: assignment.recommendation.fitNotes,
+                                },
+                                detailHref,
+                              },
+                            ],
+                          })
+                      : undefined
+                  }
+                />
+              </View>
+
+              <Pressable
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Outfit actions"
+                onPress={(event) => {
+                  event.stopPropagation();
+                  setMenuVisible(true);
+                }}
+                style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
+                <AppIcon color={theme.colors.mutedText} name="more-horizontal" size={18} />
+              </Pressable>
             </View>
           </View>
-
-          <View
-            style={{
-              alignItems: 'center',
-              aspectRatio: 3 / 4,
-              backgroundColor: theme.colors.subtleSurface,
-              borderRadius: radius.sm,
-              justifyContent: 'center',
-              overflow: 'hidden',
-              width: WEEK_THUMBNAIL_WIDTH,
-            }}>
-            <GeneratedSketchPanel
-              mode="compact"
-              status={assignment.recommendation.sketchStatus}
-              imageUrl={assignment.recommendation.sketchImageUrl}
-              aspectRatio={3 / 4}
-              resizeMode="contain"
-              imageAccessibilityLabel={editorialTitle}
-              onPressImage={
-                hasSketch
-                  ? () =>
-                      viewer.open({
-                        looks: [
-                          {
-                            id: assignment.requestId,
-                            imageUrl: assignment.recommendation.sketchImageUrl!,
-                            accessibilityLabel: editorialTitle,
-                            detail: {
-                              title: editorialTitle,
-                              subtitle: formatTierLabel(assignment.recommendation.tier),
-                              whyItWorks: assignment.recommendation.whyItWorks,
-                              fitNotes: assignment.recommendation.fitNotes,
-                            },
-                            detailHref,
-                          },
-                        ],
-                      })
-                  : undefined
-              }
-            />
-          </View>
-
-          <Pressable
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Outfit actions"
-            onPress={(event) => {
-              event.stopPropagation();
-              setMenuVisible(true);
-            }}
-            style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
-            <AppIcon color={theme.colors.mutedText} name="more-horizontal" size={18} />
-          </Pressable>
         </PressableScale>
       </Link>
 

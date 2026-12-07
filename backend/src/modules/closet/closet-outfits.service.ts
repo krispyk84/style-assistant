@@ -230,6 +230,7 @@ async function attachSketchJobs(
   supabaseUserId: string,
 ): Promise<ResolvedOutfit[]> {
   const profile = await profileRepository.findByUserId(supabaseUserId);
+  const headshotImageUrl = (profile as { headshotImageUrl?: string | null } | null)?.headshotImageUrl ?? null;
   const subjectBrief = profile
     ? buildSubjectRenderingBrief({
         gender: profile.gender,
@@ -238,6 +239,7 @@ async function attachSketchJobs(
         bodyType: (profile as any).bodyType ?? null,
         weightDistribution: (profile as any).weightDistribution ?? null,
         fitTendency: (profile as any).fitTendency ?? null,
+        hasIdentityReference: Boolean(headshotImageUrl),
       }).block
     : 'slim neutral fashion figure';
 
@@ -255,8 +257,6 @@ async function attachSketchJobs(
   // closet sketch-job endpoint. .catch() is a backstop against generateOutfitSketch's
   // own failure-path DB write itself throwing, which would otherwise escape
   // as an unhandled promise rejection.
-  const headshotImageUrl = (profile as { headshotImageUrl?: string | null } | null)?.headshotImageUrl ?? null;
-
   const generateOne = (outfit: ResolvedOutfit) =>
     generateOutfitSketch(outfit.sketchJobId, outfit, subjectBrief, supabaseUserId, headshotImageUrl);
 

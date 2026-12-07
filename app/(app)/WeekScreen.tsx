@@ -83,14 +83,6 @@ export function WeekScreen() {
 
         {isLoadingWeek ? <LoadingState label="Planning your week." /> : null}
 
-        {!isLoadingWeek ? (
-          <PrimaryButton
-            label="Plan my week"
-            href={{ pathname: '/create-look', params: { fresh: String(Date.now()) } }}
-            variant="secondary"
-          />
-        ) : null}
-
         <View>
         {!isLoadingWeek
           ? days.map((day) => {
@@ -140,6 +132,13 @@ export function WeekScreen() {
             message="Add outfits from the result page to assign them to today and the next 7 days."
             actionLabel="Create a look"
             actionHref="/create-look"
+          />
+        ) : null}
+
+        {!isLoadingWeek && (items.length > 0 || closetItems.length > 0) ? (
+          <PrimaryButton
+            label="Plan my week"
+            href={{ pathname: '/create-look', params: { fresh: String(Date.now()) } }}
           />
         ) : null}
       </View>

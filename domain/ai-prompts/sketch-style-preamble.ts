@@ -75,6 +75,23 @@ export const QUALITY_ADDENDUM =
   'Use layered tonal depth, nuanced shadowing, and tactile surface detail so the garments feel luxurious and dimensional. ' +
   'Avoid color drift, generic neutralization, flat fills, or loss of garment-specific detail.';
 
+// ── Identity reference instruction ───────────────────────────────────────────
+// Shared by every outfit-sketch prompt builder (tier, closet-outfit, trip-day)
+// that supports a real identity-reference photo via styleRefImageUrls — a
+// single canonical implementation rather than a near-identical string
+// duplicated per prompt file, per CLAUDE.md's consolidation standard.
+// Returns null (omit entirely) when no reference photo was resolved for this
+// call, so a caller can always splice this straight into its `parts` array.
+export function buildIdentityReferenceInstruction(hasIdentityReference: boolean | undefined): string | null {
+  if (!hasIdentityReference) return null;
+  return (
+    'IDENTITY REFERENCE — a photo of the real person this outfit is for is attached as a reference image. ' +
+    'Render the figure\'s face, hair colour, hairstyle, hairline, approximate age, complexion, and distinctive facial characteristics to genuinely resemble this specific person, along with their natural physique and proportions implied by the subject brief above — not an idealized or generic model. ' +
+    'The reference image determines the PERSON\'s appearance only; it has no bearing on which clothes are drawn — the outfit itself still comes exclusively from the outfit section below. ' +
+    'Keep the Vesture Editorial Realism illustrated style (STYLE above) even while matching this person\'s real likeness — this is a hand-rendered illustration of them, not a photograph.'
+  );
+}
+
 export const QUALITY_ADDENDUM_2 =
   'SUBJECT VERIFICATION (check first): Is the figure\'s head, face, and hair fully rendered and visible, in proportion with the body? If not, that is a critical failure -- this is a complete human figure, not a headless mannequin. ' +
   'Specifically check the head is NOT too small for the body: realistic proportions put the head at roughly 1/7.5 to 1/8 of total height, with shoulders no wider than about 3 head-widths. A broad-shouldered or muscular figure with a small-looking head is a critical failure and must be corrected by enlarging the head to match the body, never by shrinking the body or the shoulders. ' +

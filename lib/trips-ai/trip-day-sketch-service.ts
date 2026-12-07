@@ -47,6 +47,8 @@ export type StartDaySketchParams = {
   accessories: string[];
   bag?: string | null;
   subjectBrief: string;
+  /** The user's own saved identity-reference photo, already resolved to a data: URI by the caller — see closet-outfit-sketch-service.ts's identical resolution pattern. */
+  headshotDataUrl?: string | null;
 };
 
 export async function startDaySketchLocally(params: StartDaySketchParams, onUsage?: OnUsage): Promise<string> {
@@ -63,6 +65,7 @@ export async function startDaySketchLocally(params: StartDaySketchParams, onUsag
       accessories: params.accessories,
       bag: params.bag,
       subjectBrief: params.subjectBrief,
+      hasIdentityReference: Boolean(params.headshotDataUrl),
     });
 
     const modelConfig = await resolveModelConfig();
@@ -74,6 +77,7 @@ export async function startDaySketchLocally(params: StartDaySketchParams, onUsag
       quality: modelConfig.outfitSketchQuality,
       outputFormat: 'jpeg',
       feature: 'trip-sketch',
+      styleRefImageUrls: params.headshotDataUrl ? [params.headshotDataUrl] : undefined,
       logContext: { jobId },
       onUsage,
     });

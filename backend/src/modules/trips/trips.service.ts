@@ -635,6 +635,12 @@ async function generateDaySketch(
       ? await profileRepository.findById(params.profileId)
       : await profileRepository.findByUserId(params.supabaseUserId);
 
+    // Same identity-reference resolution as closet-outfits.service.ts's
+    // attachSketchJobs — a real, previously-confirmed gap: trip-day sketches
+    // never resolved or attached the user's headshot at all, unlike every
+    // other personalized generation workflow.
+    const headshotImageUrl = (profile as { headshotImageUrl?: string | null } | null)?.headshotImageUrl ?? null;
+
     const subjectBrief = profile
       ? buildSubjectRenderingBrief({
           gender: profile.gender,
@@ -643,6 +649,7 @@ async function generateDaySketch(
           bodyType: (profile as any).bodyType ?? null,
           weightDistribution: (profile as any).weightDistribution ?? null,
           fitTendency: (profile as any).fitTendency ?? null,
+          hasIdentityReference: Boolean(headshotImageUrl),
         }).block
       : 'slim neutral fashion figure';
 
@@ -655,6 +662,7 @@ async function generateDaySketch(
       accessories: params.accessories,
       bag: params.bag,
       subjectBrief,
+      hasIdentityReference: Boolean(headshotImageUrl),
     });
 
     const generatedImage = await openAiClient.generateImage({
@@ -665,6 +673,7 @@ async function generateDaySketch(
       outputFormat: 'jpeg',
       supabaseUserId: params.supabaseUserId,
       feature: 'trip-sketch',
+      styleRefImageUrls: headshotImageUrl ? [headshotImageUrl] : undefined,
       logContext: { jobId },
     });
 

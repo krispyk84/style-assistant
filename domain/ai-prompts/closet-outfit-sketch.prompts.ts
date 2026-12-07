@@ -4,6 +4,7 @@ import {
   QUALITY_ADDENDUM_2,
   STYLE_GUARD,
   STYLE_PREAMBLE,
+  buildIdentityReferenceInstruction,
 } from './sketch-style-preamble.js';
 
 // Full-outfit sketch prompt for a closet-only generated outfit (Generate 5 Outfits
@@ -140,9 +141,7 @@ export function buildClosetOutfitSketchPrompt(input: {
   const verificationRule =
     `FINAL VERIFICATION CHECKLIST (check every line before finalizing): go through this exact item list one by one — ${allNamedItems}. For each one, confirm it is actually visible on the figure, drawn as its own named color/material/construction — not substituted, not simplified, not omitted. Then confirm nothing else is visible that isn't on this exact list. Both directions are hard failures: a listed item missing from the image, or an unlisted item present in the image (including any accessory or footwear only mentioned by name here but never drawn).`;
 
-  const identityReferenceInstruction = input.hasIdentityReference
-    ? 'IDENTITY REFERENCE — a photo of the real person this outfit is for is attached as a reference image. Render the figure\'s face, hair colour, hairstyle, hairline, approximate age, complexion, and distinctive facial characteristics to genuinely resemble this specific person, along with their natural physique and proportions implied by the subject brief above — not an idealized or generic model. The reference image determines the PERSON\'s appearance only; it has no bearing on which clothes are drawn — the outfit itself still comes exclusively from the Outfit section below. Keep the Vesture Editorial Realism illustrated style (STYLE above) even while matching this person\'s real likeness — this is a hand-rendered illustration of them, not a photograph.'
-    : null;
+  const identityReferenceInstruction = buildIdentityReferenceInstruction(input.hasIdentityReference);
 
   const parts = [
     SUBJECT_GUARD,

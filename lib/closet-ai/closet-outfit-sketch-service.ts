@@ -34,7 +34,7 @@ let cachedHeadshotDataUrl: string | null | undefined;
  * body"). Call resetSubjectBriefCache() after a profile edit so the next
  * sketch picks up the change.
  */
-async function resolveSubjectBrief(): Promise<string> {
+async function resolveSubjectBrief(hasIdentityReference: boolean): Promise<string> {
   if (cachedSubjectBrief) return cachedSubjectBrief;
   const profile = await getProfile(db);
   cachedSubjectBrief = profile
@@ -47,6 +47,7 @@ async function resolveSubjectBrief(): Promise<string> {
         fitTendency: profile.fitTendency,
         skinTone: profile.skinTone,
         hairColor: profile.hairColor,
+        hasIdentityReference,
       }).block
     : 'slim neutral fashion figure';
   return cachedSubjectBrief;
@@ -72,8 +73,8 @@ export async function generateClosetOutfitSketchLocally(
   outfit: { title: string; items: ClosetOutfitSketchItem[] },
   onUsage?: OnUsage,
 ): Promise<{ imagePath: string; thumbnailPath: string; mimeType: string }> {
-  const subjectBrief = await resolveSubjectBrief();
   const headshotDataUrl = await resolveHeadshotDataUrl();
+  const subjectBrief = await resolveSubjectBrief(Boolean(headshotDataUrl));
   const prompt = buildClosetOutfitSketchPrompt({
     outfitTitle: outfit.title,
     items: outfit.items,

@@ -15,7 +15,11 @@ import type { TemperatureUnit } from '@/types/profile';
 import { WeekDayActionsSheet, type WeekDayAction } from './week-day-actions-sheet';
 import {
   PLANNED_ROW_MIN_HEIGHT,
+  WEEK_CONTENT_COLUMN_STYLE,
+  WEEK_DATE_COLUMN_WRAPPER_STYLE,
+  WEEK_DAY_ROW_STYLE,
   WEEK_THUMBNAIL_WIDTH,
+  WEEK_TRAILING_COLUMN_STYLE,
   WeekDateColumn,
   WeekWeatherBadge,
   weekRowDividerStyle,
@@ -27,6 +31,10 @@ import {
 // view), so the row itself (and the menu's own "View outfit" action) opens
 // the Immersive Outfit Viewer directly rather than pushing to a details
 // screen that doesn't exist for this origin.
+//
+// PressableScale only ever carries the hairline-divider style here — the
+// actual flex row is a separate, plain `<View>` nested as its single child
+// (see week-row-primitives.tsx's header comment for why).
 export function ClosetWeekDayCard({
   day,
   assignment,
@@ -82,51 +90,55 @@ export function ClosetWeekDayCard({
       <PressableScale
         accessibilityLabel={`${day.dayLabel}, ${assignment.outfit.title}`}
         onPress={openViewer}
-        style={[
-          weekRowDividerStyle(theme.colors.border),
-          { alignItems: 'center', flexDirection: 'row', gap: spacing.md, minHeight: PLANNED_ROW_MIN_HEIGHT, paddingVertical: spacing.md },
-        ]}>
-        <WeekDateColumn dayKey={day.dayKey} />
+        style={weekRowDividerStyle(theme.colors.border)}>
+        <View style={[WEEK_DAY_ROW_STYLE, { minHeight: PLANNED_ROW_MIN_HEIGHT, paddingVertical: spacing.md }]}>
+          <View style={WEEK_DATE_COLUMN_WRAPPER_STYLE}>
+            <WeekDateColumn dayKey={day.dayKey} />
+          </View>
 
-        <View style={{ flex: 1, gap: 2 }}>
-          <AppText variant="itemTitle" numberOfLines={2}>{assignment.outfit.title}</AppText>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-            <AppText tone="muted" style={{ fontSize: 13 }}>{formatTierLabel(assignment.formality)}</AppText>
-            {forecast ? <WeekWeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
+          <View style={WEEK_CONTENT_COLUMN_STYLE}>
+            <AppText variant="itemTitle" numberOfLines={2} style={{ marginBottom: 2 }}>{assignment.outfit.title}</AppText>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <AppText tone="muted" style={{ fontSize: 13, marginRight: spacing.sm }}>{formatTierLabel(assignment.formality)}</AppText>
+              {forecast ? <WeekWeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
+            </View>
+          </View>
+
+          <View style={WEEK_TRAILING_COLUMN_STYLE}>
+            <View
+              style={{
+                alignItems: 'center',
+                aspectRatio: 3 / 4,
+                backgroundColor: theme.colors.subtleSurface,
+                borderRadius: radius.sm,
+                justifyContent: 'center',
+                marginRight: spacing.sm,
+                overflow: 'hidden',
+                width: WEEK_THUMBNAIL_WIDTH,
+              }}>
+              <GeneratedSketchPanel
+                mode="compact"
+                status={assignment.outfit.sketchStatus}
+                imageUrl={assignment.outfit.sketchImageUrl}
+                aspectRatio={3 / 4}
+                resizeMode="contain"
+                imageAccessibilityLabel={assignment.outfit.title}
+              />
+            </View>
+
+            <Pressable
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Outfit actions"
+              onPress={(event) => {
+                event.stopPropagation();
+                setMenuVisible(true);
+              }}
+              style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
+              <AppIcon color={theme.colors.mutedText} name="more-horizontal" size={18} />
+            </Pressable>
           </View>
         </View>
-
-        <View
-          style={{
-            alignItems: 'center',
-            aspectRatio: 3 / 4,
-            backgroundColor: theme.colors.subtleSurface,
-            borderRadius: radius.sm,
-            justifyContent: 'center',
-            overflow: 'hidden',
-            width: WEEK_THUMBNAIL_WIDTH,
-          }}>
-          <GeneratedSketchPanel
-            mode="compact"
-            status={assignment.outfit.sketchStatus}
-            imageUrl={assignment.outfit.sketchImageUrl}
-            aspectRatio={3 / 4}
-            resizeMode="contain"
-            imageAccessibilityLabel={assignment.outfit.title}
-          />
-        </View>
-
-        <Pressable
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel="Outfit actions"
-          onPress={(event) => {
-            event.stopPropagation();
-            setMenuVisible(true);
-          }}
-          style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
-          <AppIcon color={theme.colors.mutedText} name="more-horizontal" size={18} />
-        </Pressable>
       </PressableScale>
 
       {menuVisible ? (

@@ -14,6 +14,7 @@ import {
   QUALITY_ADDENDUM_2,
   STYLE_GUARD,
   STYLE_PREAMBLE,
+  buildIdentityReferenceInstruction,
 } from './sketch-style-preamble.js';
 
 // ── Outfit tier sketch prompt ─────────────────────────────────────────────────
@@ -137,9 +138,7 @@ export function buildTierSketchPrompt(input: {
     ? `ANCHOR CONSTRUCTION LOCK — HARD CONSTRAINT: the anchor (${anchorName}) must be rendered with its real, actual construction — do not reinterpret its category, silhouette, closure, collar, lapel style, button count, pocket configuration, or any other structural detail. Specifically, under NO circumstances substitute or drift toward: ${input.anchorAntiDrift.trim()}. If the anchor's own description conflicts with what the requested tier or styling direction would typically suggest, the anchor's real construction always wins — adjust the complementary pieces to suit the occasion, never the anchor itself.`
     : null;
 
-  const identityReferenceInstruction = input.hasIdentityReference
-    ? 'IDENTITY REFERENCE — a photo of the real person this outfit is for is attached as a reference image. Render the figure\'s face, hair colour, hairstyle, hairline, approximate age, complexion, and distinctive facial characteristics to genuinely resemble this specific person, along with their natural physique and proportions implied by the subject brief above — not an idealized or generic model. The reference image determines the PERSON\'s appearance only; it has no bearing on which clothes are drawn — the outfit itself still comes exclusively from the Outfit list below. Keep the Vesture Editorial Realism illustrated style (STYLE above) even while matching this person\'s real likeness — this is a hand-rendered illustration of them, not a photograph.'
-    : null;
+  const identityReferenceInstruction = buildIdentityReferenceInstruction(input.hasIdentityReference);
 
   const parts = [
     SUBJECT_GUARD,
