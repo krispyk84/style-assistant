@@ -36,7 +36,9 @@ vi.mock('react-native', () => {
     },
     Easing: { linear: (t: number) => t },
     View: (props: { children?: unknown; accessibilityRole?: string; accessibilityLabel?: string }) => {
-      state.outerProps = props;
+      // Only the outer progressbar carries a role; the track/dot Views
+      // must not overwrite it.
+      if (props.accessibilityRole) state.outerProps = props;
       return <div>{props.children as any}</div>;
     },
   };

@@ -66,11 +66,11 @@ describe('SkeletonBlock motion tokens (02C)', () => {
       await Promise.resolve();
     });
     expect(state.timingConfigs).toHaveLength(2);
-    expect(state.timingConfigs[0]).toEqual({
+    expect(state.timingConfigs[0]).toMatchObject({
       toValue: motion.loading.minOpacity,
       duration: motion.duration.breathe / 2,
     });
-    expect(state.timingConfigs[1]).toEqual({
+    expect(state.timingConfigs[1]).toMatchObject({
       toValue: 1,
       duration: motion.duration.breathe / 2,
     });

@@ -83,10 +83,10 @@ describe('SegmentedControl (02C)', () => {
         options={['recent', 'category']}
         value="recent"
         onChange={() => undefined}
-        icons={{ recent: 'clock', category: 'grid' }}
+        icons={{ recent: 'clock', category: 'tag' }}
       />,
     );
-    expect(state.icons.map((i) => i.name)).toEqual(['clock', 'grid']);
+    expect(state.icons.map((i) => i.name)).toEqual(['clock', 'tag']);
     expect(state.icons[0].size).toBe(16);
   });
 
