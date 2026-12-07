@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
-import { radius, spacing } from '@/constants/theme';
+import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { AnatomyPiece } from '@/lib/outfit-anatomy';
 import { GarmentCategoryIllustration } from './GarmentCategoryIllustration';
@@ -50,7 +50,7 @@ export function GarmentTile({ piece, onPress }: Props) {
             source={{ uri: piece.imageUrl }}
             contentFit="contain"
             style={{ height: '100%', width: '100%' }}
-            transition={220}
+            transition={motion.duration.crossfade}
             accessibilityLabel={piece.name}
           />
         ) : (
@@ -65,7 +65,7 @@ export function GarmentTile({ piece, onPress }: Props) {
       </View>
       <View style={{ gap: 2 }}>
         {piece.isAnchor ? (
-          <AppText style={{ color: theme.colors.brandAccent, fontFamily: theme.fonts.sansMedium, fontSize: 11 }}>
+          <AppText variant="caption" style={{ color: theme.colors.brandAccent }}>
             Starting piece
           </AppText>
         ) : null}
@@ -77,7 +77,7 @@ export function GarmentTile({ piece, onPress }: Props) {
             concisely presented (DESIGN.md's "Garment provenance"). No color
             swatch here — the garment's leading color word already names it,
             and the image shows it directly. */}
-        <AppText tone="subtle" numberOfLines={1} style={{ fontSize: 11 }}>
+        <AppText variant="caption" tone="subtle" numberOfLines={1}>
           {[piece.brand, provenanceCaption(piece)].filter(Boolean).join(' · ')}
         </AppText>
       </View>

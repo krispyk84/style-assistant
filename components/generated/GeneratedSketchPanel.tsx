@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
@@ -7,13 +7,14 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { RemoteImagePanel, SKETCH_ASPECT_RATIO } from '@/components/ui/remote-image-panel';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { buildAuthenticatedImageSource } from '@/lib/api/authenticated-image-source';
-import { radius, spacing } from '@/constants/theme';
+import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 // Image crossfade duration when a sketch finishes and the real illustration
 // replaces the loading composition -- DESIGN.md's "Motion, Loading &
-// Progress" section calls for ~200-350ms; 250ms is the chosen value.
-const IMAGE_CROSSFADE_MS = 250;
+// Progress" section calls for ~200-350ms; the `motion.duration.crossfade`
+// token (220ms) is the chosen value.
+const IMAGE_CROSSFADE_MS = motion.duration.crossfade;
 
 // This component's own `resizeMode` prop predates its move to expo-image
 // and still allows RN Image's 'stretch' value; expo-image's contentFit has
@@ -176,18 +177,23 @@ export function GeneratedSketchPanel({
           {status === 'failed' ? failedLabel : idleLabel}
         </AppText>
         {onAction ? (
-          <Pressable
+          <PressableScale
+            scaleOnPress={false}
             onPress={onAction}
+            accessibilityRole="button"
             style={{
+              alignItems: 'center',
               backgroundColor: theme.colors.text,
               borderRadius: radius.sm,
+              justifyContent: 'center',
+              minHeight: 44,
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.xs,
             }}>
             <AppText variant="label" style={{ color: theme.colors.inverseText }}>
               {status === 'failed' ? failedActionLabel : actionLabel}
             </AppText>
-          </Pressable>
+          </PressableScale>
         ) : null}
       </View>
     );

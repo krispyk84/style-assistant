@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { FragranceRecommendationDto } from '@/types/fragrance';
 
@@ -28,12 +28,12 @@ export function FragranceRecommendationCard({ recommendations }: FragranceRecomm
       style={{
         backgroundColor: theme.colors.subtleSurface,
         borderColor: theme.colors.border,
-        borderRadius: 16,
+        borderRadius: radius.lg,
         borderWidth: 1,
         gap: spacing.sm,
         padding: spacing.sm,
       }}>
-      <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, fontSize: 10, letterSpacing: 1.4 }}>
+      <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>
         {recommendations.length > 1 ? 'Suggested Fragrances' : 'Suggested Fragrance'}
       </AppText>
 
@@ -45,7 +45,7 @@ export function FragranceRecommendationCard({ recommendations }: FragranceRecomm
             style={{
               alignItems: 'center',
               backgroundColor: theme.colors.card,
-              borderRadius: 10,
+              borderRadius: radius.md,
               height: 44,
               justifyContent: 'center',
               overflow: 'hidden',
@@ -58,10 +58,10 @@ export function FragranceRecommendationCard({ recommendations }: FragranceRecomm
             )}
           </View>
           <View style={{ flex: 1, gap: 1 }}>
-            <AppText numberOfLines={1} style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText variant="label" numberOfLines={1}>
               {recommendation.brand} — {recommendation.name}
             </AppText>
-            <AppText numberOfLines={2} tone="muted" style={{ fontSize: 11 }}>
+            <AppText variant="caption" numberOfLines={2} tone="muted">
               {recommendation.reason}
             </AppText>
           </View>

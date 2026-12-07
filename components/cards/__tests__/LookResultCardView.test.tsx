@@ -35,6 +35,30 @@ vi.mock('react-native', () => ({
 
 vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => <>{props.children}</> }));
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
+// PrimaryButton / PressableScale are mocked at the boundary (their own
+// contract is pinned by components/ui/__tests__/primary-button.test.tsx
+// and pressable-scale.test.tsx): the mock renders a real <button> so this
+// file keeps proving onPress wiring and disabled state, not the
+// primitives' internals.
+vi.mock('@/components/ui/primary-button', () => ({
+  PrimaryButton: (props: { label: string; onPress?: () => void; disabled?: boolean; loading?: boolean }) => (
+    <button
+      onClick={props.disabled || props.loading ? undefined : props.onPress}
+      disabled={props.disabled || props.loading}>
+      {props.label}
+    </button>
+  ),
+}));
+vi.mock('@/components/ui/pressable-scale', () => ({
+  PressableScale: (props: { children?: unknown; onPress?: () => void; disabled?: boolean; accessibilityLabel?: string }) => (
+    <button
+      aria-label={props.accessibilityLabel}
+      onClick={props.disabled ? undefined : props.onPress}
+      disabled={props.disabled}>
+      {props.children as any}
+    </button>
+  ),
+}));
 vi.mock('@/components/generated/GeneratedSketchPanel', () => ({ GeneratedSketchPanel: () => <div data-testid="sketch-panel" /> }));
 vi.mock('@/components/cards/OutfitFrameworkView', () => ({ OutfitFrameworkView: () => null }));
 vi.mock('@/components/cards/FragranceRecommendationCard', () => ({
@@ -143,6 +167,28 @@ describe('LookResultCardView — Save outfit / Add to week placement', () => {
     expect(screen.getByText('Not for me')).toBeTruthy();
   });
 
+  it('action bar still invokes its handlers (Love / Not for me / Second opinion) through the migrated controls', () => {
+    const onOutfitFeedback = vi.fn();
+    const onSecondOpinion = vi.fn();
+    render(
+      <LookResultCardView
+        recommendation={fakeRecommendation()}
+        detailHref="/results/req-1"
+        onSecondOpinion={onSecondOpinion}
+        onOutfitFeedback={onOutfitFeedback}
+      />,
+    );
+
+    fireEvent.click(screen.getByText('Love it'));
+    expect(onOutfitFeedback).toHaveBeenCalledWith('love');
+
+    fireEvent.click(screen.getByText('Not for me'));
+    expect(onOutfitFeedback).toHaveBeenCalledWith('hate');
+
+    fireEvent.click(screen.getByText('Second opinion'));
+    expect(onSecondOpinion).toHaveBeenCalledTimes(1);
+  });
+
   it('Save outfit still invokes the existing onSave handler with no arguments (unchanged payload/behavior)', () => {
     const onSave = vi.fn();
     render(
@@ -161,7 +207,7 @@ describe('LookResultCardView — Save outfit / Add to week placement', () => {
     expect(onAddToWeek).toHaveBeenCalledTimes(1);
   });
 
-  it('Save outfit reflects saved/saving state exactly as before (disabled + label change)', () => {
+  it('Save outfit reflects saved/saving state (disabled + label change; no ellipsis once the Orbit shows)', () => {
     const onSave = vi.fn();
     const { rerender } = render(
       <LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" onSave={onSave} isSaved />,
@@ -173,7 +219,7 @@ describe('LookResultCardView — Save outfit / Add to week placement', () => {
     rerender(
       <LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" onSave={onSave} isSaving />,
     );
-    expect(screen.getByText('Saving...')).toBeTruthy();
+    expect(screen.getByText('Saving')).toBeTruthy();
   });
 
   it('multi-card isolation: two cards for two different recommendations each invoke their OWN onSave/onAddToWeek', () => {

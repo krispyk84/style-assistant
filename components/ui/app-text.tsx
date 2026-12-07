@@ -170,6 +170,12 @@ const roleStyles: Record<
   // ~1.27 size/line-height ratio of `metadata` (12/16) and `label`
   // (13/18). Medium, because a caption at this size in Regular reads
   // washed out against its thumbnail. Never a standalone section header.
+  // Merge note (02B, Dec 7): the Outfit Details pilot defined its own
+  // `caption` at 11/14 Regular for the GarmentTile provenance/anchor
+  // lines and the fragrance reason line; the merge keeps this single
+  // Medium definition for both pilots' uses — one role, one definition.
+  // Those lines now render Medium; their distinction stays the colour
+  // (e.g. the anchor caption's `brandAccent`), not the weight.
   caption: {
     fontFamily: fontFamilies.medium,
     fontSize: 11,

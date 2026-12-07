@@ -347,6 +347,7 @@ Use these five states in the tracker — do not mark native-dependent defects ve
 | Phase 02B — Style a piece pilot | **Merged into `local-first/migration` (Dec 7). Implemented → Automated verification.** Frontend `tsc` clean; frontend Vitest 85 files / 535 tests passed. Native verification + Product acceptance pending. Detail: `PILOT_NOTES_STYLE.md`. |
 | Screen migration | 69 surfaces: 1 complete, **33 partial, 31 legacy** (Closet gallery moved Legacy → Partial by the 02B pilot, Dec 7), 3 defective, 1 not verified |
 | Phase 02B — Closet gallery pilot | **Merged into `local-first/migration` (Dec 7). Implemented → Automated verification.** `caption` role added (11/14 Medium, DESIGN.md + `app-text.tsx`); gallery migrated to 02A contracts (typography roles, `PressableScale`/`PrimaryButton`/`SegmentedControl`/`EmptyState`, motion tokens, Reduce Motion, theme-aware colours, VoiceOver labels); 3 dark-mode bugs fixed; grid verified paired-rows + 2 tile defects fixed; `CategoryFilterModal` untouched (separate surface). Gaps recorded in `PILOT_NOTES_CLOSET.md` (no shared-primitive redesigns). Frontend `tsc` clean; Vitest **86 files / 526 tests passed** (84/518 at merge + 8 new). Native/integration verification pending; Product acceptance pending. |
+| Phase 02B — Outfit Details pilot | **Merged into `local-first/migration` (Dec 7). Implemented → Automated verification.** Canonical `LookResultCardView` + Tier Detail migrated to 02A contracts (buttons → `PrimaryButton`, compact actions → `PressableScale` opacity-only, "Second opinion" 375pt overflow fixed, title `display` → `sectionHeading`). `caption` role: this pilot defined 11/14 Regular; the merge keeps the Closet pilot's 11/14 Medium as the single definition (see §15). Gaps recorded in `PILOT_NOTES_OUTFIT.md` (`PrimaryButton` has no `containerStyle`, `GeneratedSketchPanel` default radius 22 off-scale, `ClosetItemSheet` + `StylistChooserModal` untouched). Frontend `tsc` clean; Vitest **85 files / 521 tests passed** at branch time. Native verification + Product acceptance pending. Details §15. |
 | Craft Passes | 01/02 partial, 05 complete in code (not verified on device), 03/04/06/07/08/09 not started, 10 palette only |
 | Functional defects | D1 (sketch) + D5 (outfit-chat) fixed on active paths; D2/D3/D4/D6/D7 flagged for retirement (fallback-only); D8–D34 unchanged |
 | Likeness | Still defective in observable behavior; three-level acceptance adopted (§10.6); D13–D17 open |
@@ -358,7 +359,7 @@ Use these five states in the tracker — do not mark native-dependent defects ve
 | Phase 02A — foundations (pass 5) | Implemented + automated. Native check pending: splash in Light and Dark (now no copy), SourcePickerSheet settle without overshoot |
 | Phase 02D ratchet baselines | `fontSize` 435 · `borderRadius: 999` 105/48 files · raw `Pressable` 296/100 · `ActivityIndicator` 31/22 · raw `Modal` 27/25 · off-scale radius 113/53 · `duration:` 51 (audit §8.3) |
 | Open 02A-adjacent defects (flagged, not fixed) | `WeekPickerModal` effect loop; itinerary update loop; `ClosetOutfitOverviewGrid` wrap-grid overflow (likely one tile per row); Trip screens' double back control; `CreateSheet`/`ProfileMenuSheet` outer-provider insets |
-| Deployment | Nothing pushed or deployed in Phase 01/02 (push blocked on GitHub auth — no credential on this VM). `local-first/migration` is 13 commits ahead of origin (01B ×5, 02A ×4, buildprov ×3 + merge). Branches: `project-swiss/phase-01a-security-hotfix` (`f0d913e7`), `project-swiss/phase-01b-security` (`eda982a9`), `project-swiss/phase-02a-contracts` (`58318e72`), `project-swiss/phase-02-buildprov` (`b6343bd0`) |
+| Deployment | Nothing pushed or deployed in Phase 01/02 (push blocked on GitHub auth — no credential on this VM). `local-first/migration` is 24 commits ahead of origin (01B ×5, 02A ×4, buildprov ×3 + merge, tracker ×1, 02B pilots Week ×2, Home ×1 + merge, Style ×2 + merge + rename, Closet ×1 + merge). Branches: `project-swiss/phase-01a-security-hotfix` (`f0d913e7`), `project-swiss/phase-01b-security` (`eda982a9`), `project-swiss/phase-02a-contracts` (`58318e72`), `project-swiss/phase-02-buildprov` (`b6343bd0`) |
 
 ---
 
@@ -421,3 +422,35 @@ table, 02B row added in the same commit).
 **Verification:** frontend `tsc --noEmit` clean; frontend Vitest 84 files / 518 tests passed (baseline 84/518). No native/device verification — visible changes needing eyes on device: hero buttons pill → `radius.sm` with real side padding, white placeholder arrow circle, sentence-case hero copy, "Change plan" label, forecast sheet restyle.
 
 **Out of scope (recorded, not done):** `FashionTrendReportModal` is its own Legacy surface (static light theme, safe-area hack, bare indicators, 16 raw sizes) — left for its own migration. `ProfileMenuSheet` outer-provider insets remain a known open item. `useHomeData`'s closet-carousel state is fetched but no longer displayed; left alone.
+
+---
+
+## 15. PHASE 02B — OUTFIT DETAILS PILOT (branch `project-swiss/phase-02b-outfit-details`, Dec 7, 2026)
+
+**Scope:** Outfit Details (canonical `LookResultCardView`) + Tier Detail only. Nothing pushed or deployed. Do not merge without orchestrator decision.
+
+**Merge note (coordinator, Dec 7):** this pilot defined `caption` as 11/14 Regular; the Closet gallery pilot had already defined it as 11/14 Medium and designated it the shared home for these captions. The merge keeps the single Medium definition (`app-text.tsx`, DESIGN.md) for both pilots' uses — one role, one definition. The GarmentTile provenance/anchor lines and fragrance reason line now render Medium; their distinction stays the colour, not the weight. `app-text.tsx` and DESIGN.md record this.
+
+**Completion state (§11.2): Implemented → Automated verification.** Native verification and Product acceptance NOT claimed (no Mac mini / physical-device build in this phase).
+
+**Files changed:** `components/ui/app-text.tsx` (new `caption` role), `components/cards/LookResultCardView.tsx`, `components/cards/OutfitFrameworkView.tsx`, `components/cards/FragranceRecommendationCard.tsx`, `components/outfit-anatomy/GarmentTile.tsx`, `components/outfit-anatomy/StylistsNote.tsx`, `components/outfit-anatomy/SuggestedPieceSheet.tsx`, `components/generated/GeneratedSketchPanel.tsx`, `components/cards/__tests__/LookResultCardView.test.tsx`, `components/ui/__tests__/app-text.test.tsx` (new), `DESIGN.md`, `PILOT_NOTES_OUTFIT.md` (new — full gap list), this tracker (§15).
+
+**Contracts exercised — all held:**
+- Typography: every remaining raw size on the surface is now a role; button labels through `typography.button` via `PrimaryButton`. Title `variant="display"` → `sectionHeading` (same resolved role, legacy alias dropped).
+- Interaction: buttons → `PrimaryButton` (Save/Add-to-week/Customize/Use-for-trip-day/Review-my-outfit); compact actions → opacity-only `PressableScale`; love/hate `accessibilityState.selected`, "Read more" `accessibilityState.expanded`; 44pt floor via `hitSlop={13}` on small text actions.
+- Modals/sheets: no change needed — `SuggestedPieceSheet` already uses `BottomSheetModal`.
+- Loading: `GeneratedSketchPanel` crossfade now the `motion.duration.crossfade` token (220ms, was a 250ms literal).
+
+**`caption` role — DECIDED (shared with the Closet Gallery pilot):** `caption` = 11/14, Switzer Regular — one step below `metadata`, for dense captions under 2–3-column thumbnails (`GarmentTile` provenance + "Starting piece" anchor caption, `FragranceRecommendationCard` reason line). `ClosetGrid`'s 11pt Medium titles deliberately NOT folded in (titles, separate Closet-pilot decision). Recorded in DESIGN.md's Typography section + `PILOT_NOTES.md`.
+
+**02A-flagged items closed:**
+- "Second opinion" 375pt overflow — FIXED by removing the chat icon from that cell only (label ~91.4pt fits the ~105pt cell; icon+gap+label needed ~113pt and wrapped). Label preserved verbatim; chat glyph remains on "Ask about this look" below.
+- Immersive-viewer footer title 15→17 role-snap — code-verified: `itemTitle` with `numberOfLines={1}` truncates with an ellipsis rather than breaking layout. Native eyeball still owed.
+
+**Verified by reading (not changed):** Tier Detail renders through the canonical card (no separate piece list, no tier eyebrow, back-only `ScreenHeader`, `onViewImage` wired with `openedFromLookIds`); Results / MultiLookResults / Build-from-closet all route through `LookResultCardView`; trip-day cards are the known exception (`PiecesGrid` directly, no adapter — out of scope); ownership is only ever derived from real matched `ClosetItem`s; no second viewer; no per-garment generation in the Anatomy path; grid is explicit paired rows.
+
+**Gaps found in the shared primitives (recorded in `PILOT_NOTES.md`, NOT redesigned):** `PrimaryButton` has no `containerStyle` prop (wrapper `View`s used for the Save/Add row + "Use for this day"); `GeneratedSketchPanel`'s default `borderRadius` 22 is off-scale (not changed — shared default); `ClosetItemSheet` still carries raw `fontSize` literals + `borderRadius: 999` thumbs buttons (own pass needed); `StylistChooserModal` still a centered dialog (needs a design decision).
+
+**Deliberate small visual changes (native check owed):** Saved button now dims to 0.5 (was full-opacity card bg); "Saving..." → "Saving" (Orbit replaces the ellipsis); fragrance thumb radius 10 → 8 (`radius.md`); framework heading 17 → 24 (`sectionHeading`); eyebrow letter-spacing/size overrides removed (true `eyebrow` role now).
+
+**Verification:** frontend `tsc --noEmit` clean; frontend Vitest full suite **85 files / 521 tests passed** (baseline 84/518 at merge: +1 file, +3 tests — 2 `caption` role, 1 action-bar handler wiring). No native/device verification.

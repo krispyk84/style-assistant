@@ -15,7 +15,7 @@ import type { OutfitFrameworkDisplay } from '@/types/api';
 export function OutfitFrameworkView({ framework }: { framework: OutfitFrameworkDisplay }) {
   return (
     <View style={{ gap: spacing.sm }}>
-      <AppText variant="sectionTitle">
+      <AppText variant="sectionHeading">
         {framework.frameworkLabel} framework
       </AppText>
       <View style={{ gap: spacing.xs }}>
@@ -25,7 +25,7 @@ export function OutfitFrameworkView({ framework }: { framework: OutfitFrameworkD
             <View
               key={slot.label}
               style={{ alignItems: 'flex-start', flexDirection: 'row', gap: spacing.sm }}>
-              <AppText style={{ flex: 4 }} variant="sectionTitle">
+              <AppText style={{ flex: 4 }} variant="itemTitle">
                 {slot.label}
               </AppText>
               <AppText style={{ flex: 6, textAlign: 'right' }} tone={hasItems ? 'default' : 'muted'}>
