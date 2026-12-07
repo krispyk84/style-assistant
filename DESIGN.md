@@ -209,6 +209,38 @@ These three stay functionally distinct — different recommendation logic, never
 - Prefer a native sheet (modal, action sheet) for a focused sub-task over pushing a new full screen, when the task doesn't need its own back-stack entry.
 - Any new top-level feature is evaluated against "does this deserve a tab, or is it a card/entry point from Home, the Create sheet, or Closet" — default to the latter.
 
+### Presentation patterns — choose by purpose
+<a id="presentation-patterns"></a>
+
+A presentation is picked for **what the user is doing**, not for how it looks. `BottomSheetModal` is the canonical *sheet*. It does **not** replace every `Modal`. Full contract, per-Modal classification and conversion status: `docs/phase-02a-modal-contracts.md`.
+
+| Purpose | Presentation | Component | Examples |
+|---|---|---|---|
+| **Short decision**: pick one of a few actions, a quick preview, a small form field | Bottom sheet | `components/ui/bottom-sheet-modal.tsx`'s `BottomSheetModal` | Swap chooser, a suggested piece's detail, "Add a piece", the weather forecast |
+| **Selection from a list** of known values | Selection sheet (a bottom sheet with a checked row list) | `components/ui/selection-sheet.tsx`'s `SelectionSheet` | Wardrobe property values via `PropertyRow` |
+| **Creation and editing**: multi-field forms, anything with its own scroll, keyboard and save/cancel | Full screen: a pushed route, or a full-screen `Modal` with a nested `SafeAreaProvider` when it must stay above the current stack | Route, or raw `Modal` (`presentationStyle` full screen) | Add to closet, Closet item detail/edit, Style a piece |
+| **Image inspection**: zoom, pan, swipe between images | Immersive | `useImmersiveViewer()` for outfits; `ClosetItemImmersiveViewer` for a single item | Every outfit illustration; the closet item hero |
+| **Confirmation** of a destructive or irreversible step | Native `Alert.alert` (two buttons, destructive style) or an inline two-step confirm inside the sheet/screen that owns the action | `Alert` / inline `PrimaryButton variant="danger"` | Remove an item, Sign out |
+| **System capture/sharing** | Native OS UI | `expo-image-picker`, camera route, share sheet | Never restyled |
+
+Rules:
+- **A raw `Modal` is still correct** for full-screen creation/editing, for the immersive viewers, and for a sheet with custom behaviour `BottomSheetModal` doesn't own yet (multi-step state, a long internal scroll with its own dismiss rules). New code needs a reason to hand-roll a sheet; "it already existed that way" is a reason to leave it, not to copy it.
+- **Native `Alert.alert` stays the confirmation dialog.** It is accessible, keyboard-free, and OS-styled, and Vesture doesn't restyle OS surfaces (Typography → approved exceptions). A centered custom confirmation card is not a pattern.
+- **Centered dialogs are not a pattern.** The existing centered "selection dialogs" (`WeekPickerModal`, `CategoryFilterModal`, `ProfileFormView`'s `PickerModal`, `StylistChooserModalView`) are legacy. They migrate to `SelectionSheet`/`BottomSheetModal` per screen in Phase 02B+. Don't add another.
+- **Never stack a native presentation on a dismissing sheet.** Launching the camera/photo library while a sheet's exit animation is still running asks iOS to present over a view that is leaving. Hand off from `onDismissed`, which fires after the sheet has unmounted.
+
+**Shared presentation checklist.** Every sheet and modal meets all of these. `BottomSheetModal` meets them by construction, and anything else must meet them by hand:
+
+1. **Dynamic Island / top inset.** Content never sits under the island or status bar. A sheet's height is capped below `insets.top`.
+2. **Safe areas.** A core RN `Modal` is a separate native window on iOS, so **it needs its own nested `<SafeAreaProvider>`**. `useSafeAreaInsets()` read from the app's outer provider inside a `Modal` can't be trusted (the documented Immersive Viewer / Closet Item Detail gotcha). Sheets pad the bottom by `insets.bottom` for the home indicator.
+3. **Keyboard avoidance.** Anything with a `TextInput` lifts above the keyboard (`KeyboardAvoidingView`, `behavior="padding"` on iOS).
+4. **Scrolling.** Long content scrolls inside the sheet's `maxHeight`. Drag-to-dismiss lives on the handle, so it never competes with the content's scroll.
+5. **Dismissal.** A sheet closes on backdrop tap, drag-down (distance *or* velocity, `lib/sheet-gesture.ts` / `motion.swipeCommitThreshold`), Android back (`onRequestClose`) and the VoiceOver escape gesture. A full-screen modal has an explicit, labelled close/cancel control.
+6. **Background dimming.** `theme.colors.overlay` only, never an ad-hoc `rgba(…)`. The backdrop fades, and never slides with the sheet.
+7. **Accessibility.** `accessibilityViewIsModal` on the surface, a labelled backdrop ("Dismiss"), labelled icon-only close buttons, and focus returning to the trigger on close (native `Modal` behaviour).
+8. **Motion.** Use the `motion` tokens only: enter `motion.duration.modal` with `Easing.out(Easing.cubic)`, exit `motion.duration.crossfade`, snap-back `motion.spring.standard`. No bounce. Under **Reduce Motion** the sheet doesn't slide; it crossfades in place.
+9. **State restoration.** Content stays mounted through the exit animation, so nothing flashes empty. Re-opening mid-exit reverses from the current position. In-progress input in a full-screen editor lives in its form hook, not in the presentation.
+
 ## Component anatomy
 
 - **Buttons**: `components/ui/primary-button.tsx`'s `PrimaryButton`, `radius.sm` (6pt), never a 999pt pill. One `accent`(ink)-filled `primary` action per viewport; everything else is quieter. Variants (Phase 02A):
@@ -221,7 +253,9 @@ These three stay functionally distinct — different recommendation logic, never
   - `ActionPill` (`components/forms/look-form-primitives.tsx`) is the existing compact secondary-with-icon button on a `subtleSurface` fill. It overlaps `PrimaryButton variant="secondary" size="compact" icon=…`; new code uses `PrimaryButton`, and `ActionPill` folds in once its three consumers are migrated with an on-device check.
 - **Lists**: hairline `border`-colored dividers between rows, not individual card boxes per row, unless the row is independently draggable/swipeable/tappable-as-a-unit (then it's a card, per [Surfaces](#surfaces--cards-are-not-the-default)).
 - **Tags/chips**: pill shape reserved for genuine filter/selection chips (tappable, stateful) — not for displaying static metadata that reads fine as plain text.
-- **Sheets**: `theme.colors.overlay` backdrop, `theme.colors.surface` fill, top corners only rounded (`radius.lg`), drag handle, no separate "header card" inside it.
+- **Sheets**: `theme.colors.overlay` backdrop, `theme.colors.surface` fill, top corners only rounded (`radius.lg`), drag handle, no separate "header card" inside it. `BottomSheetModal` renders all of this itself, so a call site passes only content. When to use a sheet at all: [Presentation patterns](#presentation-patterns).
+- **Screen header**: `components/ui/screen-header.tsx`'s `ScreenHeader`. Back chevron (theme-aware, labelled "Back", 44pt target via `hitSlop`), an optional sentence-case `itemTitle` (never an uppercase eyebrow), and an optional `rightAction` slot. Mutually exclusive with `AppScreen`'s `floatingBack`.
+- **Empty / error states**: `EmptyState` (plain left-aligned `itemTitle` + `secondaryBody` + at most one action, with no card) and `ErrorState` (the same, plus optional `onRetry` as the primary action and `failedDetail` as `metadata` fine print). See [Error and recovery](#error-and-recovery).
 
 ## Vesture Motion & Interaction
 
@@ -251,7 +285,7 @@ Motion is how the interface communicates, not decoration on top of it. Every mov
 - **Forward (push)**: native platform transition (`animation: 'default'` on iOS — slide-from-right) for every screen that represents "going deeper into the hierarchy." This is the root `Stack`'s actual default (`app/_layout.tsx`) — a screen only overrides it for a specific, documented reason (the splash/auth handoff screens render the same-looking content either side of the transition, so a 'fade'/'none' is correct there; `camera-capture` is a bottom-sheet-style presentation, hence `slide_from_bottom`).
 - **Back**: the reverse of forward — this falls out of using the native transition rather than a custom one, and is also what restores the native interactive swipe-back gesture's natural feel. A custom transition (e.g. a blanket 'fade') visibly fights the swipe-back gesture, which is tuned against the native slide.
 - **Tabs**: instant, no animation, by design (React Navigation's bottom-tabs default) — switching tabs is not "going deeper," it's changing which top-level mode you're in. Tab screens stay mounted (not conditionally torn down) so scroll position and in-progress state survive a tab switch.
-- **Modals/sheets**: native sheet presentation (`Modal` with a slide-up `Animated.timing`/spring, as `CreateSheet`/`ProfileMenuSheet`/`SourcePickerSheet` already do), with an interactive drag-to-dismiss `PanResponder` that settles based on the release velocity/distance (`motion.swipeCommitThreshold`), not just a fixed show/hide.
+- **Modals/sheets**: a short-decision sheet uses `BottomSheetModal`, which owns the slide-up (`motion.duration.modal`, cubic out), the drag-to-dismiss `PanResponder` settled by release velocity/distance (`motion.swipeCommitThreshold`), and the Reduce Motion crossfade. Older hand-rolled sheets (`CreateSheet`, `ProfileMenuSheet`, …) follow the same shape and are tracked in `docs/phase-02a-modal-contracts.md`. Which presentation fits which purpose: [Presentation patterns](#presentation-patterns).
 - **Consistency**: similar actions get similar transitions everywhere — don't invent a one-off animation for a single screen's push/dismiss when an existing pattern already fits.
 
 ### Spatial continuity
@@ -401,6 +435,7 @@ A processing button **never resizes** — the same `minHeight`/padding apply whe
 Same attention as the happy path — a blank screen or a silently-endless spinner is a finding, not acceptable filler.
 
 - **Empty**: state the situation plainly, offer the one obvious next action — never a decorative illustration standing in for real content, and never silence.
+- **Components**: `components/ui/empty-state.tsx`'s `EmptyState` (no card, left-aligned) and `components/ui/error-state.tsx`'s `ErrorState` (`onRetry` → a primary "Try again" with any `actionHref` demoted to secondary beneath it; `failedDetail` → `metadata` fine print). Both new props are optional, so a call site opts in when it has a real retry or a real reason.
 - **Error/failed**: state what happened in plain language; when a real underlying reason is available (`GeneratedSketchPanel`'s `failedDetail` pattern), show it as fine print rather than hiding it behind a generic message. Always offer retry where retry is meaningful. Never show an indefinite loading state once an operation has actually failed, stalled, or timed out — distinguish loading/success/failure/cancellation/retry as real, distinct states driven by the operation's actual status, never by an arbitrary timer alone.
 
 ### Accessibility

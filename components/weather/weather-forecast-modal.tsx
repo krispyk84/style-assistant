@@ -49,12 +49,7 @@ export function WeatherForecastModal({ visible, onClose }: WeatherForecastModalP
 
   return (
     <BottomSheetModal visible={visible} onClose={onClose} maxHeight="75%">
-      {/* Handle */}
-      <View style={{ alignItems: 'center', paddingTop: spacing.sm }}>
-        <View style={{ backgroundColor: theme.colors.border, borderRadius: 999, height: 4, width: 40 }} />
-      </View>
-
-      {/* Header */}
+      {/* Header (the drag handle comes from BottomSheetModal itself) */}
       <View
         style={{
           alignItems: 'center',

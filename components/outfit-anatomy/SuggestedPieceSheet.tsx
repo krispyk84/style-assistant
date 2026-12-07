@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
-import { Animated, Easing, Modal, Pressable, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { radius, spacing } from '@/constants/theme';
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { resolveOutfitColorHex } from '@/lib/outfit-color-swatch';
 import type { AnatomyPiece } from '@/lib/outfit-anatomy';
@@ -22,73 +23,44 @@ type Props = {
   onClose: () => void;
 };
 
+// Presented through the shared BottomSheetModal (Phase 02A): it now gets the
+// motion tokens, Reduce Motion, drag-to-dismiss and the home-indicator inset
+// instead of its own hand-rolled Modal. The parent mounts this component only
+// while a piece is selected and unmounts it in `onClose`, so the sheet keeps a
+// local `visible` flag and reports `onClose` only from `onDismissed` — after
+// the exit animation — rather than being torn down mid-slide.
 export function SuggestedPieceSheet({ piece, onClose }: Props) {
   const { theme } = useTheme();
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const sheetTranslateY = useRef(new Animated.Value(300)).current;
+  const [visible, setVisible] = useState(true);
   const swatchHex = resolveOutfitColorHex(piece.colorName);
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 0, duration: 280, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-    ]).start();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function dismiss() {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 160, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 300, duration: 220, useNativeDriver: true }),
-    ]).start(onClose);
-  }
+  const dismiss = () => setVisible(false);
 
   return (
-    <Modal animationType="none" transparent visible onRequestClose={dismiss}>
-      <Pressable style={{ flex: 1 }} onPress={dismiss}>
-        <Animated.View style={{ backgroundColor: theme.colors.overlay, bottom: 0, left: 0, opacity: backdropOpacity, position: 'absolute', right: 0, top: 0 }} />
-      </Pressable>
-      <Animated.View
-        style={{
-          backgroundColor: theme.colors.surface,
-          borderTopLeftRadius: radius.lg,
-          borderTopRightRadius: radius.lg,
-          bottom: 0,
-          left: 0,
-          paddingBottom: spacing.xxl,
-          position: 'absolute',
-          right: 0,
-          transform: [{ translateY: sheetTranslateY }],
-        }}>
-        <View style={{ alignItems: 'center', paddingTop: spacing.md }}>
-          <View style={{ backgroundColor: theme.colors.border, borderRadius: radius.pill, height: 4, width: 40 }} />
+    <BottomSheetModal visible={visible} onClose={dismiss} onDismissed={onClose} accessibilityLabel={piece.name}>
+      <View style={{ gap: spacing.lg, paddingBottom: spacing.xl, paddingHorizontal: spacing.lg, paddingTop: spacing.sm }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>
+            {piece.label}
+          </AppText>
+          <Pressable accessibilityLabel="Close" accessibilityRole="button" hitSlop={12} onPress={dismiss}>
+            <AppIcon color={theme.colors.mutedText} name="close" size={20} />
+          </Pressable>
         </View>
 
-        <View style={{ gap: spacing.lg, padding: spacing.lg }}>
-          <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-            <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>
-              {piece.label}
-            </AppText>
-            <Pressable hitSlop={8} onPress={dismiss}>
-              <AppIcon color={theme.colors.mutedText} name="close" size={20} />
-            </Pressable>
-          </View>
-
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
-            {swatchHex ? (
-              <View style={{ backgroundColor: swatchHex, borderColor: theme.colors.border, borderRadius: 6, borderWidth: 1, height: 20, width: 20 }} />
-            ) : null}
-            <AppText variant="itemTitle" style={{ flex: 1 }}>{piece.name}</AppText>
-          </View>
-
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
-            <AppIcon color={theme.colors.subtleText} name="sparkles" size={14} />
-            <AppText variant="secondaryBody" tone="muted">
-              Suggested piece — not currently in your closet.
-            </AppText>
-          </View>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
+          {swatchHex ? (
+            <View style={{ backgroundColor: swatchHex, borderColor: theme.colors.border, borderRadius: 6, borderWidth: 1, height: 20, width: 20 }} />
+          ) : null}
+          <AppText variant="itemTitle" style={{ flex: 1 }}>{piece.name}</AppText>
         </View>
-      </Animated.View>
-    </Modal>
+
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
+          <AppIcon color={theme.colors.subtleText} name="sparkles" size={14} />
+          <AppText variant="secondaryBody" tone="muted">
+            Suggested piece — not currently in your closet.
+          </AppText>
+        </View>
+      </View>
+    </BottomSheetModal>
   );
 }
