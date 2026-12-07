@@ -24,6 +24,9 @@ import { useTheme } from '@/contexts/theme-context';
 //   Label      -> label (inputs/controls); typography.button for buttons,
 //                 typography.navigation for tab labels
 //   Numeric    -> numeric (calendar dates, measurements, scores in a row)
+//   Caption    -> caption (dense 2-3-column grid captions under a
+//                 thumbnail; added in the 02B Closet gallery pilot --
+//                 see DESIGN.md's Typography section)
 // NB: the legacy aliases `display` and `title` do NOT mean Display/Title --
 // both resolve to sectionHeading (see legacyAliases below).
 type TextVariant =
@@ -38,6 +41,7 @@ type TextVariant =
   | 'link'
   | 'label'
   | 'numeric'
+  | 'caption'
   | 'eyebrow'
   // Legacy aliases, kept so the existing call sites across the app
   // keep compiling and rendering correctly without a mechanical rename --
@@ -68,7 +72,7 @@ type AppTextProps = PropsWithChildren<{
 // buttons, or navigation labels.
 const roleStyles: Record<
   | 'editorialDisplay' | 'pageTitle' | 'sectionHeading' | 'subheading' | 'itemTitle'
-  | 'body' | 'secondaryBody' | 'metadata' | 'link' | 'label' | 'numeric' | 'eyebrow',
+  | 'body' | 'secondaryBody' | 'metadata' | 'link' | 'label' | 'numeric' | 'caption' | 'eyebrow',
   TextStyle
 > = {
   // Home's outfit title, a screen-level editorial statement. Light weight
@@ -157,6 +161,19 @@ const roleStyles: Record<
     fontFamily: fontFamilies.medium,
     fontSize: 22,
     lineHeight: 26,
+  },
+  // A dense 2-3-column grid caption under a thumbnail (a garment tile's
+  // name, and its brand line in `tone="muted"` -- one role, not a family
+  // of sizes: the brand does not earn a second, smaller role). Added in
+  // the 02B Closet gallery pilot, which was where the deferred `caption`
+  // decision landed (DESIGN.md's Typography section). 11/14 keeps the
+  // ~1.27 size/line-height ratio of `metadata` (12/16) and `label`
+  // (13/18). Medium, because a caption at this size in Regular reads
+  // washed out against its thumbnail. Never a standalone section header.
+  caption: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 11,
+    lineHeight: 14,
   },
   // The one deliberate uppercase exception (DESIGN.md's "Uppercase
   // discipline") -- a genuine category/taxonomy tag directly beside its

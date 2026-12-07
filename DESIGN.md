@@ -59,6 +59,7 @@ Vesture's grid is built from the spacing scale that already exists in `constants
 | **Metadata** | `metadata` (`meta`) | 12/16 | Regular | none | Small factual text — brand, category, tier, dates, counts, fine print |
 | **Label** | `label` | 13/18 | Medium | none | A control's own text — chip/segment/option labels, input field labels, compact text actions in a row or panel |
 | **Numeric** | `numeric` | 22/26 | Medium | none | A number that *is* the content — Week's date numeral, a measurement, a score in a row |
+| **Caption** | `caption` | 11/14 | Medium | none | A dense 2–3-column grid caption under a thumbnail — a garment tile's name, and its brand line in `tone="muted"` (one role, not a family of sizes) |
 | — | `link` | 15/22, underlined | Medium | none | Inline text link |
 | — (Metadata, restricted) | `eyebrow` | 11, uppercase | Semibold | +0.8 | Category label — **restricted use, see below** |
 
@@ -76,7 +77,7 @@ The **Semantic role** column (Phase 02A) is the vocabulary to reason and review 
 - **`label`** covers the single most common raw size in the app (13pt, ~170 literals at the Phase 02A audit, nearly all control labels). A **selection control keeps one role for both states**: segmented control, chips, option cards and pill pickers all render selected and unselected in `label`, and signal "selected" with fill/border/colour. Each of those controls already has such a cue, so a Regular-vs-Medium weight swap per state is no longer used. Full-size button labels stay on `typography.button` (15/20). Tab labels stay on `typography.navigation`.
 - **`numeric`** needs no `fontVariant: ['tabular-nums']`. Switzer's default figures are already tabular (every digit 576 units wide; the font has no `tnum` feature, checked with fontTools), so dates and measurements align in columns as-is. A headline score that earns the reserved Semibold emphasis (Weight discipline, below) names `fontFamilies.semibold` explicitly. That is a deliberate emphasis, not this role.
 - **Native `TextInput`** text can't be an `AppText`. Take its family/size from the table with `textRoleStyle(variant)` (exported from `app-text.tsx`): usually `body`, or the role of the read-only text it mirrors. Apply only `fontFamily`/`fontSize`, because a `lineHeight` on a single-line iOS `TextInput` shifts the glyphs off centre.
-- **Not yet a role, deliberately:** dense 2–3-column grid captions at 10–11pt (`ClosetGrid`, `GarmentTile`'s provenance line, `closet-picker-modal`). The candidate is a `caption` role at about 11/14, to be decided on the Phase 02B Closet/Outfit Details pilots rather than added speculatively. See `docs/phase-02a-typography-baseline.md` for the full raw-size baseline that Phase 02D ratchets against.
+- **Caption (added in the 02B Closet gallery pilot):** the deferred `caption` decision landed there — one role, 11/14 Medium, for dense 2–3-column grid captions under a thumbnail (`ClosetGrid`'s tile title, its brand line in `tone="muted"`). The brand does not earn a second, smaller role. The same role is the intended home for `GarmentTile`'s and `closet-picker-modal`'s captions when the Outfit Details pilot reaches them. See `docs/phase-02a-typography-baseline.md` for the full raw-size baseline that Phase 02D ratchets against.
 
 ### Tracking and kerning
 

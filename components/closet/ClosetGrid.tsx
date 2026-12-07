@@ -6,7 +6,7 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
-import { spacing } from '@/constants/theme';
+import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { ClosetItem } from '@/types/closet';
 import { COLUMN_COUNT, type ClosetRow } from '@/app/(app)/closet-grid-utils';
@@ -16,6 +16,11 @@ import { COLUMN_COUNT, type ClosetRow } from '@/app/(app)/closet-grid-utils';
 export const ClosetGridRowSeparator = () => <View style={{ height: spacing.sm }} />;
 
 // ── Grid row ──────────────────────────────────────────────────────────────────
+// Explicit paired rows (DESIGN.md → The Anatomy of a Look → Grid layout):
+// three `flex: 1` cells sharing a row with a `gap` between them, never a
+// single `flexWrap` container of percentage-width tiles (that construction
+// silently overflows -- the D20 class of bug). A short final row gets
+// invisible `flex: 1` spacers so its tiles keep ordinary grid positions.
 
 type ClosetGridRowProps = {
   row: ClosetRow;
@@ -65,19 +70,32 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
   const { theme } = useTheme();
   const hasBoth = Boolean(item.sketchImageUrl) && Boolean(item.uploadedImageUrl);
   const primaryUri = item.sketchImageUrl ?? item.uploadedImageUrl ?? null;
+  // The tile's inner width: the cell minus its 1pt border on each side.
+  // The paging ScrollView and its pages are sized to this, not the full
+  // cell, so the second page is never clipped by the border.
+  const innerWidth = Math.max(0, cellWidth - 2);
+  const accessibilityLabel = item.brand ? `${item.title}, ${item.brand}` : item.title;
 
   return (
     <View style={{ flex: 1 }}>
       <PressableScale
         style={{ flex: 1, gap: spacing.xs }}
-        onPress={() => (isSelectMode ? onToggleSelect?.(item) : onPress(item))}>
+        onPress={() => (isSelectMode ? onToggleSelect?.(item) : onPress(item))}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ selected: isSelectMode ? isSelected : undefined }}
+        accessibilityHint={isSelectMode ? (isSelected ? 'Selected for pairing. Activate to remove.' : 'Activate to select for pairing.') : undefined}>
         <View
           style={{
             aspectRatio: 3 / 4,
             backgroundColor: theme.colors.card,
             borderColor: isSelectMode && isSelected ? theme.colors.accent : theme.colors.border,
-            borderRadius: 16,
-            borderWidth: isSelectMode && isSelected ? 2 : 1,
+            borderRadius: radius.md,
+            // Constant 1pt width in both states: toggling to 2pt on selection
+            // shrank the content by 2pt on every select/deselect (a visible
+            // jitter). Selection is signalled by the accent border colour
+            // plus the check badge, never by a width change.
+            borderWidth: 1,
             overflow: 'hidden',
             alignItems: 'center',
             justifyContent: 'center',
@@ -87,12 +105,12 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
               horizontal
               pagingEnabled
               showsHorizontalScrollIndicator={false}
-              style={{ width: cellWidth, flex: 1 }}>
-              <Image contentFit="cover" source={{ uri: item.sketchImageUrl! }} style={{ width: cellWidth, flex: 1 }} />
-              <Image contentFit="cover" source={{ uri: item.uploadedImageUrl! }} style={{ width: cellWidth, flex: 1 }} />
+              style={{ width: innerWidth, flex: 1 }}>
+              <Image contentFit="cover" source={{ uri: item.sketchImageUrl! }} transition={motion.duration.crossfade} style={{ width: innerWidth, flex: 1 }} />
+              <Image contentFit="cover" source={{ uri: item.uploadedImageUrl! }} transition={motion.duration.crossfade} style={{ width: innerWidth, flex: 1 }} />
             </ScrollView>
           ) : primaryUri ? (
-            <Image contentFit="cover" source={{ uri: primaryUri }} style={{ height: '100%', width: '100%' }} />
+            <Image contentFit="cover" source={{ uri: primaryUri }} transition={motion.duration.crossfade} style={{ height: '100%', width: '100%' }} />
           ) : item.sketchStatus === 'pending' ? (
             <VestureOrbit size="small" color={theme.colors.subtleText} />
           ) : (
@@ -101,8 +119,12 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
 
           {hasBoth && !isSelectMode ? (
             <View style={{ bottom: 6, flexDirection: 'row', gap: 4, position: 'absolute', alignSelf: 'center' }}>
-              <View style={{ backgroundColor: '#FFF', borderRadius: 999, height: 5, width: 5, opacity: 0.9 }} />
-              <View style={{ backgroundColor: '#FFF', borderRadius: 999, height: 5, width: 5, opacity: 0.45 }} />
+              {/* Dark dots, not white: sketches sit on a near-white studio
+                  backdrop, so white dots were invisible. They can still be
+                  low-contrast over a dark uploaded photo -- a legibility
+                  scrim is a future call, recorded in PILOT_NOTES.md. */}
+              <View style={{ backgroundColor: theme.colors.text, borderRadius: radius.pill, height: 5, width: 5, opacity: 0.9 }} />
+              <View style={{ backgroundColor: theme.colors.text, borderRadius: radius.pill, height: 5, width: 5, opacity: 0.45 }} />
             </View>
           ) : null}
 
@@ -110,9 +132,9 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
             <View
               style={{
                 alignItems: 'center',
-                backgroundColor: isSelected ? theme.colors.accent : 'rgba(255,255,255,0.85)',
+                backgroundColor: isSelected ? theme.colors.accent : theme.colors.surface,
                 borderColor: theme.colors.border,
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 borderWidth: isSelected ? 0 : 1,
                 height: 22,
                 justifyContent: 'center',
@@ -126,11 +148,11 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
           ) : null}
         </View>
         <View style={{ gap: 2 }}>
-          <AppText style={{ fontSize: 11, fontFamily: theme.fonts.sansMedium, letterSpacing: 0.2 }} numberOfLines={2}>
+          <AppText variant="caption" numberOfLines={2}>
             {item.title}
           </AppText>
           {item.brand ? (
-            <AppText tone="muted" style={{ fontSize: 10 }} numberOfLines={1}>{item.brand}</AppText>
+            <AppText variant="caption" tone="muted" numberOfLines={1}>{item.brand}</AppText>
           ) : null}
         </View>
       </PressableScale>
