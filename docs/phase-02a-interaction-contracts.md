@@ -46,6 +46,8 @@ A raw `Pressable` still owes a role, a label if icon-only, and a pressed state (
 - Owns Reduce Motion: scale dropped, opacity set instantly (`setValue`) instead of animated.
 - Skips feedback while `disabled`. Does **not** dim; the disabled visual belongs to the control.
 - `style` → the inner `Animated.View` (visuals). `containerStyle` (new) → the outer `Pressable` (layout in the parent: `flex: 1`, `zIndex`). This keeps parent-facing layout off the animated node.
+- **Equal-width row buttons MUST use `containerStyle`.** A `flex: 1` in `style` lands on the inner animated node and does NOT make row buttons share the row equally — confirmed live in the 02B Home pilot (hero "Wear this" / secondary buttons) and fixed the same way in `ActionPill fullWidth` (02B Style pilot) and `PrimaryButton` (02C). Any `flex` in `style` on a row child is a latent unequal-width bug.
+- **A disabled dim MUST live on `containerStyle`, never in `style`.** The inner node's opacity is `undefined` while disabled (the Animated interpolation is switched off), which swallows a dim placed in `style` — the 02A-era `PrimaryButton` dim in `style` never rendered (found and fixed in 02C).
 - Does not set a default role. Each control declares its own.
 
 **`PrimaryButton`** (`components/ui/primary-button.tsx`)
@@ -53,6 +55,7 @@ A raw `Pressable` still owes a role, a label if icon-only, and a pressed state (
 - `danger` = surface + semantic `danger` border/label. Never `brandAccent`.
 - `loading` → Orbit replaces the icon slot, implies disabled, sets `busy`.
 - Always `accessibilityRole="button"`; label defaults to the visible text.
+- `containerStyle` (02C) → the outer node: `flex: 1` for equal-width row buttons, `alignSelf` for a shrink-to-fit button. The disabled/loading dim (`motion.press.opacityDisabled`) lives on `containerStyle`, not `style`, for the reason above.
 
 **`SegmentedControl`**: selection pill is a timed `selection` transition (no spring), snapped under Reduce Motion and on first layout. Segments use opacity-only `PressableScale`, `button` role, and `selected` state.
 
@@ -80,10 +83,16 @@ A raw `Pressable` still owes a role, a label if icon-only, and a pressed state (
 
 - **No mass conversion** of raw `Pressable`s (~300) or other inline buttons. That happens per screen in 02B+.
 - **`ActionPill` not folded into `PrimaryButton`.** Its fill (`subtleSurface`) and loading colour differ. Merging changes visuals on three screens and needs an on-device check.
-- **`ActionPill fullWidth` is likely not equal-width.** `flex: 1` lands on the inner animated view, not the outer `Pressable`, so in a row each pill sizes to its content. The new `containerStyle` is the fix, but it wasn't applied: making three pills share a row equally (e.g. image-picker-field's "Opening camera..." / "Replace" / "Remove") risks the label-wrap bug DESIGN.md warns about. **Verify on device before applying.**
-- **Static `theme` imports** in `SelectorCard`, `ActionPill` and `OptionalItemRow` (dark-mode colours), `SelectorCard`'s radius 20 and RN `Image`, and `SegmentedControl`'s decorative pill shadow are known 02A-audit findings. They're theming/visual changes, not interaction defects, so they were left for 02B.
+- **`ActionPill fullWidth` — fixed in the 02B Style pilot** (proved + fixed via `containerStyle`), so this entry is closed. The equal-width rule above is the permanent form of the lesson.
+- **Static `theme` imports** in `SelectorCard`, `ActionPill` and `OptionalItemRow` (dark-mode colours) and `SelectorCard`'s radius 20 and RN `Image` are known 02A-audit findings. They're theming/visual changes, not interaction defects, so they were left for 02B. (`SegmentedControl`'s decorative pill shadow, formerly listed here, was removed in 02C.)
 - **No haptics added** to any primitive (by contract).
 - **Native verification not done.** Automated only: tsc + vitest. The `SegmentedControl` motion change (spring → 180ms timing), the `PressableScale` `containerStyle` layout in `SegmentedControl`/`SelectorCard`, the danger-button visuals, and the disabled-opacity change (0.6 → 0.5) should be eyeballed on the Simulator in 02B.
+
+## 02C addendum — containerStyle mandate and the disabled dim
+
+- `PressableScale`'s `flex: 1`-in-`style` trap is now a documented rule (see the `PressableScale` section above), not just a pilot note: equal-width row buttons use `containerStyle`, and a disabled dim lives on `containerStyle`. The evidence was three independent hits of the same defect — Home hero buttons (02B), `ActionPill fullWidth` (02B), `PrimaryButton` wrappers + its own swallowed dim (02C).
+- `PrimaryButton` gained `containerStyle` (02C): the three `flex: 1` wrapper Views in `LookResultCardView` and the two `style={{ flex: 1 }}` delete-row buttons in `ClosetItemSheetView` were removed. Its disabled dim moved from `style` to `containerStyle` (the 02A dim never rendered), and loading now dims too (it already implied disabled for interaction).
+- `SegmentedControl`'s decorative pill shadow was removed in 02C (the pill separates by background colour); its height went 42 → 44pt and it gained an optional `icons` slot.
 
 ## Pass 5 addendum — layout contract: garment / image grids use explicit paired rows
 

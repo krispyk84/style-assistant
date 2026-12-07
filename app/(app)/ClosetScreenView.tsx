@@ -550,8 +550,10 @@ export function ClosetScreenView({
       {/* Floating add button — appears over content once header scrolls off screen,
           mirrors the AppScreen floatingBack pattern exactly. It fades over
           `motion.duration.crossfade` (instant under Reduce Motion) instead of
-          popping in. The shadow is copied from `FloatingBackButton`; decorative
-          elevation is otherwise off the table (see PILOT_NOTES.md). */}
+          popping in. Pill shape + shadow are the floating-pill pattern
+          (DESIGN.md's radius table, `pill` row, decided in 02C): the shadow
+          separates a floating control from the content scrolling beneath it,
+          not decorative elevation. */}
       <Animated.View
         pointerEvents={fabVisible ? 'auto' : 'none'}
         style={{
