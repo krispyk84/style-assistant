@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText, textRoleStyle } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { SelectionSheet, type SelectionSheetOption } from '@/components/ui/selection-sheet';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
@@ -60,11 +61,12 @@ export function PreferencesSection({ lookForm }: { lookForm: ReturnType<typeof u
 
   return (
     <View style={{ gap: spacing.md }}>
-      <Pressable
+      <PressableScale
         accessibilityRole="button"
         accessibilityState={{ expanded: isPreferencesExpanded }}
         accessibilityLabel={isPreferencesExpanded ? 'Collapse preferences' : 'Expand preferences'}
         onPress={() => setIsPreferencesExpanded((v) => !v)}
+        scaleOnPress={false}
         style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
         <View style={{ flex: 1, gap: 2, paddingRight: spacing.md }}>
           <AppText variant="sectionHeading">Preferences.</AppText>
@@ -73,21 +75,24 @@ export function PreferencesSection({ lookForm }: { lookForm: ReturnType<typeof u
           ) : null}
         </View>
         <AppIcon color={theme.colors.text} name={isPreferencesExpanded ? 'chevron-up' : 'chevron-down'} size={18} />
-      </Pressable>
+      </PressableScale>
 
       {isPreferencesExpanded ? (
         <View style={{ gap: spacing.lg }}>
 
           {/* Season */}
-          <Pressable
+          <PressableScale
+            accessibilityLabel={`Season, ${seasonLabel(seasonValue)}`}
+            accessibilityRole="button"
             onPress={() => setIsSeasonSheetOpen(true)}
+            scaleOnPress={false}
             style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingVertical: spacing.xs }}>
             <AppText>Season</AppText>
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
               <AppText tone="muted">{seasonLabel(seasonValue)}</AppText>
               <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
             </View>
-          </Pressable>
+          </PressableScale>
 
           {/* Style */}
           <View style={{ gap: spacing.sm }}>
@@ -96,8 +101,11 @@ export function PreferencesSection({ lookForm }: { lookForm: ReturnType<typeof u
               {VIBE_SUGGESTIONS.map((keyword) => {
                 const isSelected = selectedStyleKeywords.some((k) => k.toLowerCase() === keyword.toLowerCase());
                 return (
-                  <Pressable
+                  <PressableScale
                     key={keyword}
+                    accessibilityLabel={keyword}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
                     onPress={() => toggleVibeKeyword(keyword)}
                     style={{
                       backgroundColor: isSelected ? theme.colors.accent : theme.colors.surface,
@@ -105,17 +113,18 @@ export function PreferencesSection({ lookForm }: { lookForm: ReturnType<typeof u
                       borderRadius: radius.pill,
                       borderWidth: 1,
                       paddingHorizontal: spacing.sm,
-                      paddingVertical: 6,
+                      paddingVertical: spacing.xs,
                     }}>
                     <AppText variant="label" style={{ color: isSelected ? theme.colors.inverseText : theme.colors.text }}>
                       {keyword}
                     </AppText>
-                  </Pressable>
+                  </PressableScale>
                 );
               })}
             </View>
             <TextInput
               multiline
+              accessibilityLabel="Custom style"
               autoCapitalize="words"
               onChangeText={setVibeKeywords}
               placeholder="A custom aesthetic, if these don't fit..."
@@ -146,6 +155,7 @@ export function PreferencesSection({ lookForm }: { lookForm: ReturnType<typeof u
             <AppText>Additional instructions</AppText>
             <TextInput
               multiline
+              accessibilityLabel="Additional instructions"
               autoCapitalize="sentences"
               onChangeText={setAdditionalDetails}
               placeholder="Occasion, preferences or anything to avoid…"

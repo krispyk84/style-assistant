@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Switch, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { evaluateClosetReadiness } from '@/lib/closet-readiness';
 import { LOOK_TIER_OPTIONS, type LookTierSlug } from '@/types/look-request';
@@ -49,7 +50,7 @@ export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier
             style={{
               alignItems: 'center',
               backgroundColor: theme.colors.subtleSurface,
-              borderRadius: 8,
+              borderRadius: radius.md,
               flexDirection: 'row',
               justifyContent: 'space-between',
               paddingHorizontal: spacing.md,
@@ -63,11 +64,13 @@ export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier
             {LOOK_TIER_OPTIONS.map((tier, index) => {
               const isSelected = selectedTiers.includes(tier);
               return (
-                <Pressable
+                <PressableScale
                   key={tier}
+                  accessibilityLabel={TIER_LABEL[tier]}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: isSelected }}
                   onPress={() => toggleTier(tier)}
+                  scaleOnPress={false}
                   style={{
                     alignItems: 'center',
                     borderTopColor: theme.colors.border,
@@ -82,12 +85,12 @@ export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier
                     name={isSelected ? 'check-circle' : 'circle'}
                     size={20}
                   />
-                </Pressable>
+                </PressableScale>
               );
             })}
           </View>
         )}
-        {tierError ? <AppText style={{ color: theme.colors.danger }}>{tierError}</AppText> : null}
+        {tierError ? <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>{tierError}</AppText> : null}
       </View>
 
       {/* Number of looks */}
@@ -117,6 +120,7 @@ export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier
           <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
             <AppText style={{ flex: 1, paddingRight: spacing.md }}>Pair with my closet only</AppText>
             <Switch
+              accessibilityLabel="Pair with my closet only"
               onValueChange={toggleClosetOnly}
               trackColor={{ false: theme.colors.border, true: theme.colors.accent }}
               value={closetOnly}

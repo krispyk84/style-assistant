@@ -4,7 +4,8 @@ import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
-import { motion, radius, spacing, theme, typography } from '@/constants/theme';
+import { motion, radius, spacing, typography } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
 
 // ── OptionalItemRow ───────────────────────────────────────────────────────────
 
@@ -18,6 +19,7 @@ type OptionalItemRowProps = {
 };
 
 export function OptionalItemRow({ label, description, checked, onToggle, disabled = false }: OptionalItemRowProps) {
+  const { theme } = useTheme();
   return (
     <PressableScale
       scaleOnPress={false}
@@ -68,6 +70,7 @@ type ActionPillProps = {
 };
 
 export function ActionPill({ label, icon, onPress, disabled = false, loading = false, fullWidth = false }: ActionPillProps) {
+  const { theme } = useTheme();
   return (
     <PressableScale
       disabled={disabled || loading}
@@ -75,6 +78,10 @@ export function ActionPill({ label, icon, onPress, disabled = false, loading = f
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
+      // Equal-width pills in a row need flex on the OUTER Pressable
+      // (containerStyle): flex on the inner animated view alone sizes each
+      // pill to its own label (see docs/phase-02a-interaction-contracts.md).
+      containerStyle={fullWidth ? { flex: 1 } : undefined}
       style={{
         alignItems: 'center',
         backgroundColor: theme.colors.subtleSurface,

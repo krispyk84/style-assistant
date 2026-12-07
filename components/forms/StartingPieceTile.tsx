@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { radius, spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { shortenGarmentDisplayName } from '@/lib/garment-display-name';
 import type { LookAnchorItem } from '@/types/look-request';
@@ -20,7 +21,12 @@ export function StartingPieceTile({ item, onPress }: { item: LookAnchorItem; onP
   const name = item.description.trim() ? shortenGarmentDisplayName(item.description.trim()) : 'Garment';
 
   return (
-    <Pressable onPress={onPress} style={{ flex: 1, gap: spacing.xs }}>
+    <PressableScale
+      accessibilityLabel={name}
+      accessibilityRole="button"
+      containerStyle={{ flex: 1 }}
+      onPress={onPress}
+      style={{ gap: spacing.xs }}>
       <View
         style={{
           alignItems: 'center',
@@ -42,14 +48,23 @@ export function StartingPieceTile({ item, onPress }: { item: LookAnchorItem; onP
       {item.brand ? (
         <AppText variant="metadata" numberOfLines={1} tone="muted">{item.brand}</AppText>
       ) : null}
-    </Pressable>
+    </PressableScale>
   );
 }
 
 export function AddStartingPieceTile({ onPress, disabled = false }: { onPress: () => void; disabled?: boolean }) {
   const { theme } = useTheme();
   return (
-    <Pressable disabled={disabled} onPress={onPress} style={{ flex: 1, opacity: disabled ? 0.4 : 1 }}>
+    <PressableScale
+      accessibilityLabel="Add piece"
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      // The disabled dim lives on the outer container: PressableScale sets
+      // the inner node's opacity to `undefined` while disabled, which would
+      // swallow a dim placed in `style`.
+      containerStyle={{ flex: 1, opacity: disabled ? motion.press.opacityDisabled : 1 }}
+      disabled={disabled}
+      onPress={onPress}>
       <View
         style={{
           alignItems: 'center',
@@ -64,6 +79,6 @@ export function AddStartingPieceTile({ onPress, disabled = false }: { onPress: (
         <AppIcon color={theme.colors.mutedText} name="add" size={18} />
         <AppText variant="label" tone="muted">Add piece</AppText>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
