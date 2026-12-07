@@ -1,18 +1,23 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import {
-  ActivityIndicator, Animated, FlatList, LayoutAnimation, Platform, Pressable, SectionList, TextInput, View,
+  Animated, Easing, FlatList, LayoutAnimation, Platform, SectionList, TextInput, View,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText, textRoleStyle } from '@/components/ui/app-text';
 import { CategoryFilterModal } from '@/components/closet/CategoryFilterModal';
 import { ClosetGridRow, ClosetGridRowSeparator } from '@/components/closet/ClosetGrid';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { PrimaryButton } from '@/components/ui/primary-button';
 import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { SkeletonBlock } from '@/components/ui/skeleton';
-import { spacing } from '@/constants/theme';
+import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useReduceMotionEnabled } from '@/hooks/use-reduce-motion';
 import type { ClosetItem } from '@/types/closet';
 import {
   type CategoryEntry, type ClosetRow, type ClosetSection,
@@ -120,14 +125,33 @@ export function ClosetScreenView({
   pairError,
 }: ClosetScreenViewProps) {
   const { theme } = useTheme();
-  const insets = useSafeAreaInsets();
-  const activeLabel = selectedCategory ?? 'All Items';
+  const reduceMotion = useReduceMotionEnabled();
+  const activeLabel = selectedCategory ?? 'All items';
   const pairSelectedIdSet = React.useMemo(() => new Set(pairSelectedIds), [pairSelectedIds]);
-  // Extra bottom room so the fixed pairing action bar doesn't cover the last grid row.
-  const pairBarSpace = isPairSelectMode ? 96 : 0;
+  // The pairing action bar's real height, measured on layout -- the list's
+  // bottom padding follows it, so the last grid row is never covered by the
+  // bar (a hardcoded estimate was wrong whenever the error line appeared).
+  // The tab bar sits in-flow below this scene, so no home-indicator inset
+  // is added here: the bar already ends above the tab bar.
+  const [pairBarHeight, setPairBarHeight] = useState(0);
+  const pairBarSpace = isPairSelectMode ? pairBarHeight : 0;
 
   // ── Floating add button — appears once header scrolls out of view ────────────
   const [fabVisible, setFabVisible] = useState(false);
+  const fabOpacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      fabOpacity.setValue(fabVisible ? 1 : 0);
+      return;
+    }
+    Animated.timing(fabOpacity, {
+      toValue: fabVisible ? 1 : 0,
+      duration: motion.duration.crossfade,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [fabVisible, fabOpacity, reduceMotion]);
 
   const handleScroll = useCallback(
     (e: { nativeEvent: { contentOffset: { y: number } } }) => {
@@ -140,12 +164,24 @@ export function ClosetScreenView({
   const [optionsOpen, setOptionsOpen] = useState(false);
   const chevronAnim = useRef(new Animated.Value(0)).current;
   const chevronRotate = chevronAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '90deg'] });
+  const optionsOpacity = useRef(new Animated.Value(0)).current;
 
   function toggleOptions() {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     const next = !optionsOpen;
     setOptionsOpen(next);
-    Animated.timing(chevronAnim, { toValue: next ? 1 : 0, duration: 200, useNativeDriver: true }).start();
+    if (reduceMotion) {
+      // No movement at all: the chevron and the content snap to their
+      // resting states instantly.
+      chevronAnim.setValue(next ? 1 : 0);
+      optionsOpacity.setValue(next ? 1 : 0);
+      return;
+    }
+    LayoutAnimation.configureNext({
+      duration: motion.duration.expand,
+      update: { type: LayoutAnimation.Types.easeInEaseOut },
+    });
+    Animated.timing(chevronAnim, { toValue: next ? 1 : 0, duration: motion.duration.expand, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(optionsOpacity, { toValue: next ? 1 : 0, duration: motion.duration.crossfade, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }
 
   // renderItem is stable unless cellWidth, onPressItem, or pair-select state changes
@@ -167,7 +203,7 @@ export function ClosetScreenView({
     alignItems: 'center',
     backgroundColor: theme.colors.surface,
     borderColor: theme.colors.border,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     borderWidth: 1,
     flexDirection: 'row',
     gap: spacing.sm,
@@ -175,21 +211,17 @@ export function ClosetScreenView({
     paddingVertical: spacing.sm,
   } as const;
 
-  const sortSegments: { value: ClosetSortMode; label: string }[] = [
-    { value: 'recent', label: 'Recently Added' },
-    { value: 'category', label: 'Type' },
-  ];
-
   const listHeaderContent = (
     <View style={{ gap: spacing.xl, paddingBottom: spacing.xs }}>
       {/* Title + search/add buttons (original position) */}
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginTop: spacing.sm }}>
         <View style={{ flex: 1 }}>
-          <AppText variant="heroSmall">My Closet</AppText>
+          <AppText variant="pageTitle">My Closet</AppText>
         </View>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           {itemCount > 0 && !isPairSelectMode ? (
-            <Pressable
+            <PressableScale
+              scaleOnPress={false}
               accessibilityRole="button"
               accessibilityLabel={searchOpen ? 'Close search' : 'Search closet'}
               hitSlop={8}
@@ -198,32 +230,35 @@ export function ClosetScreenView({
                 alignItems: 'center',
                 backgroundColor: searchOpen ? theme.colors.accent : theme.colors.surface,
                 borderColor: searchOpen ? theme.colors.accent : theme.colors.border,
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 borderWidth: 1,
                 height: 40,
                 justifyContent: 'center',
                 width: 40,
               }}>
               <AppIcon
-                color={searchOpen ? '#FFF' : theme.colors.text}
+                color={searchOpen ? theme.colors.inverseText : theme.colors.text}
                 name={searchOpen ? 'close' : 'search'}
                 size={18}
               />
-            </Pressable>
+            </PressableScale>
           ) : null}
-          <Pressable
+          <PressableScale
+            scaleOnPress={false}
+            accessibilityRole="button"
+            accessibilityLabel="Add a piece"
             hitSlop={8}
             onPress={onAddPress}
             style={{
               alignItems: 'center',
               backgroundColor: theme.colors.accent,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               height: 40,
               justifyContent: 'center',
               width: 40,
             }}>
-            <AppIcon color="#FFF" name="add" size={22} />
-          </Pressable>
+            <AppIcon color={theme.colors.inverseText} name="add" size={22} />
+          </PressableScale>
         </View>
       </View>
 
@@ -234,7 +269,7 @@ export function ClosetScreenView({
             alignItems: 'center',
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
-            borderRadius: 999,
+            borderRadius: radius.sm,
             borderWidth: 1,
             flexDirection: 'row',
             gap: spacing.sm,
@@ -260,9 +295,14 @@ export function ClosetScreenView({
             }}
           />
           {searchQuery.length > 0 ? (
-            <Pressable hitSlop={8} onPress={() => onSearchQueryChange('')}>
+            <PressableScale
+              scaleOnPress={false}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              hitSlop={14}
+              onPress={() => onSearchQueryChange('')}>
               <AppIcon color={theme.colors.mutedText} name="close" size={16} />
-            </Pressable>
+            </PressableScale>
           ) : null}
         </View>
       ) : null}
@@ -270,13 +310,18 @@ export function ClosetScreenView({
       {/* Closet loading — neutral, grid-shaped skeleton placeholders (DESIGN.md's
           loading hierarchy: "Closet loading -> neutral skeleton placeholders"),
           matching ClosetGridItem's own aspect ratio/radius so nothing shifts
-          when real thumbnails arrive. */}
+          when real thumbnails arrive. Caption lines are sketched too, so the
+          rows don't grow when the real titles land. */}
       {isLoading && cellWidth > 0 ? (
         <View style={{ gap: spacing.sm }}>
           {[0, 1].map((row) => (
             <View key={row} style={{ flexDirection: 'row', gap: spacing.sm }}>
               {[0, 1, 2].map((col) => (
-                <SkeletonBlock key={col} width={cellWidth} height={cellWidth * (4 / 3)} borderRadius={16} />
+                <View key={col} style={{ gap: spacing.xs }}>
+                  <SkeletonBlock width={cellWidth} height={cellWidth * (4 / 3)} borderRadius={radius.md} />
+                  <SkeletonBlock width={cellWidth * 0.75} height={11} borderRadius={radius.sm} />
+                  <SkeletonBlock width={cellWidth * 0.45} height={11} borderRadius={radius.sm} />
+                </View>
               ))}
             </View>
           ))}
@@ -285,63 +330,28 @@ export function ClosetScreenView({
 
       {/* Sort segmented control + (when grouping by Type) the type filter pill */}
       {!isLoading && itemCount > 0 ? (
-        <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-          <View
-            style={{
-              alignSelf: 'flex-start',
-              backgroundColor: theme.colors.subtleSurface,
-              borderColor: theme.colors.border,
-              borderRadius: 999,
-              borderWidth: 1,
-              flexDirection: 'row',
-              padding: 3,
-            }}>
-            {sortSegments.map((seg) => {
-              const selected = sortMode === seg.value;
-              return (
-                <Pressable
-                  key={seg.value}
-                  onPress={() => {
-                    if (sortMode !== seg.value) onToggleSort();
-                  }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  style={{
-                    alignItems: 'center',
-                    backgroundColor: selected ? theme.colors.surface : 'transparent',
-                    borderRadius: 999,
-                    flexDirection: 'row',
-                    gap: spacing.xs,
-                    paddingHorizontal: spacing.md,
-                    paddingVertical: spacing.xs + 2,
-                    shadowColor: selected ? '#000' : 'transparent',
-                    shadowOffset: { width: 0, height: 1 },
-                    shadowOpacity: selected ? 0.08 : 0,
-                    shadowRadius: selected ? 2 : 0,
-                  }}>
-                  <AppIcon
-                    color={selected ? theme.colors.text : theme.colors.mutedText}
-                    name={seg.value === 'recent' ? 'clock' : 'layers'}
-                    size={13}
-                  />
-                  <AppText
-                    variant="eyebrow"
-                    style={{
-                      color: selected ? theme.colors.text : theme.colors.mutedText,
-                      letterSpacing: 1.2,
-                    }}>
-                    {seg.label}
-                  </AppText>
-                </Pressable>
-              );
-            })}
-          </View>
-
+        <View style={{ gap: spacing.sm }}>
+          <SegmentedControl
+            options={['recent', 'category'] as const}
+            value={sortMode}
+            onChange={(next) => {
+              if (next !== sortMode) onToggleSort();
+            }}
+            displayLabels={{ recent: 'Recent', category: 'Type' }}
+          />
           {sortMode === 'category' ? (
-            <Pressable onPress={onFilterPress} style={[pillStyle, { alignSelf: 'flex-start' }]}>
-              <AppText variant="eyebrow" style={{ letterSpacing: 1.4 }}>{activeLabel}</AppText>
-              <AppIcon color={theme.colors.mutedText} name="chevron-down" size={14} />
-            </Pressable>
+            <View style={{ alignItems: 'flex-start' }}>
+              <PressableScale
+                scaleOnPress={false}
+                onPress={onFilterPress}
+                accessibilityRole="button"
+                accessibilityLabel={`Filter: ${activeLabel}`}
+                hitSlop={5}
+                style={[pillStyle, { alignSelf: 'flex-start' }]}>
+                <AppText variant="label">{activeLabel}</AppText>
+                <AppIcon color={theme.colors.mutedText} name="chevron-down" size={14} />
+              </PressableScale>
+            </View>
           ) : null}
         </View>
       ) : null}
@@ -349,171 +359,90 @@ export function ClosetScreenView({
       {/* Options accordion */}
       {!isLoading && itemCount > 0 ? (
         <>
-          <Pressable
+          <PressableScale
+            scaleOnPress={false}
             hitSlop={8}
             onPress={toggleOptions}
+            accessibilityRole="button"
+            accessibilityLabel="Options"
+            accessibilityState={{ expanded: optionsOpen }}
             style={{
               alignItems: 'center',
               flexDirection: 'row',
               justifyContent: 'space-between',
               paddingVertical: spacing.xs,
             }}>
-            <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
+            <AppText variant="label" tone="muted">
               Options
             </AppText>
             <Animated.View style={{ transform: [{ rotate: chevronRotate }] }}>
               <AppIcon color={theme.colors.mutedText} name="chevron-right" size={14} />
             </Animated.View>
-          </Pressable>
+          </PressableScale>
 
           {optionsOpen ? (
-            <View style={{ gap: spacing.md }}>
+            <Animated.View style={{ opacity: optionsOpacity }}>
               {eligibleItemCount >= 10 ? (
                 <>
-                  <Pressable
+                  <ClosetOptionRow
+                    icon="sparkles"
+                    title="Help me pick an anchor"
+                    description="Let a stylist choose your starting piece"
                     onPress={onHelpMePickPress}
-                    style={{
-                      alignItems: 'center',
-                      backgroundColor: theme.colors.surface,
-                      borderColor: theme.colors.border,
-                      borderRadius: 16,
-                      borderWidth: 1,
-                      flexDirection: 'row',
-                      gap: spacing.sm,
-                      paddingHorizontal: spacing.lg,
-                      paddingVertical: spacing.md,
-                    }}>
-                    <AppIcon color={theme.colors.accent} name="sparkles" size={18} />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <AppText variant="label">Help me pick an anchor</AppText>
-                      <AppText variant="metadata" tone="muted">Let a stylist choose your starting piece</AppText>
-                    </View>
-                    <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
-                  </Pressable>
-
-                  <Pressable
+                  />
+                  <ClosetOptionRow
+                    icon="layers"
+                    title="Analyse my closet"
+                    description="See how complete and versatile your wardrobe is"
                     onPress={onAnalysePress}
-                    style={{
-                      alignItems: 'center',
-                      backgroundColor: theme.colors.surface,
-                      borderColor: theme.colors.border,
-                      borderRadius: 16,
-                      borderWidth: 1,
-                      flexDirection: 'row',
-                      gap: spacing.sm,
-                      paddingHorizontal: spacing.lg,
-                      paddingVertical: spacing.md,
-                    }}>
-                    <AppIcon color={theme.colors.accent} name="layers" size={18} />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <AppText variant="label">Analyse My Closet</AppText>
-                      <AppText variant="metadata" tone="muted">See how complete and versatile your wardrobe is</AppText>
-                    </View>
-                    <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
-                  </Pressable>
-
-                  <Pressable
+                  />
+                  <ClosetOptionRow
+                    icon="magic-wand"
+                    title="Generate 5 outfits"
+                    description="Built entirely from what you already own"
                     onPress={onGenerateOutfitsPress}
-                    style={{
-                      alignItems: 'center',
-                      backgroundColor: theme.colors.surface,
-                      borderColor: theme.colors.border,
-                      borderRadius: 16,
-                      borderWidth: 1,
-                      flexDirection: 'row',
-                      gap: spacing.sm,
-                      paddingHorizontal: spacing.lg,
-                      paddingVertical: spacing.md,
-                    }}>
-                    <AppIcon color={theme.colors.accent} name="magic-wand" size={18} />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <AppText variant="label">Generate 5 Outfits</AppText>
-                      <AppText variant="metadata" tone="muted">Built entirely from what you already own</AppText>
-                    </View>
-                    <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
-                  </Pressable>
+                  />
                 </>
               ) : eligibleItemCount > 0 ? (
-                <AppText variant="metadata" tone="muted">
-                  Add {10 - eligibleItemCount} more top{10 - eligibleItemCount === 1 ? '' : 's'}, bottom{10 - eligibleItemCount === 1 ? '' : 's'}, or outerwear to unlock Help Me Pick and Analyse My Closet.
+                <AppText variant="secondaryBody" tone="muted">
+                  Add {10 - eligibleItemCount} more top{10 - eligibleItemCount === 1 ? '' : 's'}, bottom{10 - eligibleItemCount === 1 ? '' : 's'}, or outerwear to unlock Help me pick, Analyse my closet, and Generate 5 outfits.
                 </AppText>
               ) : null}
 
               {/* Closet Fit Check — available as soon as the closet has any items,
                   so the user can sanity-check purchases before bulking up the wardrobe. */}
-              <Pressable
+              <ClosetOptionRow
+                icon="search"
+                title="Does this work in my closet?"
+                description="Check a piece you're considering against your wardrobe"
                 onPress={onFitCheckPress}
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.border,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  flexDirection: 'row',
-                  gap: spacing.sm,
-                  paddingHorizontal: spacing.lg,
-                  paddingVertical: spacing.md,
-                }}>
-                <AppIcon color={theme.colors.accent} name="search" size={18} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <AppText variant="label">Does this work in my closet?</AppText>
-                  <AppText variant="metadata" tone="muted">Check a piece you&apos;re considering against your wardrobe</AppText>
-                </View>
-                <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
-              </Pressable>
+                showDivider={itemCount >= 2}
+              />
 
               {/* Pair 2 items (e.g. a blazer + trousers) into a new combined closet item */}
               {itemCount >= 2 ? (
-                <Pressable
+                <ClosetOptionRow
+                  icon={isPairSelectMode ? 'close' : 'add-circle'}
+                  title={isPairSelectMode ? 'Cancel pairing' : 'Pair two items'}
+                  description={isPairSelectMode ? 'Tap two items below, or cancel' : 'Combine e.g. a blazer + trousers into a suit'}
                   onPress={onTogglePairSelectMode}
-                  style={{
-                    alignItems: 'center',
-                    backgroundColor: isPairSelectMode ? theme.colors.subtleSurface : theme.colors.surface,
-                    borderColor: isPairSelectMode ? theme.colors.accent : theme.colors.border,
-                    borderRadius: 16,
-                    borderWidth: 1,
-                    flexDirection: 'row',
-                    gap: spacing.sm,
-                    paddingHorizontal: spacing.lg,
-                    paddingVertical: spacing.md,
-                  }}>
-                  <AppIcon color={theme.colors.accent} name={isPairSelectMode ? 'close' : 'add-circle'} size={18} />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <AppText variant="label">
-                      {isPairSelectMode ? 'Cancel pairing' : 'Pair two items'}
-                    </AppText>
-                    <AppText variant="metadata" tone="muted">
-                      {isPairSelectMode ? 'Tap two items below, or cancel' : 'Combine e.g. a blazer + trousers into a suit'}
-                    </AppText>
-                  </View>
-                  {!isPairSelectMode ? <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} /> : null}
-                </Pressable>
+                  showChevron={!isPairSelectMode}
+                  showDivider={false}
+                />
               ) : null}
-            </View>
+            </Animated.View>
           ) : null}
         </>
       ) : null}
 
       {/* Empty state */}
       {!isLoading && itemCount === 0 ? (
-        <View
-          style={{
-            alignItems: 'center',
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
-            borderRadius: 28,
-            borderWidth: 1,
-            gap: spacing.md,
-            padding: spacing.xl,
-          }}>
-          <AppIcon color={theme.colors.subtleText} name="shirt" size={40} />
-          <View style={{ alignItems: 'center', gap: spacing.xs }}>
-            <AppText variant="sectionTitle">Your closet is empty</AppText>
-            <AppText tone="muted" style={{ textAlign: 'center' }}>
-              Save pieces from your outfit reviews or piece checks to start cataloguing your wardrobe.
-            </AppText>
-          </View>
-        </View>
+        <EmptyState
+          title="Your closet is empty"
+          message="Add your first pieces to start cataloguing your wardrobe."
+          actionLabel="Add a piece"
+          onAction={onAddPress}
+        />
       ) : null}
     </View>
   );
@@ -532,6 +461,13 @@ export function ClosetScreenView({
   // remount the list — which would unmount and re-`autoFocus` the TextInput, causing
   // the keyboard to flicker and the user to accidentally tap rows underneath.
   const trimmedQuery = searchQuery.trim();
+  // Rows are keyed by their joined item ids: a row's identity follows its
+  // contents, so a sketch finishing (or any poll update that keeps the same
+  // items) never remounts the row or re-decodes its images. Insert/delete
+  // still rechunks the rows and re-keys the ones after the change -- true
+  // per-item stability would need a single-item list with numColumns, which
+  // is a larger refactor recorded in PILOT_NOTES.md.
+  const rowKeyExtractor = useCallback((row: ClosetRow) => row.map((i) => i.id).join(','), []);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['left', 'right']}>
@@ -541,11 +477,10 @@ export function ClosetScreenView({
           keyExtractor={(item) => item.id}
           renderItem={renderSearchResult}
           ListHeaderComponent={listHeaderContent}
-          ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
+          ItemSeparatorComponent={ClosetSearchSeparator}
           ListEmptyComponent={
-            <View style={{ alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl }}>
-              <AppIcon color={theme.colors.subtleText} name="search" size={20} />
-              <AppText tone="muted">
+            <View style={{ paddingVertical: spacing.xl }}>
+              <AppText variant="secondaryBody" tone="muted">
                 {trimmedQuery
                   ? `No items match "${trimmedQuery}".`
                   : 'Type to search by brand or description.'}
@@ -553,6 +488,9 @@ export function ClosetScreenView({
             </View>
           }
           contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl }}
+          windowSize={5}
+          maxToRenderPerBatch={5}
+          initialNumToRender={6}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
@@ -561,21 +499,23 @@ export function ClosetScreenView({
         <FlatList<ClosetRow>
           ref={flatListRef}
           data={filteredRows}
-          keyExtractor={(row, i) => row[0]?.id ?? String(i)}
+          keyExtractor={rowKeyExtractor}
           renderItem={renderRow}
           ListHeaderComponent={listHeaderContent}
           ItemSeparatorComponent={ClosetGridRowSeparator}
           ListEmptyComponent={
             !isLoading ? (
-              <AppText tone="muted" style={{ textAlign: 'center', paddingVertical: spacing.lg }}>
-                No items in this category.
-              </AppText>
+              <View style={{ paddingVertical: spacing.lg }}>
+                <AppText variant="secondaryBody" tone="muted">
+                  No items in this category.
+                </AppText>
+              </View>
             ) : null
           }
           contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl + pairBarSpace }}
           windowSize={5}
           maxToRenderPerBatch={5}
-          initialNumToRender={9}
+          initialNumToRender={6}
           removeClippedSubviews={Platform.OS === 'android'}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
@@ -593,11 +533,11 @@ export function ClosetScreenView({
         <SectionList<ClosetRow>
           ref={sectionListRef}
           sections={sections}
-          keyExtractor={(row, i) => row[0]?.id ?? String(i)}
+          keyExtractor={rowKeyExtractor}
           renderItem={renderRow}
           renderSectionHeader={({ section: { title } }) => (
-            <View style={{ paddingBottom: spacing.md, paddingTop: spacing.xl }}>
-              <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
+            <View accessibilityRole="header" style={{ paddingBottom: spacing.md, paddingTop: spacing.xl }}>
+              <AppText variant="itemTitle" tone="muted">
                 {title}
               </AppText>
             </View>
@@ -608,7 +548,7 @@ export function ClosetScreenView({
           contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl + pairBarSpace }}
           windowSize={5}
           maxToRenderPerBatch={5}
-          initialNumToRender={9}
+          initialNumToRender={6}
           removeClippedSubviews={Platform.OS === 'android'}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
@@ -620,45 +560,55 @@ export function ClosetScreenView({
       )}
 
       {/* Floating add button — appears over content once header scrolls off screen,
-          mirrors the AppScreen floatingBack pattern exactly */}
-      {fabVisible ? (
-        <Pressable
+          mirrors the AppScreen floatingBack pattern exactly. It fades over
+          `motion.duration.crossfade` (instant under Reduce Motion) instead of
+          popping in. The shadow is copied from `FloatingBackButton`; decorative
+          elevation is otherwise off the table (see PILOT_NOTES.md). */}
+      <Animated.View
+        pointerEvents={fabVisible ? 'auto' : 'none'}
+        style={{
+          opacity: fabOpacity,
+          position: 'absolute',
+          right: spacing.lg,
+          top: spacing.md,
+        }}>
+        <PressableScale
           hitSlop={8}
           onPress={onAddPress}
+          accessibilityRole="button"
+          accessibilityLabel="Add a piece"
           style={{
             alignItems: 'center',
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
-            borderRadius: 999,
+            borderRadius: radius.pill,
             borderWidth: 1,
             elevation: 4,
             flexDirection: 'row',
             gap: spacing.xs,
             paddingHorizontal: spacing.md,
             paddingVertical: spacing.sm,
-            position: 'absolute',
-            right: spacing.lg,
             shadowColor: '#000',
             shadowOffset: { width: 0, height: 2 },
             shadowOpacity: 0.1,
             shadowRadius: 8,
-            top: spacing.md,
           }}>
           <AppIcon color={theme.colors.text} name="add" size={16} />
           <AppText variant="label">Add</AppText>
-        </Pressable>
-      ) : null}
+        </PressableScale>
+      </Animated.View>
 
       {/* Pairing action bar — fixed at the bottom while select mode is active */}
       {isPairSelectMode ? (
         <View
+          onLayout={(e) => setPairBarHeight(e.nativeEvent.layout.height)}
           style={{
             backgroundColor: theme.colors.surface,
             borderTopColor: theme.colors.border,
             borderTopWidth: 1,
             bottom: 0,
             left: 0,
-            paddingBottom: insets.bottom + spacing.md,
+            paddingBottom: spacing.md,
             paddingHorizontal: spacing.lg,
             paddingTop: spacing.md,
             position: 'absolute',
@@ -667,32 +617,19 @@ export function ClosetScreenView({
           {pairError ? (
             <AppText variant="secondaryBody" style={{ color: theme.colors.danger, paddingBottom: spacing.sm }}>{pairError}</AppText>
           ) : null}
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.md, justifyContent: 'space-between' }}>
+          <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, justifyContent: 'space-between' }}>
             <AppText variant="metadata" tone="muted">
               {pairSelectedIds.length}/2 selected
             </AppText>
-            <Pressable
-              disabled={pairSelectedIds.length !== 2 || isCreatingPair}
+            <PrimaryButton
+              label={isCreatingPair ? 'Creating' : 'Create pair'}
+              icon="add-circle"
+              size="compact"
+              variant="primary"
+              loading={isCreatingPair}
+              disabled={pairSelectedIds.length !== 2}
               onPress={onCreatePair}
-              style={{
-                alignItems: 'center',
-                backgroundColor: pairSelectedIds.length === 2 ? theme.colors.text : theme.colors.border,
-                borderRadius: 999,
-                flexDirection: 'row',
-                gap: spacing.xs,
-                justifyContent: 'center',
-                minHeight: 46,
-                paddingHorizontal: spacing.lg,
-              }}>
-              {isCreatingPair ? (
-                <ActivityIndicator color={theme.colors.inverseText} size="small" />
-              ) : (
-                <AppIcon color={pairSelectedIds.length === 2 ? theme.colors.inverseText : theme.colors.subtleText} name="add-circle" size={16} />
-              )}
-              <AppText variant="label" style={{ color: pairSelectedIds.length === 2 ? theme.colors.inverseText : theme.colors.subtleText }}>
-                {isCreatingPair ? 'Creating...' : 'Create Pair'}
-              </AppText>
-            </Pressable>
+            />
           </View>
         </View>
       ) : null}
@@ -714,8 +651,60 @@ export function ClosetScreenView({
   );
 }
 
+// ── Options action row ───────────────────────────────────────────────────────
+// One hairline-divided row (DESIGN.md → Lists): no card, no border box --
+// the row is the affordance, separated from its neighbours by a hairline
+// `border` rule. Opacity-only press feedback: a full-width row scaling
+// would read as the whole panel moving.
+
+function ClosetOptionRow({
+  icon,
+  title,
+  description,
+  onPress,
+  showChevron = true,
+  showDivider = true,
+}: {
+  icon: React.ComponentProps<typeof AppIcon>['name'];
+  title: string;
+  description: string;
+  onPress: () => void;
+  showChevron?: boolean;
+  /** A hairline under every row except the last visible one. */
+  showDivider?: boolean;
+}) {
+  const { theme } = useTheme();
+  return (
+    <PressableScale
+      scaleOnPress={false}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      style={{
+        alignItems: 'center',
+        borderBottomColor: theme.colors.border,
+        borderBottomWidth: showDivider ? 1 : 0,
+        flexDirection: 'row',
+        gap: spacing.sm,
+        paddingVertical: spacing.md,
+      }}>
+      <AppIcon color={theme.colors.accent} name={icon} size={18} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <AppText variant="label">{title}</AppText>
+        <AppText variant="metadata" tone="muted">{description}</AppText>
+      </View>
+      {showChevron ? <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} /> : null}
+    </PressableScale>
+  );
+}
+
+// ── Search separator ─────────────────────────────────────────────────────────
+
+const ClosetSearchSeparator = () => <View style={{ height: spacing.sm }} />;
+
 // ── Search result row ────────────────────────────────────────────────────────
 // Compact, single-column row used in the search results list — thumbnail + brand + title only.
+// A hairline row, not a card (DESIGN.md → Lists); opacity-only press feedback.
 
 const ClosetSearchResultRow = React.memo(function ClosetSearchResultRow({
   item,
@@ -726,40 +715,37 @@ const ClosetSearchResultRow = React.memo(function ClosetSearchResultRow({
 }) {
   const { theme } = useTheme();
   const imageUri = item.sketchImageUrl ?? item.uploadedImageUrl ?? null;
+  const accessibilityLabel = item.brand ? `${item.title}, ${item.brand}` : item.title;
   return (
-    <Pressable
+    <PressableScale
+      scaleOnPress={false}
       onPress={() => onPress(item)}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       style={{
         alignItems: 'center',
-        backgroundColor: theme.colors.surface,
-        borderColor: theme.colors.border,
-        borderRadius: 20,
-        borderWidth: 1,
         flexDirection: 'row',
         gap: spacing.md,
-        paddingHorizontal: spacing.md,
         paddingVertical: spacing.sm,
       }}>
       <View
         style={{
           alignItems: 'center',
           backgroundColor: theme.colors.card,
-          borderRadius: 14,
+          borderRadius: radius.md,
           height: 56,
           justifyContent: 'center',
           overflow: 'hidden',
           width: 56,
         }}>
         {imageUri ? (
-          <Image contentFit="cover" source={{ uri: imageUri }} style={{ height: '100%', width: '100%' }} />
+          <Image contentFit="cover" source={{ uri: imageUri }} transition={motion.duration.crossfade} style={{ height: '100%', width: '100%' }} />
         ) : (
           <AppIcon color={theme.colors.subtleText} name="shirt" size={20} />
         )}
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <AppText
-          numberOfLines={2}
-          style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
+        <AppText variant="itemTitle" numberOfLines={2}>
           {item.title}
         </AppText>
         {item.brand ? (
@@ -768,6 +754,6 @@ const ClosetSearchResultRow = React.memo(function ClosetSearchResultRow({
           </AppText>
         ) : null}
       </View>
-    </Pressable>
+    </PressableScale>
   );
 });
