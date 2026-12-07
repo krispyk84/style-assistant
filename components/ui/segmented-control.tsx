@@ -1,14 +1,16 @@
 import { Animated, Easing, View } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 
-import { motion, radius } from '@/constants/theme';
+import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { useReduceMotionEnabled } from '@/hooks/use-reduce-motion';
 
 const INSET = 3;
-const CONTROL_HEIGHT = 42;
+/** The 44pt touch-target floor -- a segmented control is a row of buttons, not a decorative strip (02C: was 42). */
+const CONTROL_HEIGHT = 44;
 
 type SegmentedControlProps<T extends string> = {
   options: readonly T[];
@@ -16,9 +18,16 @@ type SegmentedControlProps<T extends string> = {
   onChange: (value: T) => void;
   /** Optional display labels mapping raw option values to human-readable strings (sentence case). Falls back to replacing hyphens with spaces. */
   displayLabels?: Record<string, string>;
+  /**
+   * Optional leading icon per option (16pt, in the label's colour). The
+   * Closet pilot dropped segment icons because there was no slot; a
+   * two-option control whose labels are near-synonyms ("Saved" /
+   * "History") reads faster with one. Omit for text-only segments.
+   */
+  icons?: Partial<Record<T, AppIconName>>;
 };
 
-export function SegmentedControl<T extends string>({ options, value, onChange, displayLabels }: SegmentedControlProps<T>) {
+export function SegmentedControl<T extends string>({ options, value, onChange, displayLabels, icons }: SegmentedControlProps<T>) {
   const { theme } = useTheme();
   const [containerWidth, setContainerWidth] = useState(0);
   const activeIndex = Math.max(0, options.indexOf(value));
@@ -60,7 +69,10 @@ export function SegmentedControl<T extends string>({ options, value, onChange, d
         padding: INSET,
       }}>
 
-      {/* Floating selected pill — absolutely positioned, pointer-events disabled so taps reach segments */}
+      {/* Floating selected pill — absolutely positioned, pointer-events disabled so taps reach segments.
+          No shadow: the pill already separates from the track by background
+          colour (surface/card vs subtleSurface); the elevation was
+          decorative, and decorative elevation is off the table (02C). */}
       {pillWidth > 0 && (
         <Animated.View
           pointerEvents="none"
@@ -73,17 +85,14 @@ export function SegmentedControl<T extends string>({ options, value, onChange, d
             top: INSET,
             transform: [{ translateX }],
             width: pillWidth,
-            shadowColor: '#000000',
-            shadowOffset: { width: 0, height: 1 },
-            shadowOpacity: theme.dark ? 0.28 : 0.10,
-            shadowRadius: 3,
-            elevation: 2,
           }}
         />
       )}
 
       {options.map((option) => {
         const isActive = option === value;
+        const icon = icons?.[option];
+        const labelColor = isActive ? theme.colors.text : theme.colors.subtleText;
         return (
           // Opacity-only press feedback: a segment must not change size inside
           // a fixed track, and the sliding pill is the selection feedback.
@@ -97,12 +106,15 @@ export function SegmentedControl<T extends string>({ options, value, onChange, d
             style={{
               alignItems: 'center',
               flex: 1,
+              flexDirection: 'row',
+              gap: spacing.xs,
               justifyContent: 'center',
             }}>
+            {icon ? <AppIcon name={icon} size={16} color={labelColor} /> : null}
             <AppText
               variant="label"
               numberOfLines={1}
-              style={{ color: isActive ? theme.colors.text : theme.colors.subtleText }}>
+              style={{ color: labelColor }}>
               {displayLabels?.[option] ?? option.replaceAll('-', ' ')}
             </AppText>
           </PressableScale>
