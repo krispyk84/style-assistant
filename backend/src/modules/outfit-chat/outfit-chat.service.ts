@@ -24,9 +24,13 @@ export type OutfitChatResponse = {
 
 export const outfitChatService = {
   async askQuestion(input: OutfitChatRequest, supabaseUserId: string): Promise<OutfitChatResponse> {
-    const profile = input.profileId
-      ? await profileRepository.findById(input.profileId)
-      : await profileRepository.findByUserId(supabaseUserId);
+    // Phase 01B (D5): the profile is always resolved from the authenticated
+    // user, never from a client-supplied profileId (input.profileId is
+    // ignored). POST /outfit-chat is an ACTIVE path — outfit-chat has no
+    // local-first implementation — so a caller could otherwise read another
+    // user's profile (gender, measurements, headshot) into the AI prompt by
+    // passing their profileId.
+    const profile = await profileRepository.findByUserId(supabaseUserId);
 
     const aiOutput = await openAiClient.createStructuredResponse({
       schema: outfitChatModelSchema,

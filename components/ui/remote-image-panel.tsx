@@ -6,6 +6,7 @@ import { spacing, theme } from '@/constants/theme';
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
+import { buildAuthenticatedImageSource } from '@/lib/api/authenticated-image-source';
 
 // See GeneratedSketchPanel.tsx's own copy of this note: expo-image's
 // contentFit has no 'stretch' value (RN Image's naming) -- its equivalent
@@ -82,7 +83,9 @@ export function RemoteImagePanel({
 
   const image = (
     <Image
-      source={{ uri }}
+      // Phase 01B: backend-hosted sketch URLs require auth — the helper
+      // attaches the session Bearer <redacted> only for our own API URLs.
+      source={buildAuthenticatedImageSource(uri)}
       onError={() => {
         setHasError(true);
         setIsLoading(false);

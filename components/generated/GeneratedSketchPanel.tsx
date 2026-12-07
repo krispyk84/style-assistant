@@ -6,6 +6,7 @@ import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { RemoteImagePanel, SKETCH_ASPECT_RATIO } from '@/components/ui/remote-image-panel';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
+import { buildAuthenticatedImageSource } from '@/lib/api/authenticated-image-source';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
@@ -92,7 +93,9 @@ export function GeneratedSketchPanel({
     if (hasImage) {
       const image = (
         <Image
-          source={{ uri: imageUrl! }}
+          // Phase 01B: backend-hosted sketch URLs require auth — the helper
+          // attaches the session Bearer <redacted> only for our own API URLs.
+          source={buildAuthenticatedImageSource(imageUrl!)}
           style={{ aspectRatio, width: '100%' }}
           contentFit={toContentFit(resizeMode)}
           transition={IMAGE_CROSSFADE_MS}

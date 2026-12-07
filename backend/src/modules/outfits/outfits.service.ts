@@ -1,6 +1,7 @@
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { describeError, HttpError } from '../../lib/http-error.js';
+import { assertNotOwnedByOther } from '../../lib/ownership.js';
 import type { GenerateOutfitsRequest, OutfitResponse, OutfitTierSlug } from '../../contracts/outfits.contracts.js';
 import { openAiClient } from '../../ai/openai-client.js';
 import { loadOwnedFragrances, scoreLoadedFragrances } from '../fragrances/fragrance-recommendation-integration.js';
@@ -132,7 +133,22 @@ export const outfitsService = {
     };
   },
 
-  async getTierSketch(requestId: string, tier: OutfitTierSlug) {
+  // Phase 01B (D1): the sketch endpoint is an ACTIVE path — the local-first
+  // app renders saved/week-plan outfit sketches as plain image URLs
+  // (lib/saved-outfits-storage.ts, lib/week-plan-storage.ts), so this must
+  // be authenticated (see the route) AND ownership-checked here. A missing
+  // request is 404; a request owned by another user is 403; a legacy
+  // ownerless row (supabaseUserId null) is allowed — its requestId is an
+  // unguessable cuid and no endpoint lists other users' rows.
+  async getTierSketch(requestId: string, tier: OutfitTierSlug, supabaseUserId: string) {
+    const owner = await outfitsRepository.findOutfitRequestOwner(requestId);
+
+    if (!owner) {
+      throw new HttpError(404, 'OUTFIT_SKETCH_NOT_FOUND', 'No sketch exists for the provided outfit tier.');
+    }
+
+    assertNotOwnedByOther(owner.supabaseUserId, supabaseUserId);
+
     const sketch = await outfitsRepository.findTierSketch(requestId, tier);
 
     if (!sketch || sketch.sketchStatus !== 'ready') {

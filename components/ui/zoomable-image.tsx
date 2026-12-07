@@ -14,6 +14,7 @@ import Animated, {
 
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { motion } from '@/constants/theme';
+import { buildAuthenticatedImageSource } from '@/lib/api/authenticated-image-source';
 import { computeDisplayBoxRect } from '@/lib/immersive-viewer-layout';
 
 // ── Immersive Outfit Viewer's per-look gesture + display surface ───────────
@@ -354,7 +355,9 @@ export function ZoomableImage({
         <Animated.View style={displayBoxAnimatedStyle}>
           <Animated.View style={[StyleSheet.absoluteFill, gestureAnimatedStyle]}>
             <Image
-              source={{ uri }}
+              // Phase 01B: backend-hosted sketch URLs require auth — the helper
+              // attaches the session Bearer <redacted> only for our own API URLs.
+              source={buildAuthenticatedImageSource(uri)}
               contentFit="contain"
               style={StyleSheet.absoluteFill}
               transition={200}
