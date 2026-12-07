@@ -1,0 +1,178 @@
+import { useState } from 'react';
+import { Pressable, TextInput, View } from 'react-native';
+
+import { AppIcon } from '@/components/ui/app-icon';
+import { AppText } from '@/components/ui/app-text';
+import { SelectionSheet, type SelectionSheetOption } from '@/components/ui/selection-sheet';
+import { radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
+import type { WeatherSeason } from '@/types/weather';
+import { OptionalItemRow } from './look-form-primitives';
+import type { useCreateLookRequestForm } from './useCreateLookRequestForm';
+
+const VIBE_SUGGESTIONS = ['Old Money', 'Resort', 'Minimalist', 'European Summer', 'Streetwear', 'Coastal'];
+
+type SeasonValue = 'automatic' | WeatherSeason;
+
+const SEASON_OPTIONS: SelectionSheetOption<SeasonValue>[] = [
+  { value: 'automatic', label: 'Automatic' },
+  { value: 'spring', label: 'Spring' },
+  { value: 'summer', label: 'Summer' },
+  { value: 'fall', label: 'Fall' },
+  { value: 'winter', label: 'Winter' },
+];
+
+function seasonLabel(value: SeasonValue): string {
+  return SEASON_OPTIONS.find((o) => o.value === value)?.label ?? 'Automatic';
+}
+
+// ── Preferences. ───────────────────────────────────────────────────────────────
+// One disclosure consolidating what used to be four separate collapsible
+// sections (Season / Style Keywords / Optional Items / Additional Details) —
+// DESIGN.md's Preferences consolidation. Entirely optional; collapsed by
+// default unless the brief already carries a non-default value.
+
+export function PreferencesSection({ lookForm }: { lookForm: ReturnType<typeof useCreateLookRequestForm> }) {
+  const { theme } = useTheme();
+  const {
+    isPreferencesExpanded, setIsPreferencesExpanded,
+    selectedSeason, setSelectedSeason,
+    vibeKeywords, setVibeKeywords, toggleVibeKeyword,
+    includeBag, includeHat, toggleIncludeBag, toggleIncludeHat,
+    additionalDetails, setAdditionalDetails,
+  } = lookForm;
+  const [isSeasonSheetOpen, setIsSeasonSheetOpen] = useState(false);
+
+  const seasonValue: SeasonValue = selectedSeason ?? 'automatic';
+  const selectedStyleKeywords = vibeKeywords.split(',').map((k) => k.trim()).filter(Boolean);
+
+  const summaryParts = [
+    selectedSeason ? seasonLabel(selectedSeason) : null,
+    selectedStyleKeywords.length ? selectedStyleKeywords.join(', ') : null,
+    includeBag ? 'Bag' : null,
+    includeHat ? 'Hat' : null,
+    additionalDetails.trim() ? 'Notes added' : null,
+  ].filter((part): part is string => Boolean(part));
+
+  return (
+    <View style={{ gap: spacing.md }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: isPreferencesExpanded }}
+        accessibilityLabel={isPreferencesExpanded ? 'Collapse preferences' : 'Expand preferences'}
+        onPress={() => setIsPreferencesExpanded((v) => !v)}
+        style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+        <View style={{ flex: 1, gap: 2, paddingRight: spacing.md }}>
+          <AppText variant="sectionHeading">Preferences.</AppText>
+          {!isPreferencesExpanded && summaryParts.length ? (
+            <AppText numberOfLines={1} tone="muted" style={{ fontSize: 13 }}>{summaryParts.join(' · ')}</AppText>
+          ) : null}
+        </View>
+        <AppIcon color={theme.colors.text} name={isPreferencesExpanded ? 'chevron-up' : 'chevron-down'} size={18} />
+      </Pressable>
+
+      {isPreferencesExpanded ? (
+        <View style={{ gap: spacing.lg }}>
+
+          {/* Season */}
+          <Pressable
+            onPress={() => setIsSeasonSheetOpen(true)}
+            style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingVertical: spacing.xs }}>
+            <AppText>Season</AppText>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
+              <AppText tone="muted">{seasonLabel(seasonValue)}</AppText>
+              <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
+            </View>
+          </Pressable>
+
+          {/* Style */}
+          <View style={{ gap: spacing.sm }}>
+            <AppText>Style</AppText>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+              {VIBE_SUGGESTIONS.map((keyword) => {
+                const isSelected = selectedStyleKeywords.some((k) => k.toLowerCase() === keyword.toLowerCase());
+                return (
+                  <Pressable
+                    key={keyword}
+                    onPress={() => toggleVibeKeyword(keyword)}
+                    style={{
+                      backgroundColor: isSelected ? theme.colors.accent : theme.colors.surface,
+                      borderColor: isSelected ? theme.colors.accent : theme.colors.border,
+                      borderRadius: radius.pill,
+                      borderWidth: 1,
+                      paddingHorizontal: spacing.sm,
+                      paddingVertical: 6,
+                    }}>
+                    <AppText style={{ color: isSelected ? theme.colors.inverseText : theme.colors.text, fontSize: 13 }}>
+                      {keyword}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <TextInput
+              multiline
+              autoCapitalize="words"
+              onChangeText={setVibeKeywords}
+              placeholder="A custom aesthetic, if these don't fit..."
+              placeholderTextColor={theme.colors.subtleText}
+              style={{
+                backgroundColor: theme.colors.subtleSurface,
+                borderRadius: radius.sm,
+                color: theme.colors.text,
+                fontFamily: theme.fonts.sans,
+                fontSize: 15,
+                minHeight: 44,
+                paddingHorizontal: spacing.md,
+                paddingVertical: spacing.sm,
+              }}
+              value={vibeKeywords}
+            />
+          </View>
+
+          {/* Accessories */}
+          <View style={{ gap: 2 }}>
+            <AppText style={{ marginBottom: spacing.xs }}>Accessories</AppText>
+            <OptionalItemRow label="Include a bag" checked={includeBag} onToggle={toggleIncludeBag} />
+            <OptionalItemRow label="Include a hat" checked={includeHat} onToggle={toggleIncludeHat} />
+          </View>
+
+          {/* Additional instructions */}
+          <View style={{ gap: spacing.sm }}>
+            <AppText>Additional instructions</AppText>
+            <TextInput
+              multiline
+              autoCapitalize="sentences"
+              onChangeText={setAdditionalDetails}
+              placeholder="Occasion, preferences or anything to avoid…"
+              placeholderTextColor={theme.colors.subtleText}
+              maxLength={500}
+              style={{
+                backgroundColor: theme.colors.subtleSurface,
+                borderRadius: radius.sm,
+                color: theme.colors.text,
+                fontFamily: theme.fonts.sans,
+                fontSize: 15,
+                minHeight: 72,
+                paddingHorizontal: spacing.md,
+                paddingTop: spacing.sm,
+                textAlignVertical: 'top',
+              }}
+              value={additionalDetails}
+            />
+          </View>
+        </View>
+      ) : null}
+
+      {isSeasonSheetOpen ? (
+        <SelectionSheet
+          title="Season"
+          options={SEASON_OPTIONS}
+          value={seasonValue}
+          onSelect={(value) => setSelectedSeason(!value || value === 'automatic' ? null : value)}
+          onClose={() => setIsSeasonSheetOpen(false)}
+        />
+      ) : null}
+    </View>
+  );
+}

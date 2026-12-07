@@ -1,11 +1,18 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
 
+import { AppScreen } from '@/components/ui/app-screen';
+import { AppText } from '@/components/ui/app-text';
+import { PrimaryButton } from '@/components/ui/primary-button';
+import { ScreenHeader } from '@/components/ui/screen-header';
+import { spacing } from '@/constants/theme';
 import { loadWeatherContext } from '@/lib/weather-storage';
 import type { CreateLookInput, LookTierSlug } from '@/types/look-request';
-import { useAnchorItemsForm } from './useAnchorItemsForm';
-import { useCreateLookRequestForm } from './useCreateLookRequestForm';
 import { buildSubmitRouteParams } from './createLookRequest-mappers';
 import { CreateLookRequestFormView } from './CreateLookRequestFormView';
+import { useCreateLookRequestForm } from './useCreateLookRequestForm';
+import { useStartingPieces } from './useStartingPieces';
 
 type CreateLookRequestFormProps = {
   initialValue?: CreateLookInput;
@@ -15,6 +22,8 @@ type CreateLookRequestFormProps = {
   swapDayTitle?: string;
   swapTripId?: string;
   swapSavedTripId?: string;
+  /** True only for a genuinely fresh brief with no route-driven overrides (not a swap, not a "build around this closet piece" deep link) — gates whether the remembered formality/closet-only choice from last time is applied. */
+  rememberDefaults?: boolean;
 };
 
 const DEFAULT_INITIAL_VALUE: CreateLookInput = {
@@ -23,23 +32,35 @@ const DEFAULT_INITIAL_VALUE: CreateLookInput = {
   anchorImage: null,
   uploadedAnchorImage: null,
   photoPending: false,
-  selectedTiers: ['business', 'smart-casual', 'casual'],
+  selectedTiers: ['smart-casual'],
 };
 
-export function CreateLookRequestForm({ initialValue = DEFAULT_INITIAL_VALUE, lockedTier, swapDayTitle, swapTripId, swapSavedTripId }: CreateLookRequestFormProps) {
-  const anchorForm = useAnchorItemsForm(initialValue);
-  const lookForm = useCreateLookRequestForm(initialValue, { initialLookCount: lockedTier ? 3 : undefined });
+export function CreateLookRequestForm({
+  initialValue = DEFAULT_INITIAL_VALUE,
+  lockedTier,
+  swapDayTitle,
+  swapTripId,
+  swapSavedTripId,
+  rememberDefaults = false,
+}: CreateLookRequestFormProps) {
+  const startingPieces = useStartingPieces(initialValue.anchorItems);
+  const lookForm = useCreateLookRequestForm(initialValue, { initialLookCount: lockedTier ? 3 : undefined, rememberDefaults });
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleContinue() {
-    if (!anchorForm.populatedAnchorItems.length) {
-      anchorForm.setAnchorError('Add an image, a description, or both before continuing.');
+    if (isSubmitting) return;
+
+    if (!startingPieces.items.length) {
+      startingPieces.setAnchorError('Add a photo, a description, or both before continuing.');
       return;
     }
 
     if (!lookForm.selectedTiers.length) {
-      lookForm.setTierError('Select at least one outfit tier.');
+      lookForm.setTierError('Select at least one formality.');
       return;
     }
+
+    setIsSubmitting(true);
 
     const weatherContext = await loadWeatherContext();
 
@@ -54,10 +75,10 @@ export function CreateLookRequestForm({ initialValue = DEFAULT_INITIAL_VALUE, lo
       pathname: '/results/[requestId]',
       params: {
         ...buildSubmitRouteParams({
-          populatedAnchorItems: anchorForm.populatedAnchorItems,
+          populatedAnchorItems: startingPieces.items,
           vibeKeywords: lookForm.vibeKeywords,
           selectedTiers: lookForm.selectedTiers,
-          shouldAddAnchorToCloset: anchorForm.shouldAddAnchorToCloset,
+          shouldAddAnchorToCloset: startingPieces.shouldAddAnchorToCloset,
           weatherContext,
           manualSeason: lookForm.selectedSeason,
           includeBag: lookForm.includeBag,
@@ -71,12 +92,31 @@ export function CreateLookRequestForm({ initialValue = DEFAULT_INITIAL_VALUE, lo
     });
   }
 
+  const hasAnyInput = startingPieces.items.length > 0;
+  const isDisabled = !hasAnyInput || startingPieces.isUploading || lookForm.selectedTiers.length === 0 || isSubmitting;
+  const primaryLabel = startingPieces.isUploading
+    ? 'Uploading photo'
+    : lookForm.totalLookCount === 1
+      ? 'Create look'
+      : `Create ${lookForm.totalLookCount} looks`;
+
   return (
-    <CreateLookRequestFormView
-      anchorForm={anchorForm}
-      lookForm={lookForm}
-      onContinue={() => void handleContinue()}
-      lockedTier={lockedTier}
-    />
+    <AppScreen
+      scrollable
+      avoidsKeyboard
+      footer={
+        <PrimaryButton
+          disabled={isDisabled}
+          loading={isSubmitting}
+          label={primaryLabel}
+          onPress={() => void handleContinue()}
+        />
+      }>
+      <View style={{ gap: spacing.xl }}>
+        <ScreenHeader showBack />
+        <AppText variant="heroSmall">Style a piece.</AppText>
+        <CreateLookRequestFormView startingPieces={startingPieces} lookForm={lookForm} lockedTier={lockedTier} />
+      </View>
+    </AppScreen>
   );
 }

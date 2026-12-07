@@ -1,13 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';
-import { View } from 'react-native';
 
 import { CreateLookRequestForm } from '@/components/forms/create-look-request-form';
 import { buildAnchorItemsFromClosetParams } from '@/components/forms/createLookRequest-mappers';
-import { AppScreen } from '@/components/ui/app-screen';
-import { AppText } from '@/components/ui/app-text';
-import { ScreenHeader } from '@/components/ui/screen-header';
-import { spacing } from '@/constants/theme';
 import { trackCreateLookStarted } from '@/lib/analytics';
 import { LOOK_TIER_OPTIONS, type LookTierSlug } from '@/types/look-request';
 
@@ -45,38 +40,32 @@ export default function CreateLookScreen() {
   const lockedTier: LookTierSlug | undefined =
     swapFormality && LOOK_TIER_OPTIONS.includes(swapFormality as LookTierSlug) ? (swapFormality as LookTierSlug) : undefined;
 
+  // Only a genuinely fresh brief (no swap, no "build around this closet
+  // piece" deep link) should adopt the last-remembered formality/closet-only
+  // choice — both of those other entry points already set their own
+  // deliberate values from the route, which must never be silently clobbered.
+  const rememberDefaults = !swapDayTitle && !closetItemId;
+
   return (
-    <AppScreen scrollable avoidsKeyboard>
-      <View style={{ gap: spacing.xl, paddingBottom: spacing.xl }}>
-
-        <ScreenHeader title="New Style Brief" showBack />
-
-        {/* Title */}
-        <View style={{ gap: spacing.xs }}>
-          <AppText variant="heroSmall">Define Your Look</AppText>
-          <AppText tone="muted">Start with your core pieces and set the tone.</AppText>
-        </View>
-
-        <CreateLookRequestForm
-          key={swapDayTitle ? `swap-${swapDayTitle}` : closetItemId ? `anchor-${closetItemId}` : `fresh-${fresh ?? 'default'}`}
-          initialValue={{
-            anchorItems,
-            anchorItemDescription: closetItemTitle ?? '',
-            vibeKeywords: '',
-            anchorImage: null,
-            uploadedAnchorImage: null,
-            photoPending: false,
-            selectedTiers: lockedTier ? [lockedTier] : ['business', 'smart-casual', 'casual'],
-            weatherContext: null,
-            closetOnly: swapDayTitle ? swapClosetOnly === 'true' : closetOnly === 'true',
-            additionalDetails: swapContextLine,
-          }}
-          lockedTier={lockedTier}
-          swapDayTitle={swapDayTitle}
-          swapTripId={swapTripId}
-          swapSavedTripId={swapSavedTripId}
-        />
-      </View>
-    </AppScreen>
+    <CreateLookRequestForm
+      key={swapDayTitle ? `swap-${swapDayTitle}` : closetItemId ? `anchor-${closetItemId}` : `fresh-${fresh ?? 'default'}`}
+      initialValue={{
+        anchorItems,
+        anchorItemDescription: closetItemTitle ?? '',
+        vibeKeywords: '',
+        anchorImage: null,
+        uploadedAnchorImage: null,
+        photoPending: false,
+        selectedTiers: lockedTier ? [lockedTier] : ['smart-casual'],
+        weatherContext: null,
+        closetOnly: swapDayTitle ? swapClosetOnly === 'true' : closetOnly === 'true',
+        additionalDetails: swapContextLine,
+      }}
+      lockedTier={lockedTier}
+      swapDayTitle={swapDayTitle}
+      swapTripId={swapTripId}
+      swapSavedTripId={swapSavedTripId}
+      rememberDefaults={rememberDefaults}
+    />
   );
 }

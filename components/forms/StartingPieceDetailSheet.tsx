@@ -1,0 +1,131 @@
+import { Image } from 'expo-image';
+import { useEffect, useState } from 'react';
+import { Pressable, TextInput, View } from 'react-native';
+
+import { AppIcon } from '@/components/ui/app-icon';
+import { AppText } from '@/components/ui/app-text';
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
+import type { LookAnchorItem } from '@/types/look-request';
+import { ActionPill } from './look-form-primitives';
+
+// ── Inspect / edit / replace / remove a Starting Piece ────────────────────────
+// One sheet, two entry paths: tapping an existing grid tile (edit), or the
+// "Describe" entry point (a blank draft that's discarded on close if it's
+// never given a description or photo — see useStartingPieces.closeSheet).
+
+type Props = {
+  item: LookAnchorItem | null;
+  isUploading: boolean;
+  onChangeDescription: (text: string) => void;
+  onReplaceFromCamera: () => void;
+  onReplaceFromLibrary: () => void;
+  onReplaceFromCloset: () => void;
+  onRemove: () => void;
+  onClose: () => void;
+  showSaveToCloset?: boolean;
+  saveToCloset?: boolean;
+  onToggleSaveToCloset?: () => void;
+};
+
+export function StartingPieceDetailSheet({
+  item,
+  isUploading,
+  onChangeDescription,
+  onReplaceFromCamera,
+  onReplaceFromLibrary,
+  onReplaceFromCloset,
+  onRemove,
+  onClose,
+  showSaveToCloset = false,
+  saveToCloset = false,
+  onToggleSaveToCloset,
+}: Props) {
+  const { theme } = useTheme();
+  const [description, setDescription] = useState('');
+
+  useEffect(() => {
+    if (item) setDescription(item.description);
+  }, [item?.id]);
+
+  const imageUri = item?.image?.uri ?? item?.uploadedImage?.publicUrl ?? null;
+
+  return (
+    <BottomSheetModal visible={item !== null} onClose={onClose}>
+      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', padding: spacing.lg, paddingBottom: spacing.md }}>
+        <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>Starting piece</AppText>
+        <Pressable hitSlop={8} onPress={onClose}>
+          <AppIcon color={theme.colors.mutedText} name="close" size={22} />
+        </Pressable>
+      </View>
+
+      <View style={{ gap: spacing.md, paddingBottom: spacing.xl, paddingHorizontal: spacing.lg }}>
+        <View
+          style={{
+            alignItems: 'center',
+            aspectRatio: 4 / 3,
+            backgroundColor: theme.colors.subtleSurface,
+            borderRadius: radius.md,
+            justifyContent: 'center',
+            overflow: 'hidden',
+          }}>
+          {imageUri ? (
+            <Image contentFit="contain" source={{ uri: imageUri }} style={{ height: '100%', width: '100%' }} />
+          ) : (
+            <AppIcon color={theme.colors.subtleText} name="shirt" size={32} />
+          )}
+        </View>
+
+        {isUploading ? <AppText tone="muted">Uploading photo.</AppText> : null}
+
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <ActionPill fullWidth icon="image" label="Library" onPress={onReplaceFromLibrary} />
+          <ActionPill fullWidth icon="camera" label="Camera" onPress={onReplaceFromCamera} />
+          <ActionPill fullWidth icon="shirt" label="Closet" onPress={onReplaceFromCloset} />
+        </View>
+
+        <TextInput
+          autoCapitalize="sentences"
+          onChangeText={(text) => {
+            setDescription(text);
+            onChangeDescription(text);
+          }}
+          placeholder="Describe the piece..."
+          placeholderTextColor={theme.colors.subtleText}
+          style={{
+            backgroundColor: theme.colors.subtleSurface,
+            borderRadius: radius.sm,
+            color: theme.colors.text,
+            fontFamily: theme.fonts.sans,
+            fontSize: 16,
+            minHeight: 48,
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.sm,
+          }}
+          value={description}
+        />
+
+        {showSaveToCloset ? (
+          <Pressable
+            onPress={onToggleSaveToCloset}
+            style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.xs }}>
+            <AppIcon
+              color={saveToCloset ? theme.colors.accent : theme.colors.mutedText}
+              name={saveToCloset ? 'check-circle' : 'circle'}
+              size={20}
+            />
+            <AppText tone="muted" style={{ flex: 1, fontSize: 14 }}>Save this piece to my closet</AppText>
+          </Pressable>
+        ) : null}
+
+        <Pressable
+          onPress={onRemove}
+          style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.xs }}>
+          <AppIcon color={theme.colors.danger} name="trash" size={18} />
+          <AppText style={{ color: theme.colors.danger }}>Remove this piece</AppText>
+        </Pressable>
+      </View>
+    </BottomSheetModal>
+  );
+}

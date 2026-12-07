@@ -10,7 +10,8 @@ import { radius, spacing, theme, typography } from '@/constants/theme';
 
 type OptionalItemRowProps = {
   label: string;
-  description: string;
+  /** Omit for a self-explanatory toggle (DESIGN.md's Editorial Copywriting rule — don't explain a control that doesn't need it). */
+  description?: string;
   checked: boolean;
   onToggle: () => void;
 };
@@ -38,9 +39,11 @@ export function OptionalItemRow({ label, description, checked, onToggle }: Optio
         <AppText style={{ color: theme.colors.text, fontFamily: theme.fonts.sansMedium, fontWeight: '600', fontSize: 14 }}>
           {label}
         </AppText>
-        <AppText tone="muted" style={{ fontSize: 12, lineHeight: 17 }}>
-          {description}
-        </AppText>
+        {description ? (
+          <AppText tone="muted" style={{ fontSize: 12, lineHeight: 17 }}>
+            {description}
+          </AppText>
+        ) : null}
       </View>
     </PressableScale>
   );

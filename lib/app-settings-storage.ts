@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import type { LookTierSlug } from '@/types/look-request';
+
 const STORAGE_KEY = 'style-assistant/app-settings';
 
 export type AppSettings = {
@@ -29,6 +31,14 @@ export type AppSettings = {
   textModelOverride?: string;
   /** Comma-separated, tried in order after the primary model when it's reported retired/unavailable. */
   imageModelFallbacksOverride?: string;
+  /**
+   * Remembered from the last time the "Style a piece" brief was submitted —
+   * DESIGN.md's "intelligent defaults" rule (a styling brief shouldn't make
+   * the user re-declare the same formality/closet-only choice every time).
+   * Defaults to Smart Casual / off on first use (see DEFAULT_SETTINGS).
+   */
+  lastStylingFormality?: LookTierSlug[];
+  lastStylingClosetOnly?: boolean;
 };
 
 /** OpenAI's current Images API quality tiers (gpt-image-2.5/2.6 models). */
@@ -38,6 +48,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   closetMatchSensitivity: 50,
   trendiness: 50,
   fragranceVariety: 50,
+  lastStylingFormality: ['smart-casual'],
+  lastStylingClosetOnly: false,
 };
 
 export async function loadAppSettings(): Promise<AppSettings> {

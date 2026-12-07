@@ -105,6 +105,8 @@ export type LookAnchorItem = {
   image: LocalImageAsset | null;
   uploadedImage: UploadedImageAsset | null;
   fitStatus?: ClosetItemFitStatus;
+  /** Set only when this piece was selected from the closet (a real, owned garment) — shown alongside its name in the Starting Pieces grid. */
+  brand?: string;
 };
 
 export type CreateLookInput = {

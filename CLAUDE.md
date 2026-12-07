@@ -60,6 +60,10 @@
 
 **Build from closet renders through the canonical `LookResultCardView` (via `lib/closet-outfit-to-recommendation.ts`'s adapter), never a competing card/detail-screen pair, and its generation must deliver outfits progressively — never block on the whole batch.** See `DESIGN.md`'s "Build from closet — the editorial lookbook" section for the full contract. Two parallel generation implementations exist (on-device "local-first," primary in production, and a backend fallback) and they can silently diverge on this exact property — the on-device path once AWAITED every outfit's sketch before returning at all, the actual confirmed cause of a real "wait a long time before anything appears" report, even though the backend path was already job/poll-based. When touching either generation path, verify it returns as soon as the text/structure is ready (`sketchStatus: 'pending'` per outfit) and resolves each sketch independently — never re-introduce a blocking `await` over the full batch. The styling recommendations themselves stay ONE combined AI call for all N outfits (deliberately — cheaper, and the text isn't the bottleneck); only the N illustrations are independently progressive. The adapter sets `closetItemIds` on every synthesized recommendation specifically because every piece in a closet-generated outfit is already a real, resolved `ClosetItem` by construction — this is what suppresses "Best closet match"/"No closet match" captions correctly for this flow (`isDirectWardrobeReference` downstream); never build a fuzzy-match path for data that's already guaranteed real. The shared `STYLE_PREAMBLE` (`domain/ai-prompts/sketch-style-preamble.ts`) governs single-subject-only composition for every outfit sketch (tier, trip, and closet alike) — a composition bug found in one is very likely present in all three, since they share this one prompt fragment; check it first before assuming a flow-specific cause.
 
+**Style a piece's Starting Pieces picker (`useStartingPieces`/`StartingPiecesSection`/`StartingPieceTile`/`StartingPieceDetailSheet`) is deliberately separate from the shared `useAnchorItemsForm`/`AnchorItemCard` that "Ask a Stylist" also depends on — never fold one into the other without first grepping every import site.** See `DESIGN.md`'s "Style a piece — the editorial brief" section for the full contract (image-first empty state and grid, one shared inspect/edit/replace/remove sheet, a describe-only draft that's discarded if closed empty — the fix for a real bug where the first "Starting Piece · Fixed" card rendered even on a completely untouched form). A styling brief's formality/closet-only choice is remembered across sessions (`lib/app-settings-storage.ts`'s `lastStylingFormality`/`lastStylingClosetOnly`) but only for a genuinely fresh brief — gate this explicitly (an explicit `rememberDefaults` flag computed from which route params are present), never infer "fresh" from the values themselves, since a swap or build-around-a-closet-piece entry already has its own deliberate route-driven values that must never be silently overridden. Today's outfit-generation model is additive (one outfit per selected formality tier), and the look-count picker only ever applies to a single-tier brief — before building anything that looks like a true tiers × looks-per-tier multiplier, re-read that section's "Number of looks" note on why the existing model was kept and made honest in the UI instead, not replaced (it would multiply paid image-generation requests).
+
+**`AppScreen`'s optional `footer` prop pins content below the scroll area, inside the safe area, never scrolling with it — reach for it whenever a screen's primary action should stay reachable without scrolling to the bottom, rather than a one-off absolutely-positioned view.** The scroll view's own bottom padding grows automatically so content never renders underneath it. Style a piece is the first caller (its dynamic "Create look(s)" button); a screen that needs this should use the shared prop, not reimplement it.
+
 ## Project
 
 Vesture is an AI-powered personal style assistant. Users build a digital closet, generate outfit recommendations for occasions and weather, plan trip wardrobes day-by-day, receive second opinions from AI stylists, and plan a 7-day outfit calendar. The backend generates recommendations and fashion sketches via OpenAI.
@@ -238,12 +242,19 @@ components/
     (+ picker components: color-family, fit-status, formality, pattern, season, silhouette, weight)
   forms/
     create-look-request-form.tsx → re-exports CreateLookRequestFormContainer
-    CreateLookRequestFormContainer.tsx Request form coordinator (passes hook bags to view)
-    CreateLookRequestFormView.tsx Request form UI (consumes anchorForm + lookForm hooks)
-    AnchorItemCard.tsx      Single anchor row (image, description, save-to-closet)
+    CreateLookRequestFormContainer.tsx Request form coordinator — owns AppScreen/header/sticky footer, passes hook bags to view
+    CreateLookRequestFormView.tsx  Request form UI (Formality / Number of looks / Closet-only — consumes startingPieces + lookForm hooks)
+    StartingPiecesSection.tsx      Starting Pieces section — empty capture state or editorial grid, orchestrates the hook + sheets below
+    StartingPieceTile.tsx          A single grid tile + the discreet "Add piece" tile
+    StartingPieceDetailSheet.tsx   Inspect / edit description / replace photo / remove — one sheet for every starting piece
+    starting-piece-entry-options.tsx Closet/Camera/Library/Describe rows, shared between the empty state and the add-piece menu
+    starting-piece-draft.ts        Pure: shouldDiscardDraftItem (no RN runtime deps — directly unit-testable)
+    useStartingPieces.ts           Starting Pieces state/mutations — dedicated to Style a Piece, NOT shared with useAnchorItemsForm below
+    PreferencesSection.tsx         Season / Style / Accessories / Additional instructions, one disclosure
+    AnchorItemCard.tsx      Single anchor row (image, description, save-to-closet) — "Ask a Stylist" only; Style a Piece uses the Starting Piece* components above instead
     look-form-primitives.tsx OptionalItemRow + ActionPill shared primitives
-    useCreateLookRequestForm.ts Form state (incl. includeBag/includeHat)
-    useAnchorItemsForm.ts   Anchor items field state
+    useCreateLookRequestForm.ts Form state (formality/looks/closet-only/preferences; totalLookCount; remembered defaults)
+    useAnchorItemsForm.ts   Anchor items field state — "Ask a Stylist" only (see useStartingPieces.ts above for Style a Piece)
     createLookRequest-mappers.ts Field → API mappers + buildAnchorItemsFromClosetParams
     profile-form.tsx        → re-exports ProfileFormView
     ProfileFormView.tsx     Profile form UI
@@ -429,7 +440,7 @@ The component owns the matched-item bottom sheet (`ClosetItemSheet`) and per-sug
 
 ### Screens that intentionally aren't split
 - `app/(app)/profile.tsx` — entry-only. One `isEditing` boolean and one save handler that delegates to `useAppSession.saveProfile`. The form's logic lives in `useProfileForm` / `useProfileFormSubmit`.
-- `app/create-look.tsx` — entry-only. The form is split via `CreateLookRequestForm` → container/view/hooks. The screen reads optional closet-item route params via `buildAnchorItemsFromClosetParams` and renders the form.
+- `app/create-look.tsx` — entry-only. The form (including its own `AppScreen`/header/page title/sticky footer) is split via `CreateLookRequestForm` → container/view/hooks. The screen reads optional closet-item/swap route params via `buildAnchorItemsFromClosetParams`, derives `rememberDefaults` (true only for a genuinely fresh brief with no route-driven overrides), and renders the form.
 
 ### useLogout.ts
 Currently a one-line wrapper around `signOut`. Intended as the placeholder for logout cleanup (AsyncStorage clear, cache wipe, analytics flush). Needs real content when logout flow expands.

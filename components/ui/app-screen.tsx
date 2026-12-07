@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, type PropsWithChildren, type RefObject, useState } from 'react';
+import { useCallback, useEffect, useRef, type PropsWithChildren, type ReactNode, type RefObject, useState } from 'react';
 import {
   AppState,
   Pressable,
@@ -59,6 +59,14 @@ type AppScreenProps = PropsWithChildren<{
    * screen) means a newly added screen can't silently reintroduce it.
    */
   avoidsKeyboard?: boolean;
+  /**
+   * Pinned below the scrollable content, inside the safe area, never
+   * scrolling with it — for a screen whose primary action should stay
+   * reachable without scrolling to the bottom (e.g. Style a piece's
+   * dynamic "Create look(s)" button). Scroll content gets extra bottom
+   * padding automatically so it never renders underneath this.
+   */
+  footer?: ReactNode;
 }>;
 
 const FLOATING_BACK_THRESHOLD = 80;
@@ -74,6 +82,7 @@ export function AppScreen({
   refreshControl,
   bounces = true,
   avoidsKeyboard = false,
+  footer,
 }: AppScreenProps) {
   const [showFloatingBack, setShowFloatingBack] = useState(false);
   const insets = useSafeAreaInsets();
@@ -170,7 +179,7 @@ export function AppScreen({
         ...(scrollable ? null : { flex: 1 }),
         paddingHorizontal: spacing.lg,
         paddingTop: topInset ? spacing.md : spacing.xs,
-        paddingBottom: spacing.xl,
+        paddingBottom: footer ? spacing.xxl + 56 : spacing.xl,
       }}>
       {children}
     </View>
@@ -220,6 +229,20 @@ export function AppScreen({
       ) : (
         content
       )}
+
+      {footer ? (
+        <View
+          style={{
+            backgroundColor: theme.colors.background,
+            borderTopColor: theme.colors.border,
+            borderTopWidth: 1,
+            paddingBottom: insets.bottom + spacing.sm,
+            paddingHorizontal: spacing.lg,
+            paddingTop: spacing.sm,
+          }}>
+          {footer}
+        </View>
+      ) : null}
 
       {floatingBack && showFloatingBack ? (
         <Pressable
