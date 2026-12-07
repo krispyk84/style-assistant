@@ -257,11 +257,26 @@ async function attachSketchJobs(
   // as an unhandled promise rejection.
   const headshotImageUrl = (profile as { headshotImageUrl?: string | null } | null)?.headshotImageUrl ?? null;
 
-  runWithConcurrencyLimit(withJobs, SKETCH_GENERATION_CONCURRENCY, (outfit) =>
-    generateOutfitSketch(outfit.sketchJobId, outfit, subjectBrief, supabaseUserId, headshotImageUrl),
-  ).catch((error) => {
-    logger.error({ supabaseUserId, error }, 'Closet outfit sketch batch generation failed');
-  });
+  const generateOne = (outfit: ResolvedOutfit) =>
+    generateOutfitSketch(outfit.sketchJobId, outfit, subjectBrief, supabaseUserId, headshotImageUrl);
+
+  // Time-to-first-usable-outfit is the priority (The Wardrobe Edit, Part
+  // II): the first outfit's image gets a dedicated lane instead of sharing
+  // a concurrency-limited pool with two others from the very first tick.
+  // Total concurrent generations across both lanes still never exceeds
+  // SKETCH_GENERATION_CONCURRENCY — this reshapes who gets priority, it
+  // does not raise the actual concurrency/cost/rate-limit envelope.
+  const [first, ...rest] = withJobs;
+  if (first) {
+    generateOne(first).catch((error) => {
+      logger.error({ supabaseUserId, error, outfitId: first.id }, 'Closet outfit sketch generation failed (first outfit)');
+    });
+  }
+  if (rest.length) {
+    runWithConcurrencyLimit(rest, Math.max(1, SKETCH_GENERATION_CONCURRENCY - 1), generateOne).catch((error) => {
+      logger.error({ supabaseUserId, error }, 'Closet outfit sketch batch generation failed');
+    });
+  }
 
   return withJobs;
 }
@@ -310,6 +325,8 @@ export const closetOutfitsService = {
       idsBySlot[slot] = items.map((item) => item.id);
     }
 
+    const count = payload.count ?? TARGET_OUTFIT_COUNT;
+
     const userPrompt = buildClosetOutfitsChoiceUserPrompt({
       shortlists: shortlistsForPrompt,
       optionalSlots,
@@ -324,6 +341,7 @@ export const closetOutfitsService = {
       additionalDetails: payload.additionalDetails,
       variety,
       seasonalTrends,
+      count,
     });
 
     const aiResult = await openAiClient.createStructuredResponse({
@@ -333,9 +351,9 @@ export const closetOutfitsService = {
         requiredSlots,
         idsBySlot,
         accessoryIds: accessoryShortlist.map((item) => item.id),
-        count: TARGET_OUTFIT_COUNT,
+        count,
       }),
-      instructions: buildClosetOutfitsChoiceSystemPrompt(),
+      instructions: buildClosetOutfitsChoiceSystemPrompt(count),
       userContent: [{ type: 'input_text' as const, text: userPrompt }],
       supabaseUserId,
       feature: 'outfit-generation',

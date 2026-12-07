@@ -68,8 +68,8 @@ export function buildSecondOpinionSubject(recommendation: LookRecommendation): S
   };
 }
 
-const CLOSET_FOOTWEAR_CATEGORIES = new Set(['Shoes', 'Sneakers', 'Loafers', 'Boots']);
-const CLOSET_ACCESSORY_CATEGORIES = new Set(['Belt', 'Bag', 'Watch', 'Scarf', 'Hat', 'Tie', 'Socks', 'Sunglasses']);
+export const CLOSET_FOOTWEAR_CATEGORIES = new Set(['Shoes', 'Sneakers', 'Loafers', 'Boots']);
+export const CLOSET_ACCESSORY_CATEGORIES = new Set(['Belt', 'Bag', 'Watch', 'Scarf', 'Hat', 'Tie', 'Socks', 'Sunglasses']);
 
 /** Same footwear/accessory split used by the closet-outfit sketch prompt — everything else counts as a "key piece". */
 export function buildSecondOpinionSubjectFromClosetOutfit(outfit: {

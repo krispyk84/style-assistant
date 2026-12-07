@@ -60,7 +60,7 @@ export const STYLE_PREAMBLE =
   'No paper grain, no decorative watercolor wash or bloom, no beige or warm toned-paper vignette, no environment or scenery of any kind. ' +
   'Only a soft, subtle, natural grounding shadow beneath the figure\'s feet -- nothing else breaks the backdrop. ' +
   'Garments drape and fold naturally with realistic tailoring weight, precise collar construction, pocket placement, and button details clearly visible. ' +
-  'Accessories are rendered as a clean flat-lay beside the figure — each item fully within the canvas, clearly isolated, identifiable, and true to its described color and material.';
+  'ONE SUBJECT, NO COLLAGE: every accessory (watch, sunglasses, bag, belt, hat, jewelry) is worn ON the figure, exactly as a person would actually wear it — a watch on the wrist, sunglasses on the face or hanging from a collar, a bag held or worn over the shoulder, a belt threaded through the waistband. Never render an accessory as a separate floating object, a flat-lay item beside the figure, a product-shot cutout, or a second isolated element anywhere on the canvas. The complete outfit assembled on one person is the entire image — nothing else shares the frame.';
 
 // ── Outfit quality addendum ───────────────────────────────────────────────────
 // Appended after the outfit bullet list to push rendering quality and fidelity.

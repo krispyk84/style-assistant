@@ -228,7 +228,7 @@ function buildShortlistBlock(shortlists: ClosetOutfitSlotShortlists, heading: st
   return lines.join('\n');
 }
 
-export function buildClosetOutfitsChoiceSystemPrompt(): string {
+export function buildClosetOutfitsChoiceSystemPrompt(count = 5): string {
   return [
     'You are an expert personal stylist assembling complete, wearable outfits entirely from a client\'s existing wardrobe.',
     '',
@@ -237,17 +237,19 @@ export function buildClosetOutfitsChoiceSystemPrompt(): string {
     'HARD RULES (in priority order):',
     '1. COLOR COORDINATION: do not choose 3 or more pieces in the same color/color-family for one outfit (e.g. olive top + olive trousers + olive shoes) — head-to-toe monochrome reads as flat, not stylish. Build real contrast: pair a colored piece against neutrals (white, black, navy, grey, stone, tan/camel), or use at most one secondary color alongside a neutral base.',
     '2. TEXTURE & SILHOUETTE: use each item\'s material/silhouette metadata to create intentional contrast and balance — don\'t pair two heavy-textured pieces or stack two oversized silhouettes without reason. A thoughtfully assembled outfit, not a random draw.',
-    '3. Choose exactly 5 outfits, and make them meaningfully different from each other — vary the anchor piece, colour story, and silhouette across the 5. Do not return near-duplicate combinations.',
+    count > 1
+      ? `3. Choose exactly ${count} outfits, and make them meaningfully different from each other — vary the anchor piece, colour story, and silhouette across the ${count}. Do not return near-duplicate combinations. If the wardrobe genuinely cannot support ${count} distinct, well-coordinated outfits without repeating the same pieces in the same roles, return fewer rather than padding with a near-duplicate.`
+      : '3. Choose exactly 1 outfit — your single best, most coordinated combination for this formality and context.',
     '4. VARIETY ACROSS REQUESTS: if the user message lists "Recently featured items", deliberately minimise reusing them — actively draw on other pieces from the shortlists that still satisfy every rule above, rather than defaulting to the same "obvious" combination every time. Only reuse a recently-featured item when the shortlist genuinely offers no suitable alternative for that slot.',
     '5. PREFERENCE SIGNAL: if the user message lists items the client has loved or hated in past outfits, lean toward the loved items and the styles they represent where they fit the brief, and avoid the hated items where a reasonable alternative exists — but never let this override rules 1-3.',
     '6. SUITS: a Suit item is ONE physical piece that is both the trousers AND the jacket — it can appear in both the BOTTOMS and SECONDARY TOP options. If you choose a Suit id for BOTTOMS, you MUST choose that exact same Suit id for SECONDARY TOP too (never a different jacket/blazer, and never a different suit) — a suit is always worn as its own matching pair, never mixed with a separate blazer or separate trousers. A suit is always worn with a proper collared dress shirt underneath — never pair it with a polo or t-shirt for PRIMARY TOP. A true weatherproof OUTERWEAR piece (overcoat) can still be layered over a suit independently when the weather calls for it.',
     '7. OPTIONAL SLOTS: SECONDARY TOP, THERMAL LAYER, and OUTERWEAR are resolved to null when this outfit genuinely doesn\'t call for one (e.g. no thermal layer needed in warm weather, no secondary top for a plain relaxed casual look) — do not force one in just because it was offered. When a slot is marked required in its options heading, it must never be null.',
     '8. LAYERING OVER A STRUCTURED SECONDARY TOP: if SECONDARY TOP is a blazer, sport coat, or Suit, a THERMAL LAYER (if you choose one) must be a plain sweater/knitwear worn UNDER that jacket — never a hoodie, cardigan, or overshirt, which are meant to be worn as a visible outer layer and would look like a mismatch stacked over a blazer or suit. Likewise, OUTERWEAR (if you choose one) must be an overcoat/trench coat able to accommodate that structured layer underneath — never a casual bomber/field/chore jacket over a blazer or suit.',
-    '9. TOP LAYERING COORDINATION: whenever SECONDARY TOP is a standalone knit/sweater (not a blazer, sport coat, or suit — see rule 8) or THERMAL LAYER is being worn as its own visible outer layer over PRIMARY TOP, PRIMARY TOP must be a simple, low-profile base that layers naturally underneath it — a plain t-shirt/tee, or a simple collared shirt whose collar can show at the neckline. NEVER pair it with another standalone collared or heavily textured top for PRIMARY TOP in this case (e.g. never choose a polo, printed shirt, or textured knit as PRIMARY TOP alongside a visible knit SECONDARY TOP or THERMAL LAYER) — two full, competing tops worn together is not a real outfit, reads as redundant rather than layered, and cannot be rendered coherently in the sketch. If no PRIMARY TOP option is simple enough to pair with the SECONDARY TOP/THERMAL LAYER you want, choose a different SECONDARY TOP (a blazer, or null) instead.',
+    '9. TOP LAYERING COORDINATION: whenever SECONDARY TOP is a standalone knit/sweater (not a blazer, sport coat, or suit — see rule 8) or THERMAL LAYER is being worn as its own visible outer layer over PRIMARY TOP, PRIMARY TOP must be a simple, low-profile base that layers naturally underneath it — a plain t-shirt/tee, or (ONLY when that outer layer has an open neckline a collar can actually show through — a crewneck, v-neck, or quarter-zip) a simple collared shirt. NEVER pair it with another standalone collared or heavily textured top for PRIMARY TOP in this case (e.g. never choose a polo, printed shirt, or textured knit as PRIMARY TOP alongside a visible knit SECONDARY TOP or THERMAL LAYER) — two full, competing tops worn together is not a real outfit, reads as redundant rather than layered, and cannot be rendered coherently in the sketch. TURTLENECKS ARE A HARD EXCEPTION: a turtleneck covers the entire neck, so no collar can ever show through it — when SECONDARY TOP or THERMAL LAYER is a turtleneck/mock-neck/roll-neck, PRIMARY TOP must be a plain t-shirt or tank only, never a collared shirt or polo of any kind, since there would be nothing visible to justify the extra bulk underneath. If no PRIMARY TOP option is simple enough to pair with the SECONDARY TOP/THERMAL LAYER you want, choose a different SECONDARY TOP (a blazer, or null) instead.',
     '10. ADDITIONAL ACCESSORIES: accessoryIds is a separate, optional multi-pick list (belt/scarf/tie/socks) — include 0 or more only where they genuinely complete the look; do not pad it out for the sake of it.',
     '11. Within all of the above, look cool, current, and intentional — this is a client who cares about their aesthetic, not a rote uniform.',
     '',
-    'For each outfit, also write a short evocative title.',
+    'For each outfit, also write a concise, specific title — two to four words capturing the outfit\'s defining color story or anchor piece (e.g. "Olive tailoring", "Camel & navy", "Textured layers"), never a generic phrase like "Chic Contrast Layers" or "Modern Edge". This is the title shown directly to the client, not a working label.',
     buildStylistCommentaryRule(),
     'NEVER include an item\'s id in the title or whyItWorks text — ids belong only in chosenIds/accessoryIds. Refer to every piece by name only.',
     'NEVER mention or imply a piece that isn\'t one of your actual chosenIds/accessoryIds for that outfit. If a slot wasn\'t offered to you at all, or you resolved it to null, that piece does not exist in this outfit — do not invent one in whyItWorks or the title. Only describe the exact pieces you actually chose ids for.',
@@ -281,7 +283,9 @@ export function buildClosetOutfitsChoiceUserPrompt(params: {
   additionalDetails?: string | null;
   variety?: ClosetOutfitVarietyContext;
   seasonalTrends?: ClosetOutfitSeasonalTrendsContext | null;
+  count?: number;
 }): string {
+  const count = params.count ?? 5;
   return [
     buildContextBlock(params),
     '',
@@ -290,7 +294,9 @@ export function buildClosetOutfitsChoiceUserPrompt(params: {
       ? `\nADDITIONAL ACCESSORIES options (accessoryIds — 0 or more):\n${JSON.stringify(params.accessoryShortlist, null, 2)}`
       : '',
     '',
-    'Build exactly 5 distinct, complete outfits from these options for the formality and weather context above.',
+    count > 1
+      ? `Build exactly ${count} distinct, complete outfits from these options for the formality and weather context above.`
+      : 'Build exactly 1 complete outfit — your single best combination — from these options for the formality and weather context above.',
   ].join('\n');
 }
 

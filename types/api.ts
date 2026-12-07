@@ -449,6 +449,8 @@ export type GenerateClosetOutfitsRequest = {
   region?: string;
   /** Freeform steering guidance — occasion, style direction, things to avoid. */
   additionalDetails?: string;
+  /** How many outfits to generate — defaults to 5 when omitted. */
+  count?: 1 | 3 | 5;
 };
 
 export type GenerateClosetOutfitVariationsRequest = {

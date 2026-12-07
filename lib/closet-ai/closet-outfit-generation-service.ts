@@ -70,6 +70,7 @@ import {
   type ClosetOutfitSlotShortlists,
 } from '@/domain/ai-prompts/closet-outfits.prompts';
 import { generateClosetOutfitSketchLocally } from './closet-outfit-sketch-service';
+import { registerPendingSketchJob, resolveSketchJob } from './closet-sketch-job-registry';
 import { toFrontendClosetItem } from '@/lib/db/mappers/closet-item-mapper';
 import { getClosetItems } from '@/lib/db/repositories/closet-items.repository';
 import type { AnyVestureDb, ClosetItemRow } from '@/lib/db/repositories/closet-items.repository';
@@ -136,16 +137,55 @@ async function attachSketch(
   }
 }
 
-/** Attaches sketches to a resolved outfit batch with SKETCH_CONCURRENCY_LIMIT in flight at once, preserving input order in the result. */
-async function attachSketchesBounded(
+/**
+ * Returns the batch immediately with every outfit sketchStatus 'pending',
+ * then resolves each sketch asynchronously (fire-and-forget) into the
+ * shared job registry — the frontend's existing poll-by-jobId loop
+ * (closetService.getItemSketch) picks each one up as it completes, exactly
+ * the same mechanism it already used for the backend fallback path. This
+ * replaced attachSketchesBounded, which AWAITED every sketch before
+ * returning at all — the real root cause of "wait a very long time before
+ * ANY outfit appears" on this, the primary production path (The Wardrobe
+ * Edit, Part II).
+ *
+ * The first outfit gets a dedicated generation lane instead of sharing a
+ * concurrency-limited pool with the others from the first tick — same
+ * time-to-first-usable-outfit priority as the backend's own
+ * attachSketchJobs, and total concurrent generations still never exceeds
+ * SKETCH_CONCURRENCY_LIMIT.
+ */
+function attachSketchesProgressive(
   resolvedOutfits: Parameters<typeof attachSketch>[0][],
   onUsage?: OnUsage,
-): Promise<ClosetGeneratedOutfit[]> {
-  const results: ClosetGeneratedOutfit[] = new Array(resolvedOutfits.length);
-  await runWithConcurrencyLimit(resolvedOutfits, SKETCH_CONCURRENCY_LIMIT, async (outfit, index) => {
-    results[index] = await attachSketch(outfit, onUsage);
+): ClosetGeneratedOutfit[] {
+  const pending = resolvedOutfits.map((outfit) => {
+    const sketchJobId = randomUuid();
+    registerPendingSketchJob(sketchJobId);
+    return { outfit, sketchJobId };
   });
-  return results;
+
+  async function generateOne({ outfit, sketchJobId }: (typeof pending)[number]) {
+    const resolved = await attachSketch(outfit, onUsage);
+    resolveSketchJob(sketchJobId, { sketchStatus: resolved.sketchStatus, sketchImageUrl: resolved.sketchImageUrl });
+  }
+
+  const [first, ...rest] = pending;
+  if (first) {
+    generateOne(first).catch((error) => console.error('[closet-outfit] sketch generation failed (first outfit)', error));
+  }
+  if (rest.length) {
+    runWithConcurrencyLimit(rest, Math.max(1, SKETCH_CONCURRENCY_LIMIT - 1), generateOne).catch((error) =>
+      console.error('[closet-outfit] sketch batch generation failed', error),
+    );
+  }
+
+  return pending.map(({ outfit, sketchJobId }) => ({
+    ...outfit,
+    feedback: null,
+    sketchJobId,
+    sketchStatus: 'pending' as const,
+    sketchImageUrl: null,
+  }));
 }
 
 export async function generateOutfitsLocally(
@@ -191,6 +231,8 @@ export async function generateOutfitsLocally(
     idsBySlot[slot] = items.map((item) => item.id);
   }
 
+  const count = request.count ?? TARGET_OUTFIT_COUNT;
+
   const userPrompt = buildClosetOutfitsChoiceUserPrompt({
     shortlists: shortlistsForPrompt,
     optionalSlots: new Set(slots.filter((slot) => !requiredSlots.includes(slot as OutfitSlot))),
@@ -205,6 +247,7 @@ export async function generateOutfitsLocally(
     additionalDetails: request.additionalDetails,
     variety,
     seasonalTrends,
+    count,
   });
 
   const modelConfig = await resolveModelConfig();
@@ -216,9 +259,9 @@ export async function generateOutfitsLocally(
       requiredSlots,
       idsBySlot,
       accessoryIds: accessoryShortlist.map((item) => item.id),
-      count: TARGET_OUTFIT_COUNT,
+      count,
     }),
-    instructions: buildClosetOutfitsChoiceSystemPrompt(),
+    instructions: buildClosetOutfitsChoiceSystemPrompt(count),
     userContent: [{ type: 'input_text', text: userPrompt }],
     model: modelConfig.textModel,
     feature: 'outfit-generation',
@@ -247,7 +290,7 @@ export async function generateOutfitsLocally(
     database,
   );
 
-  const outfits = await attachSketchesBounded(
+  const outfits = attachSketchesProgressive(
     resolved.map((outfit, i) => ({ ...outfit, feedbackId: feedbackRows[i]!.id })),
     onUsage,
   );
@@ -355,7 +398,7 @@ export async function generateOutfitVariationsLocally(
     database,
   );
 
-  const outfits = await attachSketchesBounded(
+  const outfits = attachSketchesProgressive(
     resolved.map((outfit, i) => ({ ...outfit, feedbackId: feedbackRows[i]!.id })),
     onUsage,
   );

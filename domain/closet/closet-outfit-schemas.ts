@@ -87,7 +87,12 @@ export function buildClosetOutfitsChoiceJsonSchema(params: {
       properties: {
         outfits: {
           type: 'array',
-          minItems: params.count,
+          // minItems is deliberately 1, not params.count: the system prompt
+          // explicitly permits returning fewer than the requested count when
+          // the wardrobe can't support that many genuinely distinct,
+          // well-coordinated outfits — the schema must allow that honest
+          // answer rather than forcing a padded, near-duplicate response.
+          minItems: 1,
           maxItems: params.count,
           items: {
             type: 'object',

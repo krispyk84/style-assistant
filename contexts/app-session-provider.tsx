@@ -2,6 +2,7 @@ import { PropsWithChildren, useCallback, useEffect, useMemo, useRef, useState } 
 import { AppState } from 'react-native';
 
 import { useAuth } from '@/contexts/auth-context';
+import { resetSubjectBriefCache } from '@/lib/closet-ai/closet-outfit-sketch-service';
 import { defaultProfile } from '@/lib/default-profile';
 import { ensureSeasonalTrends } from '@/lib/seasonal-trends-ensure';
 import type { Profile } from '@/types/profile';
@@ -134,6 +135,13 @@ export function AppSessionProvider({ children }: PropsWithChildren) {
       setTestModeActive(false);
       setProfile(response.data.profile ?? defaultProfile);
       setHasCompletedOnboarding(response.data.onboardingCompleted);
+      // The on-device closet-outfit sketch path caches the resolved
+      // headshot/subject-brief for the app session's lifetime (see that
+      // file's own header comment) — without this, a headshot or body-type
+      // change wouldn't take effect in Build-from-closet illustrations
+      // until the app was restarted. A real, previously-unwired gap (the
+      // reset function existed but was never called anywhere).
+      resetSubjectBriefCache();
       setIsSaving(false);
       return true;
     } else {

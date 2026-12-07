@@ -124,6 +124,8 @@ export const generateClosetOutfitsSchema = z.object({
   region: z.string().trim().max(200).optional(),
   /** Freeform steering guidance — occasion, style direction, things to avoid. */
   additionalDetails: z.string().trim().max(500).optional(),
+  /** How many outfits to generate — defaults to 5 when omitted. */
+  count: z.union([z.literal(1), z.literal(3), z.literal(5)]).optional(),
 });
 
 export const generateClosetOutfitVariationsSchema = z.object({

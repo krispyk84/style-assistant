@@ -31,6 +31,7 @@ import { analyzeClosetItemLocally, classifyItemKindLocally, matchClosetItemsLoca
 import { generateClosetItemSketchLocally, generateClosetItemPairSketchLocally, type ClosetItemPairSource } from '@/lib/closet-ai/closet-sketch-service';
 import { helpMePickLocally } from '@/lib/closet-ai/closet-help-me-pick-service';
 import { generateOutfitsLocally, generateOutfitVariationsLocally, updateOutfitAccessoriesLocally } from '@/lib/closet-ai/closet-outfit-generation-service';
+import { resolveSketchJob, getSketchJob } from '@/lib/closet-ai/closet-sketch-job-registry';
 import { importProductFromUrlLocally, ProductImportError } from '@/lib/product-import-ai/product-import-service';
 import { recordAiUsage } from '@/lib/ai/usage-tracker';
 import { randomUuid } from '@/lib/uuid';
@@ -40,7 +41,6 @@ import type {
   AnalyzeClosetItemResponse,
   ClosetMatchResponse,
   GenerateClosetSketchResponse,
-  GetClosetSketchResponse,
 } from '@/types/api';
 import type { ClosetItem } from '@/types/closet';
 
@@ -72,15 +72,6 @@ function toPairSketchSource(item: ClosetItemRow): ClosetItemPairSource {
 function toErrorResponse(code: string, error: unknown) {
   return { success: false as const, data: null, error: { code, message: error instanceof Error ? error.message : 'Something went wrong. Please try again.' } };
 }
-
-// In-memory "job" map for generateItemSketch/getItemSketch's existing
-// poll-based interface (components/closet/useSaveToClosetSubmit.ts) --
-// generation itself is synchronous and already complete by the time a
-// jobId is handed back, so the first poll always sees 'ready'/'failed'
-// immediately. Kept purely so the existing hook/UI code needs zero
-// changes; a future cleanup could make generateItemSketch resolve with
-// the sketch directly and drop the poll entirely.
-const sketchJobs = new Map<string, GetClosetSketchResponse>();
 
 export const localFirstClosetService: ClosetService = {
   ...mockClosetService,
@@ -191,7 +182,7 @@ export const localFirstClosetService: ClosetService = {
     const jobId = randomUuid();
     const imageUri = request.uploadedImageUrl ?? null;
     if (!imageUri) {
-      sketchJobs.set(jobId, { sketchStatus: 'failed', sketchImageUrl: null });
+      resolveSketchJob(jobId, { sketchStatus: 'failed', sketchImageUrl: null });
       return { success: true, data: { jobId }, error: null };
     }
 
@@ -213,18 +204,18 @@ export const localFirstClosetService: ClosetService = {
       // sketch reported "ready" with nothing rendering in the Save to Closet
       // preview (a relative key like "closet-item-sketch/x.jpg" isn't a
       // valid <Image> source).
-      sketchJobs.set(jobId, { sketchStatus: 'ready', sketchImageUrl: imageUriFor(saved.imagePath) });
+      resolveSketchJob(jobId, { sketchStatus: 'ready', sketchImageUrl: imageUriFor(saved.imagePath) });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error.';
       console.error('[closet-sketch] generation failed', error);
-      sketchJobs.set(jobId, { sketchStatus: 'failed', sketchImageUrl: null, sketchErrorMessage: message });
+      resolveSketchJob(jobId, { sketchStatus: 'failed', sketchImageUrl: null, sketchErrorMessage: message });
     }
 
     return { success: true, data: { jobId }, error: null };
   },
 
   async getItemSketch(jobId: string) {
-    const job = sketchJobs.get(jobId);
+    const job = getSketchJob(jobId);
     if (!job) return { success: false, data: null, error: { code: 'NOT_FOUND', message: 'Sketch job not found.' } };
     return { success: true, data: job, error: null };
   },
