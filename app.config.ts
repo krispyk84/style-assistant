@@ -1,4 +1,25 @@
+import { execSync } from 'node:child_process';
+
 import type { ExpoConfig } from 'expo/config';
+
+// Build provenance (Project Swiss, Phase 02): the frontend Git revision and
+// build date are captured at prebuild time and surfaced in Settings → Build
+// Information, so the exact build on a physical iPhone can be identified.
+// Both resolve to 'unknown' rather than throwing when git is unavailable
+// (e.g. a CI tarball checkout) — provenance degrading is acceptable;
+// breaking prebuild over a missing label is not.
+function resolveBuildGitRevision(): string {
+  try {
+    const revision = execSync('git rev-parse HEAD', {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5000,
+    }).trim();
+    return /^[0-9a-f]{40}$/.test(revision) ? revision : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 
 // Side-by-side build variants. Set APP_VARIANT=development to produce a
 // Vesture Dev build that installs alongside the App Store / production
@@ -139,6 +160,11 @@ const config: ExpoConfig = {
     // Surfaces the variant flag to JS via expo-constants if needed for
     // labelling, debug overlays, or analytics tagging in future work.
     appVariant: IS_DEV ? 'development' : 'production',
+    // Build provenance — see resolveBuildGitRevision above. Evaluated at
+    // prebuild time (both deploy scripts run `expo prebuild --clean`),
+    // so these describe the exact checkout the binary was built from.
+    buildGitRevision: resolveBuildGitRevision(),
+    buildDate: new Date().toISOString(),
   },
 };
 
