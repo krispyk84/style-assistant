@@ -14,7 +14,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 // How far past the computed native max offset (contentSize - viewport +
@@ -251,7 +251,7 @@ export function AppScreen({
             alignItems: 'center',
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
-            borderRadius: 999,
+            borderRadius: radius.pill,
             borderWidth: 1,
             elevation: 4,
             flexDirection: 'row',

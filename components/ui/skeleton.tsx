@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, View, type DimensionValue } from 'react-native';
 
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 const PULSE_MS = 1000;
@@ -18,7 +18,7 @@ const MIN_OPACITY = 0.6;
 export function SkeletonBlock({
   width,
   height,
-  borderRadius = 0,
+  borderRadius = radius.none,
   style,
 }: {
   width: DimensionValue;

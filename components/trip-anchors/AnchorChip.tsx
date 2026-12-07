@@ -2,7 +2,7 @@ import { Image, Pressable, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { SelectedAnchor } from '@/app/trip-anchors-types';
 
@@ -19,7 +19,7 @@ export function AnchorChip({ anchor, onRemove }: AnchorChipProps) {
     <View style={{
       backgroundColor: theme.colors.surface,
       borderColor: theme.colors.border,
-      borderRadius: 16,
+      borderRadius: radius.lg,
       borderWidth: 1,
       flexDirection: 'row',
       alignItems: 'center',
@@ -52,7 +52,13 @@ export function AnchorChip({ anchor, onRemove }: AnchorChipProps) {
            : 'Uploaded from library'} · {anchor.category}
         </AppText>
       </View>
-      <Pressable onPress={onRemove} hitSlop={8} style={{ padding: 4 }}>
+      {/* 14pt glyph + 4pt padding + 12pt hitSlop = a 46pt target (44pt floor) without changing the row's layout. */}
+      <Pressable
+        accessibilityLabel={`Remove ${anchor.label}`}
+        accessibilityRole="button"
+        onPress={onRemove}
+        hitSlop={12}
+        style={{ padding: 4 }}>
         <AppIcon name="close" color={theme.colors.subtleText} size={14} />
       </Pressable>
     </View>

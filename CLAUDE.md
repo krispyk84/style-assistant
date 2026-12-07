@@ -12,7 +12,7 @@
 
 **Interaction and navigation motion go through Vesture Motion.** Never invent a bespoke animation duration, easing curve, or spring config at a call site — use `constants/theme.ts`'s `motion` object (durations, spring configs, press-feedback values, the swipe-commit threshold) per `DESIGN.md`'s "Vesture Motion & Interaction" section. Every interactive control gets touch feedback via `components/ui/pressable-scale.tsx`'s `PressableScale`, not a plain `Pressable` with a static style object. The root `Stack`'s navigation `animation` defaults to the native platform transition (`'default'`) for hierarchical push/pop — only override it for a specific, documented reason (a splash/auth handoff, a bottom-sheet-style presentation), never to make a transition "nicer." Don't reach for a shared-element-transition library (e.g. `react-native-shared-element`) — it's fragile against this stack; use a real `expo-image` crossfade + prefetching the likely-next image instead, per the same DESIGN.md section.
 
-**Loading and motion are centralized too.** Never reach for a bare `ActivityIndicator` or invent a new spinner/progress treatment — use `VestureOrbit` (small/standard/large — see `DESIGN.md`'s "Motion, Loading & Progress" section for which size/context), `VestureLinear` (real progress or indeterminate, never a fabricated percentage), `VestureSignature` (app-initialization only, via `BrandSplash`), or `SkeletonBlock`/`SkeletonOutfitCards` (image-led list/grid content) depending on the operation per the loading-hierarchy table. Loading copy is concise, present-tense, ends in a period, and never rotates through unrelated messages — see the same section's approved-language table before writing a new loading string.
+**Loading and motion are centralized too.** Never reach for a bare `ActivityIndicator` or invent a new spinner/progress treatment — use `VestureOrbit` (small/standard/large — see `DESIGN.md`'s "Motion, Loading & Progress" section for which size/context), `VestureLinear` (real progress or indeterminate, never a fabricated percentage), `VestureSignature` (app-initialization only, via `BrandSplash`, which deliberately takes no message prop: static lettering plus a pulsing period, no copy, and never rotating lines), or `SkeletonBlock`/`SkeletonOutfitCards` (image-led list/grid content) depending on the operation per the loading-hierarchy table. Loading copy is concise, present-tense, ends in a period, and never rotates through unrelated messages — see the same section's approved-language table before writing a new loading string.
 
 **A single-item sketch's detail/full view never uses `cover`.** The item detail sheet, a purchase-evaluation hero image, a save-to-closet preview, a fragrance bottle's detail view — anywhere a single item's full silhouette is the point — always use `contentFit="contain"`, letting the container's own backdrop color fill any letterbox, per `DESIGN.md`'s "Image composition and cropping" section. `cover` stays correct for grid thumbnails and full-bleed *outfit* imagery (a figure, not a single product), but never for a single item's own detail view — a mismatched container aspect ratio there silently crops real content (handles, soles, collars), not just backdrop. The generation side has its own matching guardrail: `domain/ai-prompts/closet-item-sketch.prompts.ts`'s composition rules plus `backend/src/ai/image-composition-check.ts`'s edge-clipping heuristic (a bounded one-retry safeguard on the backend generation path only — it needs `sharp`, a native Node module not available on-device).
 
@@ -120,7 +120,6 @@ app/                        Expo Router screens (file-based routes)
     ClosetScreenView.tsx    Closet screen shell (header, pills, list switch)
     useClosetData.ts        Item loading, polling, categories
     useClosetNavigation.ts  Selection, filter, sort, scroll, edit state
-    useClosetAnimations.ts  Shimmer animation
     closet-grid-utils.ts    Column/row calculation helpers
     history.tsx             → re-exports LooksScreen
     LooksScreen.tsx         Looks shell — header, segmented control, filter pills, tab dispatch
@@ -144,7 +143,7 @@ app/                        Expo Router screens (file-based routes)
     profile.tsx             Profile screen (no split — minimal logic, see Notes)
     travel-planner.tsx      → re-exports TravelPlannerScreen
     TravelPlannerScreen.tsx Trip planner shell — header, segmented control, hooks orchestration
-    TravelPlannerNewTripForm.tsx The four cards (Trip Details / Packing Context / Smart Packing / Notes) + submit
+    TravelPlannerNewTripScreen.tsx New-trip form (Card / FieldLabel / ChipGrid sections) + submit — routed via travel-planner-new-trip.tsx
     TravelPlannerSavedTab.tsx Saved trips list (loading / error / empty / past + upcoming)
     travel-planner-primitives.tsx Card / FieldLabel / ChipGrid (used by the new-trip form)
     travel-planner-types.ts Trip planner enums (YesNo, TripPurpose, etc.)
@@ -157,19 +156,12 @@ app/                        Expo Router screens (file-based routes)
     useTierDetailData.ts    Route params, closet fetch, sketch poll
     useTierDetailMatching.ts Closet matching, feedback, sheet state
     useTierDetailActions.ts Second opinion visibility, navigation
-    tier-detail-helpers.ts  Pure helpers: buildPiecesToCheck, labelForKeyPiece
   results/
     [requestId].tsx         Results screen
     useResultsData.ts       Outfit result loading + sketch hydration
     useResultsPolling.ts    Sketch status polling
     useResultsActions.ts    Save, week assignment, navigation
     useResultsMatchFeedback.ts Match feedback wiring
-  check-piece.tsx           → re-exports CheckPieceScreen
-  CheckPieceScreen.tsx      Check-a-piece UI
-  CheckPieceClosetItemPreview.tsx Selected-closet-item card with "Change item" pill
-  useCheckPieceImage.ts     Image pick/upload + closet picker state
-  useCheckPieceAnalysis.ts  AI analysis request + result state
-  useCheckPieceSave.ts      Save-to-closet modal state
   onboarding.tsx            → re-exports OnboardingScreen
   OnboardingScreen.tsx      Onboarding shell — header, progress bar, step dispatch (renderStep)
   OnboardingStepName.tsx    Name step (TextInput + Continue)
@@ -208,14 +200,11 @@ app/                        Expo Router screens (file-based routes)
 components/
   cards/
     look-result-card.tsx    → re-exports LookResultCardView
-    LookResultCardView.tsx  Full tier card (uses GeneratedSketchPanel + OutfitPieceListView)
+    LookResultCardView.tsx  Canonical Outfit Details (uses GeneratedSketchPanel + outfit-anatomy PiecesGrid/StylistsNote)
     look-result-card-helpers.ts Pure: resolveMatch, buildLabeledPieces (re-exports LabeledPiece)
-    OutfitPieceListView.tsx Shared piece-list (labeled / grouped) + ClosetItemSheet host
     outfit-result-card.tsx  Saved/history outfit card (uses saved-style-preview)
-    look-tier-detail-card.tsx Tier detail card (uses GeneratedSketchPanel)
     saved-trip-card.tsx     Saved trip preview card (uses saved-style-preview)
-    trip-day-card.tsx       Trip day outfit card (uses GeneratedSketchPanel + OutfitPieceListView)
-    weather-card.tsx        Weather display card
+    trip-day-card.tsx       Trip day outfit card (uses GeneratedSketchPanel + PiecesGrid, or OutfitItemThumbnailRow for closet-constrained days)
     WeekDayCard.tsx         Week-planner day row (unplanned + planned, 3-region layout, uses GeneratedSketchPanel)
     ClosetWeekDayCard.tsx   Week-planner day row for closet-only outfits (mirrors WeekDayCard)
     week-row-primitives.tsx Shared WeekDateColumn/WeekWeatherBadge/row-divider building blocks
@@ -265,7 +254,6 @@ components/
     image-picker-field.tsx  Image pick/upload field
   generated/
     GeneratedSketchPanel.tsx Shared ready/pending/loading/failed sketch panel (large + compact modes)
-    AnimatedLoadingBar.tsx  Reusable shimmering loading bar
   second-opinion/
     stylist-chooser-modal.tsx → re-exports StylistChooserModal
     StylistChooserModalView.tsx Modal shell + stylist grid
@@ -288,7 +276,6 @@ hooks/
   use-uploaded-image.ts     Pick + upload composite (wraps use-image-picker)
   use-match-feedback.ts     Thumbs up/down feedback + re-match trigger
   use-match-sensitivity.ts  Reads closet match sensitivity from settings
-  use-home-preview.ts       (legacy — superseded by useHomeData)
 
 lib/
   look-route.ts             buildLookRouteParams, parseLookInput, buildTierHref
@@ -324,7 +311,7 @@ lib/
   api/api-client.ts         Authenticated fetch wrapper
 
 services/                   API service layer (interface + api + mock per domain)
-  closet/, compatibility/, outfits/, profile/
+  closet/, outfits/, profile/ (+ closet-export, closet-fit-check, fragrances, haircut, outfit-chat, wardrobe-score, … — see services/)
   second-opinion/, selfie-review/, uploads/, usage/
   saved-trips/              Saved trip CRUD
   trip-outfits/             Trip outfit generation client
@@ -358,7 +345,9 @@ contexts/
 backend/src/
   modules/                  Feature modules (closet, outfits, profile, trips, etc.)
   ai/
-    prompts/
+    prompts/                One-line re-export shims (`export * from '@vesture/domain/ai-prompts/…'`).
+                            The real prompt source is top-level `domain/ai-prompts/` (same file names),
+                            shared by the on-device and backend paths — edit there, never here.
       base-stylist-rules.ts        Shared menswear/womenswear preamble
       outfits.prompts.ts           Generate + regenerate-tier prompts (incl. bag rule + optional-items rule)
       trips.prompts.ts             Trip generate + regenerate-day prompts
@@ -417,7 +406,7 @@ Field values → API request shapes are handled in dedicated `*-mappers.ts` file
 Each domain has: `*-service.ts` (interface), `api-*-service.ts` (real impl), `mock-*-service.ts` (mock), `index.ts` (exports the active impl based on env flag).
 
 ### Static theme
-`theme` is imported directly from `@/constants/theme` (static object). `useTheme()` is used only when the component needs to respond to appearance mode changes at runtime.
+`theme` is imported directly from `@/constants/theme` (static object). `useTheme()` is used only when the component needs to respond to appearance mode changes at runtime. The light palette is defined once, in `constants/theme.ts`'s `theme.colors`. `constants/themes.ts`'s `lightTheme.colors` derives from it, and `constants/__tests__/theme-tokens.test.ts` enforces that. Add a new colour token to `theme.colors` and `darkTheme.colors` only; never restate light values in `themes.ts`.
 
 ### Route builders
 Trip nav uses `lib/trip-route.ts` builders (`buildTripAnchorsHref`, `buildTripResultsHref`, etc.) rather than inline `router.push({ pathname: '/...' })` strings. Look-flow nav uses `lib/look-route.ts` builders. Add new routes to the corresponding builder file rather than scattering pathname literals.
@@ -426,15 +415,10 @@ Trip nav uses `lib/trip-route.ts` builders (`buildTripAnchorsHref`, `buildTripRe
 All ready/pending/loading/failed sketch UI goes through `components/generated/GeneratedSketchPanel`. Cards configure it with `mode='large' | 'compact'` and per-context labels. Do not reimplement the four-state branch inline.
 
 ### Shared outfit-piece list
-Look results, trip days, and the tier-detail "check recommended pieces" list all render through `components/cards/OutfitPieceListView`:
-- `display='labeled'` for the look-results tier card (label/value rows).
-- `display='grouped'` for trip days (category-grouped bullets).
-- `display='card'` for tier-detail rows (full-row Pressable with optional `trailingIcon`, e.g. a camera icon to enter the check-piece flow).
-
-The component owns the matched-item bottom sheet (`ClosetItemSheet`) and per-suggestion thumbs feedback wiring; pass `onMatchThumbsUp` / `onMatchThumbsDown` to enable rematch, omit them for view-only. All three modes feed the same `LabeledPiece[]` shape — built via `buildLabeledPieces` (look results), `buildPiecesToCheck` (tier detail), or `buildTripDayLabeledPieces` (trip days); the type lives in `lib/outfit-piece-display.ts`. Do not reimplement piece rows, the "you already own a similar piece" hint, or per-piece match resolution inline.
+Look results (every `LookResultCardView` caller, Tier Detail included) and non-closet-constrained trip days render their pieces through `components/outfit-anatomy/PiecesGrid` (+ `StylistsNote`); see "The Anatomy of a Look" at the top of this file and in DESIGN.md. The older `components/cards/OutfitPieceListView` (labeled / grouped / card modes) no longer exists. `PiecesGrid` hosts the matched-item `ClosetItemSheet` and the unmatched `SuggestedPieceSheet`, and takes `onMatchThumbsUp` / `onMatchThumbsDown` to enable rematch (omit them for view-only). Its input is the same `LabeledPiece[]` shape, built via `buildLabeledPieces` (look results) or `buildTripDayLabeledPieces` (trip days) and converted by `lib/outfit-anatomy.ts`'s `buildAnatomyPieces()`; the type lives in `lib/outfit-piece-display.ts`. Closet-constrained trip days keep `OutfitItemThumbnailRow` (multi-select for Swap/Variants). Do not reimplement piece rows or per-piece match resolution inline.
 
 ### Trip prompt rules
-`backend/src/ai/prompts/trip-shared-rules.ts` is the single source of truth for the bag-type taxonomy and temperature-rule lines used by both trip generation and per-day regeneration. Do not duplicate these constants inline.
+`domain/ai-prompts/trip-shared-rules.ts` (re-exported by `backend/src/ai/prompts/trip-shared-rules.ts`) is the single source of truth for the bag-type taxonomy and temperature-rule lines used by both trip generation and per-day regeneration. Do not duplicate these constants inline.
 
 ## Notes
 

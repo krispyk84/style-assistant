@@ -1,33 +1,36 @@
 import { View } from 'react-native';
-import { useEffect, useState } from 'react';
 
-import { spacing, theme } from '@/constants/theme';
-import { AppText } from '@/components/ui/app-text';
+import { spacing } from '@/constants/theme';
 import { VestureSignature } from '@/components/ui/vesture-signature';
 import { SPLASH_WORDMARK_SIZE } from '@/app/(app)/home-header-logo-constants';
+import { useTheme } from '@/contexts/theme-context';
 
 type BrandSplashProps = {
-  subtitle?: string;
-  messages?: string[];
   /** Hides this instance's own wordmark — used once the root layout's shrink-transition overlay wordmark has taken over, so there's no doubled wordmark. */
   hideLogo?: boolean;
 };
 
-export function BrandSplash({ subtitle, messages, hideLogo }: BrandSplashProps) {
-  const [messageIndex, setMessageIndex] = useState(0);
-  const activeSubtitle = messages?.length ? messages[Math.min(messageIndex, messages.length - 1)] : subtitle;
-
-  useEffect(() => {
-    if (!messages?.length || messages.length === 1) {
-      return;
-    }
-
-    const timeout = setInterval(() => {
-      setMessageIndex((current) => (current < messages.length - 1 ? current + 1 : current));
-    }, 2200);
-
-    return () => clearInterval(timeout);
-  }, [messages]);
+/**
+ * App-initialization screen (DESIGN.md → Motion, Loading & Progress → Vesture
+ * Signature). Static `vesture` lettering with a pulsing vermilion period, and
+ * nothing else: no spinner and no loading copy. The pulse alone is the
+ * signal.
+ *
+ * Phase 02A removed the `messages` prop. It cycled through three status lines
+ * every 2200 ms, which broke DESIGN.md's "never rotates through messages"
+ * rule. It also showed different text in each of the three BrandSplash
+ * instances the launch sequence passes through (`app/index.tsx`, then
+ * `app/(app)/_layout.tsx`, then that layout's shrink overlay), so even one
+ * fixed line per instance would still change in front of the user. Don't add
+ * a message prop back. If startup ever needs words, use one fixed line from
+ * DESIGN.md's loading-language table, the same in every instance.
+ *
+ * Theme-aware background: VestureSignature draws its lettering in the active
+ * theme's text colour, so a hard-coded light background would make it
+ * near-invisible when the user picks Dark.
+ */
+export function BrandSplash({ hideLogo }: BrandSplashProps) {
+  const { theme } = useTheme();
 
   return (
     <View
@@ -38,27 +41,12 @@ export function BrandSplash({ subtitle, messages, hideLogo }: BrandSplashProps) 
         justifyContent: 'center',
         paddingHorizontal: spacing.xl,
       }}>
-      {/* Wordmark centered on its own — subtitle text below is out of flow so it cannot shift it.
-          Vesture Signature (a pulsing vermilion period, static lettering) while this screen is
-          actually showing — the shrink-transition overlay that takes over once the app is ready
-          (app/(app)/_layout.tsx) renders its own plain, static wordmark, since by then loading is over. */}
+      {/* The shrink-transition overlay that takes over once the app is ready
+          (app/(app)/_layout.tsx) renders its own plain, static wordmark,
+          since by then loading is over. */}
       <View style={{ opacity: hideLogo ? 0 : 1 }}>
         <VestureSignature size={SPLASH_WORDMARK_SIZE} />
       </View>
-      {activeSubtitle ? (
-        <View
-          style={{
-            alignItems: 'center',
-            bottom: spacing.xl * 2,
-            left: spacing.xl,
-            position: 'absolute',
-            right: spacing.xl,
-          }}>
-          <AppText tone="muted" style={{ maxWidth: 260, textAlign: 'center' }}>
-            {activeSubtitle}
-          </AppText>
-        </View>
-      ) : null}
     </View>
   );
 }

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { AppText, textRoleStyle } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 // The inline "+ Add something else" entry types at the chips' own `label`
@@ -80,7 +80,7 @@ export function ChipGrid({ options, values, onChange, onAddCustom }: ChipGridPro
             onPress={() => onChange(opt)}
             style={{
               backgroundColor: active ? theme.colors.text : theme.colors.subtleSurface,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.sm - 2,
             }}>
@@ -103,7 +103,7 @@ export function ChipGrid({ options, values, onChange, onAddCustom }: ChipGridPro
             returnKeyType="done"
             style={{
               backgroundColor: theme.colors.subtleSurface,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               color: theme.colors.text,
               fontFamily: CUSTOM_ENTRY_TEXT.fontFamily,
               fontSize: CUSTOM_ENTRY_TEXT.fontSize,
@@ -118,7 +118,7 @@ export function ChipGrid({ options, values, onChange, onAddCustom }: ChipGridPro
             style={{
               backgroundColor: 'transparent',
               borderColor: theme.colors.border,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               borderWidth: 1,
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.sm - 2,

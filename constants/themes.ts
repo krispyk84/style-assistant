@@ -1,6 +1,6 @@
 import type { Theme } from '@react-navigation/native';
 
-import { FONTS, fontFamilies } from './theme';
+import { FONTS, fontFamilies, theme } from './theme';
 
 export type AppTheme = {
   dark: boolean;
@@ -49,25 +49,15 @@ export { FONTS };
 // touch lighter/warmer than the light-mode value for contrast against a
 // near-black background, following the same light/dark `danger` pattern.
 
+// The light palette is defined ONCE, in constants/theme.ts's static `theme`
+// (which ~45 files import directly). `lightTheme` derives from it rather than
+// restating the values, so the two can't drift. A spread copy, not a shared
+// reference, so nothing that mutates one theme object can touch the other.
+// constants/__tests__/theme-tokens.test.ts pins the equality and the
+// light/dark key parity.
 export const lightTheme: AppTheme = {
   dark: false,
-  colors: {
-    background: '#FFFFFF',
-    surface: '#FFFFFF',
-    subtleSurface: '#F7F7F7',
-    card: '#FFFFFF',
-    border: '#E5E5EA',
-    text: '#1C1C1E',
-    mutedText: '#6E6E73',
-    subtleText: '#8E8E93',
-    accent: '#1C1C1E',
-    inverseText: '#FFFFFF',
-    danger: '#FF3B30',
-    dangerSurface: '#FFF1F0',
-    overlay: 'rgba(0, 0, 0, 0.5)',
-    brandAccent: '#C83B32',
-    viewerCanvas: '#FAFAF8',
-  },
+  colors: { ...theme.colors },
   fonts: FONTS,
 };
 

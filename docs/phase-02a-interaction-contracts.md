@@ -84,3 +84,20 @@ A raw `Pressable` still owes a role, a label if icon-only, and a pressed state (
 - **Static `theme` imports** in `SelectorCard`, `ActionPill` and `OptionalItemRow` (dark-mode colours), `SelectorCard`'s radius 20 and RN `Image`, and `SegmentedControl`'s decorative pill shadow are known 02A-audit findings. They're theming/visual changes, not interaction defects, so they were left for 02B.
 - **No haptics added** to any primitive (by contract).
 - **Native verification not done.** Automated only: tsc + vitest. The `SegmentedControl` motion change (spring → 180ms timing), the `PressableScale` `containerStyle` layout in `SegmentedControl`/`SelectorCard`, the danger-button visuals, and the disabled-opacity change (0.6 → 0.5) should be eyeballed on the Simulator in 02B.
+
+## Pass 5 addendum — layout contract: garment / image grids use explicit paired rows
+
+Rule (CLAUDE.md, DESIGN.md → *The pieces.*): a multi-column image grid is built from explicit rows of `flex: 1` cells with a `gap`, with invisible `flex: 1` spacers padding a short final row. It is never a `flexWrap: 'wrap'` container of percentage-width tiles plus a main-axis `gap`, because those overflow and push every second tile onto its own row.
+
+**Verified compliant:**
+- `components/outfit-anatomy/PiecesGrid.tsx:79-130`: 2-column paired rows, spacer for an odd piece.
+- `components/closet/ClosetGrid.tsx` `ClosetGridRow` (`:30-48`): 3-column rows, `flex: 1` spacers for a short row.
+- Also compliant: `StartingPiecesSection` (`chunk(tiles, 3)` + spacers), `closet-picker-modal` (rows of 3), `SelectorGrid` (paired rows).
+
+**Flagged, not fixed:**
+| File | Pattern | Risk |
+|---|---|---|
+| `components/closet/ClosetOutfitOverviewGrid.tsx:51,61` ("The collection.", Build from closet) | `flexWrap: 'wrap'` + `gap: spacing.md` (16) + tiles at `width: '48%'` | **Likely live defect.** Two tiles plus the gap need `0.96·W + 16`, which overflows whenever the content width `W < 400pt`. With `spacing.lg` side padding that is every iPhone narrower than 440pt, so tiles probably render one per row. Static arithmetic only, not checked on device. Fix with paired rows on the Build-from-closet surface, then verify natively. |
+| `app/(app)/HaircutPlannerScreen.tsx:181,328` (favourites) | `flexWrap` + `gap: 16` + `HaircutOptionCard` `width: '47%'` | Fits today (`0.94·W + 16 ≤ W` for `W ≥ 267pt`), but it's the forbidden construction and breaks if the gap or width changes. Convert when Haircut is migrated. |
+
+Other `flexWrap: 'wrap'` containers (travel `ChipGrid`, `PreferencesSection` keywords, `ManualPanel`, `OutfitItemThumbnailRow` fixed 72pt thumbs, `saved-trip-card`, `accord-tag-input`, analyzer/help-me-pick chips, `WardrobePropertyList` swatches) wrap **content-sized** chips or fixed-size thumbnails, not percentage-width grid tiles. They're legitimate flow layouts, not violations.

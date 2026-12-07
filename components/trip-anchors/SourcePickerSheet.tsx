@@ -3,7 +3,7 @@ import { Animated, Modal, Pressable, View } from 'react-native';
 
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { radius, spacing } from '@/constants/theme';
+import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 type SourcePickerSheetProps = {
@@ -32,8 +32,10 @@ export function SourcePickerSheet({
       backdropAnim.setValue(0);
       slideAnim.setValue(300);
       Animated.parallel([
-        Animated.timing(backdropAnim, { toValue: 1, duration: 200, useNativeDriver: true }),
-        Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, bounciness: 4 }),
+        Animated.timing(backdropAnim, { toValue: 1, duration: motion.duration.crossfade, useNativeDriver: true }),
+        // motion.spring.gentle, not the old `bounciness: 4` (an overshoot, prohibited by
+        // DESIGN.md → Vesture Motion). The full BottomSheetModal conversion is 02B.
+        Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, ...motion.spring.gentle }),
       ]).start();
     } else {
       backdropAnim.setValue(0);

@@ -65,12 +65,6 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => voi
   );
 }
 
-const SPLASH_MESSAGES = [
-  'Loading your Vesture workspace.',
-  'Checking your saved profile.',
-  'Preparing your styling tools.',
-];
-
 export default function AppTabsLayout() {
   const { hasCompletedOnboarding, isHydrated } = useAppSession();
   const { user } = useAuth();
@@ -183,7 +177,7 @@ export default function AppTabsLayout() {
   }, [showSplashOverlay]);
 
   if (!isHydrated) {
-    return <BrandSplash messages={SPLASH_MESSAGES} />;
+    return <BrandSplash />;
   }
 
   if (!hasCompletedOnboarding) {
@@ -352,7 +346,7 @@ export default function AppTabsLayout() {
         <Animated.View
           pointerEvents={showSplashOverlay ? 'auto' : 'none'}
           style={[StyleSheet.absoluteFillObject, { opacity: splashOpacity }]}>
-          <BrandSplash messages={SPLASH_MESSAGES} hideLogo={isShrinkingIntoHome} />
+          <BrandSplash hideLogo={isShrinkingIntoHome} />
         </Animated.View>
       ) : null}
 

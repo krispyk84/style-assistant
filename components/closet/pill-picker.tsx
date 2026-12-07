@@ -2,7 +2,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
 import { useTheme } from '@/contexts/theme-context';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 
 type PillPickerProps<T extends string> = {
   label: string;
@@ -29,7 +29,7 @@ export function PillPicker<T extends string>({ label, options, value, onChange }
               key={opt.value}
               onPress={() => onChange(active ? undefined : opt.value)}
               style={{
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 borderWidth: 1,
                 paddingHorizontal: spacing.md,
                 paddingVertical: spacing.xs,

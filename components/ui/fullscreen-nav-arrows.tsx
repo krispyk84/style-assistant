@@ -1,7 +1,7 @@
 import { Pressable, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 
 /**
  * Prev/next chevrons for a fullscreen image viewer — used by both the Fashion
@@ -52,13 +52,16 @@ function NavArrowButton({
 }) {
   return (
     <Pressable
+      accessibilityLabel={direction === 'prev' ? 'Previous image' : 'Next image'}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
       hitSlop={12}
       disabled={disabled}
       onPress={onPress}
       style={{
         alignItems: 'center',
         backgroundColor: 'rgba(0,0,0,0.4)',
-        borderRadius: 999,
+        borderRadius: radius.pill,
         height: 44,
         justifyContent: 'center',
         opacity: disabled ? 0.3 : 1,

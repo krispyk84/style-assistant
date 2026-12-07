@@ -42,10 +42,12 @@ export const FONTS = {
   serif: fontFamilies.light,
 } as const;
 
-// Kept in sync with constants/themes.ts lightTheme — this static object is
-// the default for components that don't call useTheme() (see CLAUDE.md
-// "Static theme" convention), so it always renders light regardless of the
-// user's dark-mode preference. Both files must be updated together.
+// The single source of truth for the LIGHT palette. constants/themes.ts's
+// `lightTheme.colors` is derived from this object (Phase 02A), so a light
+// colour changes here and only here. This static object is also the default
+// for components that don't call useTheme() (see CLAUDE.md "Static theme"
+// convention), so it always renders light regardless of the user's
+// dark-mode preference. Dark values live in themes.ts's `darkTheme`.
 //
 // Vesture Editorial Redesign (see DESIGN.md): monochromatic chrome, Switzer
 // typography, a real border-radius scale. `accent` intentionally equals

@@ -10,7 +10,7 @@ Both licenses require the copyright notice to be retained wherever the software 
 - License: MIT (`LICENSE.md` at the repo root — the entire repository, including the free icon set used here, is MIT licensed)
 - Copyright (c) 2025 Hugeicons
 
-Icons used (path data copied from `icons/<name>.svg` at commit-time `main`, color hardcoding removed in favor of a `color` prop, otherwise unmodified):
+Icons used (path data copied from `icons/<name>.svg` at commit-time `main`; color hardcoding removed in favor of a `color` prop, and rendered at `strokeWidth={1.2}` instead of the source's 1.5. The path geometry itself is unmodified):
 
 `suit-01`, `vest`, `shirt-01`, `t-shirt`, `turtle-neck`, `cardigan`, `hoodie`, `shorts-pants`, `sneaker`, `shoes`, `socks`, `belt`, `watch-01`, `handbag`, `backpack-01`, `briefcase-business`, `hat`, `sunglasses`, `tie`.
 
@@ -20,7 +20,7 @@ Icons used (path data copied from `icons/<name>.svg` at commit-time `main`, colo
 - License: MIT (`LICENSE` at the repo root)
 - Copyright (c) 2020–2026 Paweł Kuna
 
-Icons used (path data copied from `icons/outline/<name>.svg`, color hardcoding removed, otherwise unmodified):
+Icons used (path data copied from `icons/outline/<name>.svg`; color hardcoding removed and rendered at `strokeWidth={1.5}` instead of the source's 2. The path geometry itself is unmodified):
 
 `jacket`.
 
@@ -31,3 +31,5 @@ The brief that prompted this integration named svgrepo.com's clothing collection
 ## Everything else
 
 Any `GarmentCategoryIllustration` category not listed above (`blazer`, `coat`, `shorts`, `loafers`, `boots`, `scarf`, `pocket-square`, `other`) is Vesture's own original SVG path data — no external source, no license obligation beyond the project's own.
+
+_Re-verified Phase 02A (2026-12-07): the 19 Hugeicons + 1 Tabler names above match the `// Hugeicons "…"` / `// Tabler "…"` source comments in `GarmentCategoryIllustration.tsx` one-for-one; `polo` reuses `t-shirt` and `denim` reuses `shorts-pants`, so no unlisted asset is embedded._

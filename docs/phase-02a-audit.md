@@ -189,3 +189,56 @@ What that means:
 3. **Buttons and pressables:** `PrimaryButton` needs `accessibilityRole`, an icon slot and compact/danger variants (absorbing `ActionPill`). 302 raw `Pressable`s vs ~86 with press feedback.
 4. **Tokens:** the radius/spacing/type scales are right but bypassed (256 numeric radii vs 98 tokens; 210 off-role font sizes, led by 13pt ×174; no icon-size token). The shared primitives themselves ship off-scale defaults (22/28).
 5. **Tracker accuracy:** mostly accurate. Inflated or wrong on `sansMedium` (192/73 → 158 call sites / 62 files), the Modal count (30 → 29), the §3 ActivityIndicator file count (20 → 22) and the second old-gold location. It missed that `userInterfaceStyle: 'light'` caps dark mode and that `node_modules.nosync` is tracked in git.
+
+---
+
+## 8. Pass 5 — remaining foundations, and the Phase 02D ratchet baseline
+
+**Date:** 2026-12-07 · same count scope and `rg` method as above (run under `bash`; zsh doesn't word-split the directory list).
+
+### 8.1 What pass 5 changed
+- **`BrandSplash`**: the `messages` prop and its 2200 ms rotation are gone. All four call sites (`app/index.tsx` ×2, `app/(app)/_layout.tsx` ×2, `app/OnboardingScreen.tsx`) pass nothing, so the splash is now `VestureSignature` only, with no copy. The static `theme` import was replaced by `useTheme()`. Without that, the theme-aware lettering was drawn on a hard-coded white background when the user picked Dark.
+- **Light palette** (§6): `lightTheme.colors` is now `{ ...theme.colors }`. `theme.ts` is the single source, and none of the 45 static importers changed. Guarded by `constants/__tests__/theme-tokens.test.ts` (`constants/**/__tests__` was added to `vitest.config.mts`'s `include`). No colour value changed.
+- **Radius tokens in the 02A primitive set.** Only values already on the scale were converted, so nothing renders differently:
+  - `borderRadius: 999` → `radius.pill` ×7: travel `ChipGrid` chip, custom-entry chip and "Add something else" chip (3), `PillPicker` chip, `AppScreen` floating-back pill, `FloatingBackButton`, `FullscreenNavArrows` circle.
+  - `16` → `radius.lg` (`AnchorChip` card).
+  - `SkeletonBlock` default `0` → `radius.none`.
+- **Clear defects fixed in the same set:** `SourcePickerSheet`'s `bounciness: 4` overshoot → `motion.spring.gentle`, and its backdrop 200 → `motion.duration.crossfade`. `FullscreenNavArrows` gained `accessibilityLabel` ("Previous image"/"Next image"), a role and a `disabled` state. `AnchorChip`'s remove control gained a role, a label ("Remove <item>") and `hitSlop` 12, taking the target from about 38pt to 46pt with no layout change.
+- `docs/licenses/THIRD_PARTY_ICON_LICENSES.md`: re-verified against `GarmentCategoryIllustration.tsx` (19 Hugeicons + 1 Tabler, one-for-one). Its "otherwise unmodified" wording was wrong, because stroke widths are lightened, and is now corrected.
+
+### 8.2 Deliberately left (in the 02A primitive set)
+| Where | Literal | Why it stays |
+|---|---|---|
+| `week-picker-modal.tsx` day rows | `999` | A full-width list row drawn as a pill, so `radius.pill` doesn't fit. The fix is the `SelectionSheet` conversion (blocked on the effect-loop defect), not a token swap. Also `28`/`22` |
+| `GeneratedSketchPanel` / `RemoteImagePanel` default + fallback | `22` | Off-scale. Changing it moves every sketch canvas in the app. 02B Outfit Details/Home pilot |
+| travel `Card` | `24` | Off-scale; the card itself violates "cards are not the default". 02B |
+| `SelectorCard` `20`, `ToastProvider` `18`, `AnchorChip` thumb `10` | off-scale | Visible change, so these belong to each surface's pilot |
+| `SensitivitySlider` `4`/`11` | track/thumb geometry | The 11 is half of a 22pt thumb, a computed circle |
+| `VestureLinear` `1` | deliberate | DESIGN.md: "minimal corner rounding … reads as a precise measurement" |
+| `VestureOrbit` `diameter / 2` | geometry | Computed circle |
+| Spacing micro-gaps: `gap: 1/2/4`, `padding: 4`, `paddingVertical: 2` (`AnchorChip`, `OptionalItemRow`, `PillPicker`, `text-input`, `property-row`, viewer footer, detail sheet, `WeekWeatherBadge`) | below `xs: 6` | No token exists below `xs` (§6). Not a defect until a `xxs` token is decided in 02D |
+| Motion literals in `SelectionSheet`, `ImmersiveViewerDetailSheet`, `ToastProvider`, `VestureLinear` | 150/180/200/250/280 + quad | Pass 4 deferred `SelectionSheet` to 02B with a device check. The detail sheet and toast map onto no token one-to-one, so swapping them is a visible timing change |
+
+### 8.3 Phase 02D ratchet baseline (post-02A, measured at the pass-5 commit)
+These are **ceilings**: a change may lower them but must not raise them without a documented exception.
+
+| Metric | Phase 00/02A audit | HEAD before pass 5 (`b51ea7e6`) | **Post-02A baseline** |
+|---|---|---|---|
+| `fontSize: <n>` literals (incl. 14 role/typography definitions) | 525 → 436 after pass 2 | 435 | **435 in 78 files** |
+| `borderRadius: 999` (any `*Radius`) | 113 in 54 files | 112 | **105 in 48 files** (+2× `99`) |
+| `radius.pill` uses | 10 | 10 | **17** |
+| All `radius.*` token uses | 98 | 96 | **105** |
+| On-scale radius written as a literal (0/6/8/16) | 27 | 27 | **26** |
+| Off-scale numeric radius | 116 in 55 files | — | **113 in 53 files** |
+| Raw `<Pressable` | 302 in 102 files | 296 | **296 in 100 files** |
+| `<PressableScale` direct | 18 in 11 files | 21 | **21 in 14 files** |
+| `<ActivityIndicator` | 31 in 22 files | 31 | **31 in 22 files** |
+| Raw `<Modal` | 29 in 27 files | 27 | **27 in 25 files** |
+| `fonts.sansMedium` refs | 164 | — | **128** |
+| `duration: <n>` literals | 61 in 22 files | 52 | **51 in 18 files** |
+
+Reproduce, from the repo root:
+```bash
+bash -c 'D="app components constants contexts hooks lib services types"; rg -o "[bB]order[A-Za-z]*Radius: *999\b" --glob "*.{ts,tsx}" --glob "!**/__tests__/**" --glob "!*.test.*" $D | wc -l'
+```
+Swap the pattern for the other rows: `fontSize: *[0-9]+`, `<Pressable\b`, `<ActivityIndicator\b`, `<Modal\b`, `radius\.pill\b`.

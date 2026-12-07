@@ -76,15 +76,7 @@ export function OnboardingScreen() {
   }, [flowHook.stepIndex]);
 
   if (!flowHook.isHydrated) {
-    return (
-      <BrandSplash
-        messages={[
-          'Preparing your Vesture onboarding.',
-          'Loading your profile details.',
-          'Getting your style setup ready.',
-        ]}
-      />
-    );
+    return <BrandSplash />;
   }
 
   if (flowHook.hasCompletedOnboarding) {

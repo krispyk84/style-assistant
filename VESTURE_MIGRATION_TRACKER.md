@@ -260,6 +260,29 @@ Stop describing likeness as "works on-device for first-time generation." The obs
 
 ---
 
+## 10A. PHASE 02A — CONTRACTS (branch `project-swiss/phase-02a-contracts`)
+
+Five passes, all on this branch, nothing pushed or deployed. Each pass has its own doc, which holds the detail; this section is the index.
+
+| Pass | Commit | Doc | Contract established |
+|---|---|---|---|
+| 1 — Primitive audit | (docs, in pass 2's commit) | `docs/phase-02a-audit.md` §1–7 | Verified inventory of 33 `components/ui` files + 9 out-of-tree primitives; corrected tracker counts (§7 of that doc) |
+| 2 — Typography | `722531ae` | `docs/phase-02a-typography-baseline.md` | `sansMedium` → Medium **and** 130 `fontWeight: '600'` pairs removed atomically (RN 0.81.5 iOS re-selects the face by weight); semantic roles, with new `label` (13/18) and `numeric` (22/26) variants; `textRoleStyle()` for `TextInput`; scores pinned to `fontFamilies.semibold` |
+| 3 — Interaction | `f7476068` | `docs/phase-02a-interaction-contracts.md` | Interactive component hierarchy (scale is not mandatory); `PressableScale` Reduce Motion + `containerStyle`; `PrimaryButton` `danger` / `compact` / `icon` / a11y; `motion.press.opacityDisabled` 0.5; shared `useReduceMotionEnabled` |
+| 4 — Modals & sheets | `b51ea7e6` | `docs/phase-02a-modal-contracts.md` | Presentation-by-purpose table; 9-point presentation checklist; `BottomSheetModal` rebuilt (handle, drag/tap/back/VoiceOver dismiss, nested `SafeAreaProvider`, keyboard, motion tokens, Reduce Motion, `onDismissed`); `ScreenHeader` theme-aware + `itemTitle` + `rightAction` + 44pt back; `EmptyState` card-less; `ErrorState` `onRetry`/`failedDetail`; 2 sheets converted |
+| 5 — Remaining foundations | this pass | `docs/phase-02a-audit.md` §8 (+ addenda in the interaction/modal docs) | `BrandSplash` takes no message (rotation removed) and is theme-aware; light palette single-sourced (`lightTheme.colors` derives from `theme.colors`) with a sync test; radius tokens in the 02A primitive set; paired-row grid audit; icon-license re-verification; CLAUDE.md/DESIGN.md stale-entry corrections; 02D ratchet baseline |
+
+**Pass 5 corrections made to the docs:**
+- **CLAUDE.md:** removed 13 Repo Structure entries for files that don't exist (`useClosetAnimations.ts`, `tier-detail-helpers.ts`, the 6 check-piece files, `OutfitPieceListView.tsx`, `look-tier-detail-card.tsx`, `weather-card.tsx`, `AnimatedLoadingBar.tsx`, `use-home-preview.ts`) plus `services/compatibility/`. `TravelPlannerNewTripForm.tsx` → `TravelPlannerNewTripScreen.tsx`. `backend/src/ai/prompts/` is now marked as re-export shims over `domain/ai-prompts/`. The "Shared outfit-piece list" convention was rewritten around `PiecesGrid`. "Trip prompt rules" now points at `domain/ai-prompts/trip-shared-rules.ts`. Added the BrandSplash rule and the token single-source rule.
+- **DESIGN.md:** the `floatingBack`-as-prevailing paragraph is marked superseded and reconciled with the code; "Explore the styling" → "Read more"; the `pill` radius row now lists every exemption in one place; the wordmark usage claim is fixed (Settings/About and onboarding don't use `Wordmark`); the Reduce Motion claim now lists what is and isn't covered; the Hugeicons stroke detail is corrected; the BrandSplash no-message rule, the radius-writing rule and the colour single-source rule are added.
+- **Still stale, not corrected (can't be verified from code alone, or out of scope):** CLAUDE.md's Repo Structure still omits many files that exist (e.g. `HaircutPlannerScreen`, `WardrobeScoreScreen`, `ClosetFitCheckScreen`, `components/outfit-anatomy/`, `components/create/`, most of `services/`). It is incomplete rather than wrong, so it's a rewrite, not a targeted fix. CLAUDE.md's Deploy section still describes the Render backend as live (§10.0 says it's being decommissioned, an ops decision not visible in code). DESIGN.md's `ActionPill` / `PillPicker` / `SelectionSheet` sections describe the pre-02B state, which is accurate for now. `app.config.ts`'s "Helvetica Neue Medium" splash-PNG comment vs DESIGN.md's Switzer claim needs the PNG inspected (audit §6).
+
+**Flagged, not fixed (pass 5):** `ClosetOutfitOverviewGrid` is a `flexWrap` grid of 48%-wide tiles plus a 16pt gap. That arithmetically overflows on every iPhone below 440pt, so it's a likely live one-per-row defect (interaction-contracts addendum). `HaircutPlannerScreen` favourites use the same forbidden construction but fit today. Four Trip screens combine `FloatingBackButton` with their own in-flow back row (modal-contracts addendum).
+
+**Phase 02D ratchet baselines (post-02A, measured in `docs/phase-02a-audit.md` §8.3):** raw `fontSize` literals **435** (436 after pass 2, −1 during passes 3–4; = 421 call-site + 14 role/typography definitions); `borderRadius: 999` **105 in 48 files** (was 113); raw `<Pressable` **296 in 100 files** (was 302); `<ActivityIndicator` **31 in 22 files** (unchanged); raw `<Modal` **27 in 25 files**; off-scale radius **113 in 53 files**; `duration:` literals **51**.
+
+---
+
 ## 11. DECISION LOG
 
 ### 11.1 Advisory consultation — ChatGPT, "App UI Design Resources" (Dec 7, 2026)
@@ -282,13 +305,23 @@ Use these five states in the tracker — do not mark native-dependent defects ve
 - 02D — Ratcheting enforcement (baseline → prevent new violations → remove as surfaces migrate → documented exceptions).
 - 02E — Scale migration to the remaining 64 surfaces.
 
+
+### 11.4 Phase 02A contract decisions (Dec 7, 2026, implementing agent, recorded for Karim's review)
+- **Typography:** `fontWeight` is never set beside a Switzer family. On RN 0.81.5 iOS it re-selects the face, so it's not a no-op. Semantic roles map onto existing `AppText` variants, not a parallel API. `label` and `numeric` were the only new variants. A selection control keeps one role for both states. A `caption` role (~11/14) for dense grid captions is deferred to the 02B Closet/Outfit Details pilots.
+- **Interaction:** feedback is chosen by control class (DESIGN.md → Interactive component hierarchy). Scale isn't mandatory, and raw `Pressable` stays legitimate for gesture surfaces, specialised interactions and performance. Primitives own Reduce Motion. Primitives never fire haptics. `ActionPill` is not folded into `PrimaryButton` until it gets a device check.
+- **Presentation:** chosen by purpose. `BottomSheetModal` is the canonical sheet, not a universal `Modal` replacement. Native `Alert.alert` stays the confirmation dialog. Centered selection dialogs are legacy. Native presentations hand off from `onDismissed`.
+- **BrandSplash:** no loading copy at all, chosen over one fixed line because the launch sequence passes through three `BrandSplash` instances and any per-instance text would visibly change. `VestureSignature`'s "the pulse alone is the signal" contract wins.
+- **Design tokens:** the light palette is single-sourced in `constants/theme.ts`, and `lightTheme.colors` is a spread copy. Done rather than test-only, because the derivation touches only `themes.ts`: the 45 static `theme` importers see the same object with the same literal types, and there's no circular import (`themes.ts` already imported `theme.ts`). Enforced by `constants/__tests__/theme-tokens.test.ts`. No colour value changed.
+- **Radius:** tokens only, even for on-scale numbers. Off-scale literals are a per-surface visual decision in 02B+, not a mechanical sweep. The 105 remaining `999`s are the 02D ceiling.
+- **No API frozen yet** (per §11.1): `BottomSheetModal`, `PrimaryButton`, `ScreenHeader`, `EmptyState`/`ErrorState` and `PressableScale` contracts are proposals until they're proven on the 02B pilots.
+
 ---
 
 ## 12. EXECUTION DASHBOARD
 
 | Item | Status |
 |---|---|
-| Current phase | Phase 01 complete (revised scope); Phase 02 next |
+| Current phase | Phase 02A (contracts) implemented on `project-swiss/phase-02a-contracts`, not pushed; 02B (five pilots) next |
 | Phase 01A (production hotfix) | CANCELLED — work preserved on `project-swiss/phase-01a-security-hotfix` (`f0d913e7`), not deployed |
 | Phase 01B (local-first security) | Implemented + automated verification (backend tsc clean, backend 388 passed, frontend 450 passed); native verification pending; not deployed |
 | Legacy dependency audit | Complete — core works without Render; Outfit Chat, PDF import, closet export hard-fail; Supabase Auth is a separate hard gate |
@@ -298,4 +331,12 @@ Use these five states in the tracker — do not mark native-dependent defects ve
 | Craft Passes | 01/02 partial, 05 complete in code (not verified on device), 03/04/06/07/08/09 not started, 10 palette only |
 | Functional defects | D1 (sketch) + D5 (outfit-chat) fixed on active paths; D2/D3/D4/D6/D7 flagged for retirement (fallback-only); D8–D34 unchanged |
 | Likeness | Still defective in observable behavior; three-level acceptance adopted (§10.6); D13–D17 open |
+| Phase 02A — completion state (§11.2) | **Implemented → Automated verification** (all five passes). **Integration verification:** not done (no full app run in Simulator). **Native verification:** not done; no Mac mini or physical-device build in this phase, so nothing is marked native-verified. **Product acceptance:** pending (Karim's iPhone) |
+| Phase 02A — automated verification (pass 5) | Frontend `tsc --noEmit` clean; frontend Vitest **83 files / 495 tests passed**; backend `tsc --noEmit` clean (0 errors; `prisma generate` couldn't re-download engines (ECONNRESET), so the client already generated in `backend/node_modules` was used) |
+| Phase 02A — typography | Implemented + automated (`722531ae`). Native check pending: 5 pilots, viewer footer 15→17, Settings labels, iOS "Switzer" family grouping |
+| Phase 02A — interaction | Implemented + automated (`f7476068`). Native check pending: SegmentedControl timing, `containerStyle` layout, danger buttons, disabled 0.6→0.5 |
+| Phase 02A — modals/sheets | Implemented + automated (`b51ea7e6`). Native check pending: sheet slide/drag/keyboard, Week/Looks empty states, 2 converted sheets, dark-mode chevron |
+| Phase 02A — foundations (pass 5) | Implemented + automated. Native check pending: splash in Light and Dark (now no copy), SourcePickerSheet settle without overshoot |
+| Phase 02D ratchet baselines | `fontSize` 435 · `borderRadius: 999` 105/48 files · raw `Pressable` 296/100 · `ActivityIndicator` 31/22 · raw `Modal` 27/25 · off-scale radius 113/53 · `duration:` 51 (audit §8.3) |
+| Open 02A-adjacent defects (flagged, not fixed) | `WeekPickerModal` effect loop; itinerary update loop; `ClosetOutfitOverviewGrid` wrap-grid overflow (likely one tile per row); Trip screens' double back control; `CreateSheet`/`ProfileMenuSheet` outer-provider insets |
 | Deployment | Nothing pushed or deployed in Phase 01. Branches: `project-swiss/phase-01a-security-hotfix` (`f0d913e7`), `project-swiss/phase-01b-security` (`eda982a9`) |
