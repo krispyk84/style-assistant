@@ -6,8 +6,6 @@ import type {
   ClassifyItemKindRequest,
   ClassifyItemKindResponse,
   ClosetAnalyseResponse,
-  ClosetMatchRequest,
-  ClosetMatchResponse,
   GenerateClosetOutfitsRequest,
   GenerateClosetOutfitsResponse,
   GenerateClosetOutfitVariationsRequest,
@@ -199,20 +197,6 @@ export const mockClosetService: ClosetService = {
     return {
       success: true,
       data: { sketchStatus: 'failed', sketchImageUrl: null },
-      error: null,
-    };
-  },
-
-  async matchItems(request: ClosetMatchRequest): Promise<ApiResponse<ClosetMatchResponse>> {
-    return {
-      success: true,
-      data: {
-        matches: request.suggestions.map((suggestion, i) => ({
-          suggestionIndex: i,
-          suggestion: suggestion.display_name,
-          matchedItemId: null,
-        })),
-      },
       error: null,
     };
   },

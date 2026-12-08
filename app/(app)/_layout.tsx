@@ -288,7 +288,6 @@ export default function AppTabsLayout() {
         <Tabs.Screen name="travel-planner-new-trip" options={{ href: null }} />
         <Tabs.Screen name="haircut-planner"      options={{ href: null }} />
         <Tabs.Screen name="wardrobe-intelligence"      options={{ href: null }} />
-        <Tabs.Screen name="TripAnchorsScreen"    options={{ href: null }} />
         <Tabs.Screen name="WardrobeIntelligenceScreen" options={{ href: null }} />
         <Tabs.Screen name="settings"            options={{ href: null }} />
         <Tabs.Screen name="profile"             options={{ href: null }} />
@@ -332,6 +331,8 @@ export default function AppTabsLayout() {
         <Tabs.Screen name="FragranceClosetSection"    options={{ href: null }} />
         <Tabs.Screen name="useFragranceClosetData"    options={{ href: null }} />
         {/* ── Hidden: settings artifacts — not tabs ───────────────────────── */}
+        <Tabs.Screen name="BuildInfoSection"           options={{ href: null }} />
+        <Tabs.Screen name="useBuildInfo"               options={{ href: null }} />
         <Tabs.Screen name="useClosetExport"           options={{ href: null }} />
         <Tabs.Screen name="useMigrateCloset"          options={{ href: null }} />
         <Tabs.Screen name="useMigrateFavouritesAndWeekPlan" options={{ href: null }} />

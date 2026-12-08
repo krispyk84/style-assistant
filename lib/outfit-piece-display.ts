@@ -19,11 +19,6 @@ export type TripOutfitItem = {
   category: TripItemCategory;
 };
 
-export type TripOutfitGroup = {
-  label: string;
-  items: string[];
-};
-
 /**
  * A piece in an outfit (tier recommendation or trip day) with its closet match.
  * Used by both the look-results card and the trip-day card so they can share the
@@ -115,25 +110,6 @@ export function collectTripOutfitItems(day: TripOutfitDay): TripOutfitItem[] {
   }
 
   return items;
-}
-
-export function getTripDayItemNames(day: TripOutfitDay): string[] {
-  return collectTripOutfitItems(day).map((item) => item.name);
-}
-
-export function buildTripOutfitGroups(day: TripOutfitDay): TripOutfitGroup[] {
-  const groupMap = new Map<TripItemCategory, string[]>();
-
-  for (const item of collectTripOutfitItems(day)) {
-    const list = groupMap.get(item.category) ?? [];
-    list.push(item.name);
-    groupMap.set(item.category, list);
-  }
-
-  return TRIP_OUTFIT_GROUP_ORDER.flatMap((category) => {
-    const items = groupMap.get(category);
-    return items?.length ? [{ label: TRIP_OUTFIT_GROUP_LABELS[category], items }] : [];
-  });
 }
 
 // ── Closet matching ────────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, type PropsWithChildren, type ReactNode, type RefObject, useState } from 'react';
+import { useCallback, useEffect, useRef, type PropsWithChildren, type ReactNode, type RefObject } from 'react';
 import {
   AppState,
   KeyboardAvoidingView,
@@ -16,7 +16,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { radius, spacing } from '@/constants/theme';
+import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 // How far past the computed native max offset (contentSize - viewport +
@@ -27,8 +27,6 @@ const OVERSCROLL_LOG_TOLERANCE = 2;
 type AppScreenProps = PropsWithChildren<{
   scrollable?: boolean;
   topInset?: boolean;
-  /** When true, shows a floating "Back" button after the user scrolls down. */
-  floatingBack?: boolean;
   /** When true, shows a permanent back chevron row above the content. */
   backButton?: boolean;
   /** Optional ref forwarded to the inner ScrollView (only meaningful when scrollable=true). */
@@ -75,13 +73,10 @@ type AppScreenProps = PropsWithChildren<{
   footer?: ReactNode;
 }>;
 
-const FLOATING_BACK_THRESHOLD = 80;
-
 export function AppScreen({
   children,
   scrollable = false,
   topInset = true,
-  floatingBack = false,
   backButton = false,
   scrollRef,
   onScroll,
@@ -90,7 +85,6 @@ export function AppScreen({
   avoidsKeyboard = false,
   footer,
 }: AppScreenProps) {
-  const [showFloatingBack, setShowFloatingBack] = useState(false);
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
 
@@ -162,12 +156,9 @@ export function AppScreen({
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       contentOffsetYRef.current = e.nativeEvent.contentOffset.y;
       contentInsetBottomRef.current = e.nativeEvent.contentInset?.bottom ?? 0;
-      if (floatingBack) {
-        setShowFloatingBack(e.nativeEvent.contentOffset.y > FLOATING_BACK_THRESHOLD);
-      }
       onScroll?.(e);
     },
-    [floatingBack, onScroll],
+    [onScroll],
   );
 
   // flex: 1 only makes sense for the non-scrollable case (fill the screen for
@@ -257,33 +248,6 @@ export function AppScreen({
             {footer}
           </View>
         </KeyboardAvoidingView>
-      ) : null}
-
-      {floatingBack && showFloatingBack ? (
-        <Pressable
-          onPress={() => router.back()}
-          style={{
-            alignItems: 'center',
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
-            borderRadius: radius.pill,
-            borderWidth: 1,
-            elevation: 4,
-            flexDirection: 'row',
-            gap: spacing.xs,
-            left: spacing.lg,
-            top: insets.top + spacing.md,
-            paddingHorizontal: spacing.md,
-            paddingVertical: spacing.sm,
-            position: 'absolute',
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.1,
-            shadowRadius: 8,
-          }}>
-          <AppIcon color={theme.colors.text} name="arrow-left" size={16} />
-          <AppText variant="secondaryBody">Back</AppText>
-        </Pressable>
       ) : null}
     </SafeAreaView>
   );

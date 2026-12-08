@@ -4,8 +4,6 @@ import type {
   ClassifyItemKindRequest,
   ClassifyItemKindResponse,
   ClosetAnalyseResponse,
-  ClosetMatchRequest,
-  ClosetMatchResponse,
   GenerateClosetOutfitsRequest,
   GenerateClosetOutfitsResponse,
   GenerateClosetOutfitVariationsRequest,
@@ -40,7 +38,6 @@ export type ClosetService = {
   deleteItem: (id: string) => Promise<ApiResponse<{ deleted: boolean }>>;
   generateItemSketch: (request: GenerateClosetSketchRequest) => Promise<ApiResponse<GenerateClosetSketchResponse>>;
   getItemSketch: (jobId: string) => Promise<ApiResponse<GetClosetSketchResponse>>;
-  matchItems: (request: ClosetMatchRequest) => Promise<ApiResponse<ClosetMatchResponse>>;
   helpMePick: (request: HelpMePickRequest) => Promise<ApiResponse<HelpMePickResponse>>;
   generateOutfits: (request: GenerateClosetOutfitsRequest) => Promise<ApiResponse<GenerateClosetOutfitsResponse>>;
   generateOutfitVariations: (request: GenerateClosetOutfitVariationsRequest) => Promise<ApiResponse<GenerateClosetOutfitsResponse>>;

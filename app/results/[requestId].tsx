@@ -65,10 +65,8 @@ export default function ResultDetailsScreen() {
     loadingTiers,
     setErrorMessage,
     errorFailure,
-    setRegeneratingTiers,
     regeneratingTiersRef,
     tierGenerations,
-    setTierGenerations,
     parsedInput,
     handleCancelGeneration,
     handleRetry,
@@ -130,8 +128,6 @@ export default function ResultDetailsScreen() {
     response,
     setResponse,
     tierGenerations,
-    setTierGenerations,
-    setRegeneratingTiers,
     setErrorMessage,
   });
 

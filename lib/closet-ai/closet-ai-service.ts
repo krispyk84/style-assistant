@@ -20,22 +20,13 @@ import {
   ANALYZE_INSTRUCTIONS,
   buildAnalyzeUserContent,
   buildAnalyzeJsonSchema,
-  buildMatchJsonSchema,
-  buildMatchUserContent,
-  buildMatchInstructions,
 } from '@/domain/closet/closet-prompt-builders';
-import { analyzeResponseSchema, matchResponseSchema } from '@/domain/closet/closet-analyze-match.schemas';
+import { analyzeResponseSchema } from '@/domain/closet/closet-analyze-match.schemas';
 import {
   buildClassifyItemKindPrompt,
   itemKindResponseSchema,
   type ItemKindResponse,
 } from '@/domain/ai-prompts/fragrance-classify.prompts';
-import {
-  filterCandidatesPerSuggestion,
-  buildCandidateItemsForLlm,
-  type ClosetMatchCandidateItem,
-  type ClosetMatchSuggestion,
-} from '@/domain/closet/closet-matcher';
 
 function mimeTypeFromUri(uri: string): string {
   const ext = uri.split('.').pop()?.toLowerCase();
@@ -99,60 +90,4 @@ export async function classifyItemKindLocally(imageUri: string, onUsage?: OnUsag
     feature: 'fragrance-classify',
     onUsage,
   });
-}
-
-type MatchItemShape = ClosetMatchCandidateItem & {
-  title: string;
-  brand?: string;
-  colorFamily?: string;
-  material?: string;
-  formality?: string;
-  lensShape?: string;
-};
-
-export type MatchClosetItemsInput<TItem extends MatchItemShape, TSuggestion extends ClosetMatchSuggestion & { display_name: string; color?: string }> = {
-  items: TItem[];
-  suggestions: TSuggestion[];
-  excludeItemIds?: string[];
-  sensitivity?: number;
-};
-
-export async function matchClosetItemsLocally<
-  TItem extends MatchItemShape,
-  TSuggestion extends ClosetMatchSuggestion & { display_name: string; color?: string },
->(input: MatchClosetItemsInput<TItem, TSuggestion>, onUsage?: OnUsage) {
-  if (!input.items.length) {
-    return {
-      matches: input.suggestions.map((s, i) => ({ suggestionIndex: i, suggestion: s.display_name, matchedItemId: null as string | null })),
-    };
-  }
-
-  const excludeSet = new Set(input.excludeItemIds ?? []);
-  const availableItems = excludeSet.size ? input.items.filter((item) => !excludeSet.has(item.id)) : input.items;
-
-  const candidatesPerSuggestion = filterCandidatesPerSuggestion(input.suggestions, availableItems);
-  const itemsForLlm = buildCandidateItemsForLlm(availableItems, candidatesPerSuggestion);
-
-  if (!itemsForLlm.length) {
-    return {
-      matches: input.suggestions.map((s, i) => ({ suggestionIndex: i, suggestion: s.display_name, matchedItemId: null as string | null })),
-    };
-  }
-
-  const result = await openAiClient.createStructuredResponse({
-    schema: matchResponseSchema,
-    jsonSchema: buildMatchJsonSchema(),
-    instructions: buildMatchInstructions(input.sensitivity),
-    userContent: buildMatchUserContent(itemsForLlm, input.suggestions, candidatesPerSuggestion),
-    feature: 'closet-match',
-    onUsage,
-  });
-
-  return {
-    matches: result.matches.map((m) => ({
-      suggestionIndex: m.suggestionIndex,
-      suggestion: input.suggestions[m.suggestionIndex]?.display_name ?? '',
-      matchedItemId: m.matchedItemId,
-    })),
-  };
 }

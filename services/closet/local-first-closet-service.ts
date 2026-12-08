@@ -4,7 +4,7 @@
 // via lib/ai/openai-client.ts using the user's own BYOK key
 // (lib/ai/api-key-store.ts) instead of the backend.
 //
-// Fully ported: CRUD, analyzeItem, classifyItemKind, matchItems, item +
+// Fully ported: CRUD, analyzeItem, classifyItemKind, item +
 // paired-item sketch generation, helpMePick, generateOutfits,
 // generateOutfitVariations, updateOutfitAccessories, setOutfitFeedback,
 // analyseCloset (WP1b — deterministic score on-device + one cached AI
@@ -25,7 +25,7 @@ import type { ClosetItemRow } from '@/lib/db/repositories/closet-items.repositor
 import { setOutfitFeedback as setOutfitFeedbackRow } from '@/lib/db/repositories/closet-outfit-feedback.repository';
 import { toFrontendClosetItem } from '@/lib/db/mappers/closet-item-mapper';
 import { pathFromUri, imageUriFor, deleteImage } from '@/lib/images/local-image-store';
-import { analyzeClosetItemLocally, classifyItemKindLocally, matchClosetItemsLocally, localImageToDataUrl } from '@/lib/closet-ai/closet-ai-service';
+import { analyzeClosetItemLocally, classifyItemKindLocally, localImageToDataUrl } from '@/lib/closet-ai/closet-ai-service';
 import { generateClosetItemSketchLocally, generateClosetItemPairSketchLocally, type ClosetItemPairSource } from '@/lib/closet-ai/closet-sketch-service';
 import { helpMePickLocally } from '@/lib/closet-ai/closet-help-me-pick-service';
 import { generateOutfitsLocally, generateOutfitVariationsLocally, updateOutfitAccessoriesLocally } from '@/lib/closet-ai/closet-outfit-generation-service';
@@ -41,7 +41,6 @@ import { mockClosetService } from '@/services/closet/mock-closet-service';
 import type { ClosetService } from '@/services/closet/closet-service';
 import type {
   AnalyzeClosetItemResponse,
-  ClosetMatchResponse,
   GenerateClosetSketchResponse,
 } from '@/types/api';
 import type { ClosetItem } from '@/types/closet';
@@ -165,19 +164,6 @@ export const localFirstClosetService: ClosetService = {
       return { success: false, data: null, error: { code: 'IMAGE_UNAVAILABLE', message: 'The item image is no longer available.' } };
     }
     const result = await classifyItemKindLocally(request.uploadedImageUrl, recordAiUsage);
-    return { success: true, data: result, error: null };
-  },
-
-  async matchItems(request): Promise<{ success: boolean; data: ClosetMatchResponse | null; error: null }> {
-    const result = await matchClosetItemsLocally(
-      {
-        items: request.items,
-        suggestions: request.suggestions.map((s) => ({ ...s, display_name: s.display_name })),
-        excludeItemIds: request.excludeItemIds,
-        sensitivity: request.sensitivity,
-      },
-      recordAiUsage,
-    );
     return { success: true, data: result, error: null };
   },
 
