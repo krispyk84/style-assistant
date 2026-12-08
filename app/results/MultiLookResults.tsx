@@ -5,10 +5,12 @@ import { Pressable, View } from 'react-native';
 import { LookResultCard } from '@/components/cards/look-result-card';
 import { anchorClosetItemIdFrom } from '@/components/cards/look-result-card-helpers';
 import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
+import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser-modal';
@@ -114,6 +116,76 @@ export function MultiLookResults({
   const [weekPickerRequestId, setWeekPickerRequestId] = useState<string | null>(null);
   const [secondOpinionRequestId, setSecondOpinionRequestId] = useState<string | null>(null);
   const [feedbackMap, setFeedbackMap] = useState<Partial<Record<string, 'love' | 'hate'>>>({});
+
+  // ── Compare mode (CP06) — pick exactly 2 ready looks to compare side by
+  // side on /compare. Selection is capped at 2 and order matters: the first
+  // selected look renders on the left. Only a slot whose illustration is
+  // ready can be compared — the pair of illustrations IS the comparison.
+  const [compareMode, setCompareMode] = useState(false);
+  const [compareSelectedIds, setCompareSelectedIds] = useState<string[]>([]);
+
+  function isComparableSlot(slot: SlotState): boolean {
+    const recommendation = slot.response?.recommendations.find((r) => r.tier === tier);
+    return Boolean(recommendation && recommendation.sketchStatus === 'ready' && recommendation.sketchImageUrl);
+  }
+  const comparableCount = slots.filter(isComparableSlot).length;
+  // No entry for a single look (nothing to compare) or for a trip-day swap
+  // (the swap flow's own "Use for [Day]" is the choice there; Compare's
+  // Save / Add-to-week actions don't apply to it).
+  const canCompare = totalLooks > 1 && !swapDayTitle;
+
+  function toggleCompareSelect(requestId: string) {
+    setCompareSelectedIds((prev) => {
+      if (prev.includes(requestId)) return prev.filter((id) => id !== requestId);
+      if (prev.length >= 2) return prev;
+      return [...prev, requestId];
+    });
+  }
+
+  function cancelCompare() {
+    setCompareMode(false);
+    setCompareSelectedIds([]);
+  }
+
+  function handleCompare() {
+    if (compareSelectedIds.length !== 2) return;
+    const [a, b] = compareSelectedIds;
+    cancelCompare();
+    router.push({ pathname: '/compare', params: { a: a!, b: b!, tier } });
+  }
+
+  // The per-slot selection row rendered above a card while compare mode is
+  // on. Ready slots toggle; still-generating slots say so and can't be
+  // picked yet; failed slots render nothing (their Try again owns the row).
+  function renderCompareSelectRow(slot: SlotState) {
+    if (!isComparableSlot(slot)) {
+      if (slot.isLoading) {
+        return (
+          <AppText variant="metadata" tone="muted">Still generating — can't compare yet.</AppText>
+        );
+      }
+      return null;
+    }
+    const position = compareSelectedIds.indexOf(slot.requestId);
+    const selected = position >= 0;
+    return (
+      <PressableScale
+        scaleOnPress={false}
+        accessibilityRole="button"
+        accessibilityLabel={selected ? `Look selected for comparison, position ${position + 1}` : 'Select this look to compare'}
+        onPress={() => toggleCompareSelect(slot.requestId)}
+        style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.xs }}>
+        <AppIcon
+          color={selected ? themeCtx.colors.text : themeCtx.colors.mutedText}
+          name={selected ? 'check-circle' : 'circle'}
+          size={20}
+        />
+        <AppText variant="label">
+          {selected ? `Selected · Look ${position + 1}` : 'Select to compare'}
+        </AppText>
+      </PressableScale>
+    );
+  }
 
   // ── Closet items (shared across all variations) ────────────────────────────
   const [closetItems, setClosetItems] = useState<ClosetItem[]>([]);
@@ -501,7 +573,26 @@ export function MultiLookResults({
   }
 
   return (
-    <AppScreen scrollable avoidsKeyboard={false}>
+    <AppScreen
+      scrollable
+      avoidsKeyboard={false}
+      footer={
+        compareMode ? (
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.md }}>
+            <AppText variant="label" style={{ flex: 1 }}>
+              {`${compareSelectedIds.length} of 2 selected`}
+            </AppText>
+            <PrimaryButton variant="secondary" size="compact" label="Cancel" onPress={cancelCompare} />
+            <PrimaryButton
+              variant="primary"
+              size="compact"
+              label="Compare"
+              disabled={compareSelectedIds.length !== 2}
+              onPress={handleCompare}
+            />
+          </View>
+        ) : undefined
+      }>
       <View style={{ gap: spacing.xl, paddingBottom: spacing.xl }}>
         {/* Minimal back-only header — lead with the result, not a summary
             of the request the user just submitted (DESIGN.md's "Lead with
@@ -510,10 +601,31 @@ export function MultiLookResults({
             below — but nothing repeats the generation inputs here. */}
         <ScreenHeader showBack />
 
+        {/* Compare entry (CP06) — only when there is more than one look
+            and this isn't a trip-day swap. Disabled until at least 2 looks
+            are ready; the caption says why. */}
+        {canCompare && !compareMode ? (
+          <View style={{ gap: spacing.sm }}>
+            <PrimaryButton
+              variant="secondary"
+              size="compact"
+              label="Compare looks"
+              disabled={comparableCount < 2}
+              onPress={() => setCompareMode(true)}
+            />
+            <AppText variant="metadata" tone="muted">
+              {comparableCount < 2
+                ? 'Waiting for looks to finish…'
+                : 'Pick any 2 ready looks to compare side by side.'}
+            </AppText>
+          </View>
+        ) : null}
+
         {slots.map((slot, index) => {
           if (slot.isLoading) {
             return (
               <View key={slot.requestId} style={{ gap: spacing.sm }}>
+                {compareMode ? renderCompareSelectRow(slot) : null}
                 {totalLooks > 1 ? (
                   <AppText variant="eyebrow" style={{ color: themeCtx.colors.mutedText }}>
                     Look {index + 1} of {totalLooks}
@@ -552,6 +664,7 @@ export function MultiLookResults({
           const savedId = buildSavedOutfitId(slot.requestId, tier, slot.tierGeneration);
           return (
             <View key={slot.requestId} style={{ gap: spacing.sm }}>
+              {compareMode ? renderCompareSelectRow(slot) : null}
               {totalLooks > 1 ? (
                 <AppText variant="eyebrow" style={{ color: themeCtx.colors.mutedText }}>
                   Look {index + 1} of {totalLooks}

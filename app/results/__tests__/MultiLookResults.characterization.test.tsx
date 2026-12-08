@@ -55,6 +55,10 @@ vi.mock('@/components/closet/save-to-closet-modal', () => ({ SaveToClosetModal: 
 
 vi.mock('@/components/ui/app-screen', () => ({ AppScreen: (props: { children?: unknown }) => props.children ?? null }));
 vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => props.children ?? null }));
+// CP06: MultiLookResults now imports AppIcon for Compare mode's selection
+// rows; the real module pulls in react-native-svg source this runner cannot
+// parse, so it is mocked at the boundary like every other leaf UI import.
+vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
 vi.mock('@/components/ui/error-state', () => ({ ErrorState: () => null }));
 vi.mock('@/components/ui/loading-state', () => ({ LoadingState: () => null, extendedFashionLoadingMessages: [] }));
 vi.mock('@/components/ui/primary-button', () => ({ PrimaryButton: () => null }));
