@@ -3,6 +3,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { cleanup, render, fireEvent } from '@testing-library/react';
 
 import type { OutfitChatContext } from '@/lib/outfit-chat-flow';
+import { outfitChatFlow } from '@/lib/outfit-chat-flow';
 
 // ── Why this file exists ─────────────────────────────────────────────────────
 //
@@ -12,12 +13,12 @@ import type { OutfitChatContext } from '@/lib/outfit-chat-flow';
 // sketch renders through `RemoteImagePanel` and its tap opens
 // `useImmersiveViewer()`. This file pins that wiring —
 //   1. tapping the image calls `viewer.open` with the sketch URL, the
-//      outfit title, and the why-it-works note;
-//   2. the look carries NO details signal (no `openedFromLookIds`, no
-//      `detailHref`): a chat-context outfit has no canonical Outfit Details
-//      route — the context carries no request or trip identity — so the
-//      viewer's "Outfit details" action dismisses back to the chat, the
-//      documented safe degradation, never a dead button;
+//      outfit title, and the why-it-works note, plus a `detailHref` to the
+//      chat-scoped details destination (/outfit-chat-details — CP01b);
+//   2. tapping the image also stashes the same context for that route to
+//      read (lib/outfit-chat-flow's one-way handoff), so the viewer's
+//      "Outfit details" action opens a real destination instead of
+//      dismissing back to chat;
 //   3. no image panel renders when the outfit has no sketch.
 // `react-native` is a recording stand-in in the established style of
 // week-day-card-structure.test.tsx; `Modal` is deliberately NOT provided by
@@ -137,6 +138,8 @@ afterEach(() => {
   cleanup();
   openMock.mockClear();
   chatState.context = null;
+  // Drain any stashed details context so tests cannot leak into each other.
+  outfitChatFlow.consumePendingDetailsContext();
 });
 
 describe('OutfitChatScreen — CP01 canonical viewer', () => {
@@ -144,6 +147,8 @@ describe('OutfitChatScreen — CP01 canonical viewer', () => {
     chatState.context = {
       outfitTitle: 'Stone bomber, styled.',
       whyItWorks: 'The bomber carries the look.',
+      stylingDirection: 'Keep it tonal.',
+      fitNotes: ['Tailored, not tight.'],
       sketchImageUrl: 'https://example.com/sketch.png',
     } as OutfitChatContext;
 
@@ -163,10 +168,17 @@ describe('OutfitChatScreen — CP01 canonical viewer', () => {
           detail: {
             title: 'Stone bomber, styled.',
             whyItWorks: 'The bomber carries the look.',
+            stylingDirection: 'Keep it tonal.',
+            fitNotes: ['Tailored, not tight.'],
           },
+          // CP01b: the viewer's "Outfit details" action navigates to the
+          // chat-scoped details destination — no more silent dismiss.
+          detailHref: '/outfit-chat-details',
         },
       ],
     });
+    // And the same context is stashed for that route to read.
+    expect(outfitChatFlow.consumePendingDetailsContext()).toEqual(chatState.context);
   });
 
   it('renders no image panel when the outfit has no sketch', () => {

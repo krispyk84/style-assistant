@@ -11,6 +11,7 @@ import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
+import { outfitChatFlow } from '@/lib/outfit-chat-flow';
 import { useOutfitChat } from './useOutfitChat';
 
 // The composer field's text — body role, applied to the bare TextInput.
@@ -66,6 +67,14 @@ export function OutfitChatScreen() {
               onPressImage={() => {
                 const imageUrl = context.sketchImageUrl;
                 if (!imageUrl) return;
+                // The viewer navigates to the chat-scoped details
+                // destination (/outfit-chat-details) via detailHref — the
+                // same context is stashed for that route to read
+                // (lib/outfit-chat-flow's one-way handoff, mirroring how
+                // this screen itself received it). CP01b: no more silent
+                // dismiss for a chat outfit — "Outfit details" opens a
+                // real destination. Never a second lightbox for this image.
+                outfitChatFlow.setPendingDetailsContext(context);
                 viewer.open({
                   looks: [
                     {
@@ -75,15 +84,12 @@ export function OutfitChatScreen() {
                       detail: {
                         title: context.outfitTitle ?? 'Outfit',
                         whyItWorks: context.whyItWorks,
+                        stylingDirection: context.stylingDirection,
+                        fitNotes: context.fitNotes,
                       },
+                      detailHref: '/outfit-chat-details',
                     },
                   ],
-                  // No openedFromLookIds / detailHref: a chat-context outfit
-                  // has no canonical Outfit Details route — the context
-                  // carries no request or trip identity — so the viewer's
-                  // "Outfit details" action dismisses back to the chat, the
-                  // documented safe degradation (DESIGN.md, "Bidirectional
-                  // navigation"). Never a second lightbox for this image.
                 });
               }}
             />
