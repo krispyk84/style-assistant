@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PropertyRow } from '@/components/ui/property-row';
 import { SelectionSheet, type SelectionSheetOption } from '@/components/ui/selection-sheet';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { resolveOutfitColorHex } from '@/lib/outfit-color-swatch';
 import {
@@ -83,7 +84,7 @@ type Props = {
 
 function SectionLabel({ label, first }: { label: string; first?: boolean }) {
   return (
-    <AppText tone="muted" style={{ fontSize: 13, marginTop: first ? 0 : spacing.lg, marginBottom: spacing.xs }}>
+    <AppText variant="label" tone="muted" style={{ marginTop: first ? 0 : spacing.lg, marginBottom: spacing.xs }}>
       {label}
     </AppText>
   );
@@ -181,17 +182,18 @@ export function WardrobePropertyList({ fields, setters }: Props) {
         <>
           <SectionLabel label="Styling details" />
           <View style={{ gap: spacing.xs }}>
-            <AppText tone="muted" style={{ fontSize: 14 }}>Color family</AppText>
+            <AppText variant="secondaryBody" tone="muted">Color family</AppText>
             {editable ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingVertical: spacing.xs }}>
                 {CLOSET_COLOR_FAMILY_OPTIONS.map((option) => {
                   const hex = resolveOutfitColorHex(option.value) ?? theme.colors.subtleSurface;
                   const selected = fields.colorFamily === option.value;
                   return (
-                    <Pressable
+                    <PressableScale
                       key={option.value}
                       accessibilityRole="button"
                       accessibilityLabel={option.label}
+                      accessibilityState={{ selected }}
                       onPress={() => setters?.setColorFamily(selected ? undefined : option.value)}
                       style={{ alignItems: 'center', gap: 4, width: 44 }}>
                       <View
@@ -199,17 +201,17 @@ export function WardrobePropertyList({ fields, setters }: Props) {
                           alignItems: 'center',
                           backgroundColor: hex,
                           borderColor: selected ? theme.colors.accent : theme.colors.border,
-                          borderRadius: 999,
+                          borderRadius: radius.pill,
                           borderWidth: selected ? 2 : 1,
                           height: 30,
                           justifyContent: 'center',
                           width: 30,
                         }}
                       />
-                      <AppText numberOfLines={1} style={{ fontSize: 10, color: selected ? theme.colors.text : theme.colors.subtleText }}>
+                      <AppText numberOfLines={1} variant="caption" tone={selected ? undefined : 'subtle'}>
                         {option.label}
                       </AppText>
-                    </Pressable>
+                    </PressableScale>
                   );
                 })}
               </View>
@@ -219,13 +221,13 @@ export function WardrobePropertyList({ fields, setters }: Props) {
                   style={{
                     backgroundColor: resolveOutfitColorHex(fields.colorFamily) ?? theme.colors.subtleSurface,
                     borderColor: theme.colors.border,
-                    borderRadius: 999,
+                    borderRadius: radius.pill,
                     borderWidth: 1,
                     height: 18,
                     width: 18,
                   }}
                 />
-                <AppText style={{ fontSize: 15 }}>
+                <AppText variant="body">
                   {CLOSET_COLOR_FAMILY_OPTIONS.find((o) => o.value === fields.colorFamily)?.label}
                 </AppText>
               </View>
