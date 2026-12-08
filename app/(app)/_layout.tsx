@@ -10,8 +10,9 @@ import { ProfileMenuSheet } from '@/components/profile/profile-menu-sheet';
 import { AppIcon } from '@/components/ui/app-icon';
 import { BrandSplash } from '@/components/ui/brand-splash';
 import { AppText } from '@/components/ui/app-text';
+import { PrimaryButton } from '@/components/ui/primary-button';
 import { HOME_HEADER_WORDMARK_CONSTANTS, SPLASH_WORDMARK_SIZE } from '@/app/(app)/home-header-logo-constants';
-import { fontFamilies, radius, spacing, theme as staticTheme, typography } from '@/constants/theme';
+import { fontFamilies, radius, spacing, typography } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/contexts/theme-context';
 import { useAppSession } from '@/hooks/use-app-session';
@@ -48,18 +49,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => voi
         <AppText tone="muted" style={{ textAlign: 'center' }} numberOfLines={4}>
           {error.message || 'An unexpected error occurred. Please try again.'}
         </AppText>
-        <View
-          onTouchEnd={retry}
-          style={{
-            backgroundColor: theme.colors.text,
-            borderRadius: radius.sm,
-            paddingHorizontal: spacing.lg,
-            paddingVertical: spacing.sm,
-          }}>
-          <AppText style={{ color: theme.colors.inverseText, fontSize: 16, fontFamily: staticTheme.fonts.sansMedium }}>
-            Retry
-          </AppText>
-        </View>
+        <PrimaryButton label="Retry" onPress={retry} />
       </View>
     </SafeAreaView>
   );
