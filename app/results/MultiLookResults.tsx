@@ -155,11 +155,20 @@ export function MultiLookResults({
   }
 
   // The per-slot selection row rendered above a card while compare mode is
-  // on. Ready slots toggle; still-generating slots say so and can't be
-  // picked yet; failed slots render nothing (their Try again owns the row).
+  // on. Ready slots toggle; slots still generating (no response yet, or a
+  // response whose illustration is still rendering) say so and can't be
+  // picked yet; failed slots render nothing — a failed generation's Try
+  // again owns its row, and a failed sketch's Retry sketch owns it
+  // (CP06b: a pending sketch used to vanish silently here).
   function renderCompareSelectRow(slot: SlotState) {
     if (!isComparableSlot(slot)) {
       if (slot.isLoading) {
+        return (
+          <AppText variant="metadata" tone="muted">Still generating — can't compare yet.</AppText>
+        );
+      }
+      const recommendation = slot.response?.recommendations.find((r) => r.tier === tier);
+      if (recommendation?.sketchStatus === 'pending') {
         return (
           <AppText variant="metadata" tone="muted">Still generating — can't compare yet.</AppText>
         );

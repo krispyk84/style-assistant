@@ -4,7 +4,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 import type { CreateLookInput } from '@/types/look-request';
 import type { GenerateOutfitsResponse } from '@/types/api';
 
-// ── Why this file exists (CP06, Phase 06) ────────────────────────────────────
+// ── Why this file exists (CP06, Phase 06; CP06b diff view) ──────────────────
 //
 // app/results/CompareScreen.tsx cannot be rendered under this runner as-is:
 // it (and every UI component it imports) transitively pulls in the real
@@ -15,10 +15,12 @@ import type { GenerateOutfitsResponse } from '@/types/api';
 // analytics) is mocked at the module boundary, wrapping components render
 // their children through, and leaf UI components are vi.fn captures so
 // their exact PROPS are inspectable via .mock.calls. The screen's real
-// handler closures (handleSave, handleAssignToWeek, openViewer) are tested
-// exactly as they exist — by invoking the captured props — not
-// reimplemented. lib/closet-match, lib/outfit-utils, lib/look-route and
-// lib/immersive-viewer-helpers are deliberately left real (pure).
+// handler closures (handleSave, handleAssignToWeek, openViewer, disclosure
+// toggles) are tested exactly as they exist — by invoking the captured
+// props — not reimplemented. lib/closet-match, lib/outfit-utils,
+// lib/look-route and lib/immersive-viewer-helpers are deliberately left
+// real (pure). lib/compare-diff is real too (pure) — the diff itself is
+// pinned by its own unit tests; this file pins that the screen renders it.
 
 const paramsState = vi.hoisted(() => ({ params: { a: 'req-a', b: 'req-b', tier: 'casual' } as Record<string, string | undefined> }));
 const routerPush = vi.fn();
@@ -44,6 +46,7 @@ const StylistsNoteMock = vi.fn((_props: Record<string, unknown>) => null);
 vi.mock('@/components/outfit-anatomy/StylistsNote', () => ({
   StylistsNote: (props: unknown) => StylistsNoteMock(props as Record<string, unknown>),
 }));
+vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
 const ButtonMock = vi.fn((_props: Record<string, unknown>) => null);
 vi.mock('@/components/ui/primary-button', () => ({ PrimaryButton: (props: unknown) => ButtonMock(props as Record<string, unknown>) }));
 vi.mock('@/components/ui/app-screen', () => ({ AppScreen: (props: { children?: unknown }) => props.children ?? null }));
@@ -51,6 +54,8 @@ vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unkno
 const ErrorStateMock = vi.fn((_props: Record<string, unknown>) => null);
 vi.mock('@/components/ui/error-state', () => ({ ErrorState: (props: unknown) => ErrorStateMock(props as Record<string, unknown>) }));
 vi.mock('@/components/ui/loading-state', () => ({ LoadingState: () => null }));
+const PressableScaleMock = vi.fn((_props: Record<string, unknown>) => null);
+vi.mock('@/components/ui/pressable-scale', () => ({ PressableScale: (props: unknown) => PressableScaleMock(props as Record<string, unknown>) }));
 vi.mock('@/components/ui/screen-header', () => ({ ScreenHeader: () => null }));
 const WeekPickerModalMock = vi.fn((_props: Record<string, unknown>) => null);
 vi.mock('@/components/week/week-picker-modal', () => ({ WeekPickerModal: (props: unknown) => WeekPickerModalMock(props as Record<string, unknown>) }));
@@ -122,6 +127,16 @@ function makeResponse(requestId: string): GenerateOutfitsResponse {
   };
 }
 
+// A second look sharing the anchor but differing on top and shoes — the
+// diff's "What changes" case.
+function makeResponseB(requestId: string): GenerateOutfitsResponse {
+  const response = makeResponse(requestId);
+  const recommendation = response.recommendations[0]!;
+  recommendation.keyPieces = [piece('Navy knit polo', 'Shirt', 'navy')];
+  recommendation.shoes = [piece('Tan leather loafers', 'Sneakers', 'tan')];
+  return response;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   paramsState.params = { a: 'req-a', b: 'req-b', tier: 'casual' };
@@ -146,8 +161,16 @@ function lastCall(mock: ReturnType<typeof vi.fn>) {
   return calls[calls.length - 1]![0];
 }
 
-describe('CompareScreen — CP06', () => {
-  it('loads both results and renders the illustration pair plus one Anatomy section per look', async () => {
+function toggleWithLabel(label: string) {
+  const call = PressableScaleMock.mock.calls.find(
+    (c) => (c[0] as { accessibilityLabel: string }).accessibilityLabel === label,
+  );
+  if (!call) throw new Error(`no disclosure toggle with label "${label}"`);
+  return call[0] as { onPress: () => void; accessibilityLabel: string };
+}
+
+describe('CompareScreen — CP06b diff view', () => {
+  it('default view is the diff: pair + What changes / What stays + both notes, no Anatomy until expanded', async () => {
     await renderLoaded();
 
     // The pair: one panel per look, each with its own sketch.
@@ -155,19 +178,63 @@ describe('CompareScreen — CP06', () => {
       'https://example.com/req-a.png',
       'https://example.com/req-b.png',
     ]);
-    // One Anatomy section per look: anchor + key piece + shoes = 3 pieces,
-    // and each look's own rationale in its note.
-    expect(PiecesGridMock).toHaveBeenCalledTimes(2);
-    for (const call of PiecesGridMock.mock.calls) {
-      expect((call[0] as { pieces: unknown[] }).pieces).toHaveLength(3);
-    }
+    // Identical pieces in the fixture: nothing changes, everything stays.
+    expect(document.body.textContent).toContain('What changes.');
+    expect(document.body.textContent).toContain('The two looks use the same pieces.');
+    expect(document.body.textContent).toContain('What stays.');
+    expect(document.body.textContent).toContain('chore jacket');
+    expect(document.body.textContent).toContain('Crisp white shirt');
+    // Both stylists' notes render in the notes section by default.
     expect(StylistsNoteMock.mock.calls.map((c) => (c[0] as { whyItWorks: string }).whyItWorks)).toEqual([
       'It works for req-a.',
       'It works for req-b.',
     ]);
-    // Save + Add to week per look.
-    expect(ButtonMock.mock.calls.filter((c) => (c[0] as { label: string }).label === 'Save')).toHaveLength(2);
-    expect(ButtonMock.mock.calls.filter((c) => (c[0] as { label: string }).label === 'Add to week')).toHaveLength(2);
+    // Full Anatomy is behind disclosure: no grid, no Save / Add to week.
+    expect(PiecesGridMock).not.toHaveBeenCalled();
+    expect(ButtonMock.mock.calls.some((c) => (c[0] as { label: string }).label === 'Save')).toBe(false);
+    expect(ButtonMock.mock.calls.some((c) => (c[0] as { label: string }).label === 'Add to week')).toBe(false);
+
+    // Expanding Look 1 reveals its full Anatomy — grid + actions + note.
+    act(() => toggleWithLabel('Show Look 1 details').onPress());
+    await waitFor(() => expect(PiecesGridMock).toHaveBeenCalledTimes(1));
+    expect((PiecesGridMock.mock.calls[0]![0] as { pieces: unknown[] }).pieces).toHaveLength(3);
+    expect(ButtonMock.mock.calls.filter((c) => (c[0] as { label: string }).label === 'Save')).toHaveLength(1);
+    expect(ButtonMock.mock.calls.filter((c) => (c[0] as { label: string }).label === 'Add to week')).toHaveLength(1);
+    // The expanded section re-states Look 1's note (its complete detail);
+    // the notes section above already showed it. The last render holds
+    // three notes: both looks' notes, then Look 1's again in its detail.
+    expect(
+      StylistsNoteMock.mock.calls
+        .slice(-3)
+        .map((c) => (c[0] as { whyItWorks: string }).whyItWorks),
+    ).toEqual(['It works for req-a.', 'It works for req-b.', 'It works for req-a.']);
+    // Collapsing flips the toggle back to Show — the latest render's
+    // toggles are the last two PressableScale calls, Look 1 first.
+    act(() => toggleWithLabel('Hide Look 1 details').onPress());
+    await waitFor(() => {
+      const latest = PressableScaleMock.mock.calls
+        .slice(-2)
+        .map((c) => c[0] as { accessibilityLabel: string; accessibilityState: { expanded: boolean } });
+      expect(latest[0]!.accessibilityLabel).toBe('Show Look 1 details');
+      expect(latest[0]!.accessibilityState.expanded).toBe(false);
+    });
+  });
+
+  it('differing pieces land in What changes with both sides; the shared anchor stays', async () => {
+    getOutfitResult.mockImplementation(async (requestId: string) => ({
+      success: true,
+      data: requestId === 'req-b' ? makeResponseB(requestId) : makeResponse(requestId),
+    }));
+    await renderLoaded();
+
+    expect(document.body.textContent).toContain('What changes.');
+    expect(document.body.textContent).toContain('Crisp white shirt');
+    expect(document.body.textContent).toContain('Navy knit polo');
+    expect(document.body.textContent).toContain('Clean white sneakers');
+    expect(document.body.textContent).toContain('Tan leather loafers');
+    expect(document.body.textContent).toContain('What stays.');
+    expect(document.body.textContent).toContain('chore jacket');
+    expect(document.body.textContent).not.toContain('The two looks use the same pieces.');
   });
 
   it('tapping an illustration opens the viewer with both looks and openedFromLookIds for both', async () => {
@@ -189,6 +256,8 @@ describe('CompareScreen — CP06', () => {
 
   it('Save on the first look saves exactly that look and then shows Saved', async () => {
     await renderLoaded();
+    act(() => toggleWithLabel('Show Look 1 details').onPress());
+    await waitFor(() => expect(PiecesGridMock).toHaveBeenCalledTimes(1));
 
     const saveButton = ButtonMock.mock.calls.find(
       (c) => (c[0] as { label: string }).label === 'Save',
@@ -212,11 +281,14 @@ describe('CompareScreen — CP06', () => {
 
   it('Add to week on the second look opens the week picker and assigns that look', async () => {
     await renderLoaded();
+    act(() => toggleWithLabel('Show Look 2 details').onPress());
+    await waitFor(() => expect(PiecesGridMock).toHaveBeenCalledTimes(1));
 
     const addButtons = ButtonMock.mock.calls.filter(
       (c) => (c[0] as { label: string }).label === 'Add to week',
     );
-    const secondAdd = addButtons[1]![0] as { onPress: () => void };
+    expect(addButtons).toHaveLength(1);
+    const secondAdd = addButtons[0]![0] as { onPress: () => void };
     act(() => secondAdd.onPress());
 
     expect(lastCall(WeekPickerModalMock).visible).toBe(true);

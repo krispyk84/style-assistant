@@ -87,7 +87,7 @@ function piece(display_name: string, category: 'Shirt' | 'Trousers' | 'Sneakers'
   return { display_name, metadata: { category, color, formality: 'Smart Casual' } };
 }
 
-function makeResponse(requestId: string): GenerateOutfitsResponse {
+function makeResponse(requestId: string, sketchStatus: 'ready' | 'pending' | 'failed' = 'ready'): GenerateOutfitsResponse {
   return {
     requestId,
     status: 'completed',
@@ -105,8 +105,9 @@ function makeResponse(requestId: string): GenerateOutfitsResponse {
         whyItWorks: 'It works.',
         stylingDirection: 'Keep it clean.',
         detailNotes: [],
-        sketchStatus: 'ready' as const,
-        sketchImageUrl: `https://example.com/${requestId}.png`,
+        sketchStatus,
+        sketchImageUrl: sketchStatus === 'ready' ? `https://example.com/${requestId}.png` : undefined,
+        sketchErrorMessage: sketchStatus === 'failed' ? 'The sketch could not be generated.' : undefined,
       },
     ],
   };
@@ -222,5 +223,63 @@ describe('MultiLookResults — CP06 Compare mode', () => {
       ).toBeGreaterThan(entryCallsBefore),
     );
     expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  // ── CP06b unavailable-state refinements ──────────────────────────────────
+
+  it('comparison is available as soon as 2 looks are ready while a third is still rendering its sketch', async () => {
+    generateOutfits.mockImplementation(async (req: { requestId: string }) => ({
+      success: true,
+      data: makeResponse(req.requestId, req.requestId === 'req-c' ? 'pending' : 'ready'),
+    }));
+    renderScreen(['req-b', 'req-c']);
+
+    // Entry enables with 2 ready — it does not wait for req-c.
+    await waitFor(() => expect(lastButtonWithLabel('Compare looks').disabled).toBe(false));
+    act(() => lastButtonWithLabel('Compare looks').onPress());
+
+    // Two selection rows (the ready slots); the pending slot says so
+    // instead of silently having no row.
+    await waitFor(() => expect(currentSelectionRows()).toHaveLength(2));
+    expect(document.body.textContent).toContain("Still generating — can't compare yet.");
+  });
+
+  it('a failed slot has no selection row in Compare mode and its Try again stays', async () => {
+    generateOutfits.mockImplementation(async (req: { requestId: string }) => {
+      if (req.requestId === 'req-c') {
+        return {
+          success: false,
+          data: null,
+          error: { code: 'OPENAI_TIMEOUT', message: 'The AI provider timed out.' },
+        };
+      }
+      return { success: true, data: makeResponse(req.requestId) };
+    });
+    renderScreen(['req-b', 'req-c']);
+
+    await waitFor(() => expect(lastButtonWithLabel('Compare looks').disabled).toBe(false));
+    act(() => lastButtonWithLabel('Compare looks').onPress());
+
+    // Only the two ready slots get selection rows; the failed slot's
+    // Try again is still there — its own retry owns the row.
+    await waitFor(() => expect(currentSelectionRows()).toHaveLength(2));
+    expect(ButtonMock.mock.calls.some((c) => (c[0] as { label: string }).label === 'Try again')).toBe(true);
+  });
+
+  it('a slot whose sketch failed has no selection row and no "still generating" copy', async () => {
+    generateOutfits.mockImplementation(async (req: { requestId: string }) => ({
+      success: true,
+      data: makeResponse(req.requestId, req.requestId === 'req-c' ? 'failed' : 'ready'),
+    }));
+    renderScreen(['req-b', 'req-c']);
+
+    await waitFor(() => expect(lastButtonWithLabel('Compare looks').disabled).toBe(false));
+    act(() => lastButtonWithLabel('Compare looks').onPress());
+
+    await waitFor(() => expect(currentSelectionRows()).toHaveLength(2));
+    // A failed sketch is not still generating — the card's own
+    // "Retry sketch" owns that slot (GeneratedSketchPanel renders it
+    // whenever its status is failed, independent of Compare mode).
+    expect(document.body.textContent).not.toContain("Still generating — can't compare yet.");
   });
 });
