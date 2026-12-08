@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { AppText } from '@/components/ui/app-text';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { ScreenHeader } from '@/components/ui/screen-header';
-import { spacing } from '@/constants/theme';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useOutfitChat } from './useOutfitChat';
+
+// The composer field's text — body role, applied to the bare TextInput.
+const INPUT_TEXT = textRoleStyle('body');
 
 const SUGGESTED_QUESTIONS = [
   'What kind of tie works with this?',
@@ -49,17 +54,17 @@ export function OutfitChatScreen() {
           <ScreenHeader title="Ask About This Look" showBack />
 
           {context?.sketchImageUrl ? (
-            <Pressable onPress={() => setIsImageExpanded(true)} style={{
+            <PressableScale accessibilityLabel="View outfit image full screen" accessibilityRole="button" onPress={() => setIsImageExpanded(true)} style={{
               backgroundColor: theme.colors.card,
-              borderRadius: 20,
+              borderRadius: radius.lg,
               height: 200,
               overflow: 'hidden',
             }}>
               <Image contentFit="cover" source={{ uri: context.sketchImageUrl }} style={{ height: '100%', width: '100%' }} />
               <View style={{
                 alignItems: 'center',
-                backgroundColor: 'rgba(0,0,0,0.45)',
-                borderRadius: 999,
+                backgroundColor: theme.colors.imageScrim,
+                borderRadius: radius.pill,
                 bottom: spacing.sm,
                 height: 32,
                 justifyContent: 'center',
@@ -67,12 +72,12 @@ export function OutfitChatScreen() {
                 right: spacing.sm,
                 width: 32,
               }}>
-                <AppIcon color="#fff" name="add" size={16} />
+                <AppIcon color={theme.colors.onImageText} name="add" size={16} />
               </View>
-            </Pressable>
+            </PressableScale>
           ) : null}
 
-          {context?.outfitTitle ? <AppText variant="sectionTitle">{context.outfitTitle}</AppText> : null}
+          {context?.outfitTitle ? <AppText variant="sectionHeading">{context.outfitTitle}</AppText> : null}
 
           <View style={{ gap: spacing.md }}>
             {messages.length === 0 ? (
@@ -80,17 +85,17 @@ export function OutfitChatScreen() {
                 <AppText tone="muted">Ask anything about this outfit — swaps, alternatives, whether something works.</AppText>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
                   {SUGGESTED_QUESTIONS.map((q) => (
-                    <Pressable
+                    <PressableScale
                       key={q}
                       onPress={() => void sendQuestion(q)}
                       style={{
                         backgroundColor: theme.colors.subtleSurface,
-                        borderRadius: 999,
+                        borderRadius: radius.pill,
                         paddingHorizontal: spacing.md,
                         paddingVertical: spacing.sm,
                       }}>
-                      <AppText style={{ fontSize: 13 }}>{q}</AppText>
-                    </Pressable>
+                      <AppText variant="label">{q}</AppText>
+                    </PressableScale>
                   ))}
                 </View>
               </View>
@@ -102,7 +107,7 @@ export function OutfitChatScreen() {
                 style={{
                   alignSelf: message.role === 'user' ? 'flex-end' : 'flex-start',
                   backgroundColor: message.role === 'user' ? theme.colors.text : theme.colors.subtleSurface,
-                  borderRadius: 18,
+                  borderRadius: radius.lg,
                   maxWidth: '85%',
                   paddingHorizontal: spacing.md,
                   paddingVertical: spacing.sm + 2,
@@ -115,12 +120,12 @@ export function OutfitChatScreen() {
 
             {isSending ? (
               <View style={{ alignSelf: 'flex-start', paddingVertical: spacing.sm }}>
-                <ActivityIndicator color={theme.colors.subtleText} size="small" />
+                <VestureOrbit size="small" color={theme.colors.subtleText} accessibilityLabel="Waiting for a reply" />
               </View>
             ) : null}
 
             {errorMessage ? (
-              <AppText style={{ color: theme.colors.danger, fontSize: 13 }}>{errorMessage}</AppText>
+              <AppText variant="metadata" style={{ color: theme.colors.danger }}>{errorMessage}</AppText>
             ) : null}
           </View>
         </ScrollView>
@@ -140,7 +145,7 @@ export function OutfitChatScreen() {
             alignItems: 'center',
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
-            borderRadius: 999,
+            borderRadius: radius.pill,
             borderWidth: 1,
             flex: 1,
             flexDirection: 'row',
@@ -153,23 +158,26 @@ export function OutfitChatScreen() {
               onChangeText={setDraft}
               placeholder="Ask a question..."
               placeholderTextColor={theme.colors.subtleText}
-              style={{ color: theme.colors.text, flex: 1, fontFamily: theme.fonts.sans, fontSize: 15, maxHeight: 100, paddingVertical: spacing.sm }}
+              style={{ ...INPUT_TEXT, color: theme.colors.text, flex: 1, maxHeight: 100, paddingVertical: spacing.sm }}
               value={draft}
             />
-            <Pressable
+            <PressableScale
+              accessibilityLabel="Send question"
+              accessibilityRole="button"
               disabled={!draft.trim() || isSending}
+              hitSlop={4}
               onPress={handleSend}
+              containerStyle={(!draft.trim() || isSending) ? { opacity: 0.5 } : undefined}
               style={{
                 alignItems: 'center',
                 backgroundColor: theme.colors.text,
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 height: 36,
                 justifyContent: 'center',
-                opacity: !draft.trim() || isSending ? 0.5 : 1,
                 width: 36,
               }}>
               <AppIcon color={theme.colors.inverseText} name="arrow-right" size={16} />
-            </Pressable>
+            </PressableScale>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -177,14 +185,14 @@ export function OutfitChatScreen() {
       {context?.sketchImageUrl ? (
         <Modal animationType="fade" transparent visible={isImageExpanded} onRequestClose={() => setIsImageExpanded(false)}>
           <View style={{ backgroundColor: 'rgba(0,0,0,0.92)', flex: 1 }}>
-            <Pressable
+            <PressableScale
               accessibilityLabel="Close"
               hitSlop={12}
               onPress={() => setIsImageExpanded(false)}
               style={{
                 alignItems: 'center',
                 backgroundColor: 'rgba(255,255,255,0.15)',
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 height: 40,
                 justifyContent: 'center',
                 position: 'absolute',
@@ -193,8 +201,8 @@ export function OutfitChatScreen() {
                 width: 40,
                 zIndex: 1,
               }}>
-              <AppIcon color="#fff" name="close" size={20} />
-            </Pressable>
+              <AppIcon color={theme.colors.onImageText} name="close" size={20} />
+            </PressableScale>
             <Image contentFit="contain" source={{ uri: context.sketchImageUrl }} style={{ flex: 1 }} />
           </View>
         </Modal>
