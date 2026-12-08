@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
-import { useEffect, useRef } from 'react';
-import { Animated, Easing, Modal, PanResponder, Pressable, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRef, useState } from 'react';
+import { View } from 'react-native';
 
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { radius, spacing } from '@/constants/theme';
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { motion, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 type CreateSheetProps = {
@@ -28,50 +29,32 @@ type CreateRow = {
   onPress: () => void;
 };
 
+// The central Create entry point — three creation paths as one plain
+// hairline-divided list (no promo cards), following the ClosetOptionRow
+// shape: itemTitle row title, secondaryBody muted description.
+//
+// Presented through the shared BottomSheetModal (Phase 02A contract), which
+// owns the motion tokens, Reduce Motion, drag-to-dismiss, safe-area insets
+// (via its nested SafeAreaProvider — the old hand-rolled Modal read insets
+// from outside its own native window) and backdrop. The parent mounts this
+// component only while the sheet is open and unmounts it in `onClose`, so
+// the sheet keeps a local `visible` flag and reports `onClose` only from
+// `onDismissed` — after the exit animation — rather than being torn down
+// mid-slide (the WeekDayActionsSheet pattern). A tapped row stores its
+// navigation and dismisses; the navigation itself runs from `onDismissed`,
+// after the sheet is fully gone, so a new screen (or the Generate Outfits
+// modal) never presents over a leaving sheet.
 export function CreateSheet({ onClose, onBuildFromCloset, isClosetReady, closetReadinessHint }: CreateSheetProps) {
   const { theme } = useTheme();
-  const insets = useSafeAreaInsets();
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const sheetTranslateY = useRef(new Animated.Value(300)).current;
+  const [visible, setVisible] = useState(true);
+  const pendingActionRef = useRef<(() => void) | null>(null);
 
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, {
-        toValue: 0,
-        duration: 280,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function dismiss(callback?: () => void) {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 160, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 300, duration: 220, useNativeDriver: true }),
-    ]).start(() => {
-      onClose();
-      callback?.();
-    });
+  function handleDismissed() {
+    const action = pendingActionRef.current;
+    pendingActionRef.current = null;
+    onClose();
+    action?.();
   }
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gs) => gs.dy > 8 && gs.dy > Math.abs(gs.dx),
-      onPanResponderMove: (_, gs) => {
-        if (gs.dy > 0) sheetTranslateY.setValue(gs.dy);
-      },
-      onPanResponderRelease: (_, gs) => {
-        if (gs.dy > 60 || gs.vy > 0.5) {
-          dismiss();
-        } else {
-          Animated.spring(sheetTranslateY, { toValue: 0, useNativeDriver: true }).start();
-        }
-      },
-    })
-  ).current;
 
   const rows: CreateRow[] = [
     {
@@ -79,7 +62,7 @@ export function CreateSheet({ onClose, onBuildFromCloset, isClosetReady, closetR
       icon: 'shirt',
       title: 'Style a piece',
       description: 'Start with one garment. Explore what goes with it.',
-      onPress: () => dismiss(() => router.push({ pathname: '/create-look', params: { fresh: String(Date.now()) } })),
+      onPress: () => router.push({ pathname: '/create-look', params: { fresh: String(Date.now()) } }),
     },
     {
       key: 'build-from-closet',
@@ -88,96 +71,64 @@ export function CreateSheet({ onClose, onBuildFromCloset, isClosetReady, closetR
       description: 'Create looks using only what you own.',
       disabled: !isClosetReady,
       disabledHint: closetReadinessHint,
-      onPress: () => dismiss(onBuildFromCloset),
+      onPress: onBuildFromCloset,
     },
     {
       key: 'ask-a-stylist',
       icon: 'chat',
       title: 'Ask a stylist',
       description: 'Tell us what you need. Get a personalized look.',
-      onPress: () => dismiss(() => router.push('/stylist-outfit')),
+      onPress: () => router.push('/stylist-outfit'),
     },
   ];
 
   return (
-    <Modal animationType="none" transparent visible onRequestClose={() => dismiss()}>
-      {/* Backdrop */}
-      <Pressable style={{ flex: 1 }} onPress={() => dismiss()}>
-        <Animated.View
-          style={{
-            backgroundColor: theme.colors.overlay,
-            bottom: 0,
-            left: 0,
-            opacity: backdropOpacity,
-            position: 'absolute',
-            right: 0,
-            top: 0,
-          }}
-        />
-      </Pressable>
-
-      {/* Sheet */}
-      <Animated.View
-        style={{
-          backgroundColor: theme.colors.surface,
-          borderTopLeftRadius: radius.lg,
-          borderTopRightRadius: radius.lg,
-          bottom: 0,
-          left: 0,
-          position: 'absolute',
-          right: 0,
-          transform: [{ translateY: sheetTranslateY }],
-        }}>
-
-        {/* Drag handle */}
-        <View
-          {...panResponder.panHandlers}
-          style={{ alignItems: 'center', paddingTop: spacing.md, paddingBottom: spacing.sm }}>
-          <View
-            style={{
-              backgroundColor: theme.colors.border,
-              borderRadius: radius.pill,
-              height: 4,
-              width: 40,
-            }}
-          />
-        </View>
-
-        <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.md }}>
-          <AppText variant="sectionTitle">Create a look</AppText>
+    <BottomSheetModal
+      visible={visible}
+      onClose={() => setVisible(false)}
+      onDismissed={handleDismissed}
+      accessibilityLabel="Create a look">
+      <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xl, paddingTop: spacing.sm }}>
+        <View style={{ paddingBottom: spacing.md }}>
+          <AppText variant="itemTitle">Create a look</AppText>
         </View>
 
         {/* Rows — plain hairline-divided list, no promo cards */}
-        <View style={{ paddingHorizontal: spacing.lg, paddingBottom: insets.bottom + spacing.xl }}>
+        <View>
           {rows.map((row, index) => (
-            <Pressable
+            <PressableScale
               key={row.key}
+              scaleOnPress={false}
               disabled={row.disabled}
-              onPress={row.onPress}
-              style={({ pressed }) => [
-                {
-                  alignItems: 'center' as const,
-                  borderTopColor: theme.colors.border,
-                  borderTopWidth: index === 0 ? 0 : 1,
-                  flexDirection: 'row' as const,
-                  gap: spacing.md,
-                  opacity: row.disabled ? 0.5 : 1,
-                  paddingVertical: spacing.md,
-                },
-                { backgroundColor: pressed && !row.disabled ? theme.colors.subtleSurface : 'transparent' },
-              ]}>
+              accessibilityRole="button"
+              accessibilityLabel={row.title}
+              accessibilityState={{ disabled: row.disabled }}
+              onPress={() => {
+                if (!visible || pendingActionRef.current) return;
+                pendingActionRef.current = row.onPress;
+                setVisible(false);
+              }}
+              containerStyle={{ opacity: row.disabled ? motion.press.opacityDisabled : 1 }}
+              style={{
+                alignItems: 'center',
+                borderTopColor: theme.colors.border,
+                borderTopWidth: index === 0 ? 0 : 1,
+                flexDirection: 'row',
+                gap: spacing.md,
+                paddingVertical: spacing.md,
+              }}>
               <AppIcon color={theme.colors.text} name={row.icon} size={20} />
               <View style={{ flex: 1, gap: 2 }}>
-                <AppText style={{ fontFamily: theme.fonts.sansMedium }}>{row.title}</AppText>
-                <AppText tone="muted" style={{ fontSize: 13, lineHeight: 18 }}>
+                <AppText variant="itemTitle">{row.title}</AppText>
+                <AppText variant="secondaryBody" tone="muted">
                   {row.disabled && row.disabledHint ? row.disabledHint : row.description}
                 </AppText>
               </View>
               {row.disabled ? null : <AppIcon color={theme.colors.subtleText} name="chevron-right" size={14} />}
-            </Pressable>
+            </PressableScale>
           ))}
         </View>
-      </Animated.View>
-    </Modal>
+      </View>
+    </BottomSheetModal>
   );
 }
