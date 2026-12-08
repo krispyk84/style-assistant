@@ -5,7 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { StylistsNote } from '@/components/outfit-anatomy/StylistsNote';
-import { radius, spacing, typography } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { PrimaryButton } from '@/components/ui/primary-button';
+import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 // ── A light preview + navigation launcher, not a second Outfit Details ──────
@@ -23,6 +25,16 @@ import { useTheme } from '@/contexts/theme-context';
 // CreateSheet/ProfileMenuSheet (not Reanimated) -- it's a content sheet,
 // not the continuous pinch/pan gesture surface; consistency with every
 // other sheet in the app matters more here than using the newer primitives.
+//
+// NOTE (Phase 05B): this sheet deliberately does NOT use BottomSheetModal —
+// it renders inside the Immersive Outfit Viewer's own core-RN Modal, and a
+// second Modal nested inside it would open a second native window with its
+// own backdrop, breaking the viewer's gesture arbitration. It keeps the
+// hand-rolled Animated/PanResponder shell, but the timings now come from
+// the motion tokens (mirroring BottomSheetModal's own values) and the
+// controls are canonical (PrimaryButton / PressableScale). The backdrop
+// stays a plain Pressable — the same as BottomSheetModal's own backdrop,
+// which also carries no press feedback.
 
 export type ImmersiveViewerDetail = {
   title?: string;
@@ -58,11 +70,11 @@ export function ImmersiveViewerDetailSheet({ detail, actions, onOutfitDetails, o
 
   useEffect(() => {
     Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 1, duration: 180, useNativeDriver: true }),
+      Animated.timing(backdropOpacity, { toValue: 1, duration: motion.duration.crossfade, useNativeDriver: true }),
       Animated.timing(sheetTranslateY, {
         toValue: 0,
-        duration: 280,
-        easing: Easing.out(Easing.quad),
+        duration: motion.duration.modal,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
     ]).start();
@@ -71,8 +83,13 @@ export function ImmersiveViewerDetailSheet({ detail, actions, onOutfitDetails, o
 
   function dismiss() {
     Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 150, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 400, duration: 200, useNativeDriver: true }),
+      Animated.timing(backdropOpacity, { toValue: 0, duration: motion.duration.crossfade, useNativeDriver: true }),
+      Animated.timing(sheetTranslateY, {
+        toValue: 400,
+        duration: motion.duration.crossfade,
+        easing: Easing.inOut(Easing.ease),
+        useNativeDriver: true,
+      }),
     ]).start(onClose);
   }
 
@@ -86,7 +103,7 @@ export function ImmersiveViewerDetailSheet({ detail, actions, onOutfitDetails, o
         if (gs.dy > 60 || gs.vy > 0.5) {
           dismiss();
         } else {
-          Animated.spring(sheetTranslateY, { toValue: 0, useNativeDriver: true }).start();
+          Animated.spring(sheetTranslateY, { toValue: 0, useNativeDriver: true, ...motion.spring.standard }).start();
         }
       },
     }),
@@ -144,53 +161,33 @@ export function ImmersiveViewerDetailSheet({ detail, actions, onOutfitDetails, o
               navigation"). Deliberately NOT routed through this sheet's own
               dismiss() — the parent viewer owns a single coordinated
               close(+optional push) sequence, see immersive-outfit-viewer.tsx. */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="View outfit details"
-            onPress={onOutfitDetails}
-            style={({ pressed }) => [
-              {
-                alignItems: 'center',
-                backgroundColor: theme.colors.text,
-                borderRadius: radius.sm,
-                flexDirection: 'row',
-                gap: spacing.sm,
-                justifyContent: 'center',
-                minHeight: 48,
-              },
-              { opacity: pressed ? 0.85 : 1 },
-            ]}>
-            <AppIcon name="shirt" size={16} color={theme.colors.inverseText} />
-            <AppText style={[typography.button, { color: theme.colors.inverseText }]}>
-              Outfit details
-            </AppText>
-          </Pressable>
+          <PrimaryButton label="Outfit details" icon="shirt" onPress={onOutfitDetails} />
 
           {actions?.length ? (
             <View>
               {actions.map((action, index) => (
-                <Pressable
+                <PressableScale
                   key={action.key}
+                  scaleOnPress={false}
+                  accessibilityRole="button"
+                  accessibilityLabel={action.label}
                   onPress={() => {
                     dismiss();
                     action.onPress();
                   }}
-                  style={({ pressed }) => [
-                    {
-                      alignItems: 'center',
-                      borderTopColor: theme.colors.border,
-                      borderTopWidth: index === 0 ? 0 : 1,
-                      flexDirection: 'row',
-                      gap: spacing.md,
-                      paddingVertical: spacing.md,
-                    },
-                    { backgroundColor: pressed ? theme.colors.subtleSurface : 'transparent' },
-                  ]}>
+                  style={{
+                    alignItems: 'center',
+                    borderTopColor: theme.colors.border,
+                    borderTopWidth: index === 0 ? 0 : 1,
+                    flexDirection: 'row',
+                    gap: spacing.md,
+                    paddingVertical: spacing.md,
+                  }}>
                   {action.icon ? (
                     <AppIcon name={action.icon} size={18} color={action.destructive ? theme.colors.danger : theme.colors.text} />
                   ) : null}
                   <AppText style={action.destructive ? { color: theme.colors.danger } : undefined}>{action.label}</AppText>
-                </Pressable>
+                </PressableScale>
               ))}
             </View>
           ) : null}
