@@ -34,6 +34,10 @@ function synthesizePiece(item: ClosetItem): OutfitPiece {
       color: item.primaryColor || item.colorFamily || 'Neutral',
       material: item.material ?? null,
       formality: (item.formality as OutfitPieceFormality) || 'Smart Casual',
+      // The real wardrobe id — this piece IS this item, not a suggestion
+      // that resembles it. The display layer resolves it by direct id
+      // (no fuzzy re-match) and the anatomy tiles can show its real photo.
+      closetItemId: item.id,
     },
   };
 }
@@ -48,12 +52,15 @@ export function buildLookRecommendationFromClosetOutfit(
     (item) => !CLOSET_FOOTWEAR_CATEGORIES.has(item.category) && !CLOSET_ACCESSORY_CATEGORIES.has(item.category),
   );
 
-  // No single "starting piece" concept exists for a from-scratch closet
-  // outfit the way an anchor-driven look has one — the most visually
-  // defining key piece (first non-footwear/accessory item) stands in, so
-  // the editorial title/"Starting Piece" row still have something concrete
-  // to show rather than a generic fallback.
-  const anchorItem = keyPieces[0]?.title ?? outfit.items[0]?.title ?? outfit.title;
+  // Build from closet has no explicit starting piece — the outfit is
+  // composed from scratch, not built around one anchor. Do NOT fabricate
+  // one from the first key piece: a fabricated anchor gets a "Starting
+  // Piece" row, an anchor-based title ("<first piece>, styled."), and an
+  // anchor tile with no image, while the real first piece is de-duped out
+  // of the grid so its photo appears nowhere. An empty anchorItem means
+  // "unanchored" — buildLabeledPieces emits no anchor row and
+  // buildEditorialOutfitTitle returns the outfit's own title as-is.
+  const anchorItem = '';
 
   return {
     tier,

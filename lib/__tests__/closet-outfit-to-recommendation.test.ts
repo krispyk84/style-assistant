@@ -58,20 +58,41 @@ describe('buildLookRecommendationFromClosetOutfit', () => {
     expect(recommendation.accessories.map((p) => p.display_name)).toEqual(['Black tote', 'Steel watch']);
   });
 
-  it('uses the first key piece as the anchor/starting-piece text', () => {
+  // 03.6 #3/#4 — corrected 2026-12-07: these tests previously pinned the
+  // fabricated anchor ("first key piece becomes the starting piece", title
+  // fallback). A from-scratch closet outfit has no explicit starting piece;
+  // fabricating one produced a "Starting Piece" row, an anchor-based title,
+  // and an anchor tile with no image while the real first piece was
+  // de-duped out of the grid. The adapter now reports the outfit as
+  // unanchored; buildLabeledPieces emits no anchor row and
+  // buildEditorialOutfitTitle returns the outfit's own title.
+  it('leaves anchorItem empty — a from-scratch closet outfit has no starting piece', () => {
     const items = [
       fakeItem({ id: 'a', category: 'Blazer', title: 'Olive blazer' }),
       fakeItem({ id: 'b', category: 'Trousers', title: 'Navy trousers' }),
     ];
     const recommendation = buildLookRecommendationFromClosetOutfit(fakeOutfit(items), 'business');
-    expect(recommendation.anchorItem).toBe('Olive blazer');
+    expect(recommendation.anchorItem).toBe('');
   });
 
-  it('falls back to the outfit title as anchorItem when every item is footwear/accessory', () => {
+  it('leaves anchorItem empty even when every item is footwear/accessory', () => {
     const items = [fakeItem({ id: 'c', category: 'Shoes', title: 'Brown loafers' })];
     const outfit = fakeOutfit(items);
     const recommendation = buildLookRecommendationFromClosetOutfit(outfit, 'casual');
-    expect(recommendation.anchorItem).toBe('Brown loafers');
+    expect(recommendation.anchorItem).toBe('');
+  });
+
+  it('tags every synthesized piece with its real wardrobe item id (03.6 #2)', () => {
+    const items = [
+      fakeItem({ id: 'a', category: 'Blazer', title: 'Olive blazer' }),
+      fakeItem({ id: 'b', category: 'Trousers', title: 'Navy trousers' }),
+      fakeItem({ id: 'c', category: 'Shoes', title: 'Brown loafers' }),
+      fakeItem({ id: 'd', category: 'Watch', title: 'Steel watch' }),
+    ];
+    const recommendation = buildLookRecommendationFromClosetOutfit(fakeOutfit(items), 'smart-casual');
+    expect(recommendation.keyPieces.map((p) => p.metadata?.closetItemId)).toEqual(['a', 'b']);
+    expect(recommendation.shoes.map((p) => p.metadata?.closetItemId)).toEqual(['c']);
+    expect(recommendation.accessories.map((p) => p.metadata?.closetItemId)).toEqual(['d']);
   });
 
   it('preserves the requested tier, title, whyItWorks, and sketch state', () => {

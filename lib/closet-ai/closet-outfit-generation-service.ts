@@ -60,7 +60,7 @@ import {
   type OutfitSlot,
   type TierSlug,
 } from '@/domain/closet/closet-taxonomy';
-import { resolveChoiceOutfits, ensureFootwearPresent } from '@/domain/closet/closet-outfit-resolution';
+import { amendWhyItWorksForItemChange, resolveChoiceOutfits, ensureFootwearPresent } from '@/domain/closet/closet-outfit-resolution';
 import { closetOutfitsChoiceResponseSchema, buildClosetOutfitsChoiceJsonSchema, buildClosetOutfitVariationsChoiceJsonSchema } from '@/domain/closet/closet-outfit-schemas';
 import {
   buildClosetOutfitsChoiceSystemPrompt,
@@ -433,6 +433,12 @@ export async function updateOutfitAccessoriesLocally(
   });
 
   const items = itemIds.map((id) => toFrontendClosetItem(itemsById.get(id)!));
+  // 03.6 #8: the AI wrote whyItWorks for the ORIGINAL item set; the
+  // hat/bag toggles change it. Amend the commentary with a factual note
+  // naming the change instead of reusing the stale text verbatim.
+  const addedTitles = itemIds.filter((id) => !validItemIds.includes(id)).map((id) => itemsById.get(id)!.title);
+  const removedTitles = validItemIds.filter((id) => !itemIds.includes(id)).map((id) => itemsById.get(id)!.title);
+  const whyItWorks = amendWhyItWorksForItemChange(request.whyItWorks, { addedTitles, removedTitles });
   const [feedbackRow] = await createOutfitFeedbackRows([{ title: request.title, itemIds }], request.formality, database);
 
   const { bySlot: framedBySlot, accessoryItems: framedAccessoryItems } = classifyItemsBySlot(itemIds, itemsById);
@@ -441,7 +447,7 @@ export async function updateOutfitAccessoriesLocally(
     {
       id: `outfit-${itemIds.join('-')}`,
       title: request.title,
-      whyItWorks: request.whyItWorks,
+      whyItWorks,
       items,
       framework: buildFrameworkBreakdown({ tier, bySlot: framedBySlot, accessoryItems: framedAccessoryItems }),
       feedbackId: feedbackRow!.id,

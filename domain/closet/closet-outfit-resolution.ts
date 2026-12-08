@@ -109,6 +109,34 @@ export function resolveChoiceOutfits<TItem extends BuilderClosetItem, TMapped>(p
   return resolved;
 }
 
+/**
+ * Appends a factual, deterministic note to AI-written styling commentary
+ * after a deterministic change alters the outfit's item set (03.6 #8).
+ * The AI wrote whyItWorks before the change; without the note the
+ * commentary can praise a removed item or omit an added one. No AI call —
+ * the note names exactly what changed. Additions read as a finish
+ * ("Finished with the white leather sneakers."); removals as an absence
+ * ("Worn without the straw boater."). No change → the text is returned
+ * untouched.
+ */
+export function amendWhyItWorksForItemChange(
+  whyItWorks: string,
+  changes: { addedTitles?: string[]; removedTitles?: string[] },
+): string {
+  const notes: string[] = [];
+  if (changes.addedTitles?.length) notes.push(`Finished with ${joinItemTitles(changes.addedTitles)}.`);
+  if (changes.removedTitles?.length) notes.push(`Worn without ${joinItemTitles(changes.removedTitles)}.`);
+  if (!notes.length) return whyItWorks;
+  const base = whyItWorks.trim();
+  return base ? `${base} ${notes.join(' ')}` : notes.join(' ');
+}
+
+function joinItemTitles(titles: string[]): string {
+  const named = titles.map((t) => `the ${t}`);
+  if (named.length === 1) return named[0]!;
+  return `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}`;
+}
+
 // Reuses the shared deterministic builder to pick a single hat/bag by
 // restricting its candidate pool to just that garment group — a single,
 // low-stakes accessory addition to an already-composed outfit doesn't
@@ -121,7 +149,7 @@ export function resolveChoiceOutfits<TItem extends BuilderClosetItem, TMapped>(p
 // the shortlist) for the rare case a resolved outfit still came out without
 // one.
 export function ensureFootwearPresent<TItem extends BuilderClosetItem, TMapped extends BuilderClosetItem>(
-  outfits: { items: TMapped[]; framework: FrameworkBreakdown }[],
+  outfits: { items: TMapped[]; framework: FrameworkBreakdown; whyItWorks?: string }[],
   closetItems: TItem[],
   tier: TierSlug,
   targetFormalityRank: number,
@@ -145,6 +173,12 @@ export function ensureFootwearPresent<TItem extends BuilderClosetItem, TMapped e
     candidates = filterByFormalityBand(candidates, targetFormalityRank);
     const picked = candidates[0]!;
     outfit.items = [...outfit.items, mapItem(picked)];
+    // The AI wrote whyItWorks before this deterministic addition — amend
+    // the commentary with a factual note (03.6 #8) instead of leaving it
+    // praising an outfit that silently gained a pair of shoes.
+    if (typeof outfit.whyItWorks === 'string') {
+      outfit.whyItWorks = amendWhyItWorksForItemChange(outfit.whyItWorks, { addedTitles: [picked.title] });
+    }
     const footwearSlot = outfit.framework.slots.find((slot) => slot.label === 'Footwear');
     if (footwearSlot) footwearSlot.items = [{ title: picked.title, closetItemId: picked.id }];
   }

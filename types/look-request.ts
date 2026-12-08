@@ -38,6 +38,14 @@ export type OutfitPieceMeta = {
   color: string;
   material?: string | null;
   formality: OutfitPieceFormality;
+  /**
+   * The real wardrobe item id this piece IS, when the piece was synthesized
+   * from a resolved ClosetItem (closet-only generation, Build from closet)
+   * — never a fuzzy-match guess. Lets the display layer resolve the piece
+   * by direct id instead of re-matching by title. Absent for free-text AI
+   * pieces, which keep fuzzy matching.
+   */
+  closetItemId?: string | null;
 };
 
 export type OutfitPiece = {

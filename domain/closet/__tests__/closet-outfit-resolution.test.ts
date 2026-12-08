@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveChoiceOutfits, ensureFootwearPresent, type ChoiceOutfit } from '../closet-outfit-resolution';
+import { resolveChoiceOutfits, ensureFootwearPresent, amendWhyItWorksForItemChange, type ChoiceOutfit } from '../closet-outfit-resolution';
 import type { BuilderClosetItem, FrameworkBreakdown } from '../closet-outfit-builder';
 
 // Characterizes resolveChoiceOutfits/ensureFootwearPresent after their
@@ -157,5 +157,54 @@ describe('ensureFootwearPresent', () => {
     const outfits = [{ items: [SHIRT], framework: { frameworkLabel: 'Casual', slots: [{ label: 'Footwear', items: [] }] } }];
     ensureFootwearPresent(outfits, [SHIRT], 'casual', 0, mapItem);
     expect(outfits[0]!.items).toEqual([SHIRT]);
+  });
+
+  it('amends whyItWorks with a factual note when it appends footwear (03.6 #8)', () => {
+    const outfits = [{
+      items: [SHIRT],
+      framework: { frameworkLabel: 'Casual', slots: [{ label: 'Footwear', items: [] }] },
+      whyItWorks: 'The shirt carries the look.',
+    }];
+    ensureFootwearPresent(outfits, [SHIRT, SHOES], 'casual', 0, mapItem);
+    expect(outfits[0]!.whyItWorks).toBe('The shirt carries the look. Finished with the Black Oxfords.');
+  });
+
+  it('leaves whyItWorks untouched when footwear was already present', () => {
+    const outfits = [{ items: [SHOES], framework: emptyFramework, whyItWorks: 'The shoes ground it.' }];
+    ensureFootwearPresent(outfits, [SHOES, SHIRT], 'casual', 0, mapItem);
+    expect(outfits[0]!.whyItWorks).toBe('The shoes ground it.');
+  });
+});
+
+describe('amendWhyItWorksForItemChange (03.6 #8)', () => {
+  it('returns the text untouched when nothing changed', () => {
+    expect(amendWhyItWorksForItemChange('It works.', {})).toBe('It works.');
+  });
+
+  it('appends a finish note for an added item', () => {
+    expect(amendWhyItWorksForItemChange('It works.', { addedTitles: ['White leather sneakers'] })).toBe(
+      'It works. Finished with the White leather sneakers.',
+    );
+  });
+
+  it('appends an absence note for a removed item', () => {
+    expect(amendWhyItWorksForItemChange('It works.', { removedTitles: ['Straw boater'] })).toBe(
+      'It works. Worn without the Straw boater.',
+    );
+  });
+
+  it('names both an addition and a removal, joined naturally', () => {
+    expect(amendWhyItWorksForItemChange('It works.', {
+      addedTitles: ['White leather sneakers', 'Black tote'],
+      removedTitles: ['Straw boater'],
+    })).toBe(
+      'It works. Finished with the White leather sneakers and the Black tote. Worn without the Straw boater.',
+    );
+  });
+
+  it('uses only the note when the original text is empty', () => {
+    expect(amendWhyItWorksForItemChange('', { addedTitles: ['White leather sneakers'] })).toBe(
+      'Finished with the White leather sneakers.',
+    );
   });
 });

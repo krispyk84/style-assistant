@@ -17,6 +17,9 @@ export type OutfitPieceMeta = {
   color: string;
   material?: string | null;
   formality: 'Casual' | 'Smart Casual' | 'Refined Casual' | 'Formal';
+  /** The real wardrobe item id this piece IS, when synthesized from a
+   * resolved ClosetItem — see types/look-request.ts OutfitPieceMeta. */
+  closetItemId?: string | null;
 };
 
 /** Structured outfit piece. Legacy stored records may have null metadata. */

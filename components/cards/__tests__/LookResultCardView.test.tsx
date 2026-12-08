@@ -60,7 +60,6 @@ vi.mock('@/components/ui/pressable-scale', () => ({
   ),
 }));
 vi.mock('@/components/generated/GeneratedSketchPanel', () => ({ GeneratedSketchPanel: () => <div data-testid="sketch-panel" /> }));
-vi.mock('@/components/cards/OutfitFrameworkView', () => ({ OutfitFrameworkView: () => null }));
 vi.mock('@/components/cards/FragranceRecommendationCard', () => ({
   FragranceRecommendationCard: (props: { recommendations: { brand: string; name: string }[] }) => (
     <div data-testid="fragrance-card">
@@ -261,6 +260,25 @@ describe('LookResultCardView — Save outfit / Add to week placement', () => {
 });
 
 describe('LookResultCardView — fragrance recommendation card', () => {
+  // 03.6 #10: the redundant textual outfit-framework breakdown
+  // ("<label> framework" + slot rows) was removed outright — the Pieces
+  // grid + stylist's note already carry the composition. A recommendation
+  // that still carries framework data (persisted for D8) must not render it.
+  it('never renders the outfit-framework breakdown, even when framework data is present', () => {
+    render(
+      <LookResultCardView
+        recommendation={fakeRecommendation({
+          framework: {
+            frameworkLabel: 'Smart Casual',
+            slots: [{ label: 'Top', items: [{ title: 'White shirt', closetItemId: 'shirt-1' }] }],
+          },
+        })}
+        detailHref="/results/req-1"
+      />,
+    );
+    expect(screen.queryByText('Smart Casual framework')).toBeNull();
+  });
+
   it('does not render the fragrance card when fragranceRecommendations is absent', () => {
     render(<LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" />);
     expect(screen.queryByTestId('fragrance-card')).toBeNull();

@@ -214,7 +214,7 @@ export function buildTripDayLabeledPieces(
  * Matching only within the small resolved set, and excluding items already
  * claimed by an earlier slot, means each slot gets its own distinct real item.
  */
-export function resolveClosetConstrainedPieces<T extends { label: string; value: string; category?: TripItemCategory; isAnchor?: boolean }>(
+export function resolveClosetConstrainedPieces<T extends { label: string; value: string; category?: TripItemCategory; isAnchor?: boolean; closetItemId?: string | null }>(
   slots: T[],
   closetItemIds: string[],
   allClosetItems: ClosetItem[],
@@ -224,7 +224,27 @@ export function resolveClosetConstrainedPieces<T extends { label: string; value:
 
   const claimed = new Set<string>();
   return slots.map((slot) => {
-    let item = resolvedPool.length ? findBestClosetMatch(slot.value, resolvedPool, claimed) : null;
+    // Direct wardrobe reference (03.6 #2): when the piece already carries
+    // its real item id — closet-only generation, Build from closet — resolve
+    // it by id, never re-match by title. A title re-match can confidently
+    // pair the wrong item when two wardrobe items share similar titles.
+    // A stale id (item deleted since generation) falls through to the
+    // fuzzy paths below rather than vanishing.
+    let item: ClosetItem | null = null;
+    let directReference = false;
+    if (slot.closetItemId) {
+      item = allClosetItems.find((candidate) => candidate.id === slot.closetItemId) ?? null;
+      if (item) {
+        claimed.add(item.id);
+        // A direct id is a certainty, not a scored guess — report full
+        // confidence so no downstream threshold can demote the real item
+        // for a title that merely differs from the AI's wording.
+        directReference = true;
+      }
+    }
+    if (!item) {
+      item = resolvedPool.length ? findBestClosetMatch(slot.value, resolvedPool, claimed) : null;
+    }
     // The generation prompt sometimes narrates a piece it never actually
     // included a real id for (despite being told not to) — rather than let
     // that piece silently vanish from the card while the rationale still
@@ -238,7 +258,7 @@ export function resolveClosetConstrainedPieces<T extends { label: string; value:
     return {
       ...slot,
       matchedClosetItem: item,
-      confidencePercent: item ? getMatchConfidencePercent(slot.value, item) : 0,
+      confidencePercent: item ? (directReference ? 100 : getMatchConfidencePercent(slot.value, item)) : 0,
     };
   });
 }

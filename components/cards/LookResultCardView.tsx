@@ -16,7 +16,6 @@ import type { ClosetItem } from '@/types/closet';
 import { AppText } from '@/components/ui/app-text';
 import { PiecesGrid } from '@/components/outfit-anatomy/PiecesGrid';
 import { StylistsNote } from '@/components/outfit-anatomy/StylistsNote';
-import { OutfitFrameworkView } from './OutfitFrameworkView';
 import { buildLabeledPieces } from './look-result-card-helpers';
 
 // ── The canonical Outfit Details presentation ────────────────────────────────
@@ -216,8 +215,6 @@ export function LookResultCardView({
         onMatchThumbsDown={onMatchThumbsDown}
         isDirectWardrobeReference={!!recommendation.closetItemIds?.length}
       />
-
-      {recommendation.framework ? <OutfitFrameworkView framework={recommendation.framework} /> : null}
 
       {recommendation.fragranceRecommendations?.length ? (
         <FragranceRecommendationCard recommendations={recommendation.fragranceRecommendations} />

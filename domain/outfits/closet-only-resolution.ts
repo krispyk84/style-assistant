@@ -80,6 +80,9 @@ function synthesizePiece(item: ClosetOnlyItem, tier: OutfitTierSlug) {
       color: item.colorFamily || 'Neutral',
       material: item.material ?? null,
       formality: (item.formality ?? TIER_DEFAULT_FORMALITY[tier] ?? 'Smart Casual') as OutfitPieceMeta['formality'],
+      // The real wardrobe id — this piece IS this item. The display layer
+      // resolves it by direct id (no fuzzy re-match).
+      closetItemId: item.id,
     },
   };
 }

@@ -45,12 +45,11 @@ export function buildEditorialOutfitTitle(recommendation: LookRecommendation): s
     return `${core}, styled.`;
   }
 
-  // No anchor — conservatively trim the recommendation's own boilerplate
-  // ("<mood> <tier> with a/an/the <item>" -> "<item>, styled."). Falls back
-  // to the untouched title when that pattern doesn't match rather than
-  // guessing further.
-  const match = recommendation.title.match(/with (?:a|an|the)\s+(.+)$/i);
-  if (match) return `${match[1]}, styled.`;
+  // No anchor — return the recommendation's own title untouched. The old
+  // regex fallback ("<mood> <tier> with a/an/the <item>" -> "<item>,
+  // styled.") fabricated an anchor-based title for unanchored outfits
+  // (03.6 #4): an outfit composed from scratch has no starting piece to
+  // name, and its own title is the outfit's title.
   return recommendation.title;
 }
 

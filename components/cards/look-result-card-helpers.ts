@@ -59,13 +59,15 @@ export function buildLabeledPieces(
 ): LabeledPiece[] {
   const usedLabels = new Set<string>();
 
-  // Anchor piece is always first. Its garment *role* ("Starting piece") is
-  // independent of ownership — when the anchor was genuinely selected from
-  // the existing closet (anchorClosetItemId set, a direct id, never a fuzzy
+  // The anchor row is emitted ONLY when there is a real starting piece:
+  // explicit user text (not a generic fallback) or the recommendation's
+  // own anchorItem. Its garment *role* ("Starting piece") is independent
+  // of ownership — when the anchor was genuinely selected from the
+  // existing closet (anchorClosetItemId set, a direct id, never a fuzzy
   // search), it resolves to that real item here; a camera/library/text
   // anchor correctly stays unmatched rather than guessing from its
   // description or image.
-  // Priority: real user text > OpenAI-derived recommendation.anchorItem > generic fallback string > bare label.
+  // Priority: real user text > OpenAI-derived recommendation.anchorItem.
   // The generic fallback strings produced by getCanonicalAnchorDescription for image-only anchors
   // ('Anchor item identified from uploaded image', 'Anchor item not provided') are not useful
   // display text — prefer recommendation.anchorItem which OpenAI fills from the actual image/context.
@@ -75,15 +77,24 @@ export function buildLabeledPieces(
   const anchorText =
     (userText && !isGeneric)
       ? userText
-      : (recommendation.anchorItem?.trim() || userText || 'Starting piece');
+      : (recommendation.anchorItem?.trim() || '');
+  // Note the last fallback is '' (not userText): a generic fallback string
+  // ("Anchor item not provided") is not useful display text, and with no
+  // real anchorItem either there is simply no starting piece to label —
+  // the outfit is unanchored and gets no anchor row at all (03.6 #3).
   const anchorClosetItem = anchorClosetItemId ? closetItems.find((item) => item.id === anchorClosetItemId) ?? null : null;
-  const anchorPiece: LabeledPiece = {
-    label: 'Starting Piece',
-    value: anchorText,
-    matchedClosetItem: anchorClosetItem,
-    confidencePercent: anchorClosetItem ? 100 : 0,
-    isAnchor: true,
-  };
+  // No anchor, no anchor row (03.6 #3): an unanchored outfit — Build from
+  // closet, composed from scratch — must not get a fabricated "Starting
+  // Piece" row. The pieces grid starts with the real key pieces instead.
+  const anchorPiece: LabeledPiece | null = anchorText
+    ? {
+        label: 'Starting Piece',
+        value: anchorText,
+        matchedClosetItem: anchorClosetItem,
+        confidencePercent: anchorClosetItem ? 100 : 0,
+        isAnchor: true,
+      }
+    : null;
 
   // Normalizer used to deduplicate anchor from keyPieces.
   const normStr = (s: string) =>
@@ -106,6 +117,10 @@ export function buildLabeledPieces(
         label: uniqueLabel(labelForKeyPiece(normalized, index), usedLabels),
         value: normalized.display_name,
         colorName: normalized.metadata?.color,
+        // The piece's real wardrobe id when it was synthesized from a
+        // resolved ClosetItem — resolveClosetConstrainedPieces resolves it
+        // by direct id instead of fuzzy-matching by title (03.6 #2).
+        closetItemId: normalized.metadata?.closetItemId ?? null,
         piece: normalized,
       };
     });
@@ -116,6 +131,7 @@ export function buildLabeledPieces(
       label: uniqueLabel(index === 0 ? 'Shoes' : `Shoe ${index + 1}`, usedLabels),
       value: normalized.display_name,
       colorName: normalized.metadata?.color,
+      closetItemId: normalized.metadata?.closetItemId ?? null,
       piece: normalized,
     };
   });
@@ -126,6 +142,7 @@ export function buildLabeledPieces(
       label: uniqueLabel(`Accessory ${index + 1}`, usedLabels),
       value: normalized.display_name,
       colorName: normalized.metadata?.color,
+      closetItemId: normalized.metadata?.closetItemId ?? null,
       piece: normalized,
     };
   });
@@ -144,7 +161,7 @@ export function buildLabeledPieces(
         return { ...slot, matchedClosetItem: item, confidencePercent };
       });
 
-  return [anchorPiece, ...resolvedNonAnchor];
+  return anchorPiece ? [anchorPiece, ...resolvedNonAnchor] : resolvedNonAnchor;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
