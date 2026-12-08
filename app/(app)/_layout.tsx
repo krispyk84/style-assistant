@@ -281,9 +281,9 @@ export default function AppTabsLayout() {
         <Tabs.Screen name="travel-planner"       options={{ href: null }} />
         <Tabs.Screen name="travel-planner-new-trip" options={{ href: null }} />
         <Tabs.Screen name="haircut-planner"      options={{ href: null }} />
-        <Tabs.Screen name="wardrobe-score"       options={{ href: null }} />
+        <Tabs.Screen name="wardrobe-intelligence"      options={{ href: null }} />
         <Tabs.Screen name="TripAnchorsScreen"    options={{ href: null }} />
-        <Tabs.Screen name="WardrobeScoreScreen"  options={{ href: null }} />
+        <Tabs.Screen name="WardrobeIntelligenceScreen" options={{ href: null }} />
         <Tabs.Screen name="settings"            options={{ href: null }} />
         <Tabs.Screen name="profile"             options={{ href: null }} />
         {/* ── Hidden: modularization artifacts — not tabs ──────────────── */}

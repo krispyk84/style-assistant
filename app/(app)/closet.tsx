@@ -6,9 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { spacing } from '@/constants/theme';
 import { ClosetItemSheetView } from '@/components/closet/ClosetItemSheetView';
-import { ClosetAnalyzerModal } from '@/components/closet/ClosetAnalyzerModal';
 import { GenerateOutfitsModal } from '@/components/closet/GenerateOutfitsModal';
-import { useClosetAnalyzer } from '@/components/closet/useClosetAnalyzer';
 import { useGenerateOutfits } from '@/components/closet/useGenerateOutfits';
 import { closetService } from '@/services/closet';
 import { loadAppSettings, saveAppSettings } from '@/lib/app-settings-storage';
@@ -95,10 +93,12 @@ export default function ClosetScreen() {
     });
   }, [items, setEditingItem]);
 
-  // ── Step 4: Closet Analyser + Build from closet ───────────────────────────
+  // ── Step 4: Build from closet ─────────────────────────────────────────────
   // Help Me Pick moved into Style a piece in WP3 (its anchor-discovery
   // capability lives there now); nothing here mounts it any more.
-  const closetAnalyzer = useClosetAnalyzer();
+  // Wardrobe intelligence lives on its own screen now (WP4); the old
+  // ClosetAnalyzerModal is gone — the tools menu navigates to
+  // /wardrobe-intelligence instead of opening a modal.
   const generateOutfits = useGenerateOutfits();
 
   // ── Cell width — purely a render calculation ──────────────────────────────
@@ -205,10 +205,10 @@ export default function ClosetScreen() {
         onAddModalClose={() => setAddModalVisible(false)}
         onNewItemSaved={handleNewItemSaved}
         onStyleAPiecePress={() => router.push({ pathname: '/create-look', params: { fresh: String(Date.now()) } } as never)}
-        onAnalysePress={closetAnalyzer.open}
+        onAnalysePress={() => router.push('/wardrobe-intelligence' as never)}
         onGenerateOutfitsPress={generateOutfits.open}
         onFitCheckPress={() => router.push('/closet-fit-check' as never)}
-        onWardrobeScorePress={() => router.push('/wardrobe-score' as never)}
+        onWardrobeScorePress={() => router.push('/wardrobe-intelligence' as never)}
         searchOpen={searchOpen}
         searchQuery={searchQuery}
         searchResults={searchResults}
@@ -241,7 +241,6 @@ export default function ClosetScreen() {
           onRestore={handleItemRestored}
         />
       ) : null}
-      <ClosetAnalyzerModal hook={closetAnalyzer} />
       <GenerateOutfitsModal hook={generateOutfits} />
     </View>
   );
