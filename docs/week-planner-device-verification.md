@@ -1,6 +1,8 @@
 # Week planner — physical-device verification procedure (D32 / D33)
 
-**Branch:** `project-swiss/phase-02b-week-planner` (Phase 02B Week planner pilot)
+**Branch:** `project-swiss/phase-04-defects` (Phase 04; the 02B pilot branch
+`project-swiss/phase-02b-week-planner` was merged into `local-first/migration`
+— if Phase 04 is merged first, use the `local-first/migration` tip instead)
 **Status:** NOT verified. This procedure is the only way to close D32 and D33 —
 no static review, Simulator run, or test in this repo can substitute for it.
 Do NOT mark D32, D33, or Craft Pass 05 verified until every check below has
@@ -21,16 +23,29 @@ row — explicit margins instead), and the automated tests pin that structure
 class is "code that reads correct but renders wrong on-device", so the
 structure is only a safeguard. This checklist is the verification.
 
-Related open defects (recorded, NOT fixed in this pilot): D19 (Week refresh
-overwrites planned outfits — Phase 04), the `WeekPickerModal` effect loop
-(Phase 04). If you see a planned outfit change, duplicate, or come back after
-a remove while running these checks, that is D19, not D32 — note it and
-continue.
+**Phase 04 update (Dec 7, 2026):** a third independent static trace of the
+row chain (`components/cards/week-row-styles.ts`, `WeekDayCard.tsx`,
+`ClosetWeekDayCard.tsx`, `week-row-primitives.tsx`, `WeekScreen.tsx`) again
+found no defect — the files are unchanged since the 02B pilot, the row
+constants are `flexDirection: 'row'` with no `gap`/`flexWrap`, `PressableScale`
+carries only the hairline-divider style, and `WeekScreen` memoizes its days
+correctly. No speculative layout change was made. The Atlas VM has no Mac,
+iOS Simulator, or physical device, so no native iOS check could be run there
+either — this procedure, run on Karim's physical iPhone, remains the only
+way to close D32/D33.
+
+Related defects — FIXED in Phase 04, now regression checks, not known
+defects: D19 (Week refresh overwrote planned outfits) and the
+`WeekPickerModal` effect loop (the replace confirmation vanished the instant
+it opened). If a planned outfit changes, duplicates, or comes back after a
+remove while running these checks, or a replace confirmation disappears
+before you act, that is a Phase 04 regression — note it and stop §6 there.
 
 ## 0. Build and confirm the revision
 
-1. On the Mac mini, check out branch `project-swiss/phase-02b-week-planner`
-   in the pilot worktree and run `npm run deploy:dev` (installs **Vesture Dev**
+1. On the Mac mini, check out branch `project-swiss/phase-04-defects`
+   (or the `local-first/migration` tip, if Phase 04 has been merged) in the
+   worktree and run `npm run deploy:dev` (installs **Vesture Dev**
    alongside production — do not overwrite the production app).
 2. On the iPhone, open Vesture Dev → Settings → Build Information and confirm
    the Git revision matches the branch tip. If it does not, stop: you are
@@ -112,14 +127,22 @@ The checks need all three row variants on screen at once:
    from week (red).
 2. Tap **View outfit** — the sheet closes, then Tier Detail opens.
 3. Tap **Move to another day** — the sheet closes fully first, then the
-   day picker opens (never on top of a half-dismissed sheet). Pick a day;
-   the outfit moves and a "Moved to …" toast appears.
-4. Tap **Remove from week** — the day becomes unplanned and an undo toast
+   day picker opens (never on top of a half-dismissed sheet). Pick an
+   **unoccupied** day; the outfit moves and a "Moved to …" toast appears.
+4. Move an outfit onto an **occupied** day (Phase 04 regression check): the
+   "Replace planned outfit?" confirmation must appear and STAY visible
+   until you tap Yes or No — it must not vanish on its own. Tap **No**:
+   the day list returns and nothing changes. Tap the occupied day again,
+   then **Yes**: the outfit moves, and the replaced outfit must still
+   exist in Looks (a replace removes only the week-plan row, never the
+   saved outfit).
+5. Tap **Remove from week** — the day becomes unplanned and an undo toast
    appears; tap Undo and the outfit returns.
-5. Drag the sheet down by its handle and tap the backdrop: both dismiss it.
-6. **Fail if:** any action fires while the sheet is still visibly sliding
-   away, the picker opens over the sheet, or the sheet has no handle / no
-   backdrop dismiss.
+6. Drag the sheet down by its handle and tap the backdrop: both dismiss it.
+7. **Fail if:** any action fires while the sheet is still visibly sliding
+   away, the picker opens over the sheet, the replace confirmation
+   disappears before you act, a replace deletes the saved outfit, or the
+   sheet has no handle / no backdrop dismiss.
 
 ## 7. Reduced Motion
 
@@ -147,4 +170,6 @@ the Build Information revision from step 0, and whether the failure reproduces
 after force-quitting and reopening Vesture Dev. A failure in §2 after this
 pilot means the structural change did not address the defect — do not
 re-attempt another static-only fix; the next step is a live RN Inspector
-session against the installed build.
+session against the installed build (RN Inspector frames for one stacked row,
+plus the installed revision from Settings → Build Information, are the
+evidence a fourth static trace cannot supply).
