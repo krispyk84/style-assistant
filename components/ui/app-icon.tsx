@@ -587,6 +587,18 @@ const ICONS: Record<AppIconName, Render> = {
   ),
 };
 
+// ── Catalogue ────────────────────────────────────────────────────────────────
+
+/**
+ * Every name in the AppIcon catalogue, in catalogue order. Pinned by
+ * `components/ui/__tests__/app-icon-catalogue.test.tsx` — adding a name here
+ * without a Hugeicons equivalent in `docs/iconography-migration-map.md`
+ * breaks that test. See DESIGN.md "Iconography" (CP03, Phase 06): new icons
+ * come from Hugeicons, the Streamline set stays as-is until the dedicated
+ * migration the map documents.
+ */
+export const APP_ICON_NAMES = Object.keys(ICONS) as AppIconName[];
+
 // ── Component ────────────────────────────────────────────────────────────────
 
 type Props = {
