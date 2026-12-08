@@ -2,12 +2,15 @@ import { Image } from 'expo-image';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef } from 'react';
-import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { fontFamilies, spacing, theme } from '@/constants/theme';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
+import { fontFamilies, radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
 import { STYLISTS, type StylistId } from '@/lib/stylists';
 import { closetService } from '@/services/closet';
 import type { useHelpMePick } from './useHelpMePick';
@@ -54,30 +57,7 @@ type HelpMePickModalProps = {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function HelpMePickModal({ hook, onUseItem }: HelpMePickModalProps) {
-  const { height: screenHeight } = useWindowDimensions();
-
-  // Separate animation channels — backdrop fades, sheet slides (matches ClosetItemSheetView pattern)
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const sheetTranslateY = useRef(new Animated.Value(600)).current;
-
-  // Animate in when modal opens
-  useEffect(() => {
-    if (!hook.isOpen) return;
-    backdropOpacity.setValue(0);
-    sheetTranslateY.setValue(600);
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 0, duration: 300, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-    ]).start();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hook.isOpen]);
-
-  function dismissAndClose() {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 180, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 600, duration: 240, useNativeDriver: true }),
-    ]).start(() => hook.close());
-  }
+  const { theme } = useTheme();
 
   const {
     isOpen, modalState, error,
@@ -89,86 +69,67 @@ export function HelpMePickModal({ hook, onUseItem }: HelpMePickModalProps) {
 
   const selectedStylist = STYLISTS.find((s) => s.id === stylistId) ?? STYLISTS[0]!;
 
+  // Custom animated sheet -> canonical BottomSheetModal (the StylistChooserModal
+  // conversion, 05B): the sheet owns motion, drag-to-dismiss, safe-area
+  // insets and backdrop. The parent mounts this unconditionally, so
+  // visible=false plays the exit animation and hook.close() only flips
+  // isOpen.
   return (
-    <Modal animationType="none" transparent visible={isOpen} onRequestClose={dismissAndClose}>
-      {/* Backdrop — fills screen, tap anywhere above the sheet to dismiss */}
-      <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} onPress={dismissAndClose}>
-        <Animated.View
-          pointerEvents="none"
-          style={{ flex: 1, backgroundColor: theme.colors.overlay, opacity: backdropOpacity }}
-        />
-      </Pressable>
+    <BottomSheetModal
+      visible={isOpen}
+      onClose={hook.close}
+      maxHeight="90%"
+      accessibilityLabel="Help me pick">
+      <ScrollView
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ gap: spacing.lg, padding: spacing.lg, paddingTop: spacing.md }}>
 
-      {/* Sheet — sibling of backdrop, so ScrollView never competes with the dismiss Pressable */}
-      <Animated.View
-        style={{
-          backgroundColor: theme.colors.surface,
-          borderTopLeftRadius: 32,
-          borderTopRightRadius: 32,
-          bottom: 0,
-          left: 0,
-          maxHeight: screenHeight * 0.9,
-          overflow: 'hidden',
-          position: 'absolute',
-          right: 0,
-          transform: [{ translateY: sheetTranslateY }],
-        }}>
-        {/* Drag handle */}
-        <View style={{ alignItems: 'center', paddingTop: spacing.md, paddingBottom: spacing.xs }}>
-          <View style={{ backgroundColor: theme.colors.border, borderRadius: 999, height: 4, width: 36 }} />
+        {/* Header */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <View style={{ gap: 2 }}>
+            <AppText variant="sectionHeading">Help Me Pick</AppText>
+            <AppText tone="muted" variant="secondaryBody">Let a stylist choose your starting piece</AppText>
+          </View>
+          <PressableScale accessibilityLabel="Close" accessibilityRole="button" hitSlop={11} onPress={hook.close}>
+            <AppIcon color={theme.colors.mutedText} name="close" size={22} />
+          </PressableScale>
         </View>
 
-        <ScrollView
-          bounces={false}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ gap: spacing.lg, padding: spacing.lg, paddingTop: spacing.md }}>
-
-          {/* Header */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ gap: 2 }}>
-              <AppText variant="sectionTitle">Help Me Pick</AppText>
-              <AppText tone="muted" style={{ fontSize: 13 }}>Let a stylist choose your starting piece</AppText>
-            </View>
-            <Pressable hitSlop={8} onPress={dismissAndClose}>
-              <AppIcon color={theme.colors.mutedText} name="close" size={22} />
-            </Pressable>
+        {/* Content */}
+        {modalState === 'loading' ? (
+          <View style={{ alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl }}>
+            <VestureOrbit size="large" accessibilityLabel="Scanning your wardrobe" />
+            <AppText tone="muted" style={{ textAlign: 'center' }}>
+              {selectedStylist.name} is scanning your wardrobe...
+            </AppText>
           </View>
-
-          {/* Content */}
-          {modalState === 'loading' ? (
-            <View style={{ alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl }}>
-              <ActivityIndicator color={theme.colors.accent} size="large" />
-              <AppText tone="muted" style={{ textAlign: 'center' }}>
-                {selectedStylist.name} is scanning your wardrobe...
-              </AppText>
-            </View>
-          ) : modalState === 'result' && result ? (
-            <ResultCard
-              result={result}
-              onUseItem={onUseItem}
-              onPickAgain={handlePickAgain}
-              onClose={dismissAndClose}
-            />
-          ) : (
-            <IntentForm
-              stylistId={stylistId}
-              onStylistChange={(id) => setStylistId(id)}
-              dayType={dayType}
-              onDayTypeChange={setDayType}
-              vibe={vibe}
-              onVibeChange={setVibe}
-              risk={risk}
-              onRiskChange={setRisk}
-              season={season}
-              onSeasonChange={setSeason}
-              error={error}
-              onPick={() => void handlePick()}
-            />
-          )}
-        </ScrollView>
-      </Animated.View>
-    </Modal>
+        ) : modalState === 'result' && result ? (
+          <ResultCard
+            result={result}
+            onUseItem={onUseItem}
+            onPickAgain={handlePickAgain}
+            onClose={hook.close}
+          />
+        ) : (
+          <IntentForm
+            stylistId={stylistId}
+            onStylistChange={(id) => setStylistId(id)}
+            dayType={dayType}
+            onDayTypeChange={setDayType}
+            vibe={vibe}
+            onVibeChange={setVibe}
+            risk={risk}
+            onRiskChange={setRisk}
+            season={season}
+            onSeasonChange={setSeason}
+            error={error}
+            onPick={() => void handlePick()}
+          />
+        )}
+      </ScrollView>
+    </BottomSheetModal>
   );
 }
 
@@ -197,25 +158,30 @@ function IntentForm({
   season, onSeasonChange,
   error, onPick,
 }: IntentFormProps) {
+  const { theme } = useTheme();
   return (
     <>
       {/* Stylist selector */}
       <View style={{ gap: spacing.sm }}>
-        <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>
+        <AppText variant="eyebrow" tone="muted">
           Your Stylist
         </AppText>
         <View style={{ flexDirection: 'row', gap: spacing.md }}>
           {STYLISTS.map((stylist) => {
             const isSelected = stylistId === stylist.id;
             return (
-              <Pressable
+              <PressableScale
                 key={stylist.id}
+                accessibilityLabel={stylist.name}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
                 onPress={() => onStylistChange(stylist.id)}
+                containerStyle={{ flex: 1 }}
                 style={{
                   alignItems: 'center',
                   backgroundColor: isSelected ? theme.colors.card : theme.colors.background,
                   borderColor: isSelected ? theme.colors.accent : theme.colors.border,
-                  borderRadius: 22,
+                  borderRadius: radius.lg,
                   borderWidth: isSelected ? 2 : 1,
                   flex: 1,
                   gap: spacing.sm,
@@ -224,7 +190,7 @@ function IntentForm({
                 <View
                   style={{
                     borderColor: isSelected ? theme.colors.accent : theme.colors.border,
-                    borderRadius: 40,
+                    borderRadius: radius.pill,
                     borderWidth: 2,
                     height: 72,
                     overflow: 'hidden',
@@ -237,13 +203,13 @@ function IntentForm({
                     style={{ height: '100%', width: '100%' }}
                   />
                 </View>
-                <AppText variant="sectionTitle" style={{ textAlign: 'center' }}>{stylist.name}</AppText>
+                <AppText variant="label" style={{ textAlign: 'center' }}>{stylist.name}</AppText>
                 {isSelected ? (
                   <AppIcon color={theme.colors.accent} name="check-circle" size={16} />
                 ) : (
                   <AppIcon color={theme.colors.border} name="circle" size={16} />
                 )}
-              </Pressable>
+              </PressableScale>
             );
           })}
         </View>
@@ -282,7 +248,7 @@ function IntentForm({
       />
 
       {error ? (
-        <AppText style={{ color: theme.colors.danger, fontSize: 13, textAlign: 'center' }}>{error}</AppText>
+        <AppText variant="secondaryBody" style={{ color: theme.colors.danger, textAlign: 'center' }}>{error}</AppText>
       ) : null}
 
       <PrimaryButton label={`Ask ${STYLISTS.find((s) => s.id === stylistId)?.name ?? 'Stylist'}`} onPress={onPick} />
@@ -300,30 +266,34 @@ type OptionRowProps = {
 };
 
 function OptionRow({ label, options, value, onChange }: OptionRowProps) {
+  const { theme } = useTheme();
   return (
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>
+      <AppText variant="eyebrow" tone="muted">
         {label}
       </AppText>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
         {options.map((opt) => {
           const active = value === opt.value;
           return (
-            <Pressable
+            <PressableScale
               key={opt.value}
+              accessibilityLabel={opt.label}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
               onPress={() => onChange(opt.value)}
               style={{
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 borderWidth: 1,
                 paddingHorizontal: spacing.md,
                 paddingVertical: spacing.xs,
                 backgroundColor: active ? theme.colors.accent : theme.colors.surface,
                 borderColor: active ? theme.colors.accent : theme.colors.border,
               }}>
-              <AppText style={{ fontSize: 13, color: active ? theme.colors.inverseText : theme.colors.text }}>
+              <AppText variant="label" style={{ color: active ? theme.colors.inverseText : theme.colors.text }}>
                 {opt.label}
               </AppText>
-            </Pressable>
+            </PressableScale>
           );
         })}
       </View>
@@ -341,6 +311,7 @@ type ResultCardProps = {
 };
 
 function ResultCard({ result, onUseItem, onPickAgain, onClose }: ResultCardProps) {
+  const { theme } = useTheme();
   const router = useRouter();
   const stylist = STYLISTS.find((s) => s.id === result.stylistId) ?? STYLISTS[0]!;
 
@@ -371,7 +342,7 @@ function ResultCard({ result, onUseItem, onPickAgain, onClose }: ResultCardProps
         <View
           style={{
             borderColor: theme.colors.border,
-            borderRadius: 24,
+            borderRadius: radius.pill,
             borderWidth: 1,
             height: 40,
             overflow: 'hidden',
@@ -385,8 +356,8 @@ function ResultCard({ result, onUseItem, onPickAgain, onClose }: ResultCardProps
           />
         </View>
         <View style={{ gap: 1 }}>
-          <AppText style={{ fontSize: 13, fontFamily: theme.fonts.sansMedium }}>{stylist.name}</AppText>
-          <AppText tone="muted" style={{ fontSize: 11 }}>recommends</AppText>
+          <AppText variant="label">{stylist.name}</AppText>
+          <AppText tone="muted" variant="caption">recommends</AppText>
         </View>
       </View>
 
@@ -395,7 +366,7 @@ function ResultCard({ result, onUseItem, onPickAgain, onClose }: ResultCardProps
         style={{
           backgroundColor: theme.colors.card,
           borderColor: theme.colors.border,
-          borderRadius: 20,
+          borderRadius: radius.lg,
           borderWidth: 1,
           overflow: 'hidden',
         }}>
@@ -419,8 +390,8 @@ function ResultCard({ result, onUseItem, onPickAgain, onClose }: ResultCardProps
           </View>
         )}
         <View style={{ gap: spacing.xs, padding: spacing.md }}>
-          <AppText variant="sectionTitle">{result.itemTitle}</AppText>
-          <AppText tone="muted" style={{ fontSize: 13, fontFamily: fontFamilies.italic }}>&ldquo;{result.reason}&rdquo;</AppText>
+          <AppText variant="sectionHeading">{result.itemTitle}</AppText>
+          <AppText tone="muted" variant="secondaryBody" style={{ fontFamily: fontFamilies.italic }}>&ldquo;{result.reason}&rdquo;</AppText>
         </View>
       </View>
 
