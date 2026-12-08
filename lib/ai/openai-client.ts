@@ -195,6 +195,15 @@ export const openAiClient = {
     // OpenAI limitation.
     const useStyleRef = Array.isArray(input.styleRefImageUrls) && input.styleRefImageUrls.length > 0 && input.styleRefImageUrls.every((url) => url.startsWith('https://') || url.startsWith('data:'));
 
+    // D11: a failed URL check silently drops EVERY reference image and the
+    // call falls back to plain text-to-image — while the prompt still
+    // claims a photo is attached. On-device references are always data:
+    // URIs, so this only fires on a real wiring bug; log it instead of
+    // failing silently.
+    if (Array.isArray(input.styleRefImageUrls) && input.styleRefImageUrls.length > 0 && !useStyleRef) {
+      console.warn('[openai] style reference images dropped — every URL must start with https:// or data:', { feature: input.feature });
+    }
+
     let result: Awaited<ReturnType<typeof parseImageResponse>> | Awaited<ReturnType<typeof parseImageWithRefResponse>> | undefined;
     let resolvedModel = model;
 

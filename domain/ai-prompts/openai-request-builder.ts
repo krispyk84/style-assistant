@@ -107,5 +107,11 @@ export function buildImageWithRefRequestBody(params: {
         output_format: params.outputFormat,
       },
     ],
+    // D31: force the image_generation tool call. Without tool_choice the
+    // model may answer with plain text instead of calling the tool, which
+    // the response parser then rejects as OPENAI_IMAGE_INVALID — every
+    // headshot-backed sketch failing for a reason that looks like a model
+    // error. The Responses API accepts { type: 'image_generation' } here.
+    tool_choice: { type: 'image_generation' },
   };
 }
