@@ -1,14 +1,15 @@
 import { useMemo } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { OutfitItemThumbnailRow } from '@/components/cards/OutfitItemThumbnailRow';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { buildTripDayLabeledPieces } from '@/lib/outfit-piece-display';
 import type { TripOutfitDay } from '@/services/trip-outfits';
@@ -90,22 +91,24 @@ function VariantCard({
   }, [variant, closetItems]);
 
   return (
-    <Pressable
+    <PressableScale
+      accessibilityLabel={variant.title}
+      accessibilityRole="button"
       onPress={onSelect}
       style={{
         backgroundColor: theme.colors.surface,
         borderColor: theme.colors.border,
-        borderRadius: 24,
+        borderRadius: radius.lg,
         borderWidth: 1,
         gap: spacing.md,
         padding: spacing.lg,
       }}>
       <View style={{ gap: 2 }}>
-        <AppText variant="sectionTitle">{variant.title}</AppText>
-        <AppText tone="muted" style={{ fontSize: 13, lineHeight: 19 }}>{variant.rationale}</AppText>
+        <AppText variant="sectionHeading">{variant.title}</AppText>
+        <AppText tone="muted" variant="secondaryBody">{variant.rationale}</AppText>
       </View>
       <OutfitItemThumbnailRow items={items} />
       <PrimaryButton label="Select this outfit" onPress={onSelect} />
-    </Pressable>
+    </PressableScale>
   );
 }

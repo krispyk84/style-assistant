@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { LayoutAnimation, Platform, Pressable, UIManager, View } from 'react-native';
+import { LayoutAnimation, Platform, UIManager, View } from 'react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { FragranceRecommendationCard } from '@/components/cards/FragranceRecommendationCard';
@@ -7,8 +7,9 @@ import { GeneratedSketchPanel } from '@/components/generated/GeneratedSketchPane
 import { ClosetItemSheet } from '@/components/closet/closet-item-sheet';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { outfitChatFlow } from '@/lib/outfit-chat-flow';
@@ -182,7 +183,7 @@ export function TripDayCard({
       style={{
         backgroundColor: theme.colors.surface,
         borderColor: theme.colors.border,
-        borderRadius: 24,
+        borderRadius: radius.lg,
         borderWidth: 1,
         overflow: 'hidden',
       }}>
@@ -232,23 +233,23 @@ export function TripDayCard({
         {/* Day header */}
         <View style={{ gap: spacing.xs }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText tone="muted" variant="label">
               {dayLabel}
             </AppText>
             <View
               style={{
                 backgroundColor: theme.colors.subtleSurface,
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 paddingHorizontal: spacing.sm,
                 paddingVertical: 3,
               }}>
-              <AppText style={{ color: theme.colors.mutedText, fontSize: 11, fontFamily: theme.fonts.sansMedium }}>
+              <AppText tone="muted" variant="caption">
                 {DAY_TYPE_LABELS[day.dayType] ?? day.dayType}
               </AppText>
             </View>
           </View>
-          <AppText variant="sectionTitle">{day.title}</AppText>
-          <AppText tone="muted" style={{ fontSize: 13, lineHeight: 19 }}>{day.rationale}</AppText>
+          <AppText variant="sectionHeading">{day.title}</AppText>
+          <AppText tone="muted" variant="secondaryBody">{day.rationale}</AppText>
         </View>
 
         {/* Outfit pieces */}
@@ -261,7 +262,7 @@ export function TripDayCard({
             />
             {onGenerateVariants ? (
               <>
-                <AppText tone="subtle" style={{ fontSize: 12 }}>
+                <AppText tone="subtle" variant="metadata">
                   {selectedItemIds.length === 0
                     ? 'Tap 1-2 pieces above to swap — everything else stays the same.'
                     : `Swapping ${selectedItemIds.length} piece${selectedItemIds.length === 1 ? '' : 's'} — the rest of this outfit stays the same.`}
@@ -279,7 +280,7 @@ export function TripDayCard({
                       <PrimaryButton
                         label="Remove from Outfit"
                         variant="secondary"
-                        style={{ flex: 1 }}
+                        containerStyle={{ flex: 1 }}
                         onPress={() => {
                           const itemId = selectedItemIds[0]!;
                           const removedItem = closetItemsById.get(itemId);
@@ -294,7 +295,7 @@ export function TripDayCard({
                     <PrimaryButton
                       label="See Item Details"
                       variant="secondary"
-                      style={{ flex: 1 }}
+                      containerStyle={{ flex: 1 }}
                       onPress={() => setDetailsItemId(selectedItemIds[0]!)}
                     />
                   </View>
@@ -304,58 +305,64 @@ export function TripDayCard({
 
             {onToggleAccessory ? (
               <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                <Pressable
+                <PressableScale
+                  accessibilityLabel={hasHat ? 'Hat added' : 'Add hat'}
+                  accessibilityRole="button"
                   disabled={isUpdatingAccessories}
                   onPress={() => onToggleAccessory(day, { includeHat: !hasHat, includeBag: hasBag })}
+                  containerStyle={{ opacity: isUpdatingAccessories ? 0.5 : 1 }}
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: 5,
                     backgroundColor: hasHat ? theme.colors.text : theme.colors.subtleSurface,
-                    borderRadius: 999,
+                    borderRadius: radius.pill,
                     paddingHorizontal: spacing.md,
                     paddingVertical: spacing.xs + 1,
-                    opacity: isUpdatingAccessories ? 0.5 : 1,
                   }}>
                   <AppIcon
                     name={hasHat ? 'check-circle' : 'add-circle'}
                     color={hasHat ? theme.colors.inverseText : theme.colors.subtleText}
                     size={13}
                   />
-                  <AppText style={{
-                    color: hasHat ? theme.colors.inverseText : theme.colors.subtleText,
-                    fontFamily: theme.fonts.sansMedium,
-                    fontSize: 12,
-                  }}>
+                  <AppText
+                    variant="metadata"
+                    style={{
+                      color: hasHat ? theme.colors.inverseText : theme.colors.subtleText,
+                      fontFamily: theme.fonts.sansMedium,
+                    }}>
                     {hasHat ? 'Hat added' : 'Add hat'}
                   </AppText>
-                </Pressable>
-                <Pressable
+                </PressableScale>
+                <PressableScale
+                  accessibilityLabel={hasBag ? 'Bag added' : 'Add bag'}
+                  accessibilityRole="button"
                   disabled={isUpdatingAccessories}
                   onPress={() => onToggleAccessory(day, { includeHat: hasHat, includeBag: !hasBag })}
+                  containerStyle={{ opacity: isUpdatingAccessories ? 0.5 : 1 }}
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: 5,
                     backgroundColor: hasBag ? theme.colors.text : theme.colors.subtleSurface,
-                    borderRadius: 999,
+                    borderRadius: radius.pill,
                     paddingHorizontal: spacing.md,
                     paddingVertical: spacing.xs + 1,
-                    opacity: isUpdatingAccessories ? 0.5 : 1,
                   }}>
                   <AppIcon
                     name={hasBag ? 'check-circle' : 'add-circle'}
                     color={hasBag ? theme.colors.inverseText : theme.colors.subtleText}
                     size={13}
                   />
-                  <AppText style={{
-                    color: hasBag ? theme.colors.inverseText : theme.colors.subtleText,
-                    fontFamily: theme.fonts.sansMedium,
-                    fontSize: 12,
-                  }}>
+                  <AppText
+                    variant="metadata"
+                    style={{
+                      color: hasBag ? theme.colors.inverseText : theme.colors.subtleText,
+                      fontFamily: theme.fonts.sansMedium,
+                    }}>
                     {hasBag ? 'Bag added' : 'Add bag'}
                   </AppText>
-                </Pressable>
+                </PressableScale>
               </View>
             ) : null}
           </View>
@@ -371,11 +378,11 @@ export function TripDayCard({
                 key={tag}
                 style={{
                   backgroundColor: theme.colors.subtleSurface,
-                  borderRadius: 999,
+                  borderRadius: radius.pill,
                   paddingHorizontal: spacing.sm,
                   paddingVertical: 3,
                 }}>
-                <AppText style={{ color: theme.colors.mutedText, fontSize: 11 }}>{tag}</AppText>
+                <AppText tone="muted" variant="caption">{tag}</AppText>
               </View>
             ))}
           </View>
@@ -387,7 +394,10 @@ export function TripDayCard({
 
         {/* Love / Hate — always visible */}
         <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs }}>
-          <Pressable
+          <PressableScale
+            accessibilityLabel="Love it"
+            accessibilityRole="button"
+            accessibilityState={{ selected: isLoved }}
             onPress={onLove}
             disabled={isRegenerating}
             style={{
@@ -395,7 +405,7 @@ export function TripDayCard({
               alignItems: 'center',
               gap: 5,
               backgroundColor: isLoved ? theme.colors.text : theme.colors.subtleSurface,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.xs + 1,
             }}>
@@ -404,16 +414,20 @@ export function TripDayCard({
               color={isLoved ? theme.colors.inverseText : theme.colors.subtleText}
               size={13}
             />
-            <AppText style={{
-              color: isLoved ? theme.colors.inverseText : theme.colors.subtleText,
-              fontFamily: theme.fonts.sansMedium,
-              fontSize: 12,
-            }}>
+            <AppText
+              variant="metadata"
+              style={{
+                color: isLoved ? theme.colors.inverseText : theme.colors.subtleText,
+                fontFamily: theme.fonts.sansMedium,
+              }}>
               Love it
             </AppText>
-          </Pressable>
+          </PressableScale>
 
-          <Pressable
+          <PressableScale
+            accessibilityLabel="Hate it"
+            accessibilityRole="button"
+            accessibilityState={{ selected: isHated }}
             onPress={onHate}
             disabled={isRegenerating}
             style={{
@@ -421,7 +435,7 @@ export function TripDayCard({
               alignItems: 'center',
               gap: 5,
               backgroundColor: isHated ? theme.colors.text : theme.colors.subtleSurface,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.xs + 1,
             }}>
@@ -430,29 +444,34 @@ export function TripDayCard({
               color={isHated ? theme.colors.inverseText : theme.colors.subtleText}
               size={13}
             />
-            <AppText style={{
-              color: isHated ? theme.colors.inverseText : theme.colors.subtleText,
-              fontFamily: theme.fonts.sansMedium,
-              fontSize: 12,
-            }}>
+            <AppText
+              variant="metadata"
+              style={{
+                color: isHated ? theme.colors.inverseText : theme.colors.subtleText,
+                fontFamily: theme.fonts.sansMedium,
+              }}>
               Hate it
             </AppText>
-          </Pressable>
+          </PressableScale>
         </View>
 
         <OutfitActionsAccordion>
           {hasSketch ? (
-            <Pressable
+            <PressableScale
+              accessibilityLabel="Redo sketch"
+              accessibilityRole="button"
               onPress={onGenerateSketch}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <AppIcon name="sparkles" color={theme.colors.accent} size={11} />
-              <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontSize: 11, letterSpacing: 0.4 }}>
+              <AppText variant="caption" style={{ color: theme.colors.accent }}>
                 Redo sketch
               </AppText>
-            </Pressable>
+            </PressableScale>
           ) : null}
 
-          <Pressable
+          <PressableScale
+            accessibilityLabel="Ask Questions"
+            accessibilityRole="button"
             onPress={() => {
               outfitChatFlow.setPendingContext({
                 outfitTitle: day.title,
@@ -467,7 +486,7 @@ export function TripDayCard({
             style={{
               alignItems: 'center',
               borderColor: theme.colors.border,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               borderWidth: 1,
               flexDirection: 'row',
               gap: spacing.xs,
@@ -476,16 +495,18 @@ export function TripDayCard({
               paddingHorizontal: spacing.md,
             }}>
             <AppIcon color={theme.colors.text} name="chat" size={16} />
-            <AppText style={{ fontSize: 13 }}>Ask Questions</AppText>
-          </Pressable>
+            <AppText variant="label">Ask Questions</AppText>
+          </PressableScale>
 
           {onSwapOutfit ? (
-            <Pressable
+            <PressableScale
+              accessibilityLabel="Swap outfit"
+              accessibilityRole="button"
               onPress={() => setSwapSheetVisible(true)}
               style={{
                 alignItems: 'center',
                 borderColor: theme.colors.border,
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 borderWidth: 1,
                 flexDirection: 'row',
                 gap: spacing.xs,
@@ -494,8 +515,8 @@ export function TripDayCard({
                 paddingHorizontal: spacing.md,
               }}>
               <AppIcon color={theme.colors.text} name="swap" size={16} />
-              <AppText style={{ fontSize: 13 }}>Swap outfit</AppText>
-            </Pressable>
+              <AppText variant="label">Swap outfit</AppText>
+            </PressableScale>
           ) : null}
         </OutfitActionsAccordion>
       </View>
