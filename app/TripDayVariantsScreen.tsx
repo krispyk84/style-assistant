@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { OutfitItemThumbnailRow } from '@/components/cards/OutfitItemThumbnailRow';
+import { PiecesGrid } from '@/components/outfit-anatomy/PiecesGrid';
+import { StylistsNote } from '@/components/outfit-anatomy/StylistsNote';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { ErrorState } from '@/components/ui/error-state';
@@ -65,30 +67,21 @@ function VariantCard({
   onSelect: () => void;
 }) {
   const { theme } = useTheme();
-  // Direct id lookup, not fuzzy text matching — variant.closetItemIds already
-  // carries the exact real item ids for every slot, and fuzzy-matching plain
-  // descriptions back against the closet can confidently pick the wrong item
-  // when two owned pieces are similarly described (e.g. two navy tops).
-  const items = useMemo(() => {
-    if (variant.closetItemIds?.length) {
-      const closetItemsById = new Map(closetItems.map((item) => [item.id, item]));
-      return variant.closetItemIds
-        .map((id) => closetItemsById.get(id))
-        .filter((item): item is ClosetItem => !!item)
-        .map((item) => ({
-          id: item.id,
-          title: item.title,
-          imageUrl: item.sketchImageUrl ?? item.uploadedImageUrl,
-        }));
-    }
-    return buildTripDayLabeledPieces(variant, closetItems)
-      .filter((piece) => piece.matchedClosetItem)
-      .map((piece) => ({
-        id: piece.matchedClosetItem!.id,
-        title: piece.matchedClosetItem!.title,
-        imageUrl: piece.matchedClosetItem!.sketchImageUrl ?? piece.matchedClosetItem!.uploadedImageUrl,
-      }));
-  }, [variant, closetItems]);
+  // The same LabeledPiece[] the trip day card builds — no second piece
+  // resolution. A variant generated from known closet-item ids resolves
+  // every slot to a distinct real item (resolveClosetConstrainedPieces);
+  // the direct-reference captions apply only when every piece actually
+  // resolved, so a variant with an unresolvable id degrades honestly to
+  // per-piece "Closet match" / "No closet match" instead of claiming the
+  // whole outfit is "From your wardrobe".
+  const labeledPieces = useMemo(
+    () => buildTripDayLabeledPieces(variant, closetItems),
+    [variant, closetItems],
+  );
+  const isDirectWardrobeReference =
+    Boolean(variant.closetItemIds?.length) &&
+    labeledPieces.length > 0 &&
+    labeledPieces.every((piece) => piece.matchedClosetItem);
 
   return (
     <PressableScale
@@ -105,9 +98,9 @@ function VariantCard({
       }}>
       <View style={{ gap: 2 }}>
         <AppText variant="sectionHeading">{variant.title}</AppText>
-        <AppText tone="muted" variant="secondaryBody">{variant.rationale}</AppText>
       </View>
-      <OutfitItemThumbnailRow items={items} />
+      <PiecesGrid pieces={labeledPieces} isDirectWardrobeReference={isDirectWardrobeReference} />
+      <StylistsNote whyItWorks={variant.rationale} />
       <PrimaryButton label="Select this outfit" onPress={onSelect} />
     </PressableScale>
   );

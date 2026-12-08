@@ -19,6 +19,7 @@ import type { ClosetItem } from '@/types/closet';
 import { OutfitActionsAccordion } from './OutfitActionsAccordion';
 import { OutfitItemThumbnailRow, type OutfitThumbnailItem } from './OutfitItemThumbnailRow';
 import { PiecesGrid } from '@/components/outfit-anatomy/PiecesGrid';
+import { StylistsNote } from '@/components/outfit-anatomy/StylistsNote';
 import { SwapOutfitChooserSheet, type SwapOutfitWorkflow } from './SwapOutfitChooserSheet';
 
 const MAX_SWAP_SELECTION = 2;
@@ -249,7 +250,6 @@ export function TripDayCard({
             </View>
           </View>
           <AppText variant="sectionHeading">{day.title}</AppText>
-          <AppText tone="muted" variant="secondaryBody">{day.rationale}</AppText>
         </View>
 
         {/* Outfit pieces */}
@@ -369,6 +369,14 @@ export function TripDayCard({
         ) : (
           <PiecesGrid pieces={labeledPieces} />
         )}
+
+        {/* The stylist's note — after the pieces, per the Anatomy hierarchy
+            (illustration → title → pieces → note → actions). The rationale
+            used to sit in the header above the pieces as plain muted text;
+            StylistsNote is the shared presentation (first-sentence excerpt +
+            "Read more" when there is more), and it renders nothing when the
+            day carries no rationale. */}
+        <StylistsNote whyItWorks={day.rationale} />
 
         {/* Context tags */}
         {(day.contextTags ?? []).length > 0 && (
