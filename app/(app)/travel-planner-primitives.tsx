@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 
 import { AppText, textRoleStyle } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
@@ -19,7 +20,7 @@ export function Card({ children }: { children: React.ReactNode }) {
       style={{
         backgroundColor: theme.colors.surface,
         borderColor: theme.colors.border,
-        borderRadius: 24,
+        borderRadius: radius.lg,
         borderWidth: 1,
         gap: spacing.lg,
         padding: spacing.lg,
@@ -75,8 +76,11 @@ export function ChipGrid({ options, values, onChange, onAddCustom }: ChipGridPro
       {[...options, ...customValues].map((opt) => {
         const active = values.includes(opt);
         return (
-          <Pressable
+          <PressableScale
             key={opt}
+            accessibilityLabel={opt}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
             onPress={() => onChange(opt)}
             style={{
               backgroundColor: active ? theme.colors.text : theme.colors.subtleSurface,
@@ -87,7 +91,7 @@ export function ChipGrid({ options, values, onChange, onAddCustom }: ChipGridPro
             <AppText variant="label" style={{ color: active ? theme.colors.inverseText : theme.colors.subtleText }}>
               {opt}
             </AppText>
-          </Pressable>
+          </PressableScale>
         );
       })}
       {onAddCustom ? (
@@ -113,7 +117,9 @@ export function ChipGrid({ options, values, onChange, onAddCustom }: ChipGridPro
             }}
           />
         ) : (
-          <Pressable
+          <PressableScale
+            accessibilityLabel="Add something else"
+            accessibilityRole="button"
             onPress={() => setIsAddingCustom(true)}
             style={{
               backgroundColor: 'transparent',
@@ -126,7 +132,7 @@ export function ChipGrid({ options, values, onChange, onAddCustom }: ChipGridPro
             <AppText variant="label" tone="subtle">
               + Add something else
             </AppText>
-          </Pressable>
+          </PressableScale>
         )
       ) : null}
     </View>

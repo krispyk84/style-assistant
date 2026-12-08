@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { AppText } from '@/components/ui/app-text';
-import { spacing, theme } from '@/constants/theme';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
+
+// The summary input is a bare RN TextInput (its borderless, min-height
+// shape is this card's own design, not the shared TextInput's labelled
+// field) — its text still comes from the role table, the same pattern the
+// shared TextInput uses.
+const INPUT_TEXT = textRoleStyle('secondaryBody');
 
 type ItineraryDayCardProps = {
   date: string; // YYYY-MM-DD
@@ -36,6 +44,7 @@ function formatDateLabel(iso: string): string {
  * what generation matches against); only the summary text is.
  */
 export function ItineraryDayCard({ date, summary, onChangeSummary, onRemove }: ItineraryDayCardProps) {
+  const { theme } = useTheme();
   const [text, setText] = useState(summary);
 
   const hasMountedRef = useRef(false);
@@ -64,18 +73,18 @@ export function ItineraryDayCard({ date, summary, onChangeSummary, onRemove }: I
       style={{
         backgroundColor: theme.colors.surface,
         borderColor: theme.colors.border,
-        borderRadius: 16,
+        borderRadius: radius.lg,
         borderWidth: 1,
         gap: spacing.xs,
         padding: spacing.md,
       }}>
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-        <AppText variant="eyebrow" style={{ color: theme.colors.accent, letterSpacing: 1.4 }}>
+        <AppText variant="eyebrow" style={{ color: theme.colors.accent }}>
           {formatDateLabel(date)}
         </AppText>
-        <Pressable hitSlop={8} onPress={onRemove}>
+        <PressableScale accessibilityLabel={`Remove ${formatDateLabel(date)}`} accessibilityRole="button" hitSlop={11} onPress={onRemove}>
           <AppIcon color={theme.colors.subtleText} name="close" size={18} />
-        </Pressable>
+        </PressableScale>
       </View>
       <TextInput
         multiline
@@ -83,8 +92,8 @@ export function ItineraryDayCard({ date, summary, onChangeSummary, onRemove }: I
         placeholderTextColor={theme.colors.subtleText}
         style={{
           color: theme.colors.text,
-          fontFamily: theme.fonts.sans,
-          fontSize: 14,
+          fontFamily: INPUT_TEXT.fontFamily,
+          fontSize: INPUT_TEXT.fontSize,
           minHeight: 36,
           textAlignVertical: 'top',
         }}

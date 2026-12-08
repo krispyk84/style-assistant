@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 
-import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { DestinationResult, DestinationType } from '@/services/destination';
 import { destinationService } from '@/services/destination';
+
+// The destination input is a bare RN TextInput (its 48pt bordered row with
+// an inline spinner is this form's own design, not the shared TextInput's
+// labelled field) — its text still comes from the role table, the same
+// pattern the shared TextInput uses.
+const INPUT_TEXT = textRoleStyle('body');
 
 const MIN_QUERY_LENGTH = 2;
 const DEBOUNCE_MS = 300;
@@ -109,7 +116,7 @@ export function DestinationAutocomplete({ value, onChange }: Props) {
           alignItems: 'center',
           backgroundColor: theme.colors.surface,
           borderColor,
-          borderRadius: 16,
+          borderRadius: radius.lg,
           borderWidth: 1,
           flexDirection: 'row',
           paddingHorizontal: spacing.md,
@@ -130,13 +137,13 @@ export function DestinationAutocomplete({ value, onChange }: Props) {
           style={{
             color: theme.colors.text,
             flex: 1,
-            fontFamily: theme.fonts.sans,
-            fontSize: 16,
+            fontFamily: INPUT_TEXT.fontFamily,
+            fontSize: INPUT_TEXT.fontSize,
             paddingVertical: 2,
           }}
         />
         {isLoading ? (
-          <ActivityIndicator color={theme.colors.subtleText} size="small" />
+          <VestureOrbit size="small" accessibilityLabel="Searching destinations" />
         ) : null}
       </View>
 
@@ -147,25 +154,32 @@ export function DestinationAutocomplete({ value, onChange }: Props) {
           style={{
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
-            borderRadius: 16,
+            borderRadius: radius.lg,
             borderWidth: 1,
             marginTop: spacing.xs,
             overflow: 'hidden',
           }}>
           {error ? (
             <View style={{ padding: spacing.md }}>
-              <AppText style={{ color: theme.colors.danger, fontSize: 14 }}>{error}</AppText>
+              <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>{error}</AppText>
             </View>
           ) : results.length === 0 ? (
             <View style={{ padding: spacing.md }}>
-              <AppText tone="muted" style={{ fontSize: 14 }}>
+              <AppText tone="muted" variant="secondaryBody">
                 No results for &ldquo;{inputText}&rdquo;
               </AppText>
             </View>
           ) : (
             results.map((result, index) => (
+              // Raw Pressable, deliberately: the row's pressed-state
+              // background highlight is its feedback, and PressableScale
+              // cannot express a pressed background (its style lands on
+              // the inner Animated.View, not the Pressable). Same documented
+              // exception as starting-piece-entry-options.
               <Pressable
                 key={result.id}
+                accessibilityLabel={result.label}
+                accessibilityRole="button"
                 onPress={() => handleSelect(result)}
                 style={({ pressed }) => ({
                   backgroundColor: pressed ? theme.colors.subtleSurface : 'transparent',
@@ -179,24 +193,18 @@ export function DestinationAutocomplete({ value, onChange }: Props) {
                 })}>
                 <AppText
                   numberOfLines={1}
-                  style={{ flex: 1, fontSize: 15, marginRight: spacing.sm }}>
+                  variant="body"
+                  style={{ flex: 1, marginRight: spacing.sm }}>
                   {result.label}
                 </AppText>
                 <View
                   style={{
                     backgroundColor: theme.colors.subtleSurface,
-                    borderRadius: 999,
+                    borderRadius: radius.pill,
                     paddingHorizontal: spacing.sm,
                     paddingVertical: 3,
                   }}>
-                  <AppText
-                    style={{
-                      color: theme.colors.mutedText,
-                      fontFamily: theme.fonts.sansMedium,
-                      fontSize: 10,
-                      letterSpacing: 0.5,
-                      textTransform: 'uppercase',
-                    }}>
+                  <AppText variant="eyebrow" tone="muted">
                     {TYPE_LABEL[result.type]}
                   </AppText>
                 </View>
