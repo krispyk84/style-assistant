@@ -13,7 +13,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser-modal';
 import { WeekPickerModal } from '@/components/week/week-picker-modal';
-import { radius, spacing } from '@/constants/theme';
+import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
@@ -38,6 +38,7 @@ import {
 } from '@/types/look-request';
 import { useToast } from '@/components/ui/toast-provider';
 import { buildSecondOpinionSubject } from '@/lib/outfit-utils';
+import { classifyGenerationError, type GenerationFailure } from '@/lib/generation-errors';
 import { STYLISTS } from '@/lib/stylists';
 import { useResultsPolling, type ResultsPollTarget } from './useResultsPolling';
 import { performSaveOutfit, performAssignToWeek, performOutfitFeedback } from './result-actions';
@@ -47,7 +48,8 @@ type SlotState = {
   response: GenerateOutfitsResponse | null;
   isLoading: boolean;
   isRegenerating: boolean;
-  errorMessage: string | null;
+  /** WP5: the classified failure for this slot — never the raw service message. */
+  errorFailure: GenerationFailure | null;
   /** Summary of this slot's recommendation — populated once generation completes. */
   summary: VariationSummary | null;
   tierGeneration: number;
@@ -100,7 +102,7 @@ export function MultiLookResults({
       response: null,
       isLoading: true,
       isRegenerating: false,
-      errorMessage: null,
+      errorFailure: null,
       summary: null,
       tierGeneration: 0,
     })),
@@ -156,6 +158,60 @@ export function MultiLookResults({
   }, [allRequestIds]);
 
   // ── Sequential generation with previousVariations carry-forward ────────────
+  // WP5: the per-slot generation is its own function so a failed slot can be
+  // retried on its own — one paid call for exactly that look, with the
+  // summaries of the looks that already succeeded carried forward so the
+  // retry stays distinct from them.
+  async function generateSlot(
+    index: number,
+    requestId: string,
+    signal: AbortSignal | undefined,
+    priorSummaries: VariationSummary[],
+  ): Promise<VariationSummary | null> {
+    const variantContext =
+      totalLooks > 1
+        ? { index: index + 1, total: totalLooks, previousVariations: [...priorSummaries] }
+        : undefined;
+
+    const serviceResponse = await outfitsService.generateOutfits(
+      {
+        ...parsedInput,
+        requestId,
+        selectedTiers: [tier],
+        generateOnlyTier: tier,
+        trendiness,
+        variantContext,
+        hemisphere: parsedInput.weatherContext?.hemisphere ?? undefined,
+        region: parsedInput.weatherContext?.countryCode ?? undefined,
+      },
+      signal ? { signal } : undefined,
+    );
+    if (signal?.aborted) return null;
+
+    if (!serviceResponse.success || !serviceResponse.data) {
+      // Classify — never render the raw service message. The slot keeps its
+      // own failure with a per-slot Try again below.
+      setSlots((prev) =>
+        prev.map((slot, idx) =>
+          idx === index
+            ? { ...slot, isLoading: false, errorFailure: classifyGenerationError(serviceResponse.error) }
+            : slot,
+        ),
+      );
+      return null;
+    }
+
+    const response = serviceResponse.data;
+    const recommendation = response.recommendations.find((r) => r.tier === tier);
+    const summary = recommendation ? buildSummary(recommendation) : null;
+    setSlots((prev) =>
+      prev.map((slot, idx) =>
+        idx === index ? { ...slot, isLoading: false, response, summary } : slot,
+      ),
+    );
+    return summary;
+  }
+
   const generationRunRef = useRef(false);
   useEffect(() => {
     if (generationRunRef.current) return;
@@ -167,47 +223,8 @@ export function MultiLookResults({
       for (let i = 0; i < allRequestIds.length; i += 1) {
         if (abortController.signal.aborted) return;
         const requestId = allRequestIds[i]!;
-        const variantContext = totalLooks > 1
-          ? { index: i + 1, total: totalLooks, previousVariations: [...priorSummaries] }
-          : undefined;
-
-        const serviceResponse = await outfitsService.generateOutfits(
-          {
-            ...parsedInput,
-            requestId,
-            selectedTiers: [tier],
-            generateOnlyTier: tier,
-            trendiness,
-            variantContext,
-            hemisphere: parsedInput.weatherContext?.hemisphere ?? undefined,
-            region: parsedInput.weatherContext?.countryCode ?? undefined,
-          },
-          { signal: abortController.signal },
-        );
-        if (abortController.signal.aborted) return;
-
-        if (!serviceResponse.success || !serviceResponse.data) {
-          setSlots((prev) =>
-            prev.map((slot, idx) =>
-              idx === i
-                ? { ...slot, isLoading: false, errorMessage: serviceResponse.error?.message ?? 'Failed to generate this look.' }
-                : slot,
-            ),
-          );
-          continue;
-        }
-
-        const response = serviceResponse.data;
-        const recommendation = response.recommendations.find((r) => r.tier === tier);
-        const summary = recommendation ? buildSummary(recommendation) : null;
+        const summary = await generateSlot(i, requestId, abortController.signal, priorSummaries);
         if (summary) priorSummaries.push(summary);
-        setSlots((prev) =>
-          prev.map((slot, idx) =>
-            idx === i
-              ? { ...slot, isLoading: false, response, summary }
-              : slot,
-          ),
-        );
       }
     })();
 
@@ -394,6 +411,53 @@ export function MultiLookResults({
     });
   }
 
+  // ── Targeted slot retries (WP5) ──────────────────────────────────────────
+  // A failed slot retries on its own — one paid call for exactly that look.
+  // The guard is a ref, not state: a double-tap on "Try again" must not
+  // start a second call for the same slot before the first one's loading
+  // state has re-rendered the button away.
+  const slotRetryInFlightRef = useRef<Set<number>>(new Set());
+
+  function successfulSummaries(exceptIndex?: number): VariationSummary[] {
+    return slots
+      .filter((s, idx) => idx !== exceptIndex && s.summary)
+      .map((s) => s.summary!);
+  }
+
+  async function handleRetrySlot(index: number) {
+    const slot = slots[index];
+    if (!slot || slot.isLoading || slotRetryInFlightRef.current.has(index)) return;
+    slotRetryInFlightRef.current.add(index);
+    try {
+      setSlots((prev) =>
+        prev.map((s, idx) => (idx === index ? { ...s, isLoading: true, errorFailure: null } : s)),
+      );
+      await generateSlot(index, slot.requestId, undefined, successfulSummaries(index));
+    } finally {
+      slotRetryInFlightRef.current.delete(index);
+    }
+  }
+
+  async function handleRetryAllFailed() {
+    const failedIndexes = slots
+      .map((slot, idx) => ({ slot, idx }))
+      .filter(({ slot, idx }) => !slot.response && !slot.isLoading && !slotRetryInFlightRef.current.has(idx));
+    if (failedIndexes.length === 0) return;
+    const priorSummaries = successfulSummaries();
+    for (const { idx, slot } of failedIndexes) {
+      slotRetryInFlightRef.current.add(idx);
+      try {
+        setSlots((prev) =>
+          prev.map((s, i) => (i === idx ? { ...s, isLoading: true, errorFailure: null } : s)),
+        );
+        const summary = await generateSlot(idx, slot.requestId, undefined, priorSummaries);
+        if (summary) priorSummaries.push(summary);
+      } finally {
+        slotRetryInFlightRef.current.delete(idx);
+      }
+    }
+  }
+
   // ── Initial loading gate (closet modal + at least one slot in flight) ──────
   const allLoading = slots.every((s) => s.isLoading);
   if ((allLoading && !slots[0]?.response) || !closetModalResolved) {
@@ -417,13 +481,20 @@ export function MultiLookResults({
   }
 
   if (slots.every((s) => !s.response && !s.isLoading)) {
+    // WP5: the all-failed state is the classified failure of the first slot
+    // (every slot failed the same way in practice), with Try again
+    // re-running just the failed slots — one paid call each, never a
+    // duplicate — and the meaningful secondary recovery (Settings for a
+    // missing key, history otherwise).
+    const firstFailure = slots[0]?.errorFailure;
     return (
       <AppScreen>
         <ErrorState
-          title="Result not found"
-          message={slots[0]?.errorMessage ?? 'The app could not generate outfits for this request.'}
-          actionLabel="Go to history"
-          actionHref="/(app)/history"
+          title={firstFailure?.title ?? 'Result not found'}
+          message={firstFailure?.message ?? 'The app could not generate outfits for this request.'}
+          actionLabel={firstFailure?.needsApiKey ? 'Open Settings' : 'Go to history'}
+          actionHref={firstFailure?.needsApiKey ? '/settings' : '/(app)/history'}
+          onRetry={() => void handleRetryAllFailed()}
         />
       </AppScreen>
     );
@@ -452,7 +523,9 @@ export function MultiLookResults({
               </View>
             );
           }
-          if (!slot.response || slot.errorMessage) {
+          if (!slot.response || slot.errorFailure) {
+            // WP5: no bordered error card, no raw service text — plain
+            // copy and a per-slot Try again for exactly this look.
             return (
               <View key={slot.requestId} style={{ gap: spacing.sm }}>
                 {totalLooks > 1 ? (
@@ -460,17 +533,10 @@ export function MultiLookResults({
                     Look {index + 1} of {totalLooks}
                   </AppText>
                 ) : null}
-                <View
-                  style={{
-                    backgroundColor: themeCtx.colors.surface,
-                    borderColor: themeCtx.colors.border,
-                    borderRadius: radius.md,
-                    borderWidth: 1,
-                    gap: spacing.sm,
-                    padding: spacing.lg,
-                  }}>
-                  <AppText>{slot.errorMessage ?? 'This look could not be generated.'}</AppText>
-                </View>
+                <AppText variant="secondaryBody" tone="muted">
+                  {slot.errorFailure?.message ?? 'This look could not be generated.'}
+                </AppText>
+                <PrimaryButton label="Try again" variant="secondary" onPress={() => void handleRetrySlot(index)} />
               </View>
             );
           }

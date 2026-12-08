@@ -10,7 +10,6 @@ import { AppText } from '@/components/ui/app-text';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { PressableScale } from '@/components/ui/pressable-scale';
-import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser-modal';
 import { WeekPickerModal } from '@/components/week/week-picker-modal';
@@ -64,8 +63,8 @@ export default function ResultDetailsScreen() {
     setResponse,
     isLoading,
     loadingTiers,
-    errorMessage,
     setErrorMessage,
+    errorFailure,
     setRegeneratingTiers,
     regeneratingTiersRef,
     tierGenerations,
@@ -229,21 +228,19 @@ export default function ResultDetailsScreen() {
   }
 
   if (!response) {
+    // WP5: the classified failure drives the canonical ErrorState — the
+    // title names the failure kind, Try again is the primary action, and
+    // the secondary action is the meaningful recovery (Settings for a
+    // missing key, history otherwise). No separate Retry button below it.
     return (
       <AppScreen>
-        <View style={{ gap: spacing.md }}>
-          <ErrorState
-            title="Result not found"
-            message={errorMessage ?? 'The app could not load outfit results for this request.'}
-            actionLabel="Go to history"
-            actionHref="/(app)/history"
-          />
-          <PrimaryButton
-            label="Retry"
-            onPress={handleRetry}
-            variant="secondary"
-          />
-        </View>
+        <ErrorState
+          title={errorFailure?.title ?? 'Result not found'}
+          message={errorFailure?.message ?? 'The app could not load outfit results for this request.'}
+          actionLabel={errorFailure?.needsApiKey ? 'Open Settings' : 'Go to history'}
+          actionHref={errorFailure?.needsApiKey ? '/settings' : '/(app)/history'}
+          onRetry={handleRetry}
+        />
       </AppScreen>
     );
   }

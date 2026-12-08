@@ -10,6 +10,7 @@ import { trackCreateLookCompleted, trackCreateLookFailed } from '@/lib/analytics
 import { recordError, log } from '@/lib/crashlytics';
 import { useTrendiness } from '@/hooks/use-trendiness';
 import { useFragranceVariety } from '@/hooks/use-fragrance-variety';
+import { classifyGenerationError, type GenerationFailure } from '@/lib/generation-errors';
 
 export function useResultsData(stableParams: LookRouteParams & { requestId: string }) {
   const [response, setResponse] = useState<GenerateOutfitsResponse | null>(null);
@@ -17,6 +18,11 @@ export function useResultsData(stableParams: LookRouteParams & { requestId: stri
   // Tiers still being fetched from OpenAI (shown as loading placeholders in results view)
   const [loadingTiers, setLoadingTiers] = useState<LookTierSlug[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // WP5: the classified fetch failure, for the screen's canonical ErrorState.
+  // errorMessage stays as the shared string channel (regeneration failures
+  // report through it from useResultsActions); this is the fetch path's
+  // classified twin, never raw provider text.
+  const [errorFailure, setErrorFailure] = useState<GenerationFailure | null>(null);
   const [regeneratingTiers, setRegeneratingTiers] = useState<LookTierSlug[]>([]);
   // Ref mirrors state so the sketch-poll callback always sees the current regenerating set
   // without needing to re-create the interval on every state change.
@@ -45,8 +51,15 @@ export function useResultsData(stableParams: LookRouteParams & { requestId: stri
   }, [isLoading, loadingTiers.length]);
 
   async function fetchOutfits(requestId: string, input: CreateLookInput | null) {
+    // WP5: in-flight guard — generateAbortRef is non-null while a fetch is
+    // running (it holds the live AbortController), so a second call —
+    // a double-tap on "Try again", or the mount effect firing again —
+    // returns instead of starting a second paid generation for the same
+    // request. The ref is cleared on every completion path below.
+    if (generateAbortRef.current) return;
     setIsLoading(true);
     setErrorMessage(null);
+    setErrorFailure(null);
 
     const controller = new AbortController();
     generateAbortRef.current = controller;
@@ -57,7 +70,9 @@ export function useResultsData(stableParams: LookRouteParams & { requestId: stri
       generateAbortRef.current = null;
       if (controller.signal.aborted) return;
       if (!serviceResponse.success || !serviceResponse.data) {
-        setErrorMessage(serviceResponse.error?.message ?? 'Failed to load outfit results.');
+        const failure = classifyGenerationError(serviceResponse.error);
+        setErrorFailure(failure);
+        setErrorMessage(failure.message);
       } else {
         setResponse(serviceResponse.data);
       }
@@ -94,7 +109,9 @@ export function useResultsData(stableParams: LookRouteParams & { requestId: stri
         setLoadingTiers((prev) => prev.filter((t) => t !== tier));
         if (!mergedResponse) {
           // First tier failed — surface the error as a full failure.
-          setErrorMessage(serviceResponse.error?.message ?? 'Failed to generate outfit.');
+          const failure = classifyGenerationError(serviceResponse.error);
+          setErrorFailure(failure);
+          setErrorMessage(failure.message);
           trackCreateLookFailed({ error: serviceResponse.error?.code });
           recordError(
             new Error(serviceResponse.error?.message ?? 'Outfit generation failed'),
@@ -157,7 +174,9 @@ export function useResultsData(stableParams: LookRouteParams & { requestId: stri
   useEffect(() => {
     if (!stableParams.requestId) {
       setIsLoading(false);
-      setErrorMessage('Missing request id.');
+      const failure = classifyGenerationError('Missing request id.');
+      setErrorFailure(failure);
+      setErrorMessage(failure.message);
       return;
     }
 
@@ -172,6 +191,7 @@ export function useResultsData(stableParams: LookRouteParams & { requestId: stri
     loadingTiers,
     errorMessage,
     setErrorMessage,
+    errorFailure,
     regeneratingTiers,
     setRegeneratingTiers,
     regeneratingTiersRef,
