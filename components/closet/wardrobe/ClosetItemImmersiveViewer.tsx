@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { Modal, Pressable, useWindowDimensions, View } from 'react-native';
+import { Modal, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSharedValue } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { useReduceMotionEnabled, ZoomableImage } from '@/components/ui/zoomable-image';
 import { spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
 
 // ── A single garment image, pinch-and-zoomable ──────────────────────────────
 //
@@ -49,6 +51,7 @@ function ClosetItemImmersiveViewerBody({
   onClose,
   reduceMotionEnabled,
 }: Props & { reduceMotionEnabled: boolean }) {
+  const { theme } = useTheme();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [headerHeight, setHeaderHeight] = useState(insets.top + 52);
@@ -83,16 +86,17 @@ function ClosetItemImmersiveViewerBody({
           right: 0,
           top: 0,
         }}>
-        <AppText numberOfLines={1} style={{ color: '#1C1C1E', flex: 1, fontSize: 15, marginRight: spacing.md }}>
+        <AppText variant="itemTitle" numberOfLines={1} style={{ color: theme.colors.onImageInk, flex: 1, marginRight: spacing.md }}>
           {title}
         </AppText>
-        <Pressable
+        <PressableScale
+          scaleOnPress={false}
           accessibilityRole="button"
           accessibilityLabel="Close"
           onPress={onClose}
           style={{ alignItems: 'center', height: 44, justifyContent: 'center', width: 44 }}>
-          <AppIcon color="#1C1C1E" name="close" size={22} />
-        </Pressable>
+          <AppIcon color={theme.colors.onImageInk} name="close" size={22} />
+        </PressableScale>
       </View>
     </View>
   );
