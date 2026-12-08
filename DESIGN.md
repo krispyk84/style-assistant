@@ -877,7 +877,7 @@ The grid defaults to 3 columns and is adjustable to 2 (detailed editorial) or 4 
 The old Options accordion listed six actions in one undifferentiated stack. They now live in a compact tools sheet (`components/closet/ClosetToolsMenu.tsx`) under three headings that say what each action *is*:
 
 - **Styling** — Style a piece (the canonical home is Create; this row navigates there fresh), Build from closet (opens the same canonical `GenerateOutfitsModal` configuration Create opens — never a second generation config or results route).
-- **Wardrobe intelligence** — Wardrobe intelligence (the WP1-ported closet analysis) and Wardrobe Score (locally computed analytics). The unified Wardrobe intelligence destination itself is WP4; this package builds the entry point only.
+- **Analysis** — Wardrobe intelligence (the unified destination: deterministic score, breakdown, composition, strengths, gaps, imbalances, recent changes, and Vittorio/Alessandra recommendations — WP4, Craft Pass 09). The section heading was renamed in WP4: it used to read "Wardrobe intelligence", duplicating the row's own label; the heading now names the group and the row names the destination. The separate "Wardrobe Score" row is gone — its content lives inside the destination, so there is one entry point and one number.
 - **Wardrobe tools** — Fit Check ("Does this work in my closet?") and Pair two items (associating garments, e.g. a matching jacket + trousers, unchanged behaviour).
 
 The ≥10-eligible gating and the unlock hint survive, reworded to "Build from closet and Wardrobe intelligence". Actions run deferred from the sheet's `onDismissed`, the CreateSheet pattern, so a new screen or sheet never presents over a leaving one.
@@ -885,6 +885,32 @@ The ≥10-eligible gating and the unlock hint survive, reworded to "Build from c
 ### Help Me Pick lives in Style a piece
 
 "Help me pick an anchor" was the Closet's anchor-discovery entry point; it is now a "Help me choose" row in Style a piece's Starting Pieces entry options (empty state and add-piece menu alike), gated on closet readiness (≥10 items, ≥3 tops, ≥2 bottoms, ≥2 footwear). The modal mounts in `CreateLookRequestFormContainer` with `stayOnCurrentScreen`, so choosing a piece adds it to the brief in place — no second navigation, and no double-counted `timesAnchored` (the form's own `handleClosetItemSelected` records the anchor; the modal skips its own `recordAnchorUsed` in this mode). The capability was moved, not removed: the Closet no longer offers it, but Style a piece does, where the anchor is actually used.
+
+## Wardrobe intelligence — Swiss Analytics (Craft Pass 09)
+
+One destination, one number. The route is `/wardrobe-intelligence` (`app/(app)/WardrobeIntelligenceScreen.tsx`, re-exported by `app/(app)/wardrobe-intelligence.tsx`); the old ClosetAnalyzerModal and the separate Wardrobe Score screen are deleted, not kept alongside. The hero is the analysis `total_score`, which IS the Wardrobe Score composite from the same 40/35/25 engine (config v1.0.0) — the Wardrobe Score result supplies composition detail only, never a second number. The 40/35/25 weights are unaltered. The hook is `lib/wardrobe-intelligence/useWardrobeIntelligence.ts`: it loads the WP1b analysis and the Wardrobe Score result together and keeps the three operations distinct (below).
+
+### What the screen answers, in order
+
+Score (64pt serif numeral + band + the engine's own summary) → Recent changes (delta: previous → current, points, dimensions affected, plain-language reason; a methodology change is disclosed as such, never as a wardrobe change) → Breakdown (the five 0–10 dimensions from the shared stats projection) → Composition (category top list, colour distribution at family granularity in actual garment colours, formality/season/layering rows) → Balance (deficient/excess) → Wear (least-used, stated honestly as an anchor proxy) → Essentials → Versatility → Strengths → Gaps → Trend note → Stylist insights (Vittorio + Alessandra, flat hairline-divided rows) → Footer (the two actions + methodology line).
+
+### Three operations, distinct in the UI and in cost
+
+- **Open / load** — deterministic layers fresh from the snapshot, zero AI calls. Returning to the screen reloads silently underneath the existing numbers (no loading flash); the full loading state appears only on first open with nothing yet. Loading copy is one static line: "Reviewing your wardrobe." — no rotating messages.
+- **Recalculate** — pull-to-refresh and the "Recalculate score & stats" link re-run the deterministic layers: free, offline, never touches the AI.
+- **Refresh stylist insights** — the explicit paid action, one AI call (`forceRefresh`). It never fires on open. The footer states the cost plainly: "Refreshing insights uses one AI call. Recalculating is free and works offline."
+
+### Honesty rules the screen is built on
+
+- **Underutilized is an anchor proxy, stated as one.** `leastUsed` is never-anchored + never-matched; the UI says "Based on outfit anchors — Vesture doesn't track how often you wear a piece." Never "never worn."
+- **Unknown is not negative.** Items without colour data are "unknown" in the distribution, not a gap; season-unclassified is shown the same way. Colour families render in their actual garment colours via the existing swatch map; unknown families render neutral.
+- **Trend is always the on-device fallback stub** (neutral 50 + 5% penalty). The UI says so plainly. The retired "Trend score updates every 4 hours" copy (retired-backend behaviour) never reappears.
+- **Below the ≥10 gate, the deterministic score and composition still show** with the unlock explanation. The gate protects the AI interpretation (generic advice on a tiny wardrobe wastes a paid call) and the analysis snapshot/delta chain — not the deterministic math.
+- **No historical analysis data is deleted, reset, or re-created.** The snapshot table and both services are untouched by the UI consolidation; historical LLM scores are never reinterpreted or compared across methodologies.
+
+### Layout language
+
+Flat Swiss Analytics sections — eyebrow headings, generous vertical rhythm, hairline separators — not rounded stat-card grids, not decorative charts, no dense dashboard. Four `fontSize` literals, all in the same documented-exception class as the old screen's three (64pt serif hero numeral; 22pt serif band name; 13pt semibold score values ×2 — score numerals have no role that large, and semibold is reserved for scores). Vermilion (`theme.colors.accent`) only for the dimension bars, the impact scores, and the Recalculate link. Stylist recommendation rows are hairline-divided, not bordered cards; the low-priority flag survives as a "Lower priority" caption. No garment thumbnails — the sections are data, not imagery; the stylist avatars (40pt circles) are the only photos.
 
 ## Build from closet — the editorial lookbook ("The Wardrobe Edit")
 
