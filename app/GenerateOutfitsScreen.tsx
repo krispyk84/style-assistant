@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { ClosetOutfitLookbookPage } from '@/components/closet/ClosetOutfitLookbookPage';
 import { ClosetOutfitOverviewGrid } from '@/components/closet/ClosetOutfitOverviewGrid';
@@ -8,6 +8,7 @@ import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { WeekPickerModal } from '@/components/week/week-picker-modal';
@@ -65,9 +66,9 @@ export function GenerateOutfitsScreen() {
           {stage === 'loading' ? (
             <AppText tone="muted">Creating look 1 of {requestedCount}</AppText>
           ) : null}
-          <Pressable hitSlop={8} onPress={() => router.back()} style={{ marginTop: spacing.sm }}>
-            <AppText tone="muted" style={{ fontSize: 13, textDecorationLine: 'underline' }}>Cancel</AppText>
-          </Pressable>
+          <PressableScale accessibilityLabel="Cancel" accessibilityRole="button" hitSlop={8} onPress={() => router.back()} scaleOnPress={false} style={{ marginTop: spacing.sm }}>
+            <AppText tone="muted" variant="link">Cancel</AppText>
+          </PressableScale>
         </View>
       </AppScreen>
     );
@@ -87,26 +88,29 @@ export function GenerateOutfitsScreen() {
   return (
     <AppScreen avoidsKeyboard={false}>
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Pressable hitSlop={8} onPress={() => (isVariations ? backToOutfits() : router.back())}>
+        <PressableScale accessibilityLabel="Back" accessibilityRole="button" hitSlop={10} onPress={() => (isVariations ? backToOutfits() : router.back())}>
           <AppIcon color={theme.colors.text} name="chevron-left" size={24} />
-        </Pressable>
-        <AppText tone="muted" style={{ fontSize: 13 }}>
+        </PressableScale>
+        <AppText tone="muted" variant="metadata">
           {String(pageIndex + 1).padStart(2, '0')} / {String(list.length).padStart(2, '0')}
         </AppText>
-        <Pressable hitSlop={8} accessibilityLabel="View the collection" onPress={() => setIsOverviewOpen(true)}>
+        <PressableScale hitSlop={11} accessibilityLabel="View the collection" accessibilityRole="button" onPress={() => setIsOverviewOpen(true)}>
           <AppIcon color={theme.colors.text} name="layers" size={22} />
-        </Pressable>
+        </PressableScale>
       </View>
 
       {isGeneratingMore ? (
-        <Pressable
+        <PressableScale
+          accessibilityLabel="Stop generating remaining looks"
+          accessibilityRole="button"
           onPress={cancelRemainingGeneration}
+          scaleOnPress={false}
           style={{ alignItems: 'center', alignSelf: 'center', flexDirection: 'row', gap: spacing.xs, marginTop: spacing.sm }}>
           <VestureOrbit size="small" />
-          <AppText tone="muted" style={{ fontSize: 12 }}>
+          <AppText tone="muted" variant="metadata">
             {readyCount} of {list.length} ready · Stop
           </AppText>
-        </Pressable>
+        </PressableScale>
       ) : null}
 
       <View
