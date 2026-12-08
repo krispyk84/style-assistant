@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 
 import { useToast } from '@/components/ui/toast-provider';
 import { loadAppSettings } from '@/lib/app-settings-storage';
+import { classifyGenerationError, type GenerationFailure } from '@/lib/generation-errors';
 import { assignClosetOutfitToWeekDay, loadSavedClosetOutfits, saveClosetOutfitToFavourites } from '@/lib/closet-outfit-storage';
 import { loadWeatherContext } from '@/lib/weather-storage';
 import { closetService } from '@/services/closet';
@@ -21,12 +22,24 @@ export function useGenerateOutfitsResults() {
   const [outfits, setOutfits] = useState<ClosetGeneratedOutfit[]>([]);
   const [selectedOutfit, setSelectedOutfit] = useState<ClosetGeneratedOutfit | null>(null);
   const [variations, setVariations] = useState<ClosetGeneratedOutfit[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<GenerationFailure | null>(null);
   const [savedOutfitIds, setSavedOutfitIds] = useState<string[]>([]);
   const [savingOutfitId, setSavingOutfitId] = useState<string | null>(null);
   const [updatingAccessoryOutfitId, setUpdatingAccessoryOutfitId] = useState<string | null>(null);
   const [weekPickerOutfit, setWeekPickerOutfit] = useState<ClosetGeneratedOutfit | null>(null);
   const [secondOpinionOutfit, setSecondOpinionOutfit] = useState<ClosetGeneratedOutfit | null>(null);
+  // WP5: in-flight guards — a second paid generation must never start
+  // while one is already running. The service has no dedup for these two
+  // calls (unlike the analysis interpretation, which dedups by
+  // fingerprint), so a double-tap on "Try again" / "Generate variants" —
+  // or a StrictMode double-effect in dev — would otherwise fire two paid
+  // requests for the same work. The flags are refs, not state: the guard
+  // must be visible synchronously at call time, before the first await.
+  const generationInFlightRef = useRef(false);
+  const variationsInFlightRef = useRef(false);
+  // The last variations request, for the failure toast's Retry action —
+  // a targeted retry of exactly this outfit's variations, one paid call.
+  const lastVariationsRef = useRef<{ outfit: ClosetGeneratedOutfit; swapItemIds: string[] } | null>(null);
   // Client-side only — we can't un-submit an already-in-flight generation
   // request (The Wardrobe Edit, Part II.6's own explicit caveat). Cancelling
   // just stops polling for further results and tells the UI to stop
@@ -40,27 +53,36 @@ export function useGenerateOutfitsResults() {
   }, []);
 
   async function loadOutfits() {
-    setStage('loading');
-    setError(null);
-    setIsCancelled(false);
-    const [weatherContext, settings] = await Promise.all([loadWeatherContext(), loadAppSettings()]);
-    const response = await closetService.generateOutfits({
-      formality,
-      weatherContext,
-      trendiness: settings.trendiness,
-      fragranceVariety: settings.fragranceVariety,
-      hemisphere: weatherContext?.hemisphere ?? undefined,
-      region: weatherContext?.countryCode ?? undefined,
-      additionalDetails,
-      count: requestedCount,
-    });
-    if (!response.success || !response.data) {
-      setError(response.error?.message ?? 'Could not generate outfits. Please try again.');
-      setStage('error');
-      return;
+    if (generationInFlightRef.current) return;
+    generationInFlightRef.current = true;
+    try {
+      setStage('loading');
+      setError(null);
+      setIsCancelled(false);
+      const [weatherContext, settings] = await Promise.all([loadWeatherContext(), loadAppSettings()]);
+      const response = await closetService.generateOutfits({
+        formality,
+        weatherContext,
+        trendiness: settings.trendiness,
+        fragranceVariety: settings.fragranceVariety,
+        hemisphere: weatherContext?.hemisphere ?? undefined,
+        region: weatherContext?.countryCode ?? undefined,
+        additionalDetails,
+        count: requestedCount,
+      });
+      if (!response.success || !response.data) {
+        // WP5: classify — never render the raw service message (it can
+        // carry raw provider text). The screen renders the canonical
+        // ErrorState from this failure.
+        setError(classifyGenerationError(response.error));
+        setStage('error');
+        return;
+      }
+      setOutfits(response.data.outfits);
+      setStage('outfits');
+    } finally {
+      generationInFlightRef.current = false;
     }
-    setOutfits(response.data.outfits);
-    setStage('outfits');
   }
 
   const readyCount = outfits.filter((o) => o.sketchStatus !== 'pending').length;
@@ -78,28 +100,48 @@ export function useGenerateOutfitsResults() {
   }, []);
 
   async function selectOutfit(outfit: ClosetGeneratedOutfit, swapItemIds: string[]) {
-    setSelectedOutfit(outfit);
-    setStage('variations-loading');
-    setError(null);
-    const [weatherContext, settings] = await Promise.all([loadWeatherContext(), loadAppSettings()]);
-    const response = await closetService.generateOutfitVariations({
-      formality,
-      weatherContext,
-      trendiness: settings.trendiness,
-      fragranceVariety: settings.fragranceVariety,
-      hemisphere: weatherContext?.hemisphere ?? undefined,
-      region: weatherContext?.countryCode ?? undefined,
-      additionalDetails,
-      baseItemIds: outfit.items.map((item) => item.id),
-      swapItemIds,
-    });
-    if (!response.success || !response.data) {
-      setError(response.error?.message ?? 'Could not generate variations. Please try again.');
-      setStage('outfits');
-      return;
+    if (variationsInFlightRef.current) return;
+    variationsInFlightRef.current = true;
+    lastVariationsRef.current = { outfit, swapItemIds };
+    try {
+      setSelectedOutfit(outfit);
+      setStage('variations-loading');
+      setError(null);
+      const [weatherContext, settings] = await Promise.all([loadWeatherContext(), loadAppSettings()]);
+      const response = await closetService.generateOutfitVariations({
+        formality,
+        weatherContext,
+        trendiness: settings.trendiness,
+        fragranceVariety: settings.fragranceVariety,
+        hemisphere: weatherContext?.hemisphere ?? undefined,
+        region: weatherContext?.countryCode ?? undefined,
+        additionalDetails,
+        baseItemIds: outfit.items.map((item) => item.id),
+        swapItemIds,
+      });
+      if (!response.success || !response.data) {
+        // WP5: the failure used to be swallowed — the hook set `error`
+        // and returned to the outfits stage, but the screen never renders
+        // `error` outside the full-error stage, so the user landed back
+        // on the outfits with no explanation. Surface it as a toast with
+        // a targeted retry of exactly this outfit's variations instead;
+        // the valid outfits stay on screen throughout.
+        const failure = classifyGenerationError(response.error);
+        setStage('outfits');
+        showToast(failure.message, 'error', {
+          label: 'Retry',
+          onPress: () => {
+            const last = lastVariationsRef.current;
+            if (last) void selectOutfit(last.outfit, last.swapItemIds);
+          },
+        });
+        return;
+      }
+      setVariations(response.data.outfits);
+      setStage('variations');
+    } finally {
+      variationsInFlightRef.current = false;
     }
-    setVariations(response.data.outfits);
-    setStage('variations');
   }
 
   function backToOutfits() {

@@ -8,6 +8,7 @@ import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
+import { ErrorState } from '@/components/ui/error-state';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
@@ -75,12 +76,20 @@ export function GenerateOutfitsScreen() {
   }
 
   if (stage === 'error') {
+    // WP5: the canonical ErrorState, not the bespoke danger-coloured text
+    // this screen used to render (no title, no failedDetail, raw service
+    // message). The failure is already classified in the hook — the title
+    // names the failure kind (no key / unreachable / timeout / …), and a
+    // missing key offers Settings as the secondary action.
     return (
       <AppScreen backButton avoidsKeyboard={false}>
-        <View style={{ alignItems: 'center', flex: 1, gap: spacing.md, justifyContent: 'center' }}>
-          <AppText style={{ color: theme.colors.danger, textAlign: 'center' }}>{error}</AppText>
-          <PrimaryButton label="Try again" onPress={() => void loadOutfits()} />
-        </View>
+        <ErrorState
+          title={error?.title ?? 'Something went wrong'}
+          message={error?.message ?? 'Please try again.'}
+          onRetry={() => void loadOutfits()}
+          actionLabel={error?.needsApiKey ? 'Open Settings' : undefined}
+          actionHref={error?.needsApiKey ? '/settings' : undefined}
+        />
       </AppScreen>
     );
   }
