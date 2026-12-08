@@ -1,20 +1,109 @@
 import type { ClosetItem } from '@/types/closet';
+import { spacing } from '@/constants/theme';
 
-export const COLUMN_COUNT = 3;
+// ── Craft Pass 08 — Adjustable Closet Density (WP3) ──────────────────────────
+// The closet is an inventory, not a visual archive (ChatGPT advisory,
+// adopted): 3 columns stays the default. 2 columns is the detailed
+// editorial view; 4 columns is rapid scanning, offered only where the
+// viewport and the user's text size permit it.
 
-// A row in the grid — up to COLUMN_COUNT items
+export type ClosetDensity = 2 | 3 | 4;
+
+export const CLOSET_DENSITIES: readonly ClosetDensity[] = [2, 3, 4];
+
+/** The default density — the established 3-column closet grid (DESIGN.md). */
+export const DEFAULT_CLOSET_DENSITY: ClosetDensity = 3;
+
+/** Kept for existing call sites that chunk at the default density. */
+export const COLUMN_COUNT = DEFAULT_CLOSET_DENSITY;
+
+// A row in the grid — up to `columnCount` items
 export type ClosetRow = ClosetItem[];
 
 export type ClosetSection = { title: string; data: ClosetRow[] };
 
 export type CategoryEntry = { label: string; count: number };
 
-export function chunkIntoRows(items: ClosetItem[]): ClosetRow[] {
+export function isValidClosetDensity(value: unknown): value is ClosetDensity {
+  return value === 2 || value === 3 || value === 4;
+}
+
+/** Coerce an untrusted persisted value back to a density; anything else → default. */
+export function coerceClosetDensity(value: unknown): ClosetDensity {
+  return isValidClosetDensity(value) ? value : DEFAULT_CLOSET_DENSITY;
+}
+
+export function chunkIntoRows(items: ClosetItem[], columnCount: number = COLUMN_COUNT): ClosetRow[] {
+  const columns = Math.max(1, Math.floor(columnCount));
   const rows: ClosetRow[] = [];
-  for (let i = 0; i < items.length; i += COLUMN_COUNT) {
-    rows.push(items.slice(i, i + COLUMN_COUNT));
+  for (let i = 0; i < items.length; i += columns) {
+    rows.push(items.slice(i, i + columns));
   }
   return rows;
+}
+
+/**
+ * Cell width for a density: the screen width minus the outer gutters and
+ * the (n-1) inner gutters, split evenly. The same arithmetic the Closet
+ * used inline for the fixed 3-column grid, now a pure function so the
+ * density math is testable without rendering.
+ */
+export function cellWidthForDensity(screenWidth: number, columnCount: number): number {
+  return (screenWidth - spacing.lg * 2 - spacing.sm * (columnCount - 1)) / columnCount;
+}
+
+// ── 4-column gating ─────────────────────────────────────────────────────────
+// 4 columns is rapid scanning: the tile is ~80pt wide on a 390pt phone, so
+// it is offered only where the viewport is wide enough and the user's text
+// size leaves the caption legible. 2 and 3 columns are always available.
+
+export const MIN_WIDTH_FOR_COMPACT_DENSITY = 375;
+export const MAX_FONT_SCALE_FOR_COMPACT_DENSITY = 1.3;
+
+export type DensityConstraints = { width: number; fontScale: number };
+
+export function isDensityAllowed(density: ClosetDensity, constraints: DensityConstraints): boolean {
+  if (density !== 4) return true;
+  return (
+    constraints.width >= MIN_WIDTH_FOR_COMPACT_DENSITY &&
+    constraints.fontScale <= MAX_FONT_SCALE_FOR_COMPACT_DENSITY
+  );
+}
+
+/** The density that actually renders: the requested one, clamped to 3 when 4 is not permitted here. */
+export function resolveEffectiveDensity(requested: ClosetDensity, constraints: DensityConstraints): ClosetDensity {
+  return isDensityAllowed(requested, constraints) ? requested : DEFAULT_CLOSET_DENSITY;
+}
+
+// ── Scroll-position preservation ─────────────────────────────────────────────
+// Changing density re-chunks the rows, so a raw scroll offset would land on
+// a different garment. The view instead remembers the first visible garment
+// and restores to it. These pure helpers locate that garment in the new
+// chunking, for both list shapes the Closet renders (flat rows for
+// Recent/filtered, sections for category-grouped).
+
+export type GridPosition =
+  | { kind: 'flat'; rowIndex: number }
+  | { kind: 'section'; sectionIndex: number; rowIndex: number };
+
+export function locateItemInRows(itemId: string, rows: ClosetRow[]): GridPosition | null {
+  const rowIndex = rows.findIndex((row) => row.some((item) => item.id === itemId));
+  return rowIndex < 0 ? null : { kind: 'flat', rowIndex };
+}
+
+export function locateItemInSections(itemId: string, sections: ClosetSection[]): GridPosition | null {
+  for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
+    const section = sections[sectionIndex]!;
+    const rowIndex = section.data.findIndex((row) => row.some((item) => item.id === itemId));
+    if (rowIndex >= 0) return { kind: 'section', sectionIndex, rowIndex };
+  }
+  return null;
+}
+
+/** Page index for a horizontally-paged tile strip: which page the strip has settled on. */
+export function pageIndexForOffset(offsetX: number, pageWidth: number): number {
+  if (pageWidth <= 0) return 0;
+  return Math.round(offsetX / pageWidth);
 }
 
 export function groupByCategory(items: ClosetItem[]): Record<string, ClosetItem[]> {
