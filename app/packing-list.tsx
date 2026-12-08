@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Calendar from 'expo-calendar';
 
-import { AppIcon } from '@/components/ui/app-icon';
+import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { FloatingBackButton } from '@/components/ui/floating-back-button';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { PrimaryButton } from '@/components/ui/primary-button';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { buildMatchedItemNameSet } from '@/lib/outfit-piece-display';
@@ -133,12 +136,12 @@ export default function PackingList() {
   }
 
   const exportLabel =
-    exportState === 'exporting' ? 'Adding to Reminders…'  :
+    exportState === 'exporting' ? 'Adding to Reminders'  :
     exportState === 'done'      ? 'Added to Reminders ✓'  :
     exportState === 'error'     ? 'Failed — tap to retry' :
     'Add to Reminders';
 
-  const exportIcon: string =
+  const exportIcon: AppIconName =
     exportState === 'done'  ? 'check' :
     exportState === 'error' ? 'close' :
     'archive';
@@ -149,7 +152,7 @@ export default function PackingList() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top', 'bottom']}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator color={theme.colors.accent} />
+          <VestureOrbit size="standard" accessibilityLabel="Loading packing list" />
         </View>
       </SafeAreaView>
     );
@@ -161,27 +164,16 @@ export default function PackingList() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top', 'bottom']}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.lg }}>
-          <Pressable onPress={() => router.back()} style={{ padding: spacing.xs }}>
+          <PressableScale accessibilityLabel="Back" accessibilityRole="button" hitSlop={11} onPress={() => router.back()} style={{ padding: spacing.xs }}>
             <AppIcon name="arrow-left" color={theme.colors.text} size={20} />
-          </Pressable>
-          <AppText variant="heroSmall">Packing List</AppText>
+          </PressableScale>
+          <AppText variant="pageTitle">Packing List</AppText>
         </View>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.md }}>
           <AppText tone="muted" style={{ textAlign: 'center' }}>
             Could not load your trip data. Please go back and try again.
           </AppText>
-          <Pressable
-            onPress={() => router.back()}
-            style={{
-              backgroundColor: theme.colors.text,
-              borderRadius: 999,
-              paddingHorizontal: spacing.lg,
-              paddingVertical: spacing.sm,
-            }}>
-            <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
-              Go Back
-            </AppText>
-          </Pressable>
+          <PrimaryButton label="Go Back" onPress={() => router.back()} />
         </View>
       </SafeAreaView>
     );
@@ -199,11 +191,11 @@ export default function PackingList() {
 
         {/* Header */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-          <Pressable onPress={() => router.back()} style={{ padding: spacing.xs }}>
+          <PressableScale accessibilityLabel="Back" accessibilityRole="button" hitSlop={11} onPress={() => router.back()} style={{ padding: spacing.xs }}>
             <AppIcon name="arrow-left" color={theme.colors.text} size={20} />
-          </Pressable>
+          </PressableScale>
           <View style={{ flex: 1, gap: 2 }}>
-            <AppText variant="heroSmall">Packing List</AppText>
+            <AppText variant="pageTitle">Packing List</AppText>
             <AppText tone="muted">
               {destination || 'Your trip'}
               {totalItems > 0 ? ` · ${totalItems} item type${totalItems !== 1 ? 's' : ''}` : ''}
@@ -218,35 +210,13 @@ export default function PackingList() {
         ) : (
           <>
             {/* Export to Reminders */}
-            <Pressable
-              onPress={() => void handleExportToReminders()}
+            <PrimaryButton
+              label={exportLabel}
+              icon={exportIcon}
+              loading={exportState === 'exporting'}
               disabled={exportState === 'exporting' || exportState === 'done'}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: spacing.sm,
-                backgroundColor: exportState === 'done' ? theme.colors.subtleSurface : theme.colors.text,
-                borderRadius: radius.sm,
-                paddingVertical: spacing.md,
-              }}>
-              {exportState === 'exporting' ? (
-                <ActivityIndicator size="small" color={theme.colors.inverseText} />
-              ) : (
-                <AppIcon
-                  name={exportIcon as any}
-                  color={exportState === 'done' ? theme.colors.mutedText : theme.colors.inverseText}
-                  size={15}
-                />
-              )}
-              <AppText style={{
-                color: exportState === 'done' ? theme.colors.mutedText : theme.colors.inverseText,
-                fontFamily: theme.fonts.sansMedium,
-                fontSize: 16,
-              }}>
-                {exportLabel}
-              </AppText>
-            </Pressable>
+              onPress={() => void handleExportToReminders()}
+            />
 
             {/* Packing groups */}
             {groups.map((group) => (
@@ -265,7 +235,7 @@ export default function PackingList() {
                   paddingHorizontal: spacing.lg,
                   paddingVertical: spacing.sm,
                 }}>
-                  <AppText variant="sectionTitle">
+                  <AppText variant="sectionHeading">
                     {group.category}
                   </AppText>
                 </View>
@@ -282,19 +252,19 @@ export default function PackingList() {
                       borderBottomWidth: idx < group.items.length - 1 ? 1 : 0,
                       borderBottomColor: theme.colors.border,
                     }}>
-                    <AppText style={{ flex: 1, fontSize: 14, lineHeight: 20 }}>{item.name}</AppText>
+                    <AppText variant="secondaryBody" style={{ flex: 1 }}>{item.name}</AppText>
                     {matchedItemNames.has(item.name) && (
                       <AppIcon name="check-circle" color={theme.colors.accent} size={14} style={{ marginTop: 3 }} />
                     )}
                     {item.count > 1 && (
                       <View style={{
                         backgroundColor: theme.colors.subtleSurface,
-                        borderRadius: 999,
+                        borderRadius: radius.pill,
                         paddingHorizontal: spacing.sm,
                         paddingVertical: 2,
                         marginLeft: spacing.sm,
                       }}>
-                        <AppText style={{ color: theme.colors.mutedText, fontSize: 11, fontFamily: theme.fonts.sansMedium }}>
+                        <AppText tone="muted" variant="caption">
                           Worn ×{item.count}
                         </AppText>
                       </View>
