@@ -61,7 +61,17 @@ export function useTravelPlannerForm() {
     setItineraryDays(days);
   }, []);
   const updateItineraryDaySummary = useCallback((date: string, summary: string) => {
-    setItineraryDays((prev) => prev.map((day) => (day.date === date ? { ...day, summary } : day)));
+    setItineraryDays((prev) => {
+      const existing = prev.find((day) => day.date === date);
+      // Bail out unchanged when the day is missing or the value already
+      // matches: returning `prev` lets React skip the re-render, which is
+      // what breaks the parent↔card update loop (the card's effect pushes
+      // edits up, and a new array here would re-render the parent, which
+      // used to hand the card a new callback identity, which re-fired the
+      // effect — even for an identical value).
+      if (!existing || existing.summary === summary) return prev;
+      return prev.map((day) => (day.date === date ? { ...day, summary } : day));
+    });
   }, []);
   const removeItineraryDay = useCallback((date: string) => {
     setItineraryDays((prev) => prev.filter((day) => day.date !== date));

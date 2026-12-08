@@ -322,7 +322,11 @@ function Step2Plans({
                 key={day.date}
                 date={day.date}
                 summary={day.summary}
-                onChangeSummary={(summary) => updateItineraryDaySummary(day.date, summary)}
+                // Pass the stable updater directly (its (date, summary)
+                // signature matches the card's prop): an inline arrow here
+                // would be a new identity on every render and re-fire the
+                // card's push-up effect — the Phase 00 update loop.
+                onChangeSummary={updateItineraryDaySummary}
                 onRemove={() => removeItineraryDay(day.date)}
               />
             ))}

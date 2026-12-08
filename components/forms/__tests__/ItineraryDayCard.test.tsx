@@ -57,7 +57,23 @@ describe('ItineraryDayCard', () => {
 
     fireEvent.change(getByDisplayValue('Conference all day'), { target: { value: 'Conference all day, dinner after' } });
 
-    expect(onChangeSummary).toHaveBeenCalledWith('Conference all day, dinner after');
+    expect(onChangeSummary).toHaveBeenCalledWith('2026-09-24', 'Conference all day, dinner after');
+  });
+
+  it('updates the displayed text when the parent replaces the summary', () => {
+    const onChangeSummary = vi.fn();
+    const { getByDisplayValue, rerender } = render(
+      <ItineraryDayCard date="2026-09-24" summary="Conference all day" onChangeSummary={onChangeSummary} onRemove={vi.fn()} />,
+    );
+    expect(getByDisplayValue('Conference all day')).toBeTruthy();
+
+    // A new PDF upload replaces the whole itinerary from the parent — the
+    // card's local text is initialised once from the prop, so without a
+    // prop→state sync it would keep showing the old text.
+    rerender(
+      <ItineraryDayCard date="2026-09-24" summary="Museum in the morning" onChangeSummary={onChangeSummary} onRemove={vi.fn()} />,
+    );
+    expect(getByDisplayValue('Museum in the morning')).toBeTruthy();
   });
 
   it('fires onRemove when the remove control is pressed', () => {

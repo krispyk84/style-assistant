@@ -41,6 +41,35 @@ describe('useTravelPlannerForm — itineraryDays', () => {
     ]);
   });
 
+  it('updateItineraryDaySummary is a no-op (same array) when the value is unchanged', () => {
+    const { result } = renderHook(() => useTravelPlannerForm());
+    act(() => {
+      result.current.replaceItineraryDays([{ date: '2026-09-24', summary: 'Conference' }]);
+    });
+    const before = result.current.itineraryDays;
+
+    // The Phase 00 update loop: the updater always returned a new array via
+    // .map, even for an identical value, so the parent always re-rendered —
+    // which handed each itinerary card a new callback identity, which
+    // re-fired the card's push-up effect. Returning `prev` lets React skip
+    // the re-render entirely, which is what breaks the loop.
+    act(() => { result.current.updateItineraryDaySummary('2026-09-24', 'Conference'); });
+
+    expect(result.current.itineraryDays).toBe(before);
+  });
+
+  it('updateItineraryDaySummary is a no-op (same array) for an unknown date', () => {
+    const { result } = renderHook(() => useTravelPlannerForm());
+    act(() => {
+      result.current.replaceItineraryDays([{ date: '2026-09-24', summary: 'Conference' }]);
+    });
+    const before = result.current.itineraryDays;
+
+    act(() => { result.current.updateItineraryDaySummary('2026-09-30', 'Something else'); });
+
+    expect(result.current.itineraryDays).toBe(before);
+  });
+
   it('removeItineraryDay removes only the matching day', () => {
     const { result } = renderHook(() => useTravelPlannerForm());
     act(() => {

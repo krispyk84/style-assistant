@@ -8,7 +8,15 @@ import { spacing, theme } from '@/constants/theme';
 type ItineraryDayCardProps = {
   date: string; // YYYY-MM-DD
   summary: string;
-  onChangeSummary: (summary: string) => void;
+  /**
+   * Called when the user edits the summary, as (date, summary). The date is
+   * part of the contract so the parent can pass its already-stable updater
+   * directly instead of wrapping it in an inline arrow per row — an inline
+   * arrow is a new function identity on every parent render, and this
+   * card's effect depends on the callback, so the old shape re-fired the
+   * update on every parent render (the Phase 00 update loop).
+   */
+  onChangeSummary: (date: string, summary: string) => void;
   onRemove: () => void;
 };
 
@@ -31,13 +39,25 @@ export function ItineraryDayCard({ date, summary, onChangeSummary, onRemove }: I
   const [text, setText] = useState(summary);
 
   const hasMountedRef = useRef(false);
+  // Push local edits up to the parent. The parent's updater is a stable
+  // useCallback passed directly (see TravelPlannerNewTripScreen), so this
+  // effect only fires when the text actually changes.
   useEffect(() => {
     if (!hasMountedRef.current) {
       hasMountedRef.current = true;
       return;
     }
-    onChangeSummary(text);
-  }, [text, onChangeSummary]);
+    onChangeSummary(date, text);
+  }, [text, date, onChangeSummary]);
+
+  // Keep the local text in step when the parent replaces the summary (a new
+  // PDF upload replaces the whole itinerary). The state is initialised once
+  // from the prop, so without this the card would keep showing the old text.
+  // Safe against a loop: the parent's updater bails out when the value is
+  // unchanged, so the push-back above is a no-op for a parent-driven change.
+  useEffect(() => {
+    setText(summary);
+  }, [summary]);
 
   return (
     <View
