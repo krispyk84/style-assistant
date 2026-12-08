@@ -4,6 +4,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequ
 import Svg, { Path } from 'react-native-svg';
 
 import {
+  ZOOM_HINT_CANCEL_FADE_MS,
   ZOOM_HINT_FADE_IN_MS,
   ZOOM_HINT_FADE_OUT_MS,
   ZOOM_HINT_HOLD_MS,
@@ -105,7 +106,7 @@ export function ZoomHintOverlay({ play, cancelled, centerX, centerY, reduceMotio
 
   useEffect(() => {
     if (cancelled) {
-      opacity.value = withTiming(0, { duration: 200 });
+      opacity.value = withTiming(0, { duration: ZOOM_HINT_CANCEL_FADE_MS });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cancelled]);

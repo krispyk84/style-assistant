@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, View, type LayoutChangeEvent } from 'react-native';
 
+import { motion } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 const TRACK_HEIGHT = 2;
@@ -40,7 +41,7 @@ export function VestureLinear({ progress }: { progress?: number }) {
     if (progress === undefined) return;
     Animated.timing(fillWidth, {
       toValue: Math.min(1, Math.max(0, progress)),
-      duration: 250,
+      duration: motion.duration.expand,
       easing: Easing.out(Easing.ease),
       useNativeDriver: false, // animates `width`, not transform -- can't use the native driver
     }).start();

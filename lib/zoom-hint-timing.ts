@@ -14,6 +14,10 @@ export const ZOOM_HINT_TRAVEL_MS = 650;
 export const ZOOM_HINT_HOLD_MS = 150;
 export const ZOOM_HINT_FADE_OUT_MS = 500;
 
+/** The early fade when a real gesture begins mid-hint — quicker than the
+ *  scheduled fade-out so the hint gets out of the gesture's way. */
+export const ZOOM_HINT_CANCEL_FADE_MS = 200;
+
 /** Exactly 1.5s total — the spec's "approximately 1.5 seconds." */
 export const ZOOM_HINT_TOTAL_DURATION_MS =
   ZOOM_HINT_FADE_IN_MS + ZOOM_HINT_TRAVEL_MS + ZOOM_HINT_HOLD_MS + ZOOM_HINT_FADE_OUT_MS;
