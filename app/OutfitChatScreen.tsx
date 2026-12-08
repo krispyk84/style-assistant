@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View } from 'react-native';
-import { Image } from 'expo-image';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText, textRoleStyle } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { RemoteImagePanel } from '@/components/ui/remote-image-panel';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { useOutfitChat } from './useOutfitChat';
 
 // The composer field's text — body role, applied to the bare TextInput.
@@ -23,10 +24,9 @@ const SUGGESTED_QUESTIONS = [
 
 export function OutfitChatScreen() {
   const { theme } = useTheme();
-  const insets = useSafeAreaInsets();
+  const viewer = useImmersiveViewer();
   const { context, messages, isSending, errorMessage, sendQuestion } = useOutfitChat();
   const [draft, setDraft] = useState('');
-  const [isImageExpanded, setIsImageExpanded] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
 
   function handleSend() {
@@ -54,27 +54,39 @@ export function OutfitChatScreen() {
           <ScreenHeader title="Ask About This Look" showBack />
 
           {context?.sketchImageUrl ? (
-            <PressableScale accessibilityLabel="View outfit image full screen" accessibilityRole="button" onPress={() => setIsImageExpanded(true)} style={{
-              backgroundColor: theme.colors.card,
-              borderRadius: radius.lg,
-              height: 200,
-              overflow: 'hidden',
-            }}>
-              <Image contentFit="cover" source={{ uri: context.sketchImageUrl }} style={{ height: '100%', width: '100%' }} />
-              <View style={{
-                alignItems: 'center',
-                backgroundColor: theme.colors.imageScrim,
-                borderRadius: radius.pill,
-                bottom: spacing.sm,
-                height: 32,
-                justifyContent: 'center',
-                position: 'absolute',
-                right: spacing.sm,
-                width: 32,
-              }}>
-                <AppIcon color={theme.colors.onImageText} name="add" size={16} />
-              </View>
-            </PressableScale>
+            <RemoteImagePanel
+              uri={context.sketchImageUrl}
+              aspectRatio={7 / 4}
+              minHeight={200}
+              resizeMode="cover"
+              borderRadius={radius.lg}
+              fallbackTitle="Outfit image unavailable"
+              fallbackMessage="This outfit's sketch couldn't be loaded."
+              imageAccessibilityLabel={context.outfitTitle ?? 'Outfit image'}
+              onPressImage={() => {
+                const imageUrl = context.sketchImageUrl;
+                if (!imageUrl) return;
+                viewer.open({
+                  looks: [
+                    {
+                      id: imageUrl,
+                      imageUrl,
+                      accessibilityLabel: context.outfitTitle ?? 'Outfit',
+                      detail: {
+                        title: context.outfitTitle ?? 'Outfit',
+                        whyItWorks: context.whyItWorks,
+                      },
+                    },
+                  ],
+                  // No openedFromLookIds / detailHref: a chat-context outfit
+                  // has no canonical Outfit Details route — the context
+                  // carries no request or trip identity — so the viewer's
+                  // "Outfit details" action dismisses back to the chat, the
+                  // documented safe degradation (DESIGN.md, "Bidirectional
+                  // navigation"). Never a second lightbox for this image.
+                });
+              }}
+            />
           ) : null}
 
           {context?.outfitTitle ? <AppText variant="sectionHeading">{context.outfitTitle}</AppText> : null}
@@ -181,32 +193,6 @@ export function OutfitChatScreen() {
           </View>
         </View>
       </KeyboardAvoidingView>
-
-      {context?.sketchImageUrl ? (
-        <Modal animationType="fade" transparent visible={isImageExpanded} onRequestClose={() => setIsImageExpanded(false)}>
-          <View style={{ backgroundColor: 'rgba(0,0,0,0.92)', flex: 1 }}>
-            <PressableScale
-              accessibilityLabel="Close"
-              hitSlop={12}
-              onPress={() => setIsImageExpanded(false)}
-              style={{
-                alignItems: 'center',
-                backgroundColor: 'rgba(255,255,255,0.15)',
-                borderRadius: radius.pill,
-                height: 40,
-                justifyContent: 'center',
-                position: 'absolute',
-                right: spacing.lg,
-                top: insets.top + spacing.md,
-                width: 40,
-                zIndex: 1,
-              }}>
-              <AppIcon color={theme.colors.onImageText} name="close" size={20} />
-            </PressableScale>
-            <Image contentFit="contain" source={{ uri: context.sketchImageUrl }} style={{ flex: 1 }} />
-          </View>
-        </Modal>
-      ) : null}
     </SafeAreaView>
   );
 }
