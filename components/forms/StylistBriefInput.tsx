@@ -1,12 +1,16 @@
-import { Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useVoiceTranscription } from '@/hooks/use-voice-transcription';
 import { trackAskStylistVoiceUsed } from '@/lib/analytics';
 import type { Stylist } from '@/lib/stylists';
+
+// The brief field's text — body role, applied to the bare TextInput.
+const INPUT_TEXT = textRoleStyle('body');
 
 type StylistBriefInputProps = {
   value: string;
@@ -54,29 +58,29 @@ export function StylistBriefInput({ value, onChangeText, stylist }: StylistBrief
   return (
     <View style={{ gap: spacing.sm }}>
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-        <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
+        <AppText variant="eyebrow" tone="muted">
           Tell Your Stylist
         </AppText>
-        <Pressable
+        <PressableScale
           accessibilityRole="button"
           accessibilityLabel={voice.isRecording ? 'Stop recording' : 'Speak your stylist brief'}
           disabled={voice.isTranscribing}
           onPress={() => void handleMicPress()}
+          containerStyle={voice.isTranscribing ? { opacity: 0.6 } : undefined}
           style={{
             alignItems: 'center',
             backgroundColor: micActive ? theme.colors.accent : theme.colors.subtleSurface,
-            borderRadius: 999,
+            borderRadius: radius.pill,
             flexDirection: 'row',
             gap: spacing.xs,
-            opacity: voice.isTranscribing ? 0.6 : 1,
             paddingHorizontal: spacing.md,
             paddingVertical: spacing.xs,
           }}>
           <AppIcon color={micActive ? theme.colors.inverseText : theme.colors.text} name="mic" size={14} />
-          <AppText style={{ color: micActive ? theme.colors.inverseText : theme.colors.text, fontSize: 12 }}>
+          <AppText variant="metadata" style={{ color: micActive ? theme.colors.inverseText : theme.colors.text }}>
             {voice.isTranscribing ? 'Transcribing...' : voice.isRecording ? 'Listening — tap to stop' : 'Speak'}
           </AppText>
-        </Pressable>
+        </PressableScale>
       </View>
 
       <TextInput
@@ -87,13 +91,12 @@ export function StylistBriefInput({ value, onChangeText, stylist }: StylistBrief
         placeholderTextColor={theme.colors.subtleText}
         maxLength={1000}
         style={{
+          ...INPUT_TEXT,
           backgroundColor: theme.colors.surface,
           borderColor: theme.colors.border,
-          borderRadius: 18,
+          borderRadius: radius.lg,
           borderWidth: 1,
           color: theme.colors.text,
-          fontFamily: theme.fonts.sans,
-          fontSize: 16,
           minHeight: 120,
           paddingHorizontal: spacing.md,
           paddingTop: spacing.md,
@@ -103,11 +106,11 @@ export function StylistBriefInput({ value, onChangeText, stylist }: StylistBrief
       />
 
       {voice.permissionDenied ? (
-        <AppText style={{ color: theme.colors.danger, fontSize: 12 }}>
+        <AppText variant="metadata" style={{ color: theme.colors.danger }}>
           Vesture needs microphone access to record your brief. You can still type it above, or enable the microphone in Settings.
         </AppText>
       ) : voice.error ? (
-        <AppText style={{ color: theme.colors.danger, fontSize: 12 }}>{voice.error}</AppText>
+        <AppText variant="metadata" style={{ color: theme.colors.danger }}>{voice.error}</AppText>
       ) : null}
     </View>
   );

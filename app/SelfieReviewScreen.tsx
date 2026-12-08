@@ -51,7 +51,7 @@ export default function SelfieReviewScreen() {
         <ScreenHeader title="Selfie Review" showBack />
 
         <View style={{ gap: spacing.xs }}>
-          <AppText variant="heroSmall">Check Your Outfit</AppText>
+          <AppText variant="pageTitle">Check Your Outfit</AppText>
           <AppText tone="muted">
             {params.outfitTitle
               ? `See how your look matches the ${params.tier?.replaceAll('-', ' ')} recommendation.`
@@ -62,7 +62,7 @@ export default function SelfieReviewScreen() {
         {/* Target outfit sketch */}
         {sketchImageUrl ? (
           <View style={{ gap: spacing.sm }}>
-            <AppText variant="eyebrow" style={{ letterSpacing: 1.8 }}>
+            <AppText variant="eyebrow">
               Target Outfit
             </AppText>
             <RemoteImagePanel
@@ -75,7 +75,7 @@ export default function SelfieReviewScreen() {
           </View>
         ) : params.outfitTitle ? (
           <View style={{ gap: spacing.xs }}>
-            <AppText variant="eyebrow" style={{ letterSpacing: 1.8 }}>
+            <AppText variant="eyebrow">
               Target Outfit
             </AppText>
             <AppText tone="muted">{params.outfitTitle}</AppText>
@@ -105,9 +105,9 @@ export default function SelfieReviewScreen() {
         {/* Submit button — shown once image is uploaded */}
         {image && uploadedImage ? (
           <PrimaryButton
-            label={isAnalyzing ? 'Reviewing...' : 'Review this outfit'}
+            label={isAnalyzing ? 'Reviewing' : 'Review this outfit'}
+            loading={isAnalyzing}
             onPress={runReview}
-            disabled={isAnalyzing}
           />
         ) : null}
 
@@ -115,9 +115,10 @@ export default function SelfieReviewScreen() {
           <>
             <ErrorState title="Review unavailable" message={analysisError} />
             <PrimaryButton
-              label={isAnalyzing ? 'Reviewing...' : 'Retry review'}
+              label={isAnalyzing ? 'Reviewing' : 'Retry review'}
+              loading={isAnalyzing}
               onPress={runReview}
-              disabled={isAnalyzing || !image || !uploadedImage}
+              disabled={!image || !uploadedImage}
               variant="secondary"
             />
           </>
