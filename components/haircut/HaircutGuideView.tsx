@@ -1,13 +1,16 @@
 import { Image } from 'expo-image';
 import { useState, type PropsWithChildren } from 'react';
-import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
+import { Modal, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { FullscreenNavArrows } from '@/components/ui/fullscreen-nav-arrows';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { spacing, theme } from '@/constants/theme';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
+import { radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
 import type { HaircutAngleShots, HaircutGuideResponse, HaircutOption } from '@/types/api';
 
 type HaircutGuideViewProps = {
@@ -26,9 +29,10 @@ type HaircutGuideViewProps = {
 };
 
 function Section({ title, children }: PropsWithChildren<{ title: string }>) {
+  const { theme } = useTheme();
   return (
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="eyebrow" style={{ color: theme.colors.accent, letterSpacing: 1.6 }}>{title}</AppText>
+      <AppText variant="eyebrow" style={{ color: theme.colors.accent }}>{title}</AppText>
       {children}
     </View>
   );
@@ -38,7 +42,7 @@ function BulletList({ items }: { items: string[] }) {
   return (
     <View style={{ gap: 4 }}>
       {items.map((item) => (
-        <AppText key={item} style={{ fontSize: 13, lineHeight: 19 }}>{'•  '}{item}</AppText>
+        <AppText key={item} variant="secondaryBody">{'•  '}{item}</AppText>
       ))}
     </View>
   );
@@ -51,14 +55,21 @@ type PhotoTile = { key: string; label: string; option: HaircutOption | null };
 // the subject off-center. contain always shows the whole image, at the cost
 // of a small letterbox margin if the source isn't quite square.
 function AnglePhoto({ label, option, selected, onPress }: { label: string; option: HaircutOption | null; selected: boolean; onPress: () => void }) {
+  const { theme } = useTheme();
   const ready = option?.status === 'ready' && !!option.imageUrl;
   return (
-    <Pressable onPress={ready ? onPress : undefined} style={{ flex: 1, gap: 4 }}>
+    <PressableScale
+      scaleOnPress={false}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected, disabled: !ready }}
+      onPress={ready ? onPress : undefined}
+      style={{ flex: 1, gap: 4 }}>
       <View
         style={{
           aspectRatio: 1,
           backgroundColor: theme.colors.card,
-          borderRadius: 14,
+          borderRadius: radius.lg,
           borderWidth: selected ? 2 : 0,
           borderColor: theme.colors.accent,
           overflow: 'hidden',
@@ -72,16 +83,17 @@ function AnglePhoto({ label, option, selected, onPress }: { label: string; optio
           </View>
         ) : (
           <View style={{ alignItems: 'center', flex: 1, justifyContent: 'center' }}>
-            <ActivityIndicator color={theme.colors.accent} size="small" />
+            <VestureOrbit size="small" accessibilityLabel={`Loading ${label} angle`} />
           </View>
         )}
       </View>
-      <AppText tone={selected ? undefined : 'subtle'} style={{ fontSize: 10, textAlign: 'center' }}>{label}</AppText>
-    </Pressable>
+      <AppText variant="caption" tone={selected ? undefined : 'subtle'} style={{ textAlign: 'center' }}>{label}</AppText>
+    </PressableScale>
   );
 }
 
 export function HaircutGuideView({ option, guide, angleShots, isLoadingAngleShots, angleShotsError, isSaved, isSaving, onSave, onUnsave, hideSaveButton = false }: HaircutGuideViewProps) {
+  const { theme } = useTheme();
   const photos: PhotoTile[] = [
     { key: 'front', label: 'Front', option },
     { key: 'top', label: 'Top', option: angleShots?.top ?? null },
@@ -106,16 +118,16 @@ export function HaircutGuideView({ option, guide, angleShots, isLoadingAngleShot
   return (
     <View style={{ alignSelf: 'center', backgroundColor: theme.colors.background, gap: spacing.lg, padding: spacing.lg, width: 360 }}>
       <View style={{ alignItems: 'center', gap: 2 }}>
-        <AppText tone="muted" variant="eyebrow" style={{ letterSpacing: 2.4 }}>HAIRCUT GUIDE</AppText>
-        <AppText variant="heroSmall" style={{ textAlign: 'center' }}>{option.styleLabel}</AppText>
+        <AppText tone="muted" variant="eyebrow">HAIRCUT GUIDE</AppText>
+        <AppText variant="pageTitle" style={{ textAlign: 'center' }}>{option.styleLabel}</AppText>
       </View>
 
       {mainReady ? (
-        <Pressable onPress={() => setFullscreenOpen(true)}>
-          <View style={{ aspectRatio: 1, backgroundColor: theme.colors.card, borderRadius: 20, overflow: 'hidden', width: '100%' }}>
+        <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="View photo fullscreen" onPress={() => setFullscreenOpen(true)}>
+          <View style={{ aspectRatio: 1, backgroundColor: theme.colors.card, borderRadius: radius.lg, overflow: 'hidden', width: '100%' }}>
             <Image contentFit="contain" source={{ uri: selectedPhoto.option!.imageUrl! }} style={{ height: '100%', width: '100%' }} />
           </View>
-        </Pressable>
+        </PressableScale>
       ) : null}
 
       {angleShots || isLoadingAngleShots ? (
@@ -131,7 +143,7 @@ export function HaircutGuideView({ option, guide, angleShots, isLoadingAngleShot
           ))}
         </View>
       ) : angleShotsError ? (
-        <AppText tone="muted" style={{ fontSize: 12, textAlign: 'center' }}>{angleShotsError}</AppText>
+        <AppText variant="metadata" tone="muted" style={{ textAlign: 'center' }}>{angleShotsError}</AppText>
       ) : null}
 
       {hideSaveButton ? null : (
@@ -143,10 +155,17 @@ export function HaircutGuideView({ option, guide, angleShots, isLoadingAngleShot
         />
       )}
 
+      {/* Deliberate full-screen Modal (the Immersive Outfit Viewer pattern):
+          a fullscreen image viewer, not a sheet. The Math.max(insets.top, 50)
+          safe-area fallback is kept as-is — the nested-SafeAreaProvider fix
+          needs a device check (Phase 05 first-batch note). */}
       <Modal visible={fullscreenOpen} animationType="fade" transparent onRequestClose={() => setFullscreenOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.95)' }}>
-          <Pressable
+          <PressableScale
+            scaleOnPress={false}
             hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Close fullscreen photo"
             onPress={() => setFullscreenOpen(false)}
             style={{
               alignSelf: 'flex-end',
@@ -157,8 +176,8 @@ export function HaircutGuideView({ option, guide, angleShots, isLoadingAngleShot
               paddingHorizontal: spacing.lg,
               paddingBottom: spacing.sm,
             }}>
-            <AppIcon color="#fff" name="close" size={28} />
-          </Pressable>
+            <AppIcon color={theme.colors.onImageText} name="close" size={28} />
+          </PressableScale>
           {mainReady ? (
             <View style={{ flex: 1 }}>
               <Image
@@ -178,7 +197,7 @@ export function HaircutGuideView({ option, guide, angleShots, isLoadingAngleShot
       </Modal>
 
       <Section title="THE LOOK">
-        <AppText style={{ fontSize: 14, lineHeight: 20 }}>{guide.theLook}</AppText>
+        <AppText variant="secondaryBody">{guide.theLook}</AppText>
       </Section>
 
       <Section title="WHAT TO ASK FOR">
@@ -198,7 +217,7 @@ export function HaircutGuideView({ option, guide, angleShots, isLoadingAngleShot
       </Section>
 
       <Section title="MAINTENANCE">
-        <AppText style={{ fontSize: 13, lineHeight: 19 }}>{guide.maintenance}</AppText>
+        <AppText variant="secondaryBody">{guide.maintenance}</AppText>
       </Section>
 
       <Section title="PRODUCTS">
