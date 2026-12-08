@@ -119,6 +119,60 @@ describe('outfits.repository', () => {
     });
   });
 
+  it('persists closetItemIds and framework per tier across a reload (D8)', async () => {
+    const db: TestDb = createTestDb();
+    const requestId = 'req-d8';
+    const framework = {
+      frameworkLabel: 'Smart Casual',
+      slots: [{ label: 'Top', items: [{ title: 'White shirt', closetItemId: 'shirt-1' }] }],
+    };
+    await upsertGeneratedOutfit(
+      freshResponse({
+        requestId,
+        recommendations: [
+          { tier: 'business', title: 'Business', anchorItem: 'a', keyPieces: [], shoes: [], accessories: [], fitNotes: [], whyItWorks: 'w', stylingDirection: 'd', detailNotes: [], sketchStatus: 'pending', sketchImagePath: null, variantIndex: 0, closetItemIds: ['shirt-1', 'trousers-1'], framework },
+        ],
+      }),
+      db,
+    );
+
+    const fetched = await findGeneratedOutfit(requestId, db);
+    expect(fetched?.recommendations[0]?.closetItemIds).toEqual(['shirt-1', 'trousers-1']);
+    expect(fetched?.recommendations[0]?.framework).toEqual(framework);
+  });
+
+  it('a single-tier re-upsert preserves a sibling tier’s closetItemIds and framework (D8 merge)', async () => {
+    const db: TestDb = createTestDb();
+    const requestId = 'req-d8-merge';
+    const framework = {
+      frameworkLabel: 'Smart Casual',
+      slots: [{ label: 'Top', items: [{ title: 'White shirt', closetItemId: 'shirt-1' }] }],
+    };
+    await upsertGeneratedOutfit(
+      freshResponse({
+        requestId,
+        recommendations: [
+          { tier: 'business', title: 'Business v1', anchorItem: 'a', keyPieces: [], shoes: [], accessories: [], fitNotes: [], whyItWorks: 'w', stylingDirection: 'd', detailNotes: [], sketchStatus: 'pending', sketchImagePath: null, variantIndex: 0, closetItemIds: ['shirt-1'], framework },
+        ],
+      }),
+      db,
+    );
+    await upsertGeneratedOutfit(
+      freshResponse({
+        requestId,
+        recommendations: [
+          { tier: 'casual', title: 'Casual', anchorItem: 'a', keyPieces: [], shoes: [], accessories: [], fitNotes: [], whyItWorks: 'w', stylingDirection: 'd', detailNotes: [], sketchStatus: 'pending', sketchImagePath: null, variantIndex: 0 },
+        ],
+      }),
+      db,
+    );
+
+    const fetched = await findGeneratedOutfit(requestId, db);
+    expect(fetched?.recommendations.find((r) => r.tier === 'business')?.closetItemIds).toEqual(['shirt-1']);
+    expect(fetched?.recommendations.find((r) => r.tier === 'business')?.framework).toEqual(framework);
+    expect(fetched?.recommendations.find((r) => r.tier === 'casual')?.closetItemIds).toBeUndefined();
+  });
+
   it('updateTierSketch updates only the targeted tier row', async () => {
     const db: TestDb = createTestDb();
     const requestId = 'req-sketch';

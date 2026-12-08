@@ -90,7 +90,13 @@ export type LocalOutfitResponse = {
 
 type RawResponseSnapshot = {
   input?: Omit<LocalOutfitResponse['input'], 'anchorImagePath'>;
-  recommendations?: Array<{ tier?: OutfitTierSlug; fragranceRecommendations?: FragranceRecommendationDto[] }>;
+  // Per-tier composition the relational columns don't capture — D8: without
+  // these, closetItemIds/framework are lost on reload (Tier Detail,
+  // reopening from history, refetch, regenerate), and closet-only looks
+  // fall back to fuzzy "Best closet match" captions. Merged per tier by
+  // upsertGeneratedOutfit's existing snapshot merge, same as
+  // fragranceRecommendations.
+  recommendations?: Array<{ tier?: OutfitTierSlug; fragranceRecommendations?: FragranceRecommendationDto[]; closetItemIds?: string[]; framework?: OutfitFrameworkDto }>;
 };
 
 function serializePiece(piece: OutfitPieceDto): string {
@@ -118,10 +124,10 @@ type TierResultRow = typeof tierResults.$inferSelect;
 
 function mapToOutfitResponse(request: OutfitRequestRow, result: OutfitResultRow, tiers: TierResultRow[]): LocalOutfitResponse {
   const rawResponse = (result.rawResponse ?? null) as RawResponseSnapshot | null;
-  const rawFragranceByTier = new Map(
+  const rawRecommendationByTier = new Map(
     (rawResponse?.recommendations ?? [])
-      .filter((r): r is { tier: OutfitTierSlug; fragranceRecommendations?: FragranceRecommendationDto[] } => Boolean(r.tier))
-      .map((r) => [r.tier, r.fragranceRecommendations ?? []]),
+      .filter((r): r is { tier: OutfitTierSlug; fragranceRecommendations?: FragranceRecommendationDto[]; closetItemIds?: string[]; framework?: OutfitFrameworkDto } => Boolean(r.tier))
+      .map((r) => [r.tier, r] as const),
   );
 
   return {
@@ -163,7 +169,9 @@ function mapToOutfitResponse(request: OutfitRequestRow, result: OutfitResultRow,
       sketchErrorCode: tier.sketchErrorCode ?? null,
       sketchErrorMessage: tier.sketchErrorMessage ?? null,
       variantIndex: tier.variantIndex,
-      fragranceRecommendations: rawFragranceByTier.get(tier.tier as OutfitTierSlug) ?? [],
+      closetItemIds: rawRecommendationByTier.get(tier.tier as OutfitTierSlug)?.closetItemIds,
+      framework: rawRecommendationByTier.get(tier.tier as OutfitTierSlug)?.framework,
+      fragranceRecommendations: rawRecommendationByTier.get(tier.tier as OutfitTierSlug)?.fragranceRecommendations ?? [],
     })),
   };
 }
@@ -196,7 +204,7 @@ export async function upsertGeneratedOutfit(response: LocalOutfitResponse, datab
       fragranceVariety: response.input.fragranceVariety,
       stylistId: response.input.stylistId,
     },
-    recommendations: response.recommendations.map((r) => ({ tier: r.tier, fragranceRecommendations: r.fragranceRecommendations })),
+    recommendations: response.recommendations.map((r) => ({ tier: r.tier, fragranceRecommendations: r.fragranceRecommendations, closetItemIds: r.closetItemIds, framework: r.framework })),
   };
 
   const existingRequest = await database.select().from(outfitRequests).where(eq(outfitRequests.id, response.requestId)).limit(1);

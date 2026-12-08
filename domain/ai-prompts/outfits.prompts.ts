@@ -384,10 +384,14 @@ export function buildGenerateOutfitsUserPrompt(
   ].filter(Boolean).join('\n');
 }
 
-export function buildRegenerateTierInstructions(gender?: string | null, closetOnly?: boolean) {
+export function buildRegenerateTierInstructions(gender?: string | null, closetOnly?: boolean, stylistId?: StylistId) {
   return [
     ...buildBaseOutfitRules(gender),
     ...(closetOnly ? buildClosetOnlyInstructions() : []),
+    // D15: the stylist persona is part of the original request's inputs —
+    // a regeneration that drops it silently changes who is styling the
+    // outfit. Same position as buildGenerateOutfitsInstructions.
+    ...(stylistId ? buildStylistGenerationPersonaRules(stylistId, gender) : []),
     buildStylistCommentaryRule(),
     buildSmartCasualFormalityRule(),
     buildAnchorFormalityConflictRule(),

@@ -77,7 +77,7 @@ import {
 } from '@/domain/outfits/outfits.schemas';
 import { resolveAnchorDescriptionForSketch } from './anchor-description-service';
 import { generateTierSketchLocally } from './tier-sketch-service';
-import type { GenerateOutfitsRequest, OutfitTierSlug } from '@/domain/contracts/outfits.contracts';
+import type { GenerateOutfitsRequest, OutfitTierSlug, StylistId } from '@/domain/contracts/outfits.contracts';
 
 const CANONICAL_TIERS: OutfitTierSlug[] = ['business', 'smart-casual', 'casual'];
 export const HISTORY_RETENTION_LIMIT = 50;
@@ -330,6 +330,7 @@ export async function regenerateTierLocally(
   const currentRecommendation = existing.recommendations.find((item) => item.tier === tier);
   const nextVariantIndex = (currentRecommendation?.variantIndex ?? 0) + 1;
   const profile = await getProfile(database);
+  const ownedFragrances = await loadOwnedFragrancesLocally(database);
   const anchorItems = getNormalizedAnchorItems({
     anchorItems: existing.input.anchorItems?.map((item) => ({ description: item.description, imageUrl: item.imagePath ?? undefined })),
     anchorItemDescription: existing.input.anchorItemDescription,
@@ -390,7 +391,9 @@ export async function regenerateTierLocally(
     if (dataUrl) userContent.push({ type: 'input_image', image_url: dataUrl, detail: 'high' });
   }
 
-  const instructions = buildRegenerateTierInstructions(profile?.gender, existing.input.closetOnly);
+  // The stored input keeps stylistId as a plain string (rawResponse JSON
+  // snapshot); it was a StylistId when saved, so this narrows it back.
+  const instructions = buildRegenerateTierInstructions(profile?.gender, existing.input.closetOnly, existing.input.stylistId as StylistId | undefined);
   const modelConfig = await resolveModelConfig();
 
   let regeneratedRecommendation: TieredOutfitGeneration['recommendations'][number];
@@ -436,7 +439,16 @@ export async function regenerateTierLocally(
     variantIndex: nextVariantIndex,
     closetItemIds: 'closetItemIds' in regeneratedRecommendation ? regeneratedRecommendation.closetItemIds : undefined,
     framework: 'framework' in regeneratedRecommendation ? regeneratedRecommendation.framework : undefined,
-    fragranceRecommendations: [],
+    // D15: fragrance picks are part of the tier's composition — re-score
+    // them from the original request's inputs instead of wiping the tier's
+    // picks (the previous `[]` silently dropped them on every regenerate).
+    fragranceRecommendations: scoreLoadedFragrancesLocally(ownedFragrances, {
+      season: (existing.input.weatherContext as GenerateOutfitsRequest['weatherContext'])?.season,
+      temperatureC: (existing.input.weatherContext as GenerateOutfitsRequest['weatherContext'])?.temperatureC,
+      formalityTier: tier,
+      outfitVibe: regeneratedRecommendation.primaryVibe,
+      varietyLevel: existing.input.fragranceVariety,
+    }),
   };
 
   const mergedResponse: LocalOutfitResponse = {
@@ -445,7 +457,14 @@ export async function regenerateTierLocally(
     recommendations: existing.recommendations.map((r) => (r.tier === tier ? newRecommendation : r)),
   };
 
-  await generateSketchForRecommendation(existing.requestId, existing.input.anchorItemDescription, null, null, '', newRecommendation, onUsage, resolveHeadshotDataUrl(profile));
+  // D15: regenerate through the SAME preamble first generation uses —
+  // vision-derived anchor description + anti-drift + color lock, the real
+  // subject brief (with hasIdentityReference), and the headshot — instead
+  // of the null/'' sketch inputs that silently produced a generic-figure
+  // sketch with no anchor fidelity. Same one vision call as a fresh
+  // generation, not a new generation stage. Only the regenerated tier is
+  // sketched; siblings are untouched.
+  await generateSketchesForOutfit({ ...mergedResponse, recommendations: [newRecommendation] }, profile, onUsage);
   await upsertGeneratedOutfit({ ...mergedResponse, recommendations: [newRecommendation] }, database);
   return findGeneratedOutfit(existing.requestId, database) as Promise<LocalOutfitResponse>;
 }

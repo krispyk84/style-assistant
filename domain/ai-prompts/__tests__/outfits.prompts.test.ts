@@ -29,4 +29,16 @@ describe('buildGenerateOutfitsInstructions — smart-casual formality calibratio
     expect(instructions).toMatch(/smart-casual tier styling/i);
     expect(instructions).toMatch(/anchor vs\. requested tier conflicts/i);
   });
+
+  // D15: the stylist persona is part of the original request's inputs — a
+  // regeneration that drops it silently changes who is styling the outfit.
+  it('keeps the stylist persona in the regenerate-tier path when a stylistId is given', () => {
+    const instructions = buildRegenerateTierInstructions('man', false, 'vittorio');
+    expect(instructions).toContain('STYLIST PERSONA — VITTORIO');
+  });
+
+  it('adds no persona rules to the regenerate-tier path when no stylistId is given', () => {
+    const instructions = buildRegenerateTierInstructions('man', false);
+    expect(instructions).not.toContain('STYLIST PERSONA');
+  });
 });
