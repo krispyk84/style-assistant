@@ -1,9 +1,9 @@
 import { View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
-import { PressableScale } from '@/components/ui/pressable-scale';
+import { PrimaryButton } from '@/components/ui/primary-button';
 import { PropertyRow } from '@/components/ui/property-row';
-import { radius, spacing, typography } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { BACKEND_STATUS_LABELS, formatBuildDate } from '@/lib/build-info';
 import { useBuildInfo } from './useBuildInfo';
@@ -34,7 +34,7 @@ export function BuildInfoSection() {
         padding: spacing.lg,
       }}>
       <View style={{ gap: spacing.xs }}>
-        <AppText variant="sectionTitle">Build Information</AppText>
+        <AppText variant="itemTitle">Build Information</AppText>
         <AppText tone="muted">Identifies the exact build installed on this device.</AppText>
       </View>
 
@@ -61,51 +61,21 @@ export function BuildInfoSection() {
       </View>
 
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        <PressableScale
-          disabled={isCheckingConnectivity}
+        <PrimaryButton
+          variant="secondary"
+          label={isCheckingConnectivity ? 'Checking' : 'Check connectivity'}
+          loading={isCheckingConnectivity}
           onPress={() => void checkConnectivity()}
-          accessibilityRole="button"
-          accessibilityLabel="Check backend connectivity"
-          style={{
-            alignItems: 'center',
-            backgroundColor: theme.colors.subtleSurface,
-            borderColor: theme.colors.border,
-            borderRadius: radius.sm,
-            borderWidth: 1,
-            flex: 1,
-            justifyContent: 'center',
-            minHeight: 48,
-            opacity: isCheckingConnectivity ? 0.6 : 1,
-            paddingHorizontal: spacing.md,
-          }}>
-          <AppText style={typography.button}>
-            {isCheckingConnectivity ? 'Checking…' : 'Check connectivity'}
-          </AppText>
-        </PressableScale>
-        <PressableScale
+          containerStyle={{ flex: 1 }}
+        />
+        <PrimaryButton
+          label="Copy diagnostics"
           onPress={() => void copyDiagnostics()}
-          accessibilityRole="button"
-          accessibilityLabel="Copy diagnostics"
-          style={{
-            alignItems: 'center',
-            backgroundColor: theme.colors.accent,
-            borderRadius: radius.sm,
-            flex: 1,
-            justifyContent: 'center',
-            minHeight: 48,
-            paddingHorizontal: spacing.md,
-          }}>
-          <AppText
-            style={{
-              ...typography.button,
-              color: theme.colors.inverseText,
-            }}>
-            Copy diagnostics
-          </AppText>
-        </PressableScale>
+          containerStyle={{ flex: 1 }}
+        />
       </View>
       {copyMessage ? (
-        <AppText tone="muted" style={{ fontSize: 12 }}>
+        <AppText variant="metadata" tone="muted">
           {copyMessage}
         </AppText>
       ) : null}
