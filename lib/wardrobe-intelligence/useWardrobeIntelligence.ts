@@ -21,11 +21,12 @@
 // gate protects the AI interpretation and the analysis snapshot chain, not
 // the deterministic math (see the tracker §23 gate investigation).
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { closetService } from '@/services/closet';
 import { wardrobeScoreService, type WardrobeScore } from '@/services/wardrobe-score';
 import { CLOSET_ANALYSIS_INSUFFICIENT_ITEMS_MESSAGE } from '@/lib/closet-ai/closet-analysis-service';
+import { classifyGenerationError, type GenerationFailure } from '@/lib/generation-errors';
 import type { ClosetAnalyseResponse } from '@/types/api';
 
 export type WardrobeIntelligenceData = {
@@ -41,12 +42,21 @@ export type WardrobeIntelligenceData = {
   isRefreshingInsights: boolean;
   /** The analysis-layer error (the ≥10 gate message, or a load failure). Null when the analysis loaded. */
   analysisError: string | null;
+  /** The classified analysis failure, for the screen's transient-failure copy. Null when the analysis loaded. */
+  analysisFailure: GenerationFailure | null;
   /** True when the analysis is blocked by the ≥10-eligible gate specifically. */
   isBelowGate: boolean;
   /** True when both layers failed to load at all. */
   hasError: boolean;
   /** Combined load error message for the full-error state (both layers failed). */
   error: string | null;
+  /**
+   * Set when a recalculate/refresh failed while a previous analysis exists:
+   * the previous result stays on screen and this names the failure, so the
+   * screen can offer a retry without ever clearing a good result (WP5).
+   * Null otherwise — including after a successful load.
+   */
+  refreshFailure: GenerationFailure | null;
   load: () => Promise<void>;
   recalculate: () => Promise<void>;
   refreshInsights: () => Promise<void>;
@@ -59,9 +69,20 @@ export function useWardrobeIntelligence(): WardrobeIntelligenceData {
   const [isRecalculating, setIsRecalculating] = useState(false);
   const [isRefreshingInsights, setIsRefreshingInsights] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [analysisFailure, setAnalysisFailure] = useState<GenerationFailure | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshFailure, setRefreshFailure] = useState<GenerationFailure | null>(null);
+  // Ref mirror of the analysis, so loadLayers can decide whether a good
+  // result exists to preserve when a refresh/recalculate fails — the
+  // callback itself closes over no state.
+  const analysisRef = useRef<ClosetAnalyseResponse | null>(null);
+  // WP5: refreshInsights is the paid path — a double-tap must not start a
+  // second forceRefresh while one is in flight. (The service dedups the AI
+  // call itself by fingerprint, but the hook guard also prevents duplicate
+  // deterministic work and duplicate snapshot rows.)
+  const refreshInFlightRef = useRef(false);
 
-  const loadLayers = useCallback(async (options?: { forceInsights?: boolean }) => {
+  const loadLayers = useCallback(async (options?: { forceInsights?: boolean; preservePrevious?: boolean }) => {
     const [analysisResult, scoreResult] = await Promise.all([
       closetService.analyseCloset(options?.forceInsights ? { forceRefresh: true } : undefined),
       wardrobeScoreService.getScore().then(
@@ -78,10 +99,28 @@ export function useWardrobeIntelligence(): WardrobeIntelligenceData {
     // the deterministic score below still renders (see the header comment).
     if (analysisResult.success && analysisResult.data) {
       setAnalysis(analysisResult.data);
+      analysisRef.current = analysisResult.data;
       setAnalysisError(null);
+      setAnalysisFailure(null);
+      setRefreshFailure(null);
     } else {
-      setAnalysis(null);
-      setAnalysisError(analysisResult.error?.message ?? 'Could not analyse your closet. Please try again.');
+      const failure = classifyGenerationError(analysisResult.error);
+      // WP5: a failed refresh/recalculate never clears a good result — keep
+      // the previous analysis on screen and name the failure, so the screen
+      // can offer a retry. The gate is the exception: if the wardrobe
+      // shrank below 10 eligible items, the previous analysis no longer
+      // describes the wardrobe, so the honest state is the gate itself.
+      const canPreserve =
+        options?.preservePrevious === true && analysisRef.current !== null && failure.kind !== 'below-gate';
+      if (canPreserve) {
+        setRefreshFailure(failure);
+      } else {
+        setAnalysis(null);
+        analysisRef.current = null;
+        setAnalysisError(analysisResult.error?.message ?? 'Could not analyse your closet. Please try again.');
+        setAnalysisFailure(failure);
+        setRefreshFailure(null);
+      }
     }
 
     if (scoreResult.success && scoreResult.data) {
@@ -111,18 +150,21 @@ export function useWardrobeIntelligence(): WardrobeIntelligenceData {
   const recalculate = useCallback(async () => {
     setIsRecalculating(true);
     try {
-      await loadLayers();
+      await loadLayers({ preservePrevious: true });
     } finally {
       setIsRecalculating(false);
     }
   }, [loadLayers]);
 
   const refreshInsights = useCallback(async () => {
+    if (refreshInFlightRef.current) return;
+    refreshInFlightRef.current = true;
     setIsRefreshingInsights(true);
     try {
-      await loadLayers({ forceInsights: true });
+      await loadLayers({ forceInsights: true, preservePrevious: true });
     } finally {
       setIsRefreshingInsights(false);
+      refreshInFlightRef.current = false;
     }
   }, [loadLayers]);
 
@@ -133,9 +175,11 @@ export function useWardrobeIntelligence(): WardrobeIntelligenceData {
     isRecalculating,
     isRefreshingInsights,
     analysisError,
+    analysisFailure,
     isBelowGate: analysisError === CLOSET_ANALYSIS_INSUFFICIENT_ITEMS_MESSAGE,
     hasError: error !== null,
     error,
+    refreshFailure,
     load,
     recalculate,
     refreshInsights,

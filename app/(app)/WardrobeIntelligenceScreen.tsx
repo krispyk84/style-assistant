@@ -32,6 +32,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useWardrobeIntelligence } from '@/lib/wardrobe-intelligence/useWardrobeIntelligence';
+import type { GenerationFailure } from '@/lib/generation-errors';
 import {
   BalanceSection,
   BreakdownSection,
@@ -86,9 +87,12 @@ export function WardrobeIntelligenceScreen() {
         {showLoading ? (
           <LoadingState label="Reviewing your wardrobe." />
         ) : data.hasError ? (
+          // WP5: the generic message — never the raw combined error, which
+          // can carry raw provider text. Both layers failed; Try again
+          // re-runs the free deterministic load.
           <ErrorState
             title="Couldn't load wardrobe intelligence."
-            message={data.error ?? 'Something went wrong. Please try again.'}
+            message="Something went wrong. Please try again."
             onRetry={() => void data.load()}
           />
         ) : (
@@ -123,9 +127,19 @@ export function WardrobeIntelligenceScreen() {
             ) : null}
 
             {data.analysis ? (
-              <StylistInsights analysis={data.analysis} />
-            ) : (
+              <>
+                <StylistInsights analysis={data.analysis} />
+                {data.refreshFailure ? (
+                  <RefreshFailedNote failure={data.refreshFailure} onRetry={() => void data.refreshInsights()} />
+                ) : null}
+              </>
+            ) : data.isBelowGate ? (
               <BelowGateNote message={data.analysisError} itemCount={data.score?.metadata.closetItemCount ?? 0} />
+            ) : (
+              // WP5: a transient analysis failure is not the gate — the
+              // deterministic score and composition above are real, and
+              // the failure gets its own retry instead of the gate copy.
+              <AnalysisUnavailableNote failure={data.analysisFailure} onRetry={() => void data.load()} />
             )}
 
             <SectionDivider />
@@ -144,6 +158,37 @@ export function WardrobeIntelligenceScreen() {
         )}
       </View>
     </AppScreen>
+  );
+}
+
+// ── A failed refresh/recalculate never clears a good result (WP5) ─────────
+// When a refresh fails while a previous analysis exists, the previous
+// stylist insights stay on screen and this note names the failure with a
+// targeted retry — one paid call, only for the insights. The same failure
+// on the initial load (no previous analysis) renders the note below
+// instead, since there is nothing to preserve.
+
+function RefreshFailedNote({ failure, onRetry }: { failure: GenerationFailure; onRetry: () => void }) {
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <AppText variant="label">Stylist insights</AppText>
+      <AppText variant="secondaryBody" tone="muted">
+        Showing your last insights. {failure.message}
+      </AppText>
+      <PrimaryButton label="Try again" variant="secondary" onPress={onRetry} />
+    </View>
+  );
+}
+
+function AnalysisUnavailableNote({ failure, onRetry }: { failure: GenerationFailure | null; onRetry: () => void }) {
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <AppText variant="label">Full report</AppText>
+      <AppText variant="secondaryBody" tone="muted">
+        {failure?.message ?? 'The full report could not be loaded.'}
+      </AppText>
+      <PrimaryButton label="Try again" variant="secondary" onPress={onRetry} />
+    </View>
   );
 }
 

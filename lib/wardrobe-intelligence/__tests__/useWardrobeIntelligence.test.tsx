@@ -212,3 +212,106 @@ describe('useWardrobeIntelligence (WP4)', () => {
     expect(result.current.error).toBe('Database unavailable.');
   });
 });
+
+// WP5: a failed refresh/recalculate never clears a good result — the
+// previous analysis stays on screen, the failure is classified (never the
+// raw service text), and the paid refresh path can't double-fire.
+describe('useWardrobeIntelligence (WP5)', () => {
+  it('a failed refresh preserves the previous analysis and reports a classified refreshFailure', async () => {
+    const { result } = renderHook(() => useWardrobeIntelligence());
+    await act(async () => {
+      await result.current.load();
+    });
+    expect(result.current.analysis?.total_score).toBe(82);
+
+    analyseClosetMock.mockResolvedValueOnce({
+      success: false,
+      data: null,
+      error: { code: 'CLOSET_ANALYSE_FAILED', message: 'Database unavailable.' },
+    });
+    await act(async () => {
+      await result.current.refreshInsights();
+    });
+
+    // The good result stays; the failure is named, never rendered raw.
+    expect(result.current.analysis?.total_score).toBe(82);
+    expect(result.current.score?.compositeScore).toBe(82);
+    expect(result.current.refreshFailure?.kind).toBe('unknown');
+    expect(result.current.refreshFailure?.message).toBe('Please try again.');
+    expect(result.current.hasError).toBe(false);
+    expect(result.current.analysisError).toBeNull();
+    expect(result.current.isRefreshingInsights).toBe(false);
+  });
+
+  it('a failed recalculate preserves the previous analysis too', async () => {
+    const { result } = renderHook(() => useWardrobeIntelligence());
+    await act(async () => {
+      await result.current.load();
+    });
+    analyseClosetMock.mockResolvedValueOnce({
+      success: false,
+      data: null,
+      error: { code: 'CLOSET_ANALYSE_FAILED', message: 'Database unavailable.' },
+    });
+    await act(async () => {
+      await result.current.recalculate();
+    });
+    expect(result.current.analysis?.total_score).toBe(82);
+    expect(result.current.refreshFailure).not.toBeNull();
+  });
+
+  it('the gate on refresh does not preserve a stale analysis', async () => {
+    const { result } = renderHook(() => useWardrobeIntelligence());
+    await act(async () => {
+      await result.current.load();
+    });
+    // The wardrobe shrank below 10 eligible items: the previous analysis
+    // no longer describes it, so the honest state is the gate itself.
+    analyseClosetMock.mockResolvedValueOnce({
+      success: false,
+      data: null,
+      error: { code: 'CLOSET_ANALYSE_FAILED', message: CLOSET_ANALYSIS_INSUFFICIENT_ITEMS_MESSAGE },
+    });
+    await act(async () => {
+      await result.current.refreshInsights();
+    });
+    expect(result.current.analysis).toBeNull();
+    expect(result.current.isBelowGate).toBe(true);
+    expect(result.current.refreshFailure).toBeNull();
+  });
+
+  it('two concurrent refreshInsights calls fire exactly one forceRefresh', async () => {
+    const { result } = renderHook(() => useWardrobeIntelligence());
+    await act(async () => {
+      await result.current.load();
+    });
+    analyseClosetMock.mockClear();
+    await act(async () => {
+      await Promise.all([result.current.refreshInsights(), result.current.refreshInsights()]);
+    });
+    expect(analyseClosetMock).toHaveBeenCalledTimes(1);
+    expect(analyseClosetMock).toHaveBeenCalledWith({ forceRefresh: true });
+    expect(result.current.isRefreshingInsights).toBe(false);
+  });
+
+  it('a successful load after a failed refresh clears refreshFailure', async () => {
+    const { result } = renderHook(() => useWardrobeIntelligence());
+    await act(async () => {
+      await result.current.load();
+    });
+    analyseClosetMock.mockResolvedValueOnce({
+      success: false,
+      data: null,
+      error: { code: 'CLOSET_ANALYSE_FAILED', message: 'Database unavailable.' },
+    });
+    await act(async () => {
+      await result.current.refreshInsights();
+    });
+    expect(result.current.refreshFailure).not.toBeNull();
+    await act(async () => {
+      await result.current.load();
+    });
+    expect(result.current.refreshFailure).toBeNull();
+    expect(result.current.analysis?.total_score).toBe(82);
+  });
+});
