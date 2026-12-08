@@ -1,8 +1,9 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
@@ -32,20 +33,17 @@ export function SwapOutfitChooserSheet({ visible, onPick, onDismiss }: SwapOutfi
   return (
     <BottomSheetModal visible={visible} onClose={onDismiss} accessibilityLabel="Swap this day's outfit">
       <View style={{ gap: spacing.sm, paddingBottom: spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.xs }}>
-        <AppText style={{
-          color: theme.colors.text,
-          fontFamily: theme.fonts.sansMedium,
-          fontSize: 17,
-          textAlign: 'center',
-          marginBottom: spacing.xs,
-        }}>
+        <AppText variant="itemTitle" style={{ textAlign: 'center', marginBottom: spacing.xs }}>
           Swap this day&apos;s outfit
         </AppText>
 
         {options.map((opt) => (
-          <Pressable
+          <PressableScale
             key={opt.workflow}
+            accessibilityLabel={opt.label}
+            accessibilityRole="button"
             onPress={() => { onPick(opt.workflow); onDismiss(); }}
+            scaleOnPress={false}
             style={{
               flexDirection: 'row',
               alignItems: 'center',
@@ -58,27 +56,30 @@ export function SwapOutfitChooserSheet({ visible, onPick, onDismiss }: SwapOutfi
             }}>
             <AppIcon name={opt.icon} color={theme.colors.text} size={18} />
             <View style={{ flex: 1, gap: 2 }}>
-              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14, color: theme.colors.text }}>
+              <AppText variant="label">
                 {opt.label}
               </AppText>
-              <AppText style={{ fontSize: 12, color: theme.colors.mutedText }}>
+              <AppText tone="muted" variant="metadata">
                 {opt.description}
               </AppText>
             </View>
-          </Pressable>
+          </PressableScale>
         ))}
 
-        <Pressable
+        <PressableScale
+          accessibilityLabel="Cancel"
+          accessibilityRole="button"
           onPress={onDismiss}
+          scaleOnPress={false}
           style={{
             alignItems: 'center',
             paddingVertical: spacing.md,
             marginTop: spacing.xs,
           }}>
-          <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
+          <AppText tone="muted" variant="label">
             Cancel
           </AppText>
-        </Pressable>
+        </PressableScale>
       </View>
     </BottomSheetModal>
   );
