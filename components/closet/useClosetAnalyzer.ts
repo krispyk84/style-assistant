@@ -26,8 +26,8 @@ export function useClosetAnalyzer() {
     setIsOpen(false);
   }
 
-  async function handleAnalyse() {
-    const response = await closetService.analyseCloset();
+  async function handleAnalyse(forceRefresh = false) {
+    const response = await closetService.analyseCloset(forceRefresh ? { forceRefresh: true } : undefined);
     if (!response.success || !response.data) {
       setError(response.error?.message ?? 'Could not analyse your closet. Please try again.');
       setModalState('error');
@@ -40,7 +40,10 @@ export function useClosetAnalyzer() {
   function refresh() {
     setCachedResult(null);
     setModalState('loading');
-    void handleAnalyse();
+    // The only explicit-refresh path: this is what re-runs the AI
+    // interpretation call. open() never passes forceRefresh, so merely
+    // opening the screen never auto-generates a paid request (WP1b).
+    void handleAnalyse(true);
   }
 
   return {

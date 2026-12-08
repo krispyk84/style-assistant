@@ -614,6 +614,8 @@ export type ClosetAnalyseRecommendation = {
   reason: string;
   versatility_tags: string[];
   impact_score: number;
+  /** WP1b: the stylist may flag an addition as low priority when the wardrobe is already sufficiently complete here — a nice-to-have, not a gap. */
+  low_priority?: boolean;
 };
 
 export type ClosetAnalyseStylist = {
@@ -625,6 +627,12 @@ export type ClosetAnalyseStylist = {
   no_gap_message: string;
   /** Exactly 5 category-level recommendations (or 0 if has_recommendations=false). */
   recommendations: ClosetAnalyseRecommendation[];
+};
+
+/** The cached AI interpretation for one analysis: both stylists' advice, as persisted in closet_analysis_snapshots.stylist_advice. */
+export type ClosetAnalyseStylistAdvice = {
+  vittorio: ClosetAnalyseStylist;
+  alessandra: ClosetAnalyseStylist;
 };
 
 export type ClosetAnalyseDelta = {
@@ -651,12 +659,26 @@ export type ClosetAnalyseResponse = {
   deficient_category: string;
   /** Short label naming the single most overrepresented category, e.g. "casual sneakers". */
   excess_category: string;
-  vittorio: ClosetAnalyseStylist;
-  alessandra: ClosetAnalyseStylist;
+  /**
+   * WP1b: the AI interpretation is cached and may be null — offline with no
+   * snapshot yet, the deterministic score/stats still return but there is no
+   * stylist advice to show. The modal renders a placeholder in that case.
+   */
+  vittorio: ClosetAnalyseStylist | null;
+  alessandra: ClosetAnalyseStylist | null;
   /** Delta vs the previous persisted closet snapshot. */
   delta: ClosetAnalyseDelta;
   /** Stable signature of the closet composition this analysis was scored against. */
   closet_hash: string;
+  /**
+   * WP1b: true when the cached interpretation was computed against an older
+   * wardrobe/preferences/prompt than the current one — the score and stats
+   * are fresh, the stylist text is stale. The modal shows a "last updated"
+   * note and a retry; only an explicit refresh re-runs the AI call.
+   */
+  interpretationStale?: boolean;
+  /** ISO timestamp of the snapshot the cached interpretation came from (null when there is none). */
+  interpretationUpdatedAt?: string | null;
 };
 
 // ── Closet Fit Check (Does this work in my closet?) ──────────────────────────

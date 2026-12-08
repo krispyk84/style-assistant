@@ -385,7 +385,7 @@ export function ClosetScreenView({
                   />
                   <ClosetOptionRow
                     icon="layers"
-                    title="Analyse my closet"
+                    title="Wardrobe intelligence"
                     description="See how complete and versatile your wardrobe is"
                     onPress={onAnalysePress}
                   />
@@ -398,7 +398,7 @@ export function ClosetScreenView({
                 </>
               ) : eligibleItemCount > 0 ? (
                 <AppText variant="secondaryBody" tone="muted">
-                  Add {10 - eligibleItemCount} more top{10 - eligibleItemCount === 1 ? '' : 's'}, bottom{10 - eligibleItemCount === 1 ? '' : 's'}, or outerwear to unlock Help me pick, Analyse my closet, and Generate 5 outfits.
+                  Add {10 - eligibleItemCount} more top{10 - eligibleItemCount === 1 ? '' : 's'}, bottom{10 - eligibleItemCount === 1 ? '' : 's'}, or outerwear to unlock Help me pick, Wardrobe intelligence, and Generate 5 outfits.
                 </AppText>
               ) : null}
 

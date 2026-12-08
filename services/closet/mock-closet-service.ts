@@ -265,6 +265,9 @@ export const mockClosetService: ClosetService = {
     return { success: true, data: { recorded: true }, error: null };
   },
 
+  // Fallback only: the local-first service overrides this with the real
+  // on-device analysis (WP1b). Kept so api-/mock-only callers still get a
+  // well-formed UNAVAILABLE response instead of a crash.
   async analyseCloset(): Promise<ApiResponse<ClosetAnalyseResponse>> {
     return { success: false, data: null, error: { code: 'UNAVAILABLE', message: 'Closet analysis is not available right now.' } };
   },

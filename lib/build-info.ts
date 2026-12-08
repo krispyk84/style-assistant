@@ -52,12 +52,12 @@ export type BuildInfo = {
 // ── Constants ────────────────────────────────────────────────────────────────
 
 // Local SQLite schema version. Pinned to the number of drizzle migrations
-// in lib/db/migrations (see meta/_journal.json — entries 0000 and 0001).
-// useVestureMigrations() is not mounted at the app root yet, so there is
+// in lib/db/migrations (see meta/_journal.json — entries 0000, 0001, and
+// 0002). useVestureMigrations() is not mounted at the app root yet, so there is
 // no migrator state to read at runtime; the test pins this constant to the
 // journal entry count so it cannot drift silently. Bump together with a
 // new migration.
-export const DB_SCHEMA_VERSION = 2;
+export const DB_SCHEMA_VERSION = 3;
 
 export const BACKEND_STATUS_LABELS: Record<BackendConnectivityStatus, string> = {
   'not-checked': 'Not checked',

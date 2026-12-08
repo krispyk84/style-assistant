@@ -48,7 +48,13 @@ export type ClosetService = {
   setOutfitFeedback: (request: SetClosetOutfitFeedbackRequest) => Promise<ApiResponse<SetClosetOutfitFeedbackResponse>>;
   recordAnchorUsed: (id: string) => Promise<ApiResponse<{ recorded: boolean }>>;
   recordMatchUsed: (id: string) => Promise<ApiResponse<{ recorded: boolean }>>;
-  analyseCloset: () => Promise<ApiResponse<ClosetAnalyseResponse>>;
+  /**
+   * Wardrobe intelligence (WP1b): deterministic score + cached AI
+   * interpretation, computed on-device. Opening the screen never
+   * auto-generates a paid request — pass forceRefresh: true only from an
+   * explicit refresh, which re-runs the single AI interpretation call.
+   */
+  analyseCloset: (options?: { forceRefresh?: boolean }) => Promise<ApiResponse<ClosetAnalyseResponse>>;
   /** New, on-device-only capability (no backend equivalent ever existed): paste a retailer product-page URL to auto-fill a closet item's fields and photo. Optional -- only the local-first implementation provides it; api-/mock-closet-service.ts leave it undefined. */
   importProductFromUrl?: (request: ImportProductFromUrlRequest) => Promise<ApiResponse<ImportProductFromUrlResponse>>;
 };

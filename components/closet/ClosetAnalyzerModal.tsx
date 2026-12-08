@@ -53,7 +53,7 @@ export function ClosetAnalyzerModal({ hook }: ClosetAnalyzerModalProps) {
       visible={hook.isOpen}
       onClose={hook.close}
       maxHeight="90%"
-      accessibilityLabel="Wardrobe analysis">
+      accessibilityLabel="Wardrobe intelligence">
       <ScrollView
         bounces={false}
         keyboardShouldPersistTaps="handled"
@@ -63,7 +63,7 @@ export function ClosetAnalyzerModal({ hook }: ClosetAnalyzerModalProps) {
         {/* Header */}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ gap: 2 }}>
-            <AppText variant="sectionHeading">Analyse My Closet</AppText>
+            <AppText variant="sectionHeading">Wardrobe intelligence</AppText>
             <AppText tone="muted" variant="secondaryBody">Wardrobe completeness report</AppText>
           </View>
           <PressableScale accessibilityLabel="Close" accessibilityRole="button" hitSlop={11} onPress={hook.close}>
@@ -139,6 +139,7 @@ type ResultsViewProps = {
 };
 
 function ResultsView({ result, onRefresh, onClose }: ResultsViewProps) {
+  const hasInterpretation = result.vittorio !== null || result.alessandra !== null;
   return (
     <View style={{ gap: spacing.xl }}>
       <ScoreSection result={result} />
@@ -148,10 +149,51 @@ function ResultsView({ result, onRefresh, onClose }: ResultsViewProps) {
         excess={result.excess_category}
       />
       <Divider />
-      <StylistSection stylistId="vittorio" data={result.vittorio} />
-      <Divider />
-      <StylistSection stylistId="alessandra" data={result.alessandra} />
+      {result.interpretationStale ? <StaleNote updatedAt={result.interpretationUpdatedAt ?? null} /> : null}
+      {!hasInterpretation ? (
+        <InterpretationPlaceholder />
+      ) : (
+        <>
+          <StylistSection stylistId="vittorio" data={result.vittorio} />
+          <Divider />
+          <StylistSection stylistId="alessandra" data={result.alessandra} />
+        </>
+      )}
       <Footer onRefresh={onRefresh} onClose={onClose} />
+    </View>
+  );
+}
+
+// ── Stale interpretation note + not-yet-generated placeholder (WP1b) ──────────
+// The score and stats above are always fresh (deterministic, computed
+// on-device); only the stylist text can go stale — a wardrobe, preference,
+// or prompt change since it was generated. Opening the screen never
+// auto-regenerates it; Refresh analysis is the explicit trigger.
+
+function StaleNote({ updatedAt }: { updatedAt: string | null }) {
+  const { theme } = useTheme();
+  const date = updatedAt ? new Date(updatedAt).toLocaleDateString() : null;
+  return (
+    <View
+      style={{
+        backgroundColor: theme.colors.subtleSurface,
+        borderRadius: radius.lg,
+        padding: spacing.md,
+      }}>
+      <AppText variant="secondaryBody">
+        Stylist insights{date ? ` from ${date}` : ''} — your wardrobe has changed since. Refresh analysis to update them.
+      </AppText>
+    </View>
+  );
+}
+
+function InterpretationPlaceholder() {
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <AppText variant="label">Stylist insights</AppText>
+      <AppText tone="muted" variant="secondaryBody">
+        Stylist insights haven&apos;t been generated yet. Refresh analysis to generate them — one AI call.
+      </AppText>
     </View>
   );
 }
@@ -310,7 +352,8 @@ function ScoreSection({ result }: ScoreSectionProps) {
 
 type StylistSectionProps = {
   stylistId: 'vittorio' | 'alessandra';
-  data: ClosetAnalyseStylist;
+  /** Null when no interpretation exists yet (offline first open) — the section renders a placeholder instead of advice. */
+  data: ClosetAnalyseStylist | null;
 };
 
 function StylistSection({ stylistId, data }: StylistSectionProps) {
@@ -343,27 +386,35 @@ function StylistSection({ stylistId, data }: StylistSectionProps) {
         </View>
       </View>
 
-      {/* Weak / excess notes — always shown when present, irrespective of whether there are recommendations */}
-      {data.weak_note ? (
-        <StylistNote eyebrow="Where it's weak" body={data.weak_note} />
-      ) : null}
-      {data.excess_note ? (
-        <StylistNote eyebrow="Where it's heavy" body={data.excess_note} />
-      ) : null}
-
-      {/* Recommendations */}
-      {!data.has_recommendations ? (
-        <AppText variant="secondaryBody" tone="muted" style={{ fontFamily: fontFamilies.italic }}>
-          &ldquo;{data.no_gap_message}&rdquo;
+      {data === null ? (
+        <AppText tone="muted" variant="secondaryBody">
+          {stylist.name}&apos;s insights haven&apos;t been generated yet.
         </AppText>
       ) : (
         <>
-          <AppText variant="eyebrow" tone="muted">
-            {stylist.name} would add
-          </AppText>
-          {data.recommendations.map((rec, i) => (
-            <RecommendationCard key={i} index={i + 1} rec={rec} />
-          ))}
+          {/* Weak / excess notes — always shown when present, irrespective of whether there are recommendations */}
+          {data.weak_note ? (
+            <StylistNote eyebrow="Where it's weak" body={data.weak_note} />
+          ) : null}
+          {data.excess_note ? (
+            <StylistNote eyebrow="Where it's heavy" body={data.excess_note} />
+          ) : null}
+
+          {/* Recommendations */}
+          {!data.has_recommendations ? (
+            <AppText variant="secondaryBody" tone="muted" style={{ fontFamily: fontFamilies.italic }}>
+              &ldquo;{data.no_gap_message}&rdquo;
+            </AppText>
+          ) : (
+            <>
+              <AppText variant="eyebrow" tone="muted">
+                {stylist.name} would add
+              </AppText>
+              {data.recommendations.map((rec, i) => (
+                <RecommendationCard key={i} index={i + 1} rec={rec} />
+              ))}
+            </>
+          )}
         </>
       )}
     </View>
@@ -402,6 +453,9 @@ function RecommendationCard({ index, rec }: { index: number; rec: ClosetAnalyseR
           {index}.
         </AppText>
         <AppText variant="sectionHeading" style={{ flex: 1, textTransform: 'capitalize' }}>{rec.piece_name}</AppText>
+        {rec.low_priority ? (
+          <AppText tone="muted" variant="caption">Lower priority</AppText>
+        ) : null}
       </View>
       <AppText variant="secondaryBody" tone="muted" style={{ fontFamily: fontFamilies.italic }}>
         &ldquo;{rec.reason}&rdquo;

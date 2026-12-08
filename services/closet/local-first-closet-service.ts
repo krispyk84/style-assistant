@@ -6,13 +6,11 @@
 //
 // Fully ported: CRUD, analyzeItem, classifyItemKind, matchItems, item +
 // paired-item sketch generation, helpMePick, generateOutfits,
-// generateOutfitVariations, updateOutfitAccessories, setOutfitFeedback --
-// all synchronous on-device (no job/poll -- see
+// generateOutfitVariations, updateOutfitAccessories, setOutfitFeedback,
+// analyseCloset (WP1b — deterministic score on-device + one cached AI
+// interpretation; see lib/closet-ai/closet-analysis-service.ts) — all
+// synchronous on-device (no job/poll -- see
 // lib/closet-ai/closet-sketch-service.ts's header comment for why).
-// Delegated to mockClosetService, not yet ported: analyseCloset (the
-// Wardrobe Score feature -- a separate AI flow built on
-// domain/wardrobe-score/*, out of scope for this closet-outfit-generation
-// cutover).
 
 import { db } from '@/lib/db/client';
 import {
@@ -31,6 +29,8 @@ import { analyzeClosetItemLocally, classifyItemKindLocally, matchClosetItemsLoca
 import { generateClosetItemSketchLocally, generateClosetItemPairSketchLocally, type ClosetItemPairSource } from '@/lib/closet-ai/closet-sketch-service';
 import { helpMePickLocally } from '@/lib/closet-ai/closet-help-me-pick-service';
 import { generateOutfitsLocally, generateOutfitVariationsLocally, updateOutfitAccessoriesLocally } from '@/lib/closet-ai/closet-outfit-generation-service';
+import { analyseClosetLocally } from '@/lib/closet-ai/closet-analysis-service';
+import { loadAppSettings } from '@/lib/app-settings-storage';
 import { resolveSketchJob, getSketchJob } from '@/lib/closet-ai/closet-sketch-job-registry';
 import { importProductFromUrlLocally, ProductImportError } from '@/lib/product-import-ai/product-import-service';
 import { recordAiUsage } from '@/lib/ai/usage-tracker';
@@ -312,6 +312,26 @@ export const localFirstClosetService: ClosetService = {
       return { success: false, data: null, error: { code: 'OUTFIT_FEEDBACK_NOT_FOUND', message: 'No generated outfit exists for the provided id.' } };
     }
     return { success: true, data: { feedbackId: request.feedbackId, feedback: request.feedback }, error: null };
+  },
+
+  async analyseCloset(options) {
+    try {
+      // Personal style preferences feed the interpretation prompt and its
+      // fingerprint (changing them stales the AI insights independently of
+      // the score — see closet-analysis-service.ts).
+      const settings = await loadAppSettings();
+      const result = await analyseClosetLocally(db, {
+        forceRefresh: options?.forceRefresh,
+        preferences: {
+          trendiness: settings.trendiness,
+          lastStylingFormality: settings.lastStylingFormality,
+          lastStylingClosetOnly: settings.lastStylingClosetOnly,
+        },
+      });
+      return { success: true, data: result, error: null };
+    } catch (error) {
+      return toErrorResponse('CLOSET_ANALYSE_FAILED', error);
+    }
   },
 
   async importProductFromUrl(request) {

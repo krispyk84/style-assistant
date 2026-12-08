@@ -56,6 +56,7 @@
 //    which is a small app constant, not a local table).
 
 import { sqliteTable, text, integer, real, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import type { ClosetAnalyseStylistAdvice } from '@/types/api';
 
 // ── Shared column helpers ──────────────────────────────────────────────────
 
@@ -146,6 +147,23 @@ export const closetAnalysisSnapshots = sqliteTable(
     /** JSON-encoded string[] -- SQLite has no native array type (Postgres schema used a native text[] column here). */
     itemSignatures: text('item_signatures', { mode: 'json' }).$type<string[]>().notNull(),
     createdAt: timestamp('created_at').notNull(),
+    // ── WP1b (Dec 2026): Wardrobe intelligence — one deterministic score
+    // engine + one cached AI interpretation. Existing columns keep their
+    // roles under the new semantics (totalScore is now the deterministic
+    // composite, never an LLM-invented number). No rows exist on any device
+    // yet (the table was never written), so no historical LLM score is
+    // reinterpreted — methodology_version marks which methodology produced
+    // each row's score.
+    /** Which methodology produced this row's score (e.g. 'deterministic-1.0.0'). */
+    methodologyVersion: text('methodology_version').notNull().default('deterministic-1.0.0'),
+    /** Score fingerprint: only the attributes the scoring methodology consumes + config + eligibility rules. */
+    scoreFingerprint: text('score_fingerprint').notNull().default(''),
+    /** Interpretation fingerprint the stored stylist_advice was computed against — null until the first AI interpretation runs. */
+    interpretationFingerprint: text('interpretation_fingerprint'),
+    /** Prompt version the stored stylist_advice was computed with. */
+    promptVersion: text('prompt_version'),
+    /** JSON-encoded { vittorio, alessandra } interpretation — null until the first AI interpretation runs. */
+    stylistAdvice: text('stylist_advice', { mode: 'json' }).$type<ClosetAnalyseStylistAdvice | null>(),
   },
   (t) => [index('closet_analysis_snapshots_created_at_idx').on(t.createdAt)],
 );
