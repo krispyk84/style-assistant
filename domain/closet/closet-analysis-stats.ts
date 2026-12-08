@@ -35,6 +35,8 @@ export type ClosetAnalysisItem = {
   fitStatus?: string | null;
   timesAnchored?: number;
   matchCount?: number;
+  /** When the item was saved (ClosetItemRow.savedAt) — orders least-used, oldest first. */
+  savedAt?: Date | string | null;
 };
 
 export type ClosetStats = {
@@ -54,7 +56,47 @@ export type ClosetStats = {
   totalMatched: number;
   /** Most-worn pieces by anchor count — the reliable wear history the interpretation may cite. */
   mostAnchored: { title: string; category: string; timesAnchored: number }[];
+  /**
+   * Least-used pieces — never anchored and never matched, oldest saved first.
+   * A proxy for underuse, not wear data: Vesture tracks outfit anchors, not
+   * wears, so the UI must say so rather than present these as "never worn".
+   */
+  leastUsed: { title: string; category: string; savedAt: string | null }[];
 };
+
+/**
+ * The slim composition shape the Wardrobe intelligence destination renders —
+ * the deterministic inventory numbers, without the scoring-engine detail
+ * (essentials/versatility), which the Wardrobe Score result already carries.
+ * Built from the one shared stats projection, so the destination never
+ * computes a second set of numbers.
+ */
+export type ClosetComposition = {
+  itemCount: number;
+  eligibleItemCount: number;
+  categoryCounts: Record<string, number>;
+  colorFamilyCounts: Record<string, number>;
+  seasonCounts: { spring: number; summer: number; autumn: number; winter: number; unclassified: number };
+  formalityCounts: { casual: number; smartCasual: number; business: number; formal: number };
+  layering: { secondaryTop: number; thermalLayer: number; outerwear: number; totalItems: number };
+  mostAnchored: ClosetStats['mostAnchored'];
+  leastUsed: ClosetStats['leastUsed'];
+};
+
+/** Picks the composition the destination renders out of the shared stats projection. */
+export function buildClosetComposition(stats: ClosetStats): ClosetComposition {
+  return {
+    itemCount: stats.itemCount,
+    eligibleItemCount: stats.eligibleItemCount,
+    categoryCounts: stats.categoryCounts,
+    colorFamilyCounts: stats.colorFamilyCounts,
+    seasonCounts: stats.seasonCounts,
+    formalityCounts: stats.formalityCounts,
+    layering: stats.layering,
+    mostAnchored: stats.mostAnchored,
+    leastUsed: stats.leastUsed,
+  };
+}
 
 /** The five deterministic breakdown dimensions (0–10 integers, matching the old LLM sub-score scale the modal renders). */
 export type AnalysisBreakdown = {
@@ -127,6 +169,31 @@ export function computeClosetStats(items: ClosetAnalysisItem[], config: ScoringC
     .slice(0, 3)
     .map((item) => ({ title: item.title, category: item.category, timesAnchored: item.timesAnchored ?? 0 }));
 
+  // Least-used: never anchored and never matched, oldest saved first (an
+  // item with no saved date sorts last). Title breaks ties so the result is
+  // order-independent like the rest of this projection.
+  const toTime = (savedAt: Date | string | null | undefined): number | null => {
+    if (!savedAt) return null;
+    const t = new Date(savedAt).getTime();
+    return Number.isNaN(t) ? null : t;
+  };
+  const leastUsed = [...items]
+    .filter((item) => (item.timesAnchored ?? 0) === 0 && (item.matchCount ?? 0) === 0)
+    .sort((a, b) => {
+      const aTime = toTime(a.savedAt);
+      const bTime = toTime(b.savedAt);
+      if (aTime !== null && bTime !== null && aTime !== bTime) return aTime - bTime;
+      if (aTime !== null && bTime === null) return -1;
+      if (aTime === null && bTime !== null) return 1;
+      return a.title.localeCompare(b.title);
+    })
+    .slice(0, 3)
+    .map((item) => ({
+      title: item.title,
+      category: item.category,
+      savedAt: item.savedAt ? new Date(item.savedAt).toISOString() : null,
+    }));
+
   return {
     itemCount: items.length,
     eligibleItemCount,
@@ -145,6 +212,7 @@ export function computeClosetStats(items: ClosetAnalysisItem[], config: ScoringC
     totalAnchored,
     totalMatched,
     mostAnchored,
+    leastUsed,
   };
 }
 

@@ -4,6 +4,7 @@ import type { LocalImageAsset, UploadedImageAsset } from '@/types/media';
 import type { PersistedSession, Profile, SkinTone } from '@/types/profile';
 import type { Hemisphere, WeatherContext } from '@/types/weather';
 import type { FragranceRecommendationDto } from '@/types/fragrance';
+import type { AnalysisBreakdown, ClosetComposition } from '@/domain/closet/closet-analysis-stats';
 
 export type ApiError = {
   code: string;
@@ -679,6 +680,30 @@ export type ClosetAnalyseResponse = {
   interpretationStale?: boolean;
   /** ISO timestamp of the snapshot the cached interpretation came from (null when there is none). */
   interpretationUpdatedAt?: string | null;
+  /**
+   * WP4: the deterministic inventory composition this analysis was computed
+   * against (category/colour/season/formality counts, layering, most/least
+   * used) — the Wardrobe intelligence destination renders it directly, so
+   * it never computes a second set of numbers. Absent on responses produced
+   * before WP4 (e.g. the retired backend's).
+   */
+  composition?: ClosetComposition | null;
+  /**
+   * WP4: the five breakdown dimensions of the previous persisted snapshot
+   * (null on the first analysis) — the destination diffs them against the
+   * current sub_scores to name which dimensions moved, instead of only
+   * reporting the total-score delta.
+   */
+  previous_sub_scores?: AnalysisBreakdown | null;
+  /** WP4: the scoring methodology that produced this score (e.g. 'deterministic-1.0.0'). */
+  methodology_version?: string;
+  /**
+   * WP4: the methodology that produced the previous snapshot's score (null
+   * on the first analysis). When it differs from methodology_version the
+   * destination discloses the methodology change instead of presenting the
+   * delta as a wardrobe change.
+   */
+  previous_methodology_version?: string | null;
 };
 
 // ── Closet Fit Check (Does this work in my closet?) ──────────────────────────

@@ -54,6 +54,7 @@ import {
   deriveDeficientCategory,
   deriveExcessCategory,
   buildInterpretationIndex,
+  buildClosetComposition,
 } from '@/domain/closet/closet-analysis-stats';
 import {
   closetInterpretationSchema,
@@ -129,6 +130,11 @@ function toResponse(input: {
   alessandra: ClosetAnalyseStylist | null;
   interpretationStale: boolean;
   interpretationUpdatedAt: string | null;
+  /** WP4: the deterministic composition + previous-score context the unified destination renders. */
+  composition: ReturnType<typeof buildClosetComposition>;
+  previousSubScores: ReturnType<typeof computeAnalysisBreakdown> | null;
+  methodologyVersion: string;
+  previousMethodologyVersion: string | null;
 }): ClosetAnalyseResponse {
   return {
     total_score: input.totalScore,
@@ -142,6 +148,10 @@ function toResponse(input: {
     closet_hash: input.inventoryHash,
     interpretationStale: input.interpretationStale,
     interpretationUpdatedAt: input.interpretationUpdatedAt,
+    composition: input.composition,
+    previous_sub_scores: input.previousSubScores,
+    methodology_version: input.methodologyVersion,
+    previous_methodology_version: input.previousMethodologyVersion,
   };
 }
 
@@ -215,6 +225,22 @@ export async function analyseClosetLocally(
     excessCategory,
     delta,
     inventoryHash,
+    // WP4: the composition is the fresh deterministic projection (computed
+    // above, same call) and the previous-score context comes from the
+    // snapshot this delta was built against — the destination renders both
+    // without a second computation or a second read.
+    composition: buildClosetComposition(stats),
+    previousSubScores: previous
+      ? {
+          formality_range: previous.formalityRange,
+          color_versatility: previous.colorVersatility,
+          seasonal_coverage: previous.seasonalCoverage,
+          layering_options: previous.layeringOptions,
+          occasion_coverage: previous.occasionCoverage,
+        }
+      : null,
+    methodologyVersion: SCORING_METHODOLOGY_VERSION,
+    previousMethodologyVersion: previous?.methodologyVersion ?? null,
   };
 
   const interpretationIsFresh = (snapshot: ClosetAnalysisSnapshotRow | null): snapshot is ClosetAnalysisSnapshotRow & {

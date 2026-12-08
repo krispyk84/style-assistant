@@ -6,6 +6,7 @@ import {
   deriveDeficientCategory,
   deriveExcessCategory,
   buildInterpretationIndex,
+  buildClosetComposition,
   type ClosetAnalysisItem,
 } from '../closet-analysis-stats';
 
@@ -178,6 +179,53 @@ describe('deriveDeficientCategory / deriveExcessCategory (WP1b)', () => {
       .concat([item({ title: 'Jeans', category: 'Jeans' }), item({ title: 'Shirt', category: 'Shirt' })]);
     expect(deriveExcessCategory(computeClosetStats(dominated, TEST_CONFIG))).toBe('T-Shirt');
     expect(deriveExcessCategory(computeClosetStats(BALANCED, TEST_CONFIG))).toBe('');
+  });
+});
+
+describe('leastUsed + buildClosetComposition (WP4)', () => {
+  it('names never-anchored, never-matched pieces, oldest saved first, capped at 3', () => {
+    const items = [
+      item({ title: 'New Tee', category: 'T-Shirt', savedAt: '2026-12-01T00:00:00.000Z' }),
+      item({ title: 'Old Coat', category: 'Coat', savedAt: '2026-01-15T00:00:00.000Z' }),
+      item({ title: 'Mid Blazer', category: 'Blazer', savedAt: '2026-06-01T00:00:00.000Z' }),
+      item({ title: 'Anchored Shirt', category: 'Shirt', timesAnchored: 2, savedAt: '2025-01-01T00:00:00.000Z' }),
+      item({ title: 'Matched Jeans', category: 'Jeans', matchCount: 1, savedAt: '2025-01-01T00:00:00.000Z' }),
+      item({ title: 'Fourth Tee', category: 'T-Shirt', savedAt: '2026-11-01T00:00:00.000Z' }),
+    ];
+    const stats = computeClosetStats(items, TEST_CONFIG);
+    expect(stats.leastUsed).toEqual([
+      { title: 'Old Coat', category: 'Coat', savedAt: '2026-01-15T00:00:00.000Z' },
+      { title: 'Mid Blazer', category: 'Blazer', savedAt: '2026-06-01T00:00:00.000Z' },
+      { title: 'Fourth Tee', category: 'T-Shirt', savedAt: '2026-11-01T00:00:00.000Z' },
+    ]);
+  });
+
+  it('sorts items without a saved date last, and stays deterministic under input reversal', () => {
+    const items = [
+      item({ title: 'Dated Tee', category: 'T-Shirt', savedAt: '2026-03-01T00:00:00.000Z' }),
+      item({ title: 'Undated Tee', category: 'T-Shirt' }),
+    ];
+    const stats = computeClosetStats(items, TEST_CONFIG);
+    expect(stats.leastUsed.map((i) => i.title)).toEqual(['Dated Tee', 'Undated Tee']);
+    expect(stats.leastUsed[1]).toEqual({ title: 'Undated Tee', category: 'T-Shirt', savedAt: null });
+    const reversed = computeClosetStats([...items].reverse(), TEST_CONFIG);
+    expect(reversed.leastUsed).toEqual(stats.leastUsed);
+  });
+
+  it('buildClosetComposition picks the composition fields and nothing else', () => {
+    const stats = computeClosetStats(BALANCED, TEST_CONFIG);
+    const composition = buildClosetComposition(stats);
+    expect(composition.itemCount).toBe(12);
+    expect(composition.eligibleItemCount).toBe(9);
+    expect(composition.categoryCounts).toEqual(stats.categoryCounts);
+    expect(composition.colorFamilyCounts).toEqual(stats.colorFamilyCounts);
+    expect(composition.seasonCounts).toEqual(stats.seasonCounts);
+    expect(composition.formalityCounts).toEqual(stats.formalityCounts);
+    expect(composition.layering).toEqual(stats.layering);
+    expect(composition.mostAnchored).toEqual(stats.mostAnchored);
+    expect(composition.leastUsed).toEqual(stats.leastUsed);
+    expect(composition).not.toHaveProperty('essentials');
+    expect(composition).not.toHaveProperty('versatility');
   });
 });
 

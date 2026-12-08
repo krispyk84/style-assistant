@@ -271,3 +271,44 @@ describe('analyseClosetLocally (WP1b)', () => {
     expect(result.interpretationStale).toBe(false);
   });
 });
+
+describe('analyseClosetLocally response context (WP4)', () => {
+  it('carries the deterministic composition on first open', async () => {
+    const db = createTestDb();
+    await seedDb(db);
+    const result = await analyseClosetLocally(db, { runInterpretation: vi.fn(async () => mockInterpretation()) });
+    expect(result.composition).toBeDefined();
+    expect(result.composition!.itemCount).toBe(BASE_ITEMS.length);
+    expect(result.composition!.eligibleItemCount).toBeGreaterThanOrEqual(10);
+    expect(result.composition!.categoryCounts['Shirt']).toBe(2);
+    expect(result.composition!.colorFamilyCounts['navy']).toBeGreaterThan(0);
+    expect(result.composition!.seasonCounts.spring).toBeGreaterThan(0);
+    expect(result.composition!.formalityCounts.business).toBeGreaterThan(0);
+    expect(result.composition!.layering.totalItems).toBeGreaterThan(0);
+    // Nothing anchored or matched in the seed — every item is least-used,
+    // oldest saved first (all share one savedAt, so the title breaks ties).
+    expect(result.composition!.leastUsed).toHaveLength(3);
+    expect(result.composition!.mostAnchored).toEqual([]);
+  });
+
+  it('carries the previous sub-scores and methodology versions after an inventory change', async () => {
+    const db = createTestDb();
+    await seedDb(db);
+    const runInterpretation = vi.fn(async () => mockInterpretation());
+    const before = await analyseClosetLocally(db, { runInterpretation });
+    expect(before.previous_sub_scores).toBeNull();
+    expect(before.previous_methodology_version).toBeNull();
+    expect(before.methodology_version).toBe('deterministic-1.0.0');
+
+    const now = new Date();
+    await createClosetItem(
+      { id: 'item-jacket', title: 'Olive Field Jacket', category: 'Jacket', colorFamily: 'olive', formality: 'Casual', season: 'Fall', material: 'cotton', savedAt: now, createdAt: now, updatedAt: now },
+      db,
+    );
+    const after = await analyseClosetLocally(db, { runInterpretation });
+    expect(after.previous_sub_scores).toEqual(before.sub_scores);
+    expect(after.previous_methodology_version).toBe('deterministic-1.0.0');
+    expect(after.methodology_version).toBe('deterministic-1.0.0');
+    expect(after.composition!.itemCount).toBe(BASE_ITEMS.length + 1);
+  });
+});
