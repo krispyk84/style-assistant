@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { AppIcon } from '@/components/ui/app-icon';
 import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
 import { LookResultCard } from '@/components/cards/look-result-card';
@@ -9,12 +9,14 @@ import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser-modal';
 import { WeekPickerModal } from '@/components/week/week-picker-modal';
-import { radius, spacing, theme } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
+import { useTheme } from '@/contexts/theme-context';
 import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
 import { buildViewerDetailFromRecommendation } from '@/lib/immersive-viewer-helpers';
 import { buildSavedOutfitId } from '@/lib/saved-outfits-storage';
@@ -29,6 +31,7 @@ import { useResultsMatchFeedback } from './useResultsMatchFeedback';
 import { useResultsActions } from './useResultsActions';
 
 export default function ResultDetailsScreen() {
+  const { theme } = useTheme();
   const params = useLocalSearchParams<LookRouteParams & { requestId: string; swapDayTitle?: string; swapTripId?: string; swapSavedTripId?: string }>();
   const routeKey = JSON.stringify(params);
   const stableParams = useMemo(
@@ -201,12 +204,15 @@ export default function ResultDetailsScreen() {
     return (
       <AppScreen>
         {parsedInput ? (
-          <Pressable
+          <PressableScale
+            scaleOnPress={false}
+            accessibilityRole="button"
+            accessibilityLabel="Cancel generation"
             hitSlop={12}
             onPress={handleCancelGeneration}
             style={{ alignSelf: 'flex-start', paddingVertical: spacing.xs }}>
             <AppText tone="muted">Cancel</AppText>
-          </Pressable>
+          </PressableScale>
         ) : null}
         <View style={{ flex: 1, justifyContent: 'center' }}>
           <LoadingState label="Creating your look." />
@@ -259,7 +265,10 @@ export default function ResultDetailsScreen() {
             !anchorAddedToCloset;
           if (!canAdd) return null;
           return (
-            <Pressable
+            <PressableScale
+              scaleOnPress={false}
+              accessibilityRole="button"
+              accessibilityLabel="Add item to closet"
               onPress={() => setAddToClosetModalVisible(true)}
               style={{
                 alignItems: 'center',
@@ -275,12 +284,12 @@ export default function ResultDetailsScreen() {
               }}>
               <View style={{ position: 'relative' }}>
                 <AppIcon color={theme.colors.text} name="shirt" size={18} />
-                <View style={{ alignItems: 'center', backgroundColor: theme.colors.text, borderRadius: 999, height: 11, justifyContent: 'center', position: 'absolute', right: -3, top: -3, width: 11 }}>
+                <View style={{ alignItems: 'center', backgroundColor: theme.colors.text, borderRadius: radius.pill, height: 11, justifyContent: 'center', position: 'absolute', right: -3, top: -3, width: 11 }}>
                   <AppIcon color={theme.colors.background} name="add" size={8} />
                 </View>
               </View>
               <AppText>Add item to closet</AppText>
-            </Pressable>
+            </PressableScale>
           );
         })()}
         {LOOK_TIER_OPTIONS.filter((tier) => response.input.selectedTiers.includes(tier)).map((tier) => {

@@ -13,7 +13,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser-modal';
 import { WeekPickerModal } from '@/components/week/week-picker-modal';
-import { radius, spacing, theme } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
@@ -444,7 +444,7 @@ export function MultiLookResults({
             return (
               <View key={slot.requestId} style={{ gap: spacing.sm }}>
                 {totalLooks > 1 ? (
-                  <AppText variant="eyebrow" style={{ color: themeCtx.colors.mutedText, letterSpacing: 1.6 }}>
+                  <AppText variant="eyebrow" style={{ color: themeCtx.colors.mutedText }}>
                     Look {index + 1} of {totalLooks}
                   </AppText>
                 ) : null}
@@ -456,14 +456,14 @@ export function MultiLookResults({
             return (
               <View key={slot.requestId} style={{ gap: spacing.sm }}>
                 {totalLooks > 1 ? (
-                  <AppText variant="eyebrow" style={{ color: themeCtx.colors.mutedText, letterSpacing: 1.6 }}>
+                  <AppText variant="eyebrow" style={{ color: themeCtx.colors.mutedText }}>
                     Look {index + 1} of {totalLooks}
                   </AppText>
                 ) : null}
                 <View
                   style={{
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.border,
+                    backgroundColor: themeCtx.colors.surface,
+                    borderColor: themeCtx.colors.border,
                     borderRadius: radius.md,
                     borderWidth: 1,
                     gap: spacing.sm,
@@ -487,7 +487,7 @@ export function MultiLookResults({
           return (
             <View key={slot.requestId} style={{ gap: spacing.sm }}>
               {totalLooks > 1 ? (
-                <AppText variant="eyebrow" style={{ color: themeCtx.colors.mutedText, letterSpacing: 1.6 }}>
+                <AppText variant="eyebrow" style={{ color: themeCtx.colors.mutedText }}>
                   Look {index + 1} of {totalLooks}
                 </AppText>
               ) : null}
