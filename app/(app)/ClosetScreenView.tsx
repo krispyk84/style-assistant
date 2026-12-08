@@ -61,6 +61,10 @@ export type ClosetScreenViewProps = {
   onGenerateOutfitsPress: () => void;
   // Closet Fit Check ("Does this work in my closet?")
   onFitCheckPress: () => void;
+  // Wardrobe Score (analytics: essentials, versatility, trend relevance) —
+  // reachable from the Closet Options accordion; opening it never triggers
+  // paid AI analysis (the score is computed locally, see wardrobeScoreService).
+  onWardrobeScorePress: () => void;
   // Search
   searchOpen: boolean;
   searchQuery: string;
@@ -107,6 +111,7 @@ export function ClosetScreenView({
   onAnalysePress,
   onGenerateOutfitsPress,
   onFitCheckPress,
+  onWardrobeScorePress,
   searchOpen,
   searchQuery,
   searchResults,
@@ -404,6 +409,18 @@ export function ClosetScreenView({
                 title="Does this work in my closet?"
                 description="Check a piece you're considering against your wardrobe"
                 onPress={onFitCheckPress}
+              />
+              {/* Wardrobe Score — the /wardrobe-score screen was built but had
+                  no entry point (Phase 00 defect 3); it lives here in the
+                  Options accordion, next to Fit Check, gated by the accordion
+                  itself (only renders when the closet has items). Opening it
+                  never triggers paid AI analysis — the score is computed
+                  locally (see wardrobeScoreService). */}
+              <ClosetOptionRow
+                icon="star"
+                title="Wardrobe Score"
+                description="See how your closet scores on essentials, versatility, and trends."
+                onPress={onWardrobeScorePress}
                 showDivider={itemCount >= 2}
               />
 
