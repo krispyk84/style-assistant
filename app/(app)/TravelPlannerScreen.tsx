@@ -44,7 +44,7 @@ export function TravelPlannerScreen() {
   return (
     <AppScreen scrollable topInset avoidsKeyboard={false}>
       <View style={{ gap: spacing.xl }}>
-        <AppText variant="heroSmall">Travel Planner</AppText>
+        <AppText variant="pageTitle">Travel Planner</AppText>
 
         <PrimaryButton label="+ New Trip" onPress={handleNewTrip} />
 
