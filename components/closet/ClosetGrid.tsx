@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import React from 'react';
+import React, { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
@@ -9,7 +9,7 @@ import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { ClosetItem } from '@/types/closet';
-import { COLUMN_COUNT, type ClosetRow } from '@/app/(app)/closet-grid-utils';
+import { COLUMN_COUNT, pageIndexForOffset, type ClosetRow } from '@/app/(app)/closet-grid-utils';
 
 // ── Row separator ─────────────────────────────────────────────────────────────
 
@@ -25,6 +25,8 @@ export const ClosetGridRowSeparator = () => <View style={{ height: spacing.sm }}
 type ClosetGridRowProps = {
   row: ClosetRow;
   cellWidth: number;
+  /** Columns in the grid — a short final row gets (columnCount - row.length) invisible spacers. */
+  columnCount?: number;
   onPressItem: (item: ClosetItem) => void;
   /** When set, tapping an item toggles selection instead of opening it — used by the pairing flow. */
   isSelectMode?: boolean;
@@ -32,7 +34,7 @@ type ClosetGridRowProps = {
   onToggleSelect?: (item: ClosetItem) => void;
 };
 
-export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth, onPressItem, isSelectMode, selectedItemIds, onToggleSelect }: ClosetGridRowProps) {
+export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth, columnCount = COLUMN_COUNT, onPressItem, isSelectMode, selectedItemIds, onToggleSelect }: ClosetGridRowProps) {
   return (
     <View style={{ flexDirection: 'row', gap: spacing.sm }}>
       {row.map((item) => (
@@ -46,8 +48,8 @@ export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth,
           onToggleSelect={onToggleSelect}
         />
       ))}
-      {row.length < COLUMN_COUNT
-        ? Array.from({ length: COLUMN_COUNT - row.length }).map((_, i) => (
+      {row.length < columnCount
+        ? Array.from({ length: columnCount - row.length }).map((_, i) => (
             <View key={`empty-${i}`} style={{ flex: 1 }} />
           ))
         : null}
@@ -75,6 +77,10 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
   // cell, so the second page is never clipped by the border.
   const innerWidth = Math.max(0, cellWidth - 2);
   const accessibilityLabel = item.brand ? `${item.title}, ${item.brand}` : item.title;
+  // Which of the two pages (sketch / uploaded photo) the strip has settled
+  // on — the dots below read this, so they indicate the visible page
+  // instead of sitting static (WP3: the old dots never moved).
+  const [activePage, setActivePage] = useState(0);
 
   return (
     <View style={{ flex: 1 }}>
@@ -105,6 +111,7 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
               horizontal
               pagingEnabled
               showsHorizontalScrollIndicator={false}
+              onMomentumScrollEnd={(e) => setActivePage(pageIndexForOffset(e.nativeEvent.contentOffset.x, innerWidth))}
               style={{ width: innerWidth, flex: 1 }}>
               <Image contentFit="cover" source={{ uri: item.sketchImageUrl! }} transition={motion.duration.crossfade} style={{ width: innerWidth, flex: 1 }} />
               <Image contentFit="cover" source={{ uri: item.uploadedImageUrl! }} transition={motion.duration.crossfade} style={{ width: innerWidth, flex: 1 }} />
@@ -122,9 +129,12 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
               {/* Dark dots, not white: sketches sit on a near-white studio
                   backdrop, so white dots were invisible. They can still be
                   low-contrast over a dark uploaded photo -- a legibility
-                  scrim is a future call, recorded in PILOT_NOTES.md. */}
-              <View style={{ backgroundColor: theme.colors.text, borderRadius: radius.pill, height: 5, width: 5, opacity: 0.9 }} />
-              <View style={{ backgroundColor: theme.colors.text, borderRadius: radius.pill, height: 5, width: 5, opacity: 0.45 }} />
+                  scrim is a future call, recorded in PILOT_NOTES.md.
+                  The dots follow the settled page (onMomentumScrollEnd
+                  above): the leading dot is the sketch, the second the
+                  uploaded photo. */}
+              <View style={{ backgroundColor: theme.colors.text, borderRadius: radius.pill, height: 5, width: 5, opacity: activePage === 0 ? 0.9 : 0.45 }} />
+              <View style={{ backgroundColor: theme.colors.text, borderRadius: radius.pill, height: 5, width: 5, opacity: activePage === 1 ? 0.9 : 0.45 }} />
             </View>
           ) : null}
 

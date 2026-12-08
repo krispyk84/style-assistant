@@ -39,7 +39,7 @@ Vesture's grid is built from the spacing scale that already exists in `constants
 
 - **Content margin**: `spacing.lg` (20pt) fixed left/right on every screen. This is already how `AppScreen` works — the rule is: **never override it per-screen**. A composition that wants more drama uses full-bleed imagery that breaks the margin deliberately (see below), not a screen that quietly uses a different margin.
 - **Base unit**: 4pt. Every spacing value in the scale (`xs:6, sm:10, md:16, lg:20, xl:28, xxl:36`) is a considered interval on that base, not arbitrary — use the token that matches the relationship you're expressing (see [Vertical rhythm](#vertical-rhythm)), never a bespoke pixel value.
-- **Grid columns**: the closet/garment grid is 3 columns with `spacing.sm` (10pt) gutters — the established, correct density for garment thumbnails at phone width. Any new image grid (e.g. a future "Lookbook" grid) uses this same 3-column/10pt-gutter system by default; a different density is a deliberate exception, documented at the point of use.
+- **Grid columns**: the closet/garment grid is 3 columns with `spacing.sm` (10pt) gutters — the established, correct density for garment thumbnails at phone width. Any new image grid (e.g. a future "Lookbook" grid) uses this same 3-column/10pt-gutter system by default; a different density is a deliberate exception, documented at the point of use. The one such exception is the Closet itself (Craft Pass 08, WP3): an adjustable density — 2 columns (detailed editorial), 3 (everyday, the default), 4 (rapid scanning, only where the viewport is wide enough and the text size small enough) — with the preference persisted. Looks stays 2 columns; the Closet is an inventory, Looks is the visual archive, so they deliberately do not share a density.
 - **Full-bleed break**: imagery that breaks the content margin (Home hero, outfit illustrations in large mode) extends to the physical screen edge — `0`, never a near-zero approximation. There is no "almost full-bleed."
 - **Alignment, not centering**: left-align text blocks and content groups by default. Centering is reserved for single short elements in genuinely symmetrical contexts (the wordmark, a button label, a modal's icon+message). A screen's eyebrow/title/body stack starts at the content margin and stays there — it does not re-center for "impact."
 
@@ -712,7 +712,7 @@ A secondary application is justified only when it visibly improves the compositi
 | `sm` | 6 | **Ordinary controls**: buttons, text inputs, segmented controls, action-pill rows |
 | `md` | 8 | Garment thumbnails, large editorial imagery (0–8pt range) |
 | `lg` | 16 | Native modal sheets (top corners only), the rare genuinely-prominent panel |
-| `pill` | 999 | **Reserved** — genuine pill/circular shapes only: filter/selection chips (including a chip-styled inline entry like the travel `ChipGrid`'s "Add something else"), the central Create button, circular avatars, small circular icon controls (`OutfitActionsAccordion`'s chevron toggle, `FullscreenNavArrows`), and scroll-triggered floating pills — the floating back pill (`AppScreen`'s `floatingBack`/`FloatingBackButton`) and the floating action pill (the Closet gallery's scroll-triggered "Add", same class; see [Surfaces](#surfaces--cards-are-not-the-default)). A floating pill keeps the `FloatingBackButton` shadow (`'#000'`, 0.1, radius 8, elevation 4): the shadow is what separates a floating control from the content scrolling beneath it, not decorative elevation. Not for ordinary buttons, inputs, segmented controls, or full-width list rows. This is the complete list; every other "pill exception" sentence in this file refers back to it. |
+| `pill` | 999 | **Reserved** — genuine pill/circular shapes only: filter/selection chips (including a chip-styled inline entry like the travel `ChipGrid`'s "Add something else"), the central Create button, circular avatars, small circular icon controls (`OutfitActionsAccordion`'s chevron toggle, `FullscreenNavArrows`), and scroll-triggered floating pills — the floating back pill (`AppScreen`'s `floatingBack`/`FloatingBackButton`). The Closet gallery's old scroll-triggered floating "Add" pill was retired in WP3 (its Add action moved into the header toolbar); it is no longer a sanctioned pill exception. A floating pill keeps the `FloatingBackButton` shadow (`'#000'`, 0.1, radius 8, elevation 4): the shadow is what separates a floating control from the content scrolling beneath it, not decorative elevation. Not for ordinary buttons, inputs, segmented controls, or full-width list rows. This is the complete list; every other "pill exception" sentence in this file refers back to it. |
 
 There is no `xl`. Per [Surfaces](#surfaces--cards-are-not-the-default), the question for any container bigger than `lg` is whether it should be a container at all, not what radius to give it.
 
@@ -858,6 +858,33 @@ The hero image is pinch-and-zoomable: tapping it opens `components/closet/wardro
 - `components/closet/fragrance/SaveFragranceForm.tsx` and `FragranceItemSheetView.tsx` (fragrance's own multi-pill accord/vibe editing) were **not** redesigned — only how a user ROUTES into the fragrance path changed (a real "Add a fragrance instead" row in the capture state, replacing a floating underlined sentence). Fragrance's own field system is structurally different (multi-select accords/vibes, not the single-select wardrobe fields this pass's grouping covers) and was out of this pass's scope.
 - "Move to another day"-style reassignment doesn't apply here, but the equivalent honest gap is: sunglasses are the only category with their own extra fields (lens shape/frame color) — a genuinely new accessory type (e.g. headwear with its own dimension) would need a new entry in `wardrobe-field-groups.ts`, not an assumption that today's groups are exhaustive.
 - No new AI request was added anywhere in this pass — the one behavior change (AI autofill firing automatically instead of on a manual tap) reuses the exact same existing call, just moved earlier.
+
+## Closet — the Editorial Wardrobe Library
+
+The Closet is an inventory, not a lookbook — it reads as a catalogue of what the user owns, and the gallery is in the first viewport. One prominent "Closet." heading with a concise count line ("N pieces", or "M of N · Category" when filtered), a compact header toolbar (Search / Add / View / Tools as 40pt circular buttons), and the Clothing/Fragrances selector directly under the heading. The old sort SegmentedControl, type filter pill, full-screen Options accordion, and scroll-triggered floating Add pill are all gone — their capabilities moved, not removed:
+
+- **Collection** (Clothing / Fragrances) — the top-level split, directly under the heading.
+- **Organization** (grouped by category vs. most-recent-first) — in the View options sheet, alongside density.
+- **Filters** (selected categories) — the same `CategoryFilterModal`, opened from the View options sheet.
+- **Sort order** — the same two modes, toggled from the View options sheet.
+
+### Density (Craft Pass 08)
+
+The grid defaults to 3 columns and is adjustable to 2 (detailed editorial) or 4 (rapid scanning). 4 columns is only permitted where the viewport is wide enough (≥375pt) and the text size small enough (fontScale ≤1.3) — otherwise the requested 4 renders as 3, and the View options sheet says so rather than silently offering an unusable choice. The preference is persisted (`lib/app-settings-storage.ts`'s `closetDensity`, coerced on read — persisted data is untrusted) and survives restarts. Changing density preserves the **approximate visible garment and the current category**, not the raw scroll offset: the view tracks the first visible garment via `onViewableItemsChanged` and scrolls back to it after the re-chunk (instant re-chunk, no LayoutAnimation — the animation risk on a FlatList/SectionList outweighs the benefit). The grid math (`app/(app)/closet-grid-utils.ts`) is density-aware throughout — row chunking, cell width, short-final-row spacers — so a density change never reflows a tile's aspect ratio or crops a garment.
+
+### Tools menu — two distinct actions, not six loose rows
+
+The old Options accordion listed six actions in one undifferentiated stack. They now live in a compact tools sheet (`components/closet/ClosetToolsMenu.tsx`) under three headings that say what each action *is*:
+
+- **Styling** — Style a piece (the canonical home is Create; this row navigates there fresh), Build from closet (opens the same canonical `GenerateOutfitsModal` configuration Create opens — never a second generation config or results route).
+- **Wardrobe intelligence** — Wardrobe intelligence (the WP1-ported closet analysis) and Wardrobe Score (locally computed analytics). The unified Wardrobe intelligence destination itself is WP4; this package builds the entry point only.
+- **Wardrobe tools** — Fit Check ("Does this work in my closet?") and Pair two items (associating garments, e.g. a matching jacket + trousers, unchanged behaviour).
+
+The ≥10-eligible gating and the unlock hint survive, reworded to "Build from closet and Wardrobe intelligence". Actions run deferred from the sheet's `onDismissed`, the CreateSheet pattern, so a new screen or sheet never presents over a leaving one.
+
+### Help Me Pick lives in Style a piece
+
+"Help me pick an anchor" was the Closet's anchor-discovery entry point; it is now a "Help me choose" row in Style a piece's Starting Pieces entry options (empty state and add-piece menu alike), gated on closet readiness (≥10 items, ≥3 tops, ≥2 bottoms, ≥2 footwear). The modal mounts in `CreateLookRequestFormContainer` with `stayOnCurrentScreen`, so choosing a piece adds it to the brief in place — no second navigation, and no double-counted `timesAnchored` (the form's own `handleClosetItemSelected` records the anchor; the modal skips its own `recordAnchorUsed` in this mode). The capability was moved, not removed: the Closet no longer offers it, but Style a piece does, where the anchor is actually used.
 
 ## Build from closet — the editorial lookbook ("The Wardrobe Edit")
 

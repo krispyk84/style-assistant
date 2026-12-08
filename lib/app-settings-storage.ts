@@ -32,6 +32,14 @@ export type AppSettings = {
   /** Comma-separated, tried in order after the primary model when it's reported retired/unavailable. */
   imageModelFallbacksOverride?: string;
   /**
+   * Closet grid density preference (Craft Pass 08, WP3): 2 = detailed
+   * editorial, 3 = everyday (default), 4 = rapid scanning. Stored as a
+   * plain number — it is untrusted persisted data, so readers must coerce
+   * it through `coerceClosetDensity` (`app/(app)/closet-grid-utils.ts`)
+   * before use; anything outside 2/3/4 falls back to 3.
+   */
+  closetDensity?: number;
+  /**
    * Remembered from the last time the "Style a piece" brief was submitted —
    * DESIGN.md's "intelligent defaults" rule (a styling brief shouldn't make
    * the user re-declare the same formality/closet-only choice every time).
@@ -48,6 +56,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   closetMatchSensitivity: 50,
   trendiness: 50,
   fragranceVariety: 50,
+  closetDensity: 3,
   lastStylingFormality: ['smart-casual'],
   lastStylingClosetOnly: false,
 };

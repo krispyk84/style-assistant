@@ -52,11 +52,21 @@ const SEASON_OPTIONS = [
 type HelpMePickModalProps = {
   hook: ReturnType<typeof useHelpMePick>;
   onUseItem: (params: { closetItemId: string; closetItemTitle: string; closetItemImageUrl: string; closetItemFitStatus?: string }) => void;
+  /**
+   * When true, the result card's "Use this piece" hands the item to
+   * `onUseItem` and closes — it does NOT record the anchor itself and does
+   * NOT push to /create-look, because the caller is already inside
+   * Style a piece: the caller's own `handleClosetItemSelected` records the
+   * anchor (via `incrementClosetItemAnchorCount`), and pushing would
+   * re-open the same screen. Default false preserves the old
+   * standalone-from-Closet behaviour.
+   */
+  stayOnCurrentScreen?: boolean;
 };
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function HelpMePickModal({ hook, onUseItem }: HelpMePickModalProps) {
+export function HelpMePickModal({ hook, onUseItem, stayOnCurrentScreen = false }: HelpMePickModalProps) {
   const { theme } = useTheme();
 
   const {
@@ -111,6 +121,7 @@ export function HelpMePickModal({ hook, onUseItem }: HelpMePickModalProps) {
             onUseItem={onUseItem}
             onPickAgain={handlePickAgain}
             onClose={hook.close}
+            stayOnCurrentScreen={stayOnCurrentScreen}
           />
         ) : (
           <IntentForm
@@ -308,15 +319,15 @@ type ResultCardProps = {
   onUseItem: HelpMePickModalProps['onUseItem'];
   onPickAgain: () => void;
   onClose: () => void;
+  stayOnCurrentScreen: boolean;
 };
 
-function ResultCard({ result, onUseItem, onPickAgain, onClose }: ResultCardProps) {
+function ResultCard({ result, onUseItem, onPickAgain, onClose, stayOnCurrentScreen }: ResultCardProps) {
   const { theme } = useTheme();
   const router = useRouter();
   const stylist = STYLISTS.find((s) => s.id === result.stylistId) ?? STYLISTS[0]!;
 
   function handleUseItem() {
-    void closetService.recordAnchorUsed(result.itemId);
     onClose();
     onUseItem({
       closetItemId: result.itemId,
@@ -324,6 +335,12 @@ function ResultCard({ result, onUseItem, onPickAgain, onClose }: ResultCardProps
       closetItemImageUrl: result.itemImageUrl ?? '',
       closetItemFitStatus: result.itemFitStatus ?? undefined,
     });
+    if (stayOnCurrentScreen) return;
+    // Standalone use (not inside Style a piece): record the anchor here —
+    // the caller inside Style a piece records it via its own
+    // `handleClosetItemSelected`, so recording here too would double-count
+    // `timesAnchored` — and navigate to the form with the picked piece.
+    void closetService.recordAnchorUsed(result.itemId);
     router.push({
       pathname: '/create-look',
       params: {

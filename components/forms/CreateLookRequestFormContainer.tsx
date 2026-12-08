@@ -2,6 +2,8 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { HelpMePickModal } from '@/components/closet/HelpMePickModal';
+import { useHelpMePick } from '@/components/closet/useHelpMePick';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -46,6 +48,31 @@ export function CreateLookRequestForm({
   const startingPieces = useStartingPieces(initialValue.anchorItems);
   const lookForm = useCreateLookRequestForm(initialValue, { initialLookCount: lockedTier ? 3 : undefined, rememberDefaults });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Help Me Pick moved here from Closet in WP3: a stylist chooses a starting
+  // piece from the closet, inside Style a piece. `stayOnCurrentScreen`
+  // keeps the result on this form — no second navigation, no double
+  // anchor-count recording (handleClosetItemSelected records it).
+  const helpMePick = useHelpMePick();
+
+  function handleHelpMePickUseItem(params: { closetItemId: string; closetItemTitle: string; closetItemImageUrl: string; closetItemFitStatus?: string }) {
+    const closetItem = startingPieces.closetItems.find((item) => item.id === params.closetItemId);
+    if (closetItem) {
+      startingPieces.handleClosetItemSelected(closetItem);
+      return;
+    }
+    // The picked piece isn't in the form's loaded closet list (e.g. it was
+    // added after the form mounted) — fall back to the route-param path,
+    // which buildAnchorItemsFromClosetParams already handles.
+    router.push({
+      pathname: '/create-look',
+      params: {
+        closetItemId: params.closetItemId,
+        closetItemTitle: params.closetItemTitle,
+        closetItemImageUrl: params.closetItemImageUrl,
+        closetItemFitStatus: params.closetItemFitStatus ?? '',
+      },
+    });
+  }
 
   async function handleContinue() {
     if (isSubmitting) return;
@@ -119,8 +146,9 @@ export function CreateLookRequestForm({
       <View style={{ gap: spacing.xl }}>
         <ScreenHeader showBack />
         <AppText variant="pageTitle">Style a piece.</AppText>
-        <CreateLookRequestFormView startingPieces={startingPieces} lookForm={lookForm} lockedTier={lockedTier} />
+        <CreateLookRequestFormView startingPieces={startingPieces} lookForm={lookForm} lockedTier={lockedTier} onHelpMePick={helpMePick.open} />
       </View>
+      <HelpMePickModal hook={helpMePick} onUseItem={handleHelpMePickUseItem} stayOnCurrentScreen />
     </AppScreen>
   );
 }

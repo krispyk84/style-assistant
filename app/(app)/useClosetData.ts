@@ -5,13 +5,13 @@ import { recordError } from '@/lib/crashlytics';
 import { closetService } from '@/services/closet';
 import type { ClosetItem } from '@/types/closet';
 import {
-  buildCategories, chunkIntoRows, groupByCategory,
+  buildCategories, chunkIntoRows, groupByCategory, COLUMN_COUNT,
   type ClosetSection,
 } from './closet-grid-utils';
 
 const POLL_INTERVAL_MS = 5000;
 
-export function useClosetData() {
+export function useClosetData(columnCount: number = COLUMN_COUNT) {
   const [items, setItems] = useState<ClosetItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   // Only the genuinely first load shows the full loading bar — a refocus
@@ -59,8 +59,8 @@ export function useClosetData() {
     const grouped = groupByCategory(items);
     return Object.keys(grouped)
       .sort((a, b) => a.localeCompare(b))
-      .map((cat) => ({ title: cat, data: chunkIntoRows(grouped[cat]!) }));
-  }, [items]);
+      .map((cat) => ({ title: cat, data: chunkIntoRows(grouped[cat]!, columnCount) }));
+  }, [items, columnCount]);
 
   return {
     items,
