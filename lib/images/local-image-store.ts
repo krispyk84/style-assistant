@@ -35,7 +35,7 @@
 
 import { Directory, File, Paths } from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
-import { type ImageCategory, buildImageStorageKey, buildThumbnailStorageKey, extensionFromMimeType } from './image-paths';
+import { type ImageCategory, buildImageStorageKey, buildThumbnailStorageKey, extensionFromMimeType, extractRelativeImageKey } from './image-paths';
 
 const THUMBNAIL_MAX_DIMENSION = 400;
 const THUMBNAIL_JPEG_QUALITY = 0.7;
@@ -140,9 +140,12 @@ export function deleteImage(imagePath: string | null | undefined, thumbnailPath:
   }
 }
 
-/** Resolves a stored relative path (lib/db/schema.ts's *ImagePath columns) to an absolute file:// URI usable by <Image source={{ uri }}>. Idempotent -- passes an already-absolute URI through unchanged. */
+/** Resolves a stored relative path (lib/db/schema.ts's *ImagePath columns) to an absolute file:// URI usable by <Image source={{ uri }}>. Idempotent -- passes an already-absolute URI through unchanged, unless it is a stale absolute URI from a previous container path (D16): then it is rebased onto the current root via its relative key instead of returning a dead path. */
 export function imageUriFor(storagePath: string): string {
-  if (storagePath.startsWith('file://')) return storagePath;
+  if (storagePath.startsWith('file://')) {
+    const key = extractRelativeImageKey(storagePath);
+    return key ? absoluteUri(key) : storagePath;
+  }
   return absoluteUri(storagePath);
 }
 
@@ -151,10 +154,12 @@ export function imageUriFor(storagePath: string): string {
  * back to a relative storage key, for a caller that received an already-
  * resolved URI (e.g. from services/uploads's local-first implementation,
  * whose UploadedImageAsset.publicUrl is absolute) and needs to persist the
- * relative form instead. Returns the input unchanged if it isn't under
- * this module's root at all (defensive -- never silently corrupt an
- * unrelated URI).
+ * relative form instead. Also handles a stale absolute URI from a previous
+ * container path (D16): it still reduces to its relative key. Returns the
+ * input unchanged if it isn't under this module's root at all (defensive --
+ * never silently corrupt an unrelated URI).
  */
 export function pathFromUri(uri: string): string {
-  return uri.startsWith(IMAGES_ROOT) ? uri.slice(IMAGES_ROOT.length) : uri;
+  if (uri.startsWith(IMAGES_ROOT)) return uri.slice(IMAGES_ROOT.length);
+  return extractRelativeImageKey(uri) ?? uri;
 }

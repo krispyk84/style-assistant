@@ -9,7 +9,7 @@
 
 import { db } from '@/lib/db/client';
 import { randomUuid } from '@/lib/uuid';
-import { imageUriFor } from '@/lib/images/local-image-store';
+import { imageUriFor, pathFromUri } from '@/lib/images/local-image-store';
 import { getProfile, upsertProfile, type ProfileRow } from '@/lib/db/repositories/profiles.repository';
 import type { ApiResponse, ProfileSessionResponse, ProfileUpsertRequest } from '@/types/api';
 import type { Profile } from '@/types/profile';
@@ -74,7 +74,12 @@ export const localFirstProfileService: ProfileService = {
           weightDistribution: request.profile.weightDistribution ?? null,
           fitTendency: request.profile.fitTendency ?? null,
           notes: request.profile.notes,
-          headshotImagePath: request.profile.headshotImageUrl ?? null,
+          // D16: store the RELATIVE storage key, never the absolute file://
+          // URI the uploads service hands back — an absolute container path
+          // goes stale on reinstall/restore, while the relative key resolves
+          // against whatever Paths.document is today. pathFromUri also
+          // reduces an already-stale absolute URI from an older save.
+          headshotImagePath: request.profile.headshotImageUrl ? pathFromUri(request.profile.headshotImageUrl) : null,
           onboardingCompleted: request.onboardingCompleted,
           createdAt: new Date(),
           updatedAt: new Date(),

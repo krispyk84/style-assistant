@@ -61,3 +61,63 @@ export function buildImageStorageKey(category: ImageCategory, id: string, extens
 export function buildThumbnailStorageKey(category: ImageCategory, id: string, extension: string): string {
   return `${category}/${id}.thumb.${normalizeExtension(extension)}`;
 }
+
+/**
+ * The categories a stored image key may start with — the same set as the
+ * ImageCategory union, as runtime data, so a stored absolute URI can be
+ * checked against it without importing expo-file-system.
+ */
+const IMAGE_CATEGORIES: readonly string[] = [
+  'closet-item-upload',
+  'closet-item-sketch',
+  'tier-sketch',
+  'trip-anchor',
+  'compatibility-check',
+  'selfie-review',
+  'fragrance-upload',
+  'fragrance-sketch',
+  'haircut-headshot',
+  'haircut-option',
+  'trend-sketch',
+  'color-swatch',
+];
+
+/**
+ * Extracts the relative storage key (e.g. "haircut-headshot/abc.jpg")
+ * from an absolute file:// URI containing an /images/<category>/ path —
+ * the shape the local image store writes under Paths.document. Returns
+ * null when no /images/<known-category>/ segment exists, so callers can
+ * fall back to passing the URI through unchanged.
+ *
+ * Why this exists (D16): the profile headshot was persisted as an absolute
+ * file:// URI. An app reinstall, restore, or container-path change moves
+ * Paths.document, so the stored absolute path goes stale while the file
+ * itself still exists under the new root. Extracting the relative key at
+ * read time makes old stored paths self-heal. The remainder must start
+ * with a known category, so an unrelated URI that merely contains
+ * "/images/" (a picker temp file, a shared image) is never rewritten.
+ */
+export function extractRelativeImageKey(uri: string): string | null {
+  const marker = '/images/';
+  let from = 0;
+  for (;;) {
+    const index = uri.indexOf(marker, from);
+    if (index === -1) return null;
+    const remainder = uri.slice(index + marker.length);
+    if (IMAGE_CATEGORIES.some((category) => remainder.startsWith(`${category}/`))) return remainder;
+    from = index + marker.length;
+  }
+}
+
+/**
+ * Normalizes a stored image reference to the form the store understands:
+ * data:/http(s): URIs and already-relative keys pass through unchanged; an
+ * absolute file:// URI under an images root is reduced to its relative
+ * storage key (see extractRelativeImageKey). Never throws, never returns
+ * an empty string for a non-empty input.
+ */
+export function normalizeStoredImagePath(stored: string): string {
+  if (!stored || stored.startsWith('data:') || stored.startsWith('http://') || stored.startsWith('https://')) return stored;
+  if (stored.startsWith('file://')) return extractRelativeImageKey(stored) ?? stored;
+  return stored;
+}

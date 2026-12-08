@@ -44,14 +44,20 @@ function mimeTypeFromUri(uri: string): string {
   return 'image/jpeg';
 }
 
-/** Reads a local file:// (or already-absolute) image URI into a data: URL for an OpenAI vision call. */
+/** Reads a local file:// (or already-absolute) image URI into a data: URL for an OpenAI vision call. Returns null when the file is missing or unreadable — and logs it (D16): a missing identity/garment image used to fail silently, with callers falling back to a generic figure and no trace of why. */
 export function localImageToDataUrl(uri: string): string | null {
+  // Never log a data: URI's contents — only its (short) scheme prefix.
+  const safeUri = uri.startsWith('data:') ? '(data: URI)' : uri;
   try {
     const file = new File(uri);
-    if (!file.exists) return null;
+    if (!file.exists) {
+      console.warn('[closet-ai] local image file no longer exists, returning null', { uri: safeUri });
+      return null;
+    }
     const base64 = file.base64Sync();
     return `data:${mimeTypeFromUri(uri)};base64,${base64}`;
-  } catch {
+  } catch (error) {
+    console.warn('[closet-ai] failed to read local image file, returning null', { uri: safeUri, error });
     return null;
   }
 }
