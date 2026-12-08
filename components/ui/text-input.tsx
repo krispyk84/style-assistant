@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Pressable, TextInput as RNTextInput, View, type TextInputProps as RNTextInputProps } from 'react-native';
+import { TextInput as RNTextInput, View, type TextInputProps as RNTextInputProps } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText, textRoleStyle } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
@@ -67,13 +68,17 @@ export function TextInput({ label, error, secureTextEntry = false, ...rest }: Te
           }}
         />
         {secureTextEntry ? (
-          <Pressable hitSlop={8} onPress={() => setIsRevealed((v) => !v)}>
+          <PressableScale
+            onPress={() => setIsRevealed((v) => !v)}
+            accessibilityRole="button"
+            accessibilityLabel={isRevealed ? 'Hide password' : 'Show password'}
+            hitSlop={13}>
             <AppIcon
               color={theme.colors.subtleText}
               name={isRevealed ? 'eye-off' : 'eye'}
               size={18}
             />
-          </Pressable>
+          </PressableScale>
         ) : null}
       </View>
       {error ? (
