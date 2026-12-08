@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { FRAGRANCE_VIBE_OPTIONS } from '@/types/fragrance';
 import type { UserFragrance } from '@/types/fragrance';
@@ -25,13 +26,17 @@ export function FragranceCard({ item, cellWidth, onPress }: FragranceCardProps) 
   const vibe = vibeLabel(item.fragrance.primaryVibe);
 
   return (
-    <Pressable onPress={() => onPress(item)} style={{ width: cellWidth, gap: spacing.xs }}>
+    <PressableScale
+      accessibilityLabel={`${item.fragrance.brand} ${item.fragrance.name}`}
+      accessibilityRole="button"
+      onPress={() => onPress(item)}
+      style={{ width: cellWidth, gap: spacing.xs }}>
       <View style={{ position: 'relative' }}>
         <View
           style={{
             aspectRatio: 3 / 4,
             backgroundColor: theme.colors.card,
-            borderRadius: 14,
+            borderRadius: radius.lg,
             overflow: 'hidden',
             alignItems: 'center',
             justifyContent: 'center',
@@ -47,7 +52,7 @@ export function FragranceCard({ item, cellWidth, onPress }: FragranceCardProps) 
             style={{
               alignItems: 'center',
               backgroundColor: theme.colors.accent,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               height: 22,
               justifyContent: 'center',
               position: 'absolute',
@@ -60,18 +65,18 @@ export function FragranceCard({ item, cellWidth, onPress }: FragranceCardProps) 
         ) : null}
       </View>
       <View style={{ gap: 1 }}>
-        <AppText numberOfLines={1} style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+        <AppText numberOfLines={1} variant="label">
           {item.fragrance.brand}
         </AppText>
-        <AppText numberOfLines={1} tone="muted" style={{ fontSize: 12 }}>
+        <AppText numberOfLines={1} tone="muted" variant="metadata">
           {item.fragrance.name}
         </AppText>
         {vibe || accords.length > 0 ? (
-          <AppText numberOfLines={1} tone="muted" style={{ fontSize: 11 }}>
+          <AppText numberOfLines={1} tone="muted" variant="caption">
             {[vibe, ...accords].filter(Boolean).join(' · ')}
           </AppText>
         ) : null}
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }

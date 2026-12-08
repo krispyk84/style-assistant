@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Image } from 'expo-image';
-import { Animated, Keyboard, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Animated, Keyboard, ScrollView, TextInput, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { AppText } from '@/components/ui/app-text';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
 import { LoadingState } from '@/components/ui/loading-state';
 import { PillPicker } from '@/components/closet/pill-picker';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import {
   FRAGRANCE_CONCENTRATION_OPTIONS,
@@ -72,6 +73,12 @@ export type SaveFragranceFormProps = {
   onSwitchToGarment: () => void;
 };
 
+// The fragrance inputs are bare RN TextInputs (their eyebrow labels and
+// 48pt bordered shape are this form's own design, not the shared TextInput's
+// labelled field) — their text still comes from the role table, the same
+// pattern the shared TextInput uses.
+const FRAGRANCE_INPUT_TEXT = textRoleStyle('body');
+
 export function SaveFragranceForm({
   displayImageUri,
   isUploadingImage,
@@ -118,11 +125,11 @@ export function SaveFragranceForm({
   const inputStyle = {
     backgroundColor: theme.colors.surface,
     borderColor: theme.colors.border,
-    borderRadius: 14,
+    borderRadius: radius.lg,
     borderWidth: 1,
     color: theme.colors.text,
-    fontFamily: theme.fonts.sans,
-    fontSize: 15,
+    fontFamily: FRAGRANCE_INPUT_TEXT.fontFamily,
+    fontSize: FRAGRANCE_INPUT_TEXT.fontSize,
     minHeight: 48,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
@@ -147,21 +154,21 @@ export function SaveFragranceForm({
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
           <AppIcon color={theme.colors.accent} name="tag" size={18} />
-          <AppText variant="eyebrow" style={{ letterSpacing: 1.8, color: theme.colors.mutedText }}>
+          <AppText variant="eyebrow" tone="muted">
             Add Fragrance
           </AppText>
         </View>
-        <Pressable hitSlop={8} onPress={onClose}>
+        <PressableScale accessibilityLabel="Close" accessibilityRole="button" hitSlop={11} onPress={onClose}>
           <AppIcon color={theme.colors.mutedText} name="close" size={22} />
-        </Pressable>
+        </PressableScale>
       </View>
 
       {/* Correction affordance — always visible, never forces a restart */}
-      <Pressable onPress={onSwitchToGarment} hitSlop={6}>
-        <AppText tone="muted" style={{ fontSize: 12, textDecorationLine: 'underline' }}>
+      <PressableScale onPress={onSwitchToGarment} hitSlop={6} scaleOnPress={false}>
+        <AppText tone="muted" variant="metadata" style={{ textDecorationLine: 'underline' }}>
           Not a fragrance? Switch to garment
         </AppText>
-      </Pressable>
+      </PressableScale>
 
       {/* Image area */}
       {displayImageUri ? (
@@ -171,7 +178,7 @@ export function SaveFragranceForm({
               style={{
                 aspectRatio: 3 / 4,
                 backgroundColor: theme.colors.card,
-                borderRadius: 18,
+                borderRadius: radius.lg,
                 overflow: 'hidden',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -180,13 +187,15 @@ export function SaveFragranceForm({
                 <Image contentFit="cover" source={{ uri: heroImageUri }} style={{ height: '100%', width: '100%' }} />
               ) : null}
             </View>
-            <Pressable
-              hitSlop={8}
+            <PressableScale
+              accessibilityLabel="Remove photo"
+              accessibilityRole="button"
+              hitSlop={6}
               onPress={onReset}
               style={{
                 alignItems: 'center',
                 backgroundColor: 'rgba(0,0,0,0.55)',
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 height: 32,
                 justifyContent: 'center',
                 position: 'absolute',
@@ -195,7 +204,7 @@ export function SaveFragranceForm({
                 width: 32,
               }}>
               <AppIcon color="#FFF" name="trash" size={15} />
-            </Pressable>
+            </PressableScale>
 
             {isUploadingImage ? (
               <View
@@ -204,55 +213,60 @@ export function SaveFragranceForm({
                   alignItems: 'center',
                   backgroundColor: 'rgba(0,0,0,0.45)',
                   bottom: 0, left: 0, right: 0, top: 0,
-                  borderRadius: 18,
+                  borderRadius: radius.lg,
                   gap: spacing.xs,
                   justifyContent: 'center',
                   position: 'absolute',
                 }}>
-                <AppText style={{ color: '#FFF', fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+                <AppText variant="secondaryBody" style={{ color: theme.colors.onImageText }}>
                   Uploading… {Math.round(uploadProgress * 100)}%
                 </AppText>
               </View>
             ) : uploadError && isOriginalPhotoPending ? (
-              <Pressable
+              <PressableScale
+                accessibilityLabel="Upload failed — tap to retry"
+                accessibilityRole="button"
                 onPress={onRetryUpload}
+                scaleOnPress={false}
                 style={{
                   alignItems: 'center',
                   backgroundColor: 'rgba(0,0,0,0.6)',
                   bottom: 0, left: 0, right: 0, top: 0,
-                  borderRadius: 18,
+                  borderRadius: radius.lg,
                   gap: spacing.xs,
                   justifyContent: 'center',
                   position: 'absolute',
                 }}>
                 <AppIcon color="#FFF" name="refresh" size={20} />
-                <AppText style={{ color: '#FFF', fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+                <AppText variant="secondaryBody" style={{ color: theme.colors.onImageText }}>
                   Upload failed — tap to retry
                 </AppText>
-              </Pressable>
+              </PressableScale>
             ) : null}
           </View>
 
           {sketchImageUrl && displayImageUri ? (
-            <Pressable onPress={() => setShowingOriginal((s) => !s)} style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
+            <PressableScale onPress={() => setShowingOriginal((s) => !s)} scaleOnPress={false} style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
               <AppIcon color={theme.colors.accent} name="swap" size={14} />
-              <AppText tone="muted" style={{ fontSize: 12 }}>
+              <AppText tone="muted" variant="metadata">
                 {showingOriginal ? 'Showing original photo — tap to see sketch' : 'Showing bottle sketch — tap to see original photo'}
               </AppText>
-            </Pressable>
+            </PressableScale>
           ) : null}
 
           {/* Unified identify action */}
           {isGeneratingSketch || isIdentifying ? (
             <LoadingState label={isIdentifying ? 'Identifying your fragrance.' : 'Visualizing your piece.'} />
           ) : (
-            <Pressable
+            <PressableScale
+              accessibilityLabel="Identify, sketch and fill details"
+              accessibilityRole="button"
               onPress={onIdentify}
               style={{
                 alignItems: 'center',
                 backgroundColor: theme.colors.subtleSurface,
                 borderColor: theme.colors.border,
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 borderWidth: 1,
                 flexDirection: 'row',
                 gap: spacing.sm,
@@ -261,16 +275,16 @@ export function SaveFragranceForm({
                 paddingVertical: spacing.sm,
               }}>
               <AppIcon color={theme.colors.accent} name="sparkles" size={16} />
-              <AppText variant="eyebrow" style={{ color: theme.colors.accent, letterSpacing: 1.4 }}>
+              <AppText variant="eyebrow" style={{ color: theme.colors.accent }}>
                 Identify, Sketch &amp; Fill Details
               </AppText>
-            </Pressable>
+            </PressableScale>
           )}
 
-          {identifyError ? <AppText style={{ color: theme.colors.danger, fontSize: 12 }}>{identifyError}</AppText> : null}
-          {sketchError ? <AppText style={{ color: theme.colors.danger, fontSize: 12 }}>{sketchError}</AppText> : null}
+          {identifyError ? <AppText variant="metadata" style={{ color: theme.colors.danger }}>{identifyError}</AppText> : null}
+          {sketchError ? <AppText variant="metadata" style={{ color: theme.colors.danger }}>{sketchError}</AppText> : null}
           {needsReview && !identifyError ? (
-            <AppText tone="muted" style={{ fontSize: 12 }}>
+            <AppText tone="muted" variant="metadata">
               We couldn&apos;t confidently identify this fragrance — review and complete the details below.
             </AppText>
           ) : null}
@@ -282,60 +296,62 @@ export function SaveFragranceForm({
               style={{
                 backgroundColor: theme.colors.surface,
                 borderColor: theme.colors.border,
-                borderRadius: 16,
+                borderRadius: radius.lg,
                 borderWidth: 1,
                 padding: spacing.md,
                 gap: spacing.sm,
                 alignItems: 'center',
               }}>
-              <AppText tone="muted" style={{ fontSize: 13 }}>Uploading photo...</AppText>
+              <AppText tone="muted" variant="secondaryBody">Uploading photo...</AppText>
             </View>
           ) : (
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-              <Pressable
+              <PressableScale
+                accessibilityLabel={isPickingLibrary ? 'Opening photo library' : 'Library'}
+                accessibilityRole="button"
                 disabled={isPicking}
                 onPress={onPickFromLibrary}
+                containerStyle={{ flex: 1, opacity: isPicking ? 0.5 : 1 }}
                 style={{
                   alignItems: 'center',
                   backgroundColor: theme.colors.subtleSurface,
                   borderColor: theme.colors.border,
-                  borderRadius: 999,
+                  borderRadius: radius.pill,
                   borderWidth: 1,
-                  flex: 1,
                   flexDirection: 'row',
                   gap: spacing.xs,
                   justifyContent: 'center',
                   minHeight: 48,
-                  opacity: isPicking ? 0.5 : 1,
                   paddingHorizontal: spacing.md,
                 }}>
                 <AppIcon color={theme.colors.text} name="image" size={16} />
                 <AppText>{isPickingLibrary ? 'Opening...' : 'Library'}</AppText>
-              </Pressable>
+              </PressableScale>
 
-              <Pressable
+              <PressableScale
+                accessibilityLabel={isPickingCamera ? 'Opening camera' : 'Camera'}
+                accessibilityRole="button"
                 disabled={isPicking}
                 onPress={onCapturePhoto}
+                containerStyle={{ flex: 1, opacity: isPicking ? 0.5 : 1 }}
                 style={{
                   alignItems: 'center',
                   backgroundColor: theme.colors.subtleSurface,
                   borderColor: theme.colors.border,
-                  borderRadius: 999,
+                  borderRadius: radius.pill,
                   borderWidth: 1,
-                  flex: 1,
                   flexDirection: 'row',
                   gap: spacing.xs,
                   justifyContent: 'center',
                   minHeight: 48,
-                  opacity: isPicking ? 0.5 : 1,
                   paddingHorizontal: spacing.md,
                 }}>
                 <AppIcon color={theme.colors.text} name="camera" size={16} />
                 <AppText>{isPickingCamera ? 'Opening...' : 'Camera'}</AppText>
-              </Pressable>
+              </PressableScale>
             </View>
           )}
-          <AppText tone="muted" style={{ fontSize: 12 }}>
+          <AppText tone="muted" variant="metadata">
             Or skip the photo and enter the details manually below.
           </AppText>
         </View>
@@ -345,11 +361,11 @@ export function SaveFragranceForm({
       <View style={{ gap: spacing.md }}>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <View style={{ flex: 1, gap: spacing.xs }}>
-            <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Brand</AppText>
+            <AppText variant="eyebrow" tone="muted">Brand</AppText>
             <TextInput value={fields.brand} onChangeText={setBrand} placeholder="e.g. Le Labo" placeholderTextColor={theme.colors.subtleText} returnKeyType="next" style={inputStyle} />
           </View>
           <View style={{ flex: 1, gap: spacing.xs }}>
-            <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Name</AppText>
+            <AppText variant="eyebrow" tone="muted">Name</AppText>
             <TextInput value={fields.name} onChangeText={setName} placeholder="e.g. Santal 33" placeholderTextColor={theme.colors.subtleText} returnKeyType="next" style={inputStyle} />
           </View>
         </View>
@@ -360,8 +376,8 @@ export function SaveFragranceForm({
 
         {noteSummary.length > 0 ? (
           <View style={{ gap: spacing.xs }}>
-            <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Notes</AppText>
-            <AppText tone="muted" style={{ fontSize: 13 }}>{noteSummary.join(' · ')}</AppText>
+            <AppText variant="eyebrow" tone="muted">Notes</AppText>
+            <AppText tone="muted" variant="secondaryBody">{noteSummary.join(' · ')}</AppText>
           </View>
         ) : null}
 
@@ -371,13 +387,16 @@ export function SaveFragranceForm({
         <MultiPillPicker label="Best Time" options={FRAGRANCE_DAY_NIGHT_OPTIONS} value={fields.dayNight} onChange={setDayNight} />
         <MultiPillPicker label="Formality" options={FRAGRANCE_FORMALITY_OPTIONS} value={fields.formalityTags} onChange={setFormalityTags} />
 
-        <Pressable
+        <PressableScale
+          accessibilityLabel="This is one of my signature fragrances"
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: fields.isSignature }}
           onPress={() => setIsSignature(!fields.isSignature)}
           style={{
             alignItems: 'center',
             backgroundColor: fields.isSignature ? theme.colors.accent : theme.colors.surface,
             borderColor: fields.isSignature ? theme.colors.accent : theme.colors.border,
-            borderRadius: 14,
+            borderRadius: radius.lg,
             borderWidth: 1,
             flexDirection: 'row',
             gap: spacing.sm,
@@ -385,14 +404,14 @@ export function SaveFragranceForm({
             paddingVertical: spacing.sm,
           }}>
           <AppIcon color={fields.isSignature ? theme.colors.inverseText : theme.colors.mutedText} name="star" size={16} />
-          <AppText style={{ color: fields.isSignature ? theme.colors.inverseText : theme.colors.text, fontSize: 14 }}>
+          <AppText variant="secondaryBody" style={{ color: fields.isSignature ? theme.colors.inverseText : theme.colors.text }}>
             This is one of my signature fragrances
           </AppText>
-        </Pressable>
+        </PressableScale>
 
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <View style={{ flex: 1, gap: spacing.xs }}>
-            <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Bottle Size Left (ml)</AppText>
+            <AppText variant="eyebrow" tone="muted">Bottle Size Left (ml)</AppText>
             <TextInput
               value={fields.currentVolumeMl}
               onChangeText={setCurrentVolumeMl}
@@ -407,7 +426,7 @@ export function SaveFragranceForm({
         </View>
 
         <View style={{ gap: spacing.xs }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Notes</AppText>
+          <AppText variant="eyebrow" tone="muted">Notes</AppText>
           <TextInput
             value={fields.userNotes}
             onChangeText={setUserNotes}
@@ -419,18 +438,19 @@ export function SaveFragranceForm({
           />
         </View>
 
-        {saveError ? <AppText style={{ color: theme.colors.danger, fontSize: 13 }}>{saveError}</AppText> : null}
+        {saveError ? <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>{saveError}</AppText> : null}
 
         <PrimaryButton
           label={
             isSaving
-              ? 'Saving...'
+              ? 'Saving'
               : isUploadingImage
-                ? `Uploading photo… ${Math.round(uploadProgress * 100)}%`
+                ? `Uploading photo ${Math.round(uploadProgress * 100)}%`
                 : isOriginalPhotoPending && uploadError
                   ? 'Retry photo upload to save'
                   : 'Save to Closet'
           }
+          loading={isSaving || isUploadingImage}
           onPress={onSave}
           disabled={isSaving || isUploadingImage || isOriginalPhotoPending || !fields.brand.trim() || !fields.name.trim()}
         />

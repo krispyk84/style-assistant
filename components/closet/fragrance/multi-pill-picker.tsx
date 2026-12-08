@@ -1,8 +1,9 @@
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { useTheme } from '@/contexts/theme-context';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 
 type MultiPillPickerProps<T extends string> = {
   label: string;
@@ -20,7 +21,7 @@ export function MultiPillPicker<T extends string>({ label, options, value, onCha
 
   return (
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>
+      <AppText variant="label" tone="muted">
         {label}
       </AppText>
       <ScrollView
@@ -30,21 +31,24 @@ export function MultiPillPicker<T extends string>({ label, options, value, onCha
         {options.map((opt) => {
           const active = value.includes(opt.value);
           return (
-            <Pressable
+            <PressableScale
               key={opt.value}
+              accessibilityLabel={opt.label}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
               onPress={() => toggle(opt.value)}
               style={{
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 borderWidth: 1,
                 paddingHorizontal: spacing.md,
                 paddingVertical: spacing.xs,
                 backgroundColor: active ? theme.colors.accent : theme.colors.surface,
                 borderColor: active ? theme.colors.accent : theme.colors.border,
               }}>
-              <AppText style={{ fontSize: 13, color: active ? theme.colors.inverseText : theme.colors.text }}>
+              <AppText variant="label" style={{ color: active ? theme.colors.inverseText : theme.colors.text }}>
                 {opt.label}
               </AppText>
-            </Pressable>
+            </PressableScale>
           );
         })}
       </ScrollView>
