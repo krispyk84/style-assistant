@@ -311,7 +311,7 @@ export default function AppTabsLayout() {
         {/* ── Hidden: session refactor artifacts ──────────────────────── */}
         <Tabs.Screen name="HomeScreen"                options={{ href: null }} />
         <Tabs.Screen name="LooksFavouritesTab"        options={{ href: null }} />
-        <Tabs.Screen name="LooksFilterPills"          options={{ href: null }} />
+        <Tabs.Screen name="LooksFilterControl"        options={{ href: null }} />
         <Tabs.Screen name="LooksHistoryTab"           options={{ href: null }} />
         <Tabs.Screen name="TravelPlannerScreen"       options={{ href: null }} />
         <Tabs.Screen name="TravelPlannerNewTripScreen" options={{ href: null }} />

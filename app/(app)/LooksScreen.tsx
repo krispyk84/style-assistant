@@ -7,11 +7,9 @@ import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { spacing } from '@/constants/theme';
-import { formatTierLabel } from '@/lib/outfit-utils';
-import { LOOK_TIER_OPTIONS, type LookTierSlug } from '@/types/look-request';
-import type { WeatherSeason } from '@/types/weather';
+import { DEFAULT_LOOKS_FILTER_STATE, type LooksFilterState } from '@/lib/looks-filters';
+import { LooksFilterControl } from './LooksFilterControl';
 import { LooksFavouritesTab } from './LooksFavouritesTab';
-import { LooksFilterPills } from './LooksFilterPills';
 import { LooksHistoryTab } from './LooksHistoryTab';
 import { useFavouritesData } from './useFavouritesData';
 import { useHistoryActions } from './useHistoryActions';
@@ -20,49 +18,52 @@ import { useHistoryData } from './useHistoryData';
 // ── Types ──────────────────────────────────────────────────────────────────────
 
 type ActiveTab = 'favourites' | 'history';
-type TierFilter = 'all' | LookTierSlug;
-type SeasonFilter = 'all' | WeatherSeason;
-
-// ── Filter options ─────────────────────────────────────────────────────────────
-
-const TIER_FILTER_OPTIONS: { value: TierFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  ...LOOK_TIER_OPTIONS.map((t) => ({ value: t as TierFilter, label: formatTierLabel(t) })),
-];
-
-const SEASON_FILTER_OPTIONS: { value: SeasonFilter; label: string }[] = [
-  { value: 'all',    label: 'All Seasons' },
-  { value: 'spring', label: 'Spring' },
-  { value: 'summer', label: 'Summer' },
-  { value: 'fall',   label: 'Fall' },
-  { value: 'winter', label: 'Winter' },
-];
 
 // ── Screen ─────────────────────────────────────────────────────────────────────
 
 export function LooksScreen() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('favourites');
-  const [favouritesFilter, setFavouritesFilter] = useState<TierFilter>('all');
-  const [historyFilter, setHistoryFilter] = useState<TierFilter>('all');
-  const [favouritesSeasonFilter, setFavouritesSeasonFilter] = useState<SeasonFilter>('all');
-  const [historySeasonFilter, setHistorySeasonFilter] = useState<SeasonFilter>('all');
+  // Filter + sort state is independent per tab (DESIGN.md → Looks) — each
+  // tab keeps its own so switching collections never silently resets the
+  // other tab's view.
+  const [favouritesFilters, setFavouritesFilters] = useState<LooksFilterState>(DEFAULT_LOOKS_FILTER_STATE);
+  const [historyFilters, setHistoryFilters] = useState<LooksFilterState>(DEFAULT_LOOKS_FILTER_STATE);
   // Ref guards against duplicate loadMore calls on the same scroll event burst
   const loadingMoreRef = useRef(false);
   // Cancels the previous historyHook.load() (if still in flight) before starting
   // a new one, so a fast re-tap onto the History tab can't let a stale response
   // overwrite whatever the latest tap started.
   const cancelHistoryLoadRef = useRef<(() => void) | null>(null);
+  // Set when the user navigates from a gallery tile into Outfit Details.
+  // On the focus that follows the return, the tab and gallery position are
+  // preserved instead of resetting to Favourites (DESIGN.md → Looks) — the
+  // screen stays mounted in the stack, so the ScrollView's offset is kept
+  // as long as the tab isn't reset underneath it.
+  const returningFromDetailRef = useRef(false);
 
   const favouritesHook = useFavouritesData();
   const historyHook = useHistoryData();
   const actionsHook = useHistoryActions();
 
-  // Reset to Favourites + reload on every screen focus. favouritesHook.load()
-  // returns an isMounted-style cancel function — it must be returned here (not
-  // just called) so useFocusEffect actually runs it on defocus/unmount; otherwise
-  // a fast re-focus starts an overlapping load whose stale result can win the race.
+  const markReturningFromDetail = useCallback(() => {
+    returningFromDetailRef.current = true;
+  }, []);
+
+  // Reset to Favourites + reload on every fresh entry to the screen.
+  // favouritesHook.load() returns an isMounted-style cancel function — it
+  // must be returned here (not just called) so useFocusEffect actually
+  // runs it on defocus/unmount; otherwise a fast re-focus starts an
+  // overlapping load whose stale result can win the race.
   useFocusEffect(
     useCallback(() => {
+      if (returningFromDetailRef.current) {
+        returningFromDetailRef.current = false;
+        // Back from a detail push: keep the current tab and gallery
+        // position; refresh favourites silently so a removal made from
+        // the viewer is reflected. History is untouched by viewing
+        // details, so it is neither reset nor re-fetched here.
+        return favouritesHook.load();
+      }
       setActiveTab('favourites');
       historyHook.resetFetch(); // re-fetch history next time that tab is opened
       return favouritesHook.load();
@@ -93,10 +94,8 @@ export function LooksScreen() {
     [activeTab, historyHook],
   );
 
-  const tierFilter = activeTab === 'favourites' ? favouritesFilter : historyFilter;
-  const setTierFilter = activeTab === 'favourites' ? setFavouritesFilter : setHistoryFilter;
-  const seasonFilter = activeTab === 'favourites' ? favouritesSeasonFilter : historySeasonFilter;
-  const setSeasonFilter = activeTab === 'favourites' ? setFavouritesSeasonFilter : setHistorySeasonFilter;
+  const filters = activeTab === 'favourites' ? favouritesFilters : historyFilters;
+  const setFilters = activeTab === 'favourites' ? setFavouritesFilters : setHistoryFilters;
 
   return (
     <AppScreen scrollable onScroll={handleScroll} avoidsKeyboard={false}>
@@ -113,33 +112,21 @@ export function LooksScreen() {
           displayLabels={{ favourites: 'Favourites', history: 'History' }}
         />
 
-        <LooksFilterPills
-          options={TIER_FILTER_OPTIONS}
-          selected={tierFilter}
-          onSelect={setTierFilter}
-          activeColor="text"
-        />
-
-        <LooksFilterPills
-          options={SEASON_FILTER_OPTIONS}
-          selected={seasonFilter}
-          onSelect={setSeasonFilter}
-          activeColor="accent"
-        />
+        <LooksFilterControl value={filters} onChange={setFilters} />
 
         {activeTab === 'favourites' ? (
           <LooksFavouritesTab
             data={favouritesHook}
-            tierFilter={favouritesFilter}
-            seasonFilter={favouritesSeasonFilter}
+            filters={favouritesFilters}
             onAddToWeek={actionsHook.setWeekPickerItem}
+            onNavigateToDetails={markReturningFromDetail}
           />
         ) : (
           <LooksHistoryTab
             data={historyHook}
-            tierFilter={historyFilter}
-            seasonFilter={historySeasonFilter}
+            filters={historyFilters}
             onAddToWeek={actionsHook.setWeekPickerItem}
+            onNavigateToDetails={markReturningFromDetail}
           />
         )}
 

@@ -1,19 +1,17 @@
 import { useMemo } from 'react';
+import { router } from 'expo-router';
 
-import { OutfitResultCard } from '@/components/cards/outfit-result-card';
-import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
+import { LooksGalleryGrid, type LooksGalleryTile } from '@/components/cards/looks-gallery-grid';
 import { AppText } from '@/components/ui/app-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { SkeletonOutfitCards } from '@/components/ui/skeleton';
 import { spacing } from '@/constants/theme';
-import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
-import { buildViewerDetailFromRecommendation } from '@/lib/immersive-viewer-helpers';
+import { applyLooksFilters, formatSeasonLabel, type LooksFilterState } from '@/lib/looks-filters';
 import { buildTierHref } from '@/lib/look-route';
-import type { LookTierSlug } from '@/types/look-request';
+import { buildEditorialOutfitTitle, formatTierLabel } from '@/lib/outfit-utils';
 import type { SavedOutfit } from '@/types/style';
-import type { WeatherSeason } from '@/types/weather';
 import type { useHistoryData } from './useHistoryData';
 
 const HISTORY_RETENTION_LIMIT = 50;
@@ -29,14 +27,12 @@ function RetentionNotice() {
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 
-type TierFilter = 'all' | LookTierSlug;
-type SeasonFilter = 'all' | WeatherSeason;
-
 type LooksHistoryTabProps = {
   data: ReturnType<typeof useHistoryData>;
-  tierFilter: TierFilter;
-  seasonFilter: SeasonFilter;
+  filters: LooksFilterState;
   onAddToWeek: (result: SavedOutfit) => void;
+  /** Called before navigating into Outfit Details so LooksScreen preserves the tab + gallery position on return. */
+  onNavigateToDetails: () => void;
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -51,7 +47,7 @@ function formatDate(iso: string): string {
 
 // ── View ──────────────────────────────────────────────────────────────────────
 
-export function LooksHistoryTab({ data, tierFilter, seasonFilter, onAddToWeek }: LooksHistoryTabProps) {
+export function LooksHistoryTab({ data, filters, onAddToWeek, onNavigateToDetails }: LooksHistoryTabProps) {
   const {
     historyCards,
     historyLoading,
@@ -62,30 +58,76 @@ export function LooksHistoryTab({ data, tierFilter, seasonFilter, onAddToWeek }:
     handleDelete,
   } = data;
 
-  const viewer = useImmersiveViewer();
-
-  const filtered = historyCards.filter((c) => {
-    const tierMatch = tierFilter === 'all' || c.recommendation.tier === tierFilter;
-    const seasonMatch = seasonFilter === 'all' || (c.input as any)?.weatherContext?.season === seasonFilter;
-    return tierMatch && seasonMatch;
-  });
-
-  // One swipeable collection across every history card currently shown
-  // (DESIGN.md's "Immersive Outfit Viewer" section) — no closet-item data
-  // at this tab level, so pieces render without an ownership checkmark
-  // rather than fabricating one.
-  const viewerLooks: ImmersiveViewerLook[] = useMemo(
+  const filtered = useMemo(
     () =>
-      filtered
-        .filter((card) => Boolean(card.recommendation.sketchImageUrl))
-        .map((card) => ({
+      applyLooksFilters(historyCards, filters, {
+        tier: (card) => card.recommendation.tier,
+        season: (card) => card.input.weatherContext?.season ?? null,
+        date: (card) => card.createdAt,
+      }),
+    [historyCards, filters],
+  );
+
+  // Tap goes to the canonical Outfit Details (DESIGN.md → Looks) — the
+  // Immersive Viewer is NOT the gallery default. Secondary actions live
+  // in the tile's contextual menu, not on the tile itself. Deleting a
+  // history look removes all tier cards of its request (the pre-WP2
+  // behaviour) — the menu labels it "Delete from history" so it is never
+  // confused with removing a favourite.
+  const tiles: LooksGalleryTile[] = useMemo(
+    () =>
+      filtered.map((card) => {
+        const result: SavedOutfit = {
           id: card.id,
-          imageUrl: card.recommendation.sketchImageUrl!,
-          accessibilityLabel: card.recommendation.title,
-          detail: buildViewerDetailFromRecommendation(card.recommendation),
-          detailHref: buildTierHref(card.recommendation.tier, card.requestId, card.input as SavedOutfit['input'], card.recommendation),
-        })),
-    [filtered],
+          requestId: card.requestId,
+          savedAt: card.createdAt,
+          input: card.input as SavedOutfit['input'],
+          recommendation: card.recommendation,
+        };
+        const season = card.input.weatherContext?.season;
+        const metadata = [
+          formatTierLabel(card.recommendation.tier),
+          season ? formatSeasonLabel(season) : null,
+          `Created ${formatDate(card.createdAt)}`,
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        return {
+          id: card.id,
+          title: buildEditorialOutfitTitle(card.recommendation),
+          metadata,
+          image: { kind: 'remote', uri: card.recommendation.sketchImageUrl ?? null },
+          onPress: () => {
+            onNavigateToDetails();
+            router.push(
+              buildTierHref(
+                card.recommendation.tier,
+                card.requestId,
+                card.input as SavedOutfit['input'],
+                card.recommendation,
+              ),
+            );
+          },
+          actions: [
+            { key: 'add-to-week', label: 'Add to week', icon: 'calendar', onPress: () => onAddToWeek(result) },
+            // While this request is being deleted there is no delete
+            // action to offer (pre-WP2: the card rendered no delete
+            // button in that state).
+            ...(deletingHistoryRequestId === card.requestId
+              ? []
+              : [
+                  {
+                    key: 'delete',
+                    label: 'Delete from history',
+                    icon: 'trash' as const,
+                    destructive: true,
+                    onPress: () => void handleDelete(card.requestId),
+                  },
+                ]),
+          ],
+        };
+      }),
+    [filtered, onAddToWeek, handleDelete, deletingHistoryRequestId, onNavigateToDetails],
   );
 
   if (historyLoading) return <SkeletonOutfitCards />;
@@ -112,32 +154,7 @@ export function LooksHistoryTab({ data, tierFilter, seasonFilter, onAddToWeek }:
   return (
     <>
       <RetentionNotice />
-      {filtered.map((card) => {
-        const result: SavedOutfit = {
-          id: card.id,
-          requestId: card.requestId,
-          savedAt: card.createdAt,
-          input: card.input as SavedOutfit['input'],
-          recommendation: card.recommendation,
-        };
-        return (
-          <OutfitResultCard
-            key={card.id}
-            result={result}
-            dateLabel={`Created ${formatDate(card.createdAt)}`}
-            onAddToWeek={() => onAddToWeek(result)}
-            onDelete={
-              deletingHistoryRequestId === card.requestId
-                ? undefined
-                : () => void handleDelete(card.requestId)
-            }
-            onViewImage={() => {
-              const index = viewerLooks.findIndex((look) => look.id === card.id);
-              if (index >= 0) viewer.open({ looks: viewerLooks, initialIndex: index });
-            }}
-          />
-        );
-      })}
+      <LooksGalleryGrid tiles={tiles} />
 
       {/* Pagination indicator */}
       {historyLoadingMore ? (
