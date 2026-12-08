@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { CategoryEntry } from '@/app/(app)/closet-grid-utils';
 
@@ -28,7 +30,7 @@ export function CategoryFilterModal({ visible, categories, selected, onSelect, o
     alignItems: 'center',
     backgroundColor: theme.colors.surface,
     borderColor: theme.colors.border,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     borderWidth: 1,
     flexDirection: 'row',
     gap: spacing.sm,
@@ -49,69 +51,48 @@ export function CategoryFilterModal({ visible, categories, selected, onSelect, o
   }, [visible, selected, categories]);
 
   return (
-    <Modal animationType="fade" transparent visible={visible} onRequestClose={onClose}>
-      <Pressable
-        onPress={onClose}
-        style={{
-          alignItems: 'center',
-          backgroundColor: theme.colors.overlay,
-          flex: 1,
-          justifyContent: 'center',
-          padding: spacing.lg,
-        }}>
-        {/* Stop taps on the card from closing the modal */}
-        <Pressable
-          onPress={() => undefined}
-          style={{
-            backgroundColor: theme.colors.background,
-            borderRadius: 28,
-            maxWidth: 420,
-            overflow: 'hidden',
-            width: '100%',
-          }}>
-          {/* Fixed header */}
-          <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm }}>
-            <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
-              Filter by Category
+    <BottomSheetModal visible={visible} onClose={onClose} maxHeight="90%">
+      {/* Fixed header */}
+      <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm }}>
+        <AppText variant="eyebrow" tone="muted">
+          Filter by Category
+        </AppText>
+      </View>
+
+      {/* Scrollable category list — capped so it never overflows the screen */}
+      <ScrollView
+        ref={scrollRef}
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        style={{ maxHeight: screenHeight * 0.52 }}
+        contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm }}>
+        <PressableScale
+          onLayout={(e) => { itemYOffsets.current[0] = e.nativeEvent.layout.y; }}
+          onPress={() => onSelect(null)}
+          style={[filterRowStyle, !selected ? filterRowActiveStyle : null]}>
+          <AppText variant="itemTitle" style={!selected ? { color: theme.colors.accent } : undefined}>All Items</AppText>
+          <AppText tone="muted">{categories.reduce((sum, c) => sum + c.count, 0)}</AppText>
+        </PressableScale>
+
+        {categories.map((cat, idx) => (
+          <PressableScale
+            key={cat.label}
+            onLayout={(e) => { itemYOffsets.current[idx + 1] = e.nativeEvent.layout.y; }}
+            onPress={() => onSelect(cat.label)}
+            style={[filterRowStyle, selected === cat.label ? filterRowActiveStyle : null]}>
+            <AppText variant="itemTitle" style={selected === cat.label ? { color: theme.colors.accent } : undefined}>
+              {cat.label}
             </AppText>
-          </View>
+            <AppText tone="muted">{cat.count}</AppText>
+          </PressableScale>
+        ))}
+      </ScrollView>
 
-          {/* Scrollable category list — capped so it never overflows the screen */}
-          <ScrollView
-            ref={scrollRef}
-            bounces={false}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            style={{ maxHeight: screenHeight * 0.52 }}
-            contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm }}>
-            <Pressable
-              onLayout={(e) => { itemYOffsets.current[0] = e.nativeEvent.layout.y; }}
-              onPress={() => onSelect(null)}
-              style={[filterRowStyle, !selected ? filterRowActiveStyle : null]}>
-              <AppText variant="sectionTitle" style={!selected ? { color: theme.colors.accent } : undefined}>All Items</AppText>
-              <AppText tone="muted">{categories.reduce((sum, c) => sum + c.count, 0)}</AppText>
-            </Pressable>
-
-            {categories.map((cat, idx) => (
-              <Pressable
-                key={cat.label}
-                onLayout={(e) => { itemYOffsets.current[idx + 1] = e.nativeEvent.layout.y; }}
-                onPress={() => onSelect(cat.label)}
-                style={[filterRowStyle, selected === cat.label ? filterRowActiveStyle : null]}>
-                <AppText variant="sectionTitle" style={selected === cat.label ? { color: theme.colors.accent } : undefined}>
-                  {cat.label}
-                </AppText>
-                <AppText tone="muted">{cat.count}</AppText>
-              </Pressable>
-            ))}
-          </ScrollView>
-
-          {/* Fixed footer */}
-          <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.lg }}>
-            <PrimaryButton label="Cancel" onPress={onClose} variant="secondary" />
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      {/* Fixed footer */}
+      <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.lg }}>
+        <PrimaryButton label="Cancel" onPress={onClose} variant="secondary" />
+      </View>
+    </BottomSheetModal>
   );
 }
