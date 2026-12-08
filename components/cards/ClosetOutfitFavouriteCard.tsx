@@ -1,8 +1,9 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { GeneratedSketchPanel } from '@/components/generated/GeneratedSketchPanel';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
@@ -44,7 +45,8 @@ export function ClosetOutfitFavouriteCard({ item, onDelete }: Props) {
   }
 
   return (
-    <Pressable
+    <PressableScale
+      scaleOnPress={false}
       onPress={openViewer}
       style={{ alignItems: 'center', borderBottomColor: theme.colors.border, borderBottomWidth: 1, flexDirection: 'row', gap: spacing.md, paddingVertical: spacing.md }}>
       <View style={{ aspectRatio: 3 / 4, backgroundColor: theme.colors.subtleSurface, borderRadius: radius.sm, overflow: 'hidden', width: 56 }}>
@@ -52,11 +54,11 @@ export function ClosetOutfitFavouriteCard({ item, onDelete }: Props) {
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <AppText variant="itemTitle" numberOfLines={1}>{editorialTitle}</AppText>
-        <AppText tone="muted" style={{ fontSize: 13 }}>{formatTierLabel(formality)} · from your closet</AppText>
+        <AppText variant="label" tone="muted">{formatTierLabel(formality)} · from your closet</AppText>
       </View>
-      <Pressable hitSlop={10} accessibilityLabel="Remove from favourites" onPress={onDelete} style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
+      <PressableScale hitSlop={10} accessibilityLabel="Remove from favourites" onPress={onDelete} style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
         <AppIcon color={theme.colors.mutedText} name="trash" size={18} />
-      </Pressable>
-    </Pressable>
+      </PressableScale>
+    </PressableScale>
   );
 }

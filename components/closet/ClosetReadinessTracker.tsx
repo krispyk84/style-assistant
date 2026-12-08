@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { ClosetReadinessProgress } from '@/lib/closet-readiness';
 
@@ -35,13 +35,13 @@ function ClosetReadinessRow({ label, value }: { label: string; value: ClosetRead
   return (
     <View style={{ gap: 4 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <AppText tone="subtle" style={{ fontSize: 12 }}>{label}</AppText>
-        <AppText tone={met ? undefined : 'subtle'} style={{ color: met ? theme.colors.accent : undefined, fontSize: 12, fontFamily: theme.fonts.sansMedium }}>
+        <AppText variant="metadata" tone="subtle">{label}</AppText>
+        <AppText variant="metadata" tone={met ? undefined : 'subtle'} style={{ color: met ? theme.colors.accent : undefined, fontFamily: theme.fonts.sansMedium }}>
           {value.have}/{value.need}
         </AppText>
       </View>
-      <View style={{ backgroundColor: theme.colors.border, borderRadius: 999, height: 5, overflow: 'hidden' }}>
-        <View style={{ backgroundColor: met ? theme.colors.accent : theme.colors.subtleText, borderRadius: 999, height: '100%', width: `${ratio * 100}%` }} />
+      <View style={{ backgroundColor: theme.colors.border, borderRadius: radius.pill, height: 5, overflow: 'hidden' }}>
+        <View style={{ backgroundColor: met ? theme.colors.accent : theme.colors.subtleText, borderRadius: radius.pill, height: '100%', width: `${ratio * 100}%` }} />
       </View>
     </View>
   );

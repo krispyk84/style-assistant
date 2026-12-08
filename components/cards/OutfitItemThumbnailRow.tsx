@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 export type OutfitThumbnailItem = {
@@ -39,7 +40,7 @@ export function OutfitItemThumbnailRow({ items, selectedItemIds, onToggleSelect 
               style={{
                 backgroundColor: theme.colors.card,
                 borderColor: isSelected ? theme.colors.accent : 'transparent',
-                borderRadius: 12,
+                borderRadius: radius.lg,
                 borderWidth: 2,
                 height: 72,
                 overflow: 'hidden',
@@ -57,7 +58,7 @@ export function OutfitItemThumbnailRow({ items, selectedItemIds, onToggleSelect 
                   style={{
                     alignItems: 'center',
                     backgroundColor: theme.colors.accent,
-                    borderRadius: 999,
+                    borderRadius: radius.pill,
                     height: 20,
                     justifyContent: 'center',
                     position: 'absolute',
@@ -94,9 +95,9 @@ export function OutfitItemThumbnailRow({ items, selectedItemIds, onToggleSelect 
         }
 
         return (
-          <Pressable key={item.id} onPress={() => onToggleSelect(item.id)} style={{ alignItems: 'center', width: 72 }}>
+          <PressableScale key={item.id} onPress={() => onToggleSelect(item.id)} style={{ alignItems: 'center', width: 72 }}>
             {thumbnail}
-          </Pressable>
+          </PressableScale>
         );
       })}
     </View>
