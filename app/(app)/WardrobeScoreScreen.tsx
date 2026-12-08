@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
 import {
-  Pressable,
   RefreshControl,
   View,
 } from 'react-native';
@@ -9,8 +8,10 @@ import { useFocusEffect } from 'expo-router';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
-import { VestureOrbit } from '@/components/ui/vesture-orbit';
-import { fontFamilies, spacing, theme as staticTheme } from '@/constants/theme';
+import { LoadingState } from '@/components/ui/loading-state';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { fontFamilies, radius, spacing } from '@/constants/theme';
+import type { AppTheme } from '@/constants/themes';
 import { useTheme } from '@/contexts/theme-context';
 import { wardrobeScoreService } from '@/services/wardrobe-score';
 import type {
@@ -26,23 +27,29 @@ import type {
 // Monochrome by design (see DESIGN.md) -- band strength is conveyed by ink
 // weight (darker = stronger), not hue. `danger` is reserved for destructive
 // actions/errors, not score tiers, so it's never used here.
-const BAND_COLOR: Record<string, string> = {
-  Exceptional: staticTheme.colors.text,
-  Strong: staticTheme.colors.text,
-  Solid: staticTheme.colors.mutedText,
-  Developing: staticTheme.colors.mutedText,
-  'Needs Work': staticTheme.colors.subtleText,
-};
-
-function bandColor(band: string): string {
-  return BAND_COLOR[band] ?? staticTheme.colors.accent;
+function bandColor(band: string, theme: AppTheme): string {
+  switch (band) {
+    case 'Exceptional':
+    case 'Strong':
+      return theme.colors.text;
+    case 'Solid':
+    case 'Developing':
+      return theme.colors.mutedText;
+    case 'Needs Work':
+      return theme.colors.subtleText;
+    default:
+      return theme.colors.accent;
+  }
 }
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
 function ScoreRing({ score, size = 120 }: { score: number; size?: number }) {
   const { theme } = useTheme();
-  // Simple circular score display — clean typography, no SVG dependency
+  // Simple circular score display — clean typography, no SVG dependency.
+  // The numeral is deliberately proportional to the ring (0.3× its size),
+  // not a fixed role: the ring renders at 120 and 130, and a fixed 22pt
+  // `numeric` would be lost inside it. The serif family is the token.
   return (
     <View
       style={{
@@ -50,28 +57,21 @@ function ScoreRing({ score, size = 120 }: { score: number; size?: number }) {
         height: size,
         borderRadius: size / 2,
         borderWidth: 5,
-        borderColor: staticTheme.colors.accent,
+        borderColor: theme.colors.accent,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: theme.colors.surface,
       }}>
       <AppText
         style={{
-          fontFamily: staticTheme.fonts.serif,
+          fontFamily: theme.fonts.serif,
           fontSize: size * 0.3,
           color: theme.colors.text,
           lineHeight: size * 0.35,
         }}>
         {score}
       </AppText>
-      <AppText
-        style={{
-          fontFamily: staticTheme.fonts.sansMedium,
-          fontSize: 10,
-          color: theme.colors.mutedText,
-          letterSpacing: 1.2,
-          textTransform: 'uppercase',
-        }}>
+      <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>
         /100
       </AppText>
     </View>
@@ -81,16 +81,18 @@ function ScoreRing({ score, size = 120 }: { score: number; size?: number }) {
 function DimensionBar({ label, score, maxScore = 100 }: { label: string; score: number; maxScore?: number }) {
   const { theme } = useTheme();
   const pct = Math.round((score / maxScore) * 100);
-  const fill = score >= 75 ? staticTheme.colors.text : score >= 55 ? staticTheme.colors.mutedText : staticTheme.colors.subtleText;
+  const fill = score >= 75 ? theme.colors.text : score >= 55 ? theme.colors.mutedText : theme.colors.subtleText;
 
   return (
     <View style={{ gap: 6 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <AppText style={{ fontSize: 13, color: theme.colors.mutedText }}>{label}</AppText>
+        <AppText variant="label" tone="muted">{label}</AppText>
+        {/* A score names `fontFamilies.semibold` explicitly (constants/theme.ts)
+            — it is not the `numeric` role, which is a fixed 22pt. */}
         <AppText style={{ fontFamily: fontFamilies.semibold, fontSize: 13, color: theme.colors.text }}>{score}</AppText>
       </View>
-      <View style={{ height: 4, backgroundColor: theme.colors.subtleSurface, borderRadius: 2 }}>
-        <View style={{ height: 4, width: `${pct}%`, backgroundColor: fill, borderRadius: 2 }} />
+      <View style={{ height: 4, backgroundColor: theme.colors.subtleSurface, borderRadius: radius.sm }}>
+        <View style={{ height: 4, width: `${pct}%`, backgroundColor: fill, borderRadius: radius.sm }} />
       </View>
     </View>
   );
@@ -103,7 +105,7 @@ function SectionCard({ children }: { children: React.ReactNode }) {
       style={{
         backgroundColor: theme.colors.surface,
         borderColor: theme.colors.border,
-        borderRadius: 20,
+        borderRadius: radius.lg,
         borderWidth: 1,
         padding: spacing.lg,
         gap: spacing.md,
@@ -116,14 +118,7 @@ function SectionCard({ children }: { children: React.ReactNode }) {
 function Eyebrow({ children }: { children: string }) {
   const { theme } = useTheme();
   return (
-    <AppText
-      style={{
-        fontFamily: staticTheme.fonts.sansMedium,
-        fontSize: 10,
-        letterSpacing: 1.6,
-        textTransform: 'uppercase',
-        color: theme.colors.mutedText,
-      }}>
+    <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>
       {children}
     </AppText>
   );
@@ -134,7 +129,7 @@ function GapCallout({ text }: { text: string }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
       <AppIcon name="info" color={theme.colors.accent} size={13} />
-      <AppText style={{ flex: 1, fontSize: 13, lineHeight: 19, color: theme.colors.mutedText }}>{text}</AppText>
+      <AppText variant="secondaryBody" tone="muted" style={{ flex: 1 }}>{text}</AppText>
     </View>
   );
 }
@@ -144,7 +139,7 @@ function StrengthHighlight({ text }: { text: string }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
       <AppIcon name="check-circle" color={theme.colors.text} size={13} />
-      <AppText style={{ flex: 1, fontSize: 13, lineHeight: 19, color: theme.colors.text }}>{text}</AppText>
+      <AppText variant="secondaryBody" style={{ flex: 1 }}>{text}</AppText>
     </View>
   );
 }
@@ -152,6 +147,7 @@ function StrengthHighlight({ text }: { text: string }) {
 // ── Essentials Coverage Card ──────────────────────────────────────────────────
 
 function EssentialsCoverageCard({ data }: { data: EssentialsCoverageScore }) {
+  const { theme } = useTheme();
   const [showMissing, setShowMissing] = useState(false);
 
   return (
@@ -177,11 +173,15 @@ function EssentialsCoverageCard({ data }: { data: EssentialsCoverageScore }) {
             <GapCallout key={i} text={g} />
           ))}
           {data.gapCallouts.length > 3 && (
-            <Pressable onPress={() => setShowMissing((p) => !p)}>
-              <AppText style={{ fontSize: 12, color: staticTheme.colors.accent, fontFamily: staticTheme.fonts.sansMedium }}>
+            <PressableScale
+              scaleOnPress={false}
+              accessibilityRole="button"
+              accessibilityLabel={showMissing ? 'Show less' : `Show ${data.gapCallouts.length - 3} more gaps`}
+              onPress={() => setShowMissing((p) => !p)}>
+              <AppText variant="label" style={{ color: theme.colors.accent }}>
                 {showMissing ? 'Show less' : `+${data.gapCallouts.length - 3} more gaps`}
               </AppText>
-            </Pressable>
+            </PressableScale>
           )}
         </View>
       )}
@@ -192,6 +192,7 @@ function EssentialsCoverageCard({ data }: { data: EssentialsCoverageScore }) {
 // ── Versatility Card ──────────────────────────────────────────────────────────
 
 function VersatilityCard({ data }: { data: VersatilityFunctionalityScore }) {
+  const { theme } = useTheme();
   return (
     <SectionCard>
       <Eyebrow>Versatility &amp; Functionality</Eyebrow>
@@ -201,7 +202,7 @@ function VersatilityCard({ data }: { data: VersatilityFunctionalityScore }) {
       <DimensionBar label="Mix-and-match potential" score={data.mixAndMatch.score} />
 
       {data.mixAndMatch.estimatedCombinations > 0 && (
-        <AppText style={{ fontSize: 12, color: staticTheme.colors.accent, fontFamily: staticTheme.fonts.sansMedium }}>
+        <AppText variant="label" style={{ color: theme.colors.accent }}>
           ~{data.mixAndMatch.estimatedCombinations} outfit combinations estimated
         </AppText>
       )}
@@ -224,18 +225,19 @@ function VersatilityCard({ data }: { data: VersatilityFunctionalityScore }) {
 // ── Trend Relevance Card ──────────────────────────────────────────────────────
 
 function TrendLabel({ label }: { label: TrendItemAnnotation['label'] }) {
-  const color = label === 'on-trend' ? staticTheme.colors.text : label === 'dated' ? staticTheme.colors.subtleText : staticTheme.colors.mutedText;
+  const { theme } = useTheme();
+  const color = label === 'on-trend' ? theme.colors.text : label === 'dated' ? theme.colors.subtleText : theme.colors.mutedText;
   const text = label === 'on-trend' ? 'On-trend' : label === 'dated' ? 'Dated' : 'Neutral';
   return (
     <View
       style={{
-        borderRadius: 999,
+        borderRadius: radius.pill,
         paddingHorizontal: spacing.sm,
         paddingVertical: 3,
         backgroundColor: `${color}18`,
         alignSelf: 'flex-start',
       }}>
-      <AppText style={{ fontSize: 10, color, fontFamily: staticTheme.fonts.sansMedium, letterSpacing: 0.8, textTransform: 'uppercase' }}>
+      <AppText variant="eyebrow" style={{ color }}>
         {text}
       </AppText>
     </View>
@@ -252,7 +254,7 @@ function TrendRelevanceCard({ data }: { data: TrendRelevanceScore }) {
         <Eyebrow>Trend Relevance</Eyebrow>
         <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' }}>
           <AppIcon name="info" color={theme.colors.subtleText} size={14} />
-          <AppText style={{ flex: 1, fontSize: 13, lineHeight: 19, color: theme.colors.mutedText }}>
+          <AppText variant="secondaryBody" tone="muted" style={{ flex: 1 }}>
             {data.fallbackReason ?? 'Upload a style guide to enable trend relevance scoring.'}
           </AppText>
         </View>
@@ -271,7 +273,7 @@ function TrendRelevanceCard({ data }: { data: TrendRelevanceScore }) {
       )}
 
       {data.styleGuidesSummary && (
-        <AppText style={{ fontSize: 13, lineHeight: 19, color: theme.colors.mutedText, fontFamily: fontFamilies.italic }}>
+        <AppText variant="secondaryBody" tone="muted" style={{ fontFamily: fontFamilies.italic }}>
           &quot;{data.styleGuidesSummary}&quot;
         </AppText>
       )}
@@ -279,13 +281,13 @@ function TrendRelevanceCard({ data }: { data: TrendRelevanceScore }) {
       {/* Stats row */}
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         {[
-          { count: data.onTrendCount, label: 'On-trend', color: staticTheme.colors.text },
-          { count: data.neutralCount, label: 'Neutral', color: staticTheme.colors.mutedText },
-          { count: data.datedCount, label: 'Dated', color: staticTheme.colors.subtleText },
+          { count: data.onTrendCount, label: 'On-trend', color: theme.colors.text },
+          { count: data.neutralCount, label: 'Neutral', color: theme.colors.mutedText },
+          { count: data.datedCount, label: 'Dated', color: theme.colors.subtleText },
         ].map(({ count, label, color }) => (
-          <View key={label} style={{ flex: 1, backgroundColor: theme.colors.subtleSurface, borderRadius: 12, padding: spacing.sm, alignItems: 'center', gap: 3 }}>
-            <AppText style={{ fontFamily: staticTheme.fonts.sansMedium, fontSize: 18, color }}>{count}</AppText>
-            <AppText style={{ fontSize: 10, color: theme.colors.mutedText, letterSpacing: 0.6, textTransform: 'uppercase' }}>{label}</AppText>
+          <View key={label} style={{ flex: 1, backgroundColor: theme.colors.subtleSurface, borderRadius: radius.md, padding: spacing.sm, alignItems: 'center', gap: 3 }}>
+            <AppText variant="itemTitle" style={{ color }}>{count}</AppText>
+            <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>{label}</AppText>
           </View>
         ))}
       </View>
@@ -309,19 +311,23 @@ function TrendRelevanceCard({ data }: { data: TrendRelevanceScore }) {
           {visibleAnnotations.map((a) => (
             <View key={a.itemId} style={{ gap: 4 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
-                <AppText style={{ flex: 1, fontSize: 13, fontFamily: staticTheme.fonts.sansMedium }}>{a.itemTitle}</AppText>
+                <AppText variant="label" style={{ flex: 1 }}>{a.itemTitle}</AppText>
                 <TrendLabel label={a.label} />
               </View>
-              <AppText style={{ fontSize: 12, color: theme.colors.mutedText, lineHeight: 17 }}>{a.rationale}</AppText>
+              <AppText variant="metadata" tone="muted">{a.rationale}</AppText>
             </View>
           ))}
 
           {data.annotations.length > 5 && (
-            <Pressable onPress={() => setShowAll((p) => !p)}>
-              <AppText style={{ fontSize: 12, color: staticTheme.colors.accent, fontFamily: staticTheme.fonts.sansMedium }}>
+            <PressableScale
+              scaleOnPress={false}
+              accessibilityRole="button"
+              accessibilityLabel={showAll ? 'Show less' : `Show all ${data.annotations.length} items`}
+              onPress={() => setShowAll((p) => !p)}>
+              <AppText variant="label" style={{ color: theme.colors.accent }}>
                 {showAll ? 'Show less' : `Show all ${data.annotations.length} items`}
               </AppText>
-            </Pressable>
+            </PressableScale>
           )}
         </View>
       )}
@@ -378,25 +384,26 @@ export function WardrobeScoreScreen() {
 
         {/* Header */}
         <View style={{ gap: spacing.xs }}>
-          <AppText variant="heroSmall">Wardrobe Score</AppText>
+          <AppText variant="pageTitle">Wardrobe Score</AppText>
           <AppText tone="muted">Your personal style intelligence report.</AppText>
         </View>
 
         {/* Loading state */}
         {isLoading ? (
-          <View style={{ alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xxl }}>
-            <VestureOrbit size="large" />
-            <AppText tone="muted" style={{ fontSize: 13 }}>Reviewing your wardrobe.</AppText>
-          </View>
+          <LoadingState label="Reviewing your wardrobe." />
 
         ) : error ? (
           <View style={{ alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.md }}>
             <AppText tone="muted" style={{ textAlign: 'center' }}>{error}</AppText>
-            <Pressable onPress={() => void handleRefresh()}>
-              <AppText style={{ color: theme.colors.accent, fontFamily: staticTheme.fonts.sansMedium, fontSize: 14 }}>
+            <PressableScale
+              scaleOnPress={false}
+              accessibilityRole="button"
+              accessibilityLabel="Try again"
+              onPress={() => void handleRefresh()}>
+              <AppText variant="link" style={{ color: theme.colors.accent }}>
                 Try again
               </AppText>
-            </Pressable>
+            </PressableScale>
           </View>
 
         ) : score ? (
@@ -406,7 +413,7 @@ export function WardrobeScoreScreen() {
               style={{
                 backgroundColor: theme.colors.surface,
                 borderColor: theme.colors.border,
-                borderRadius: 24,
+                borderRadius: radius.lg,
                 borderWidth: 1,
                 padding: spacing.xl,
                 alignItems: 'center',
@@ -415,29 +422,31 @@ export function WardrobeScoreScreen() {
               <ScoreRing score={score.compositeScore} size={130} />
 
               <View style={{ alignItems: 'center', gap: spacing.xs }}>
+                {/* The band name is a serif editorial word, not a sans heading
+                    or a number — no role fits it, so it keeps the serif token
+                    at its display size. */}
                 <AppText
                   style={{
-                    fontFamily: staticTheme.fonts.serif,
+                    fontFamily: theme.fonts.serif,
                     fontSize: 22,
-                    color: bandColor(score.scoreBand),
+                    color: bandColor(score.scoreBand, theme),
                     letterSpacing: 0.3,
                   }}>
                   {score.scoreBand}
                 </AppText>
                 <AppText
+                  variant="secondaryBody"
                   tone="muted"
-                  style={{ textAlign: 'center', fontSize: 13, lineHeight: 19, paddingHorizontal: spacing.md }}>
+                  style={{ textAlign: 'center', paddingHorizontal: spacing.md }}>
                   {score.scoreBandDescription}
                 </AppText>
               </View>
 
               <AppText
+                variant="secondaryBody"
                 style={{
                   textAlign: 'center',
-                  fontSize: 14,
-                  lineHeight: 21,
                   paddingHorizontal: spacing.sm,
-                  color: theme.colors.text,
                 }}>
                 {score.summary}
               </AppText>
@@ -453,13 +462,7 @@ export function WardrobeScoreScreen() {
               </View>
 
               {/* Metadata */}
-              <AppText
-                style={{
-                  fontSize: 10,
-                  color: theme.colors.subtleText,
-                  letterSpacing: 0.6,
-                  textTransform: 'uppercase',
-                }}>
+              <AppText variant="eyebrow" style={{ color: theme.colors.subtleText }}>
                 {score.metadata.closetItemCount} items · v{score.metadata.scoringVersion}
               </AppText>
             </View>
@@ -491,8 +494,9 @@ export function WardrobeScoreScreen() {
 
             {/* Refresh note */}
             <AppText
+              variant="metadata"
               tone="muted"
-              style={{ textAlign: 'center', fontSize: 11, paddingBottom: spacing.xl }}>
+              style={{ textAlign: 'center', paddingBottom: spacing.xl }}>
               Pull to refresh · Trend score updates every 4 hours
             </AppText>
           </>
