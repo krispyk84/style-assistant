@@ -1,12 +1,16 @@
 import { Image } from 'expo-image';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { fontFamilies, spacing, theme } from '@/constants/theme';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
+import { fontFamilies, radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
 import { STYLISTS } from '@/lib/stylists';
 import type { ClosetAnalyseRecommendation, ClosetAnalyseStylist } from '@/types/api';
 import type { useClosetAnalyzer } from './useClosetAnalyzer';
@@ -37,86 +41,46 @@ type ClosetAnalyzerModalProps = {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function ClosetAnalyzerModal({ hook }: ClosetAnalyzerModalProps) {
-  const { height: screenHeight } = useWindowDimensions();
+  const { theme } = useTheme();
 
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const sheetTranslateY = useRef(new Animated.Value(600)).current;
-
-  useEffect(() => {
-    if (!hook.isOpen) return;
-    backdropOpacity.setValue(0);
-    sheetTranslateY.setValue(600);
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 0, duration: 300, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-    ]).start();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hook.isOpen]);
-
-  function dismissAndClose() {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 180, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 600, duration: 240, useNativeDriver: true }),
-    ]).start(() => hook.close());
-  }
-
+  // Custom animated sheet -> canonical BottomSheetModal (the StylistChooserModal
+  // conversion, 05B): the sheet owns motion (cubic-out, Reduce Motion
+  // crossfade), drag-to-dismiss, safe-area insets and backdrop. The parent
+  // mounts this unconditionally, so visible=false plays the exit animation
+  // before teardown; hook.close() only flips isOpen.
   return (
-    <Modal animationType="none" transparent visible={hook.isOpen} onRequestClose={dismissAndClose}>
-      {/* Backdrop — fills screen, tap anywhere above the sheet to dismiss */}
-      <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} onPress={dismissAndClose}>
-        <Animated.View
-          pointerEvents="none"
-          style={{ flex: 1, backgroundColor: theme.colors.overlay, opacity: backdropOpacity }}
-        />
-      </Pressable>
+    <BottomSheetModal
+      visible={hook.isOpen}
+      onClose={hook.close}
+      maxHeight="90%"
+      accessibilityLabel="Wardrobe analysis">
+      <ScrollView
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ gap: spacing.lg, padding: spacing.lg, paddingTop: spacing.md }}>
 
-      {/* Sheet — sibling of backdrop, so ScrollView never competes with the dismiss Pressable */}
-      <Animated.View
-        style={{
-          backgroundColor: theme.colors.surface,
-          borderTopLeftRadius: 32,
-          borderTopRightRadius: 32,
-          bottom: 0,
-          left: 0,
-          maxHeight: screenHeight * 0.9,
-          overflow: 'hidden',
-          position: 'absolute',
-          right: 0,
-          transform: [{ translateY: sheetTranslateY }],
-        }}>
-        {/* Drag handle */}
-        <View style={{ alignItems: 'center', paddingTop: spacing.md, paddingBottom: spacing.xs }}>
-          <View style={{ backgroundColor: theme.colors.border, borderRadius: 999, height: 4, width: 36 }} />
+        {/* Header */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <View style={{ gap: 2 }}>
+            <AppText variant="sectionHeading">Analyse My Closet</AppText>
+            <AppText tone="muted" variant="secondaryBody">Wardrobe completeness report</AppText>
+          </View>
+          <PressableScale accessibilityLabel="Close" accessibilityRole="button" hitSlop={11} onPress={hook.close}>
+            <AppIcon color={theme.colors.mutedText} name="close" size={22} />
+          </PressableScale>
         </View>
 
-        <ScrollView
-          bounces={false}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ gap: spacing.lg, padding: spacing.lg, paddingTop: spacing.md }}>
-
-          {/* Header */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ gap: 2 }}>
-              <AppText variant="sectionTitle">Analyse My Closet</AppText>
-              <AppText tone="muted" style={{ fontSize: 13 }}>Wardrobe completeness report</AppText>
-            </View>
-            <Pressable hitSlop={8} onPress={dismissAndClose}>
-              <AppIcon color={theme.colors.mutedText} name="close" size={22} />
-            </Pressable>
-          </View>
-
-          {/* Content */}
-          {hook.modalState === 'loading' ? (
-            <LoadingView />
-          ) : hook.modalState === 'result' && hook.result ? (
-            <ResultsView result={hook.result} onRefresh={hook.refresh} onClose={dismissAndClose} />
-          ) : (
-            <ErrorView error={hook.error} onRetry={hook.refresh} onClose={dismissAndClose} />
-          )}
-        </ScrollView>
-      </Animated.View>
-    </Modal>
+        {/* Content */}
+        {hook.modalState === 'loading' ? (
+          <LoadingView />
+        ) : hook.modalState === 'result' && hook.result ? (
+          <ResultsView result={hook.result} onRefresh={hook.refresh} onClose={hook.close} />
+        ) : (
+          <ErrorView error={hook.error} onRetry={hook.refresh} onClose={hook.close} />
+        )}
+      </ScrollView>
+    </BottomSheetModal>
   );
 }
 
@@ -134,7 +98,7 @@ function LoadingView() {
 
   return (
     <View style={{ alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl }}>
-      <ActivityIndicator color={theme.colors.accent} size="large" />
+      <VestureOrbit size="large" accessibilityLabel="Analysing your wardrobe" />
       <AppText tone="muted" style={{ textAlign: 'center' }}>
         {LOADING_MESSAGES[messageIndex]}
       </AppText>
@@ -151,6 +115,7 @@ type ErrorViewProps = {
 };
 
 function ErrorView({ error, onRetry, onClose }: ErrorViewProps) {
+  const { theme } = useTheme();
   return (
     <View style={{ alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl }}>
       <AppIcon color={theme.colors.danger} name="warning" size={36} />
@@ -158,9 +123,9 @@ function ErrorView({ error, onRetry, onClose }: ErrorViewProps) {
         {error ?? 'Something went wrong. Please try again.'}
       </AppText>
       <PrimaryButton label="Try again" onPress={onRetry} variant="secondary" />
-      <Pressable hitSlop={8} onPress={onClose}>
-        <AppText tone="muted" style={{ fontSize: 13 }}>Close</AppText>
-      </Pressable>
+      <PressableScale accessibilityLabel="Close" accessibilityRole="button" hitSlop={11} onPress={onClose}>
+        <AppText tone="muted" variant="secondaryBody">Close</AppText>
+      </PressableScale>
     </View>
   );
 }
@@ -194,6 +159,7 @@ function ResultsView({ result, onRefresh, onClose }: ResultsViewProps) {
 // ── Delta + category callouts ─────────────────────────────────────────────────
 
 function DeltaSection({ delta }: { delta: ResultsViewProps['result']['delta'] }) {
+  const { theme } = useTheme();
   if (!delta) return null;
   const showArrow = delta.direction === 'up' || delta.direction === 'down';
   const arrow = delta.direction === 'up' ? '▲' : delta.direction === 'down' ? '▼' : null;
@@ -203,23 +169,17 @@ function DeltaSection({ delta }: { delta: ResultsViewProps['result']['delta'] })
       style={{
         alignItems: 'flex-start',
         backgroundColor: theme.colors.subtleSurface,
-        borderRadius: 16,
+        borderRadius: radius.lg,
         flexDirection: 'row',
         gap: spacing.sm,
         padding: spacing.md,
       }}>
       {showArrow ? (
-        <AppText style={{ color: arrowColor, fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
+        <AppText variant="label" style={{ color: arrowColor }}>
           {arrow}
         </AppText>
       ) : null}
-      <AppText
-        style={{
-          color: theme.colors.text,
-          flex: 1,
-          fontSize: 13,
-          lineHeight: 19,
-        }}>
+      <AppText variant="secondaryBody" style={{ flex: 1 }}>
         {delta.summary}
       </AppText>
     </View>
@@ -233,6 +193,7 @@ function CategoryCallouts({
   deficient: string;
   excess: string;
 }) {
+  const { theme } = useTheme();
   if (!deficient && !excess) return null;
   return (
     <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -255,26 +216,25 @@ function CategoryCallouts({
 }
 
 function CalloutChip({ eyebrow, body, accent }: { eyebrow: string; body: string; accent: string }) {
+  const { theme } = useTheme();
   return (
     <View
       style={{
         backgroundColor: theme.colors.card,
         borderColor: theme.colors.border,
-        borderRadius: 16,
+        borderRadius: radius.lg,
         borderWidth: 1,
         flex: 1,
         gap: 4,
         padding: spacing.md,
       }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <View style={{ backgroundColor: accent, borderRadius: 999, height: 6, width: 6 }} />
-        <AppText
-          variant="eyebrow"
-          style={{ color: theme.colors.mutedText, fontSize: 10, letterSpacing: 1.2 }}>
+        <View style={{ backgroundColor: accent, borderRadius: radius.pill, height: 6, width: 6 }} />
+        <AppText variant="eyebrow" tone="muted">
           {eyebrow}
         </AppText>
       </View>
-      <AppText style={{ color: theme.colors.text, fontFamily: theme.fonts.sansMedium, fontSize: 14, textTransform: 'capitalize' }}>
+      <AppText variant="secondaryBody" style={{ textTransform: 'capitalize' }}>
         {body}
       </AppText>
     </View>
@@ -288,23 +248,27 @@ type ScoreSectionProps = {
 };
 
 function ScoreSection({ result }: ScoreSectionProps) {
+  const { theme } = useTheme();
   return (
     <View style={{ gap: spacing.lg }}>
       {/* Score display */}
       <View style={{ alignItems: 'center', gap: spacing.xs }}>
-        <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
-          CLOSET VERSATILITY SCORE
+        <AppText variant="eyebrow" tone="muted">
+          Closet versatility score
         </AppText>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
+          {/* Hero display numeral — no role defines a numeral this large.
+              Documented exception, same class as the Wardrobe Score ring
+              numeral (proportional to its presentation). */}
           <AppText style={{ fontSize: 56, fontFamily: fontFamilies.semibold, lineHeight: 64 }}>
             {result.total_score}
           </AppText>
-          <AppText tone="muted" style={{ fontSize: 22 }}> / 100</AppText>
+          <AppText tone="muted" variant="numeric"> / 100</AppText>
         </View>
       </View>
 
       {/* Summary */}
-      <AppText style={{ fontSize: 14, lineHeight: 22, color: theme.colors.mutedText, textAlign: 'center' }}>
+      <AppText tone="muted" variant="secondaryBody" style={{ textAlign: 'center' }}>
         {result.summary}
       </AppText>
 
@@ -312,16 +276,14 @@ function ScoreSection({ result }: ScoreSectionProps) {
       <View style={{ gap: spacing.sm }}>
         {SUB_SCORE_LABELS.map(({ key, label }) => (
           <View key={key} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-            <AppText
-              variant="eyebrow"
-              style={{ color: theme.colors.mutedText, fontSize: 10, letterSpacing: 1.2, width: 128 }}>
+            <AppText variant="eyebrow" tone="muted" style={{ width: 128 }}>
               {label}
             </AppText>
             <View
               style={{
                 flex: 1,
                 backgroundColor: theme.colors.border,
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 height: 6,
                 overflow: 'hidden',
               }}>
@@ -330,11 +292,11 @@ function ScoreSection({ result }: ScoreSectionProps) {
                   width: `${(result.sub_scores[key] / 10) * 100}%`,
                   backgroundColor: theme.colors.accent,
                   height: '100%',
-                  borderRadius: 999,
+                  borderRadius: radius.pill,
                 }}
               />
             </View>
-            <AppText style={{ fontSize: 11, fontFamily: theme.fonts.sansMedium, width: 16, textAlign: 'right' }}>
+            <AppText variant="caption" style={{ width: 16, textAlign: 'right' }}>
               {result.sub_scores[key]}
             </AppText>
           </View>
@@ -352,6 +314,7 @@ type StylistSectionProps = {
 };
 
 function StylistSection({ stylistId, data }: StylistSectionProps) {
+  const { theme } = useTheme();
   const stylist = STYLISTS.find((s) => s.id === stylistId)!;
 
   return (
@@ -361,7 +324,7 @@ function StylistSection({ stylistId, data }: StylistSectionProps) {
         <View
           style={{
             borderColor: theme.colors.border,
-            borderRadius: 24,
+            borderRadius: radius.pill,
             borderWidth: 1,
             height: 40,
             overflow: 'hidden',
@@ -375,30 +338,28 @@ function StylistSection({ stylistId, data }: StylistSectionProps) {
           />
         </View>
         <View style={{ gap: 1 }}>
-          <AppText style={{ fontSize: 13, fontFamily: theme.fonts.sansMedium }}>{stylist.name}</AppText>
-          <AppText tone="muted" style={{ fontSize: 11 }}>weighs in</AppText>
+          <AppText variant="label">{stylist.name}</AppText>
+          <AppText tone="muted" variant="caption">weighs in</AppText>
         </View>
       </View>
 
       {/* Weak / excess notes — always shown when present, irrespective of whether there are recommendations */}
       {data.weak_note ? (
-        <StylistNote eyebrow="WHERE IT'S WEAK" body={data.weak_note} />
+        <StylistNote eyebrow="Where it's weak" body={data.weak_note} />
       ) : null}
       {data.excess_note ? (
-        <StylistNote eyebrow="WHERE IT'S HEAVY" body={data.excess_note} />
+        <StylistNote eyebrow="Where it's heavy" body={data.excess_note} />
       ) : null}
 
       {/* Recommendations */}
       {!data.has_recommendations ? (
-        <AppText style={{ fontSize: 13, fontFamily: fontFamilies.italic, color: theme.colors.mutedText }}>
+        <AppText variant="secondaryBody" tone="muted" style={{ fontFamily: fontFamilies.italic }}>
           &ldquo;{data.no_gap_message}&rdquo;
         </AppText>
       ) : (
         <>
-          <AppText
-            variant="eyebrow"
-            style={{ color: theme.colors.mutedText, fontSize: 10, letterSpacing: 1.2 }}>
-            {stylist.name.toUpperCase()} WOULD ADD
+          <AppText variant="eyebrow" tone="muted">
+            {stylist.name} would add
           </AppText>
           {data.recommendations.map((rec, i) => (
             <RecommendationCard key={i} index={i + 1} rec={rec} />
@@ -412,12 +373,10 @@ function StylistSection({ stylistId, data }: StylistSectionProps) {
 function StylistNote({ eyebrow, body }: { eyebrow: string; body: string }) {
   return (
     <View style={{ gap: 4 }}>
-      <AppText
-        variant="eyebrow"
-        style={{ color: theme.colors.mutedText, fontSize: 10, letterSpacing: 1.2 }}>
+      <AppText variant="eyebrow" tone="muted">
         {eyebrow}
       </AppText>
-      <AppText style={{ color: theme.colors.text, fontSize: 13, fontFamily: fontFamilies.italic, lineHeight: 19 }}>
+      <AppText variant="secondaryBody" style={{ fontFamily: fontFamilies.italic }}>
         &ldquo;{body}&rdquo;
       </AppText>
     </View>
@@ -427,23 +386,24 @@ function StylistNote({ eyebrow, body }: { eyebrow: string; body: string }) {
 // ── Recommendation card ───────────────────────────────────────────────────────
 
 function RecommendationCard({ index, rec }: { index: number; rec: ClosetAnalyseRecommendation }) {
+  const { theme } = useTheme();
   return (
     <View
       style={{
         backgroundColor: theme.colors.card,
         borderColor: theme.colors.border,
-        borderRadius: 16,
+        borderRadius: radius.lg,
         borderWidth: 1,
         gap: spacing.sm,
         padding: spacing.md,
       }}>
       <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: spacing.sm }}>
-        <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 12 }}>
+        <AppText tone="muted" variant="metadata">
           {index}.
         </AppText>
-        <AppText variant="sectionTitle" style={{ flex: 1, textTransform: 'capitalize' }}>{rec.piece_name}</AppText>
+        <AppText variant="sectionHeading" style={{ flex: 1, textTransform: 'capitalize' }}>{rec.piece_name}</AppText>
       </View>
-      <AppText style={{ fontSize: 13, fontFamily: fontFamilies.italic, color: theme.colors.mutedText }}>
+      <AppText variant="secondaryBody" tone="muted" style={{ fontFamily: fontFamilies.italic }}>
         &ldquo;{rec.reason}&rdquo;
       </AppText>
       {rec.versatility_tags.length > 0 ? (
@@ -453,19 +413,19 @@ function RecommendationCard({ index, rec }: { index: number; rec: ClosetAnalyseR
               key={tag}
               style={{
                 borderColor: theme.colors.border,
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 borderWidth: 1,
                 paddingHorizontal: spacing.sm,
                 paddingVertical: 2,
               }}>
-              <AppText style={{ color: theme.colors.mutedText, fontSize: 11 }}>{tag}</AppText>
+              <AppText tone="muted" variant="caption">{tag}</AppText>
             </View>
           ))}
         </View>
       ) : null}
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4, justifyContent: 'flex-end' }}>
-        <AppText style={{ color: theme.colors.mutedText, fontSize: 11 }}>Impact</AppText>
-        <AppText style={{ color: theme.colors.accent, fontSize: 11, fontFamily: theme.fonts.sansMedium }}>
+        <AppText tone="muted" variant="caption">Impact</AppText>
+        <AppText variant="caption" style={{ color: theme.colors.accent }}>
           {rec.impact_score} / 10
         </AppText>
       </View>
@@ -478,11 +438,11 @@ function RecommendationCard({ index, rec }: { index: number; rec: ClosetAnalyseR
 function Footer({ onRefresh, onClose }: { onRefresh: () => void; onClose: () => void }) {
   return (
     <View style={{ gap: spacing.md, alignItems: 'center' }}>
-      <Pressable hitSlop={8} onPress={onRefresh}>
-        <AppText style={{ color: theme.colors.mutedText, fontSize: 12, textDecorationLine: 'underline' }}>
+      <PressableScale accessibilityLabel="Refresh analysis" accessibilityRole="button" hitSlop={6} onPress={onRefresh}>
+        <AppText tone="muted" variant="secondaryBody" style={{ textDecorationLine: 'underline' }}>
           Refresh analysis
         </AppText>
-      </Pressable>
+      </PressableScale>
       <PrimaryButton label="Close" onPress={onClose} />
     </View>
   );
@@ -491,5 +451,6 @@ function Footer({ onRefresh, onClose }: { onRefresh: () => void; onClose: () => 
 // ── Divider ───────────────────────────────────────────────────────────────────
 
 function Divider() {
+  const { theme } = useTheme();
   return <View style={{ backgroundColor: theme.colors.border, height: 1 }} />;
 }
