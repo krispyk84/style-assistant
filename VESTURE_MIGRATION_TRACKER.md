@@ -1170,7 +1170,47 @@ Frontend `tsc --noEmit` clean. Frontend Vitest full suite **127 files / 831 test
 
 - **CP01 Immersive Outfit Viewer** — **complete in code** (the last bespoke lightbox is gone; every complete-outfit illustration now opens the canonical viewer; the one context with no Details route degrades to dismiss, documented in code and in DESIGN.md). Trend sketches still have no outfit-detail destination — **open product/architecture question**, not a migration gap.
 - **CP02 Anatomy of a Look** — **complete in code** (trip day + variant rationales render through `StylistsNote`; variant pieces render through `PiecesGrid` from the same `LabeledPiece[]`; ownership only from a real matched `ClosetItem`; original AI text preserved; the three deliberate non-conversions are recorded above).
-- **CP03 Unified Iconography** — **complete in code as an audit + mapping** (62-name inventory pinned by test; every name mapped to a verified Hugeicons Free equivalent; the two unmappable brand marks and the two meaning-changing swaps flagged for a deliberate call; the convergence rule verified in force). **The wholesale Streamline→Hugeicons swap itself is NOT done** — it is a separate, larger, visually-risky migration needing its own dedicated review, per DESIGN.md; the map exists so that migration is mechanical when it is scheduled.
+- **CP03 Unified Iconography** — **complete in code as an audit + mapping** (62-name inventory pinned by test; every name mapped to a verified Hugeicons Free equivalent; the two unmappable brand marks and the two meaning-changing swaps flagged for a deliberate call; the convergence rule verified in force). **The wholesale Streamline→Hugeicons swap itself was completed as CP03B (§26)** — Karim approved it Dec 8, 2026 as one of three Phase 06 follow-ups.
 - **CP04 Contextual Long-Press** — **complete in code** (long-press on the primary browsable surfaces — Looks gallery from WP2, Week rows, closet tiles — each opening the canonical sheet with the same actions as its visible affordance; ellipsis remains the discoverable alternative; out-of-scope surfaces recorded above).
 - **CP06 Side-by-Side Comparison** — **complete in code** (entry from MultiLookResults only, exactly two ready looks of one tier, full Anatomy breakdown per look, shared Save/Add-to-week actions, WP5-classified failures, viewer contract honored). Comparing two saved Looks from the Looks gallery is **deferred** (needs a picker + a different identity model).
 - **Open for Phase 07/08:** Craft Pass 10 (dark mode — blocked on Karim's `userInterfaceStyle` decision); D19 (Week refresh overwriting planned outfits); D32/D33 + Craft Pass 05 native verification; live likeness verification (three-level acceptance; recognizable likeness is Karim's call); runtime assembly rejection codes from Karim's actual device remain unobserved.
+
+---
+
+## 26. CP03B — STREAMLINE → HUGEICONS ICON MIGRATION (branch `project-swiss/cp03b-icon-migration`, Dec 8, 2026)
+
+**Authorization:** Karim approved "Implement all three follow-ups" Dec 8, 2026 at 14:18 EST (CP01 chat-scoped outfit-details sheet, CP03B icon migration as real work, CP06 diff view). ChatGPT's Phase 06 review agreed the CP03 "keep Streamline, converge via Hugeicons for new icons only" rule freezes the 62-name legacy set indefinitely and proposed scheduling the migration as real work.
+
+**What changed:** all 55 live, mappable `AppIcon` names now render Hugeicons Free (Stroke Rounded) path data, transcribed from `@hugeicons/core-free-icons@4.4.0` (`dist/cjs/<Name>Icon.js` — read as text from the npm CDN; the package itself was NOT added as a dependency and the cloned `hugeicons/hugeicons` repo was not processed). Path geometry unmodified. `AppIcon`'s geometry was adapted to the source icons — 24×24 viewBox, default stroke 1.5 — instead of redrawing 58 icons into the old 14×14 @ 1.25 grid (ChatGPT's explicit warning, adopted). Catalogue is now **58 names** (62 − 4 dead).
+
+**Decisions (with rationale):**
+- **`settings` → `settings-01` (gear), swapped.** The only call site is the profile menu sheet "Settings" row; a gear reads instantly as Settings, outweighing the sliders' editorial character.
+- **`shirt` → `shirt-01` (real shirt) at all 10 call sites.** Every site uses it as a generic garment placeholder (no-image fallback) or "add a garment" (Results "Add item to closet", shirt + plus badge); a real shirt reads as "a garment" better than a wardrobe, and no site wants `wardrobe-01`. The `closet` name (5 uses) separately maps to `wardrobe-01`.
+- **`apple` / `google`: permanent brand-mark exceptions.** Hugeicons' `apple.svg` is the fruit and `google.svg` is a stroke "G" — neither is the brand mark. Both keep their Streamline paths verbatim and render in the legacy 14×14 viewBox (`LEGACY_14_VIEWBOX` in `app-icon.tsx`). Recorded in the map, DESIGN.md, and `THIRD_PARTY_ICON_LICENSES.md` (new Streamline CC-BY-4.0 section).
+- **`bookmark-filled`:** filled treatment of `bookmark-01`'s path (fill instead of stroke), not a second lookup.
+- **4 dead names deleted** (`briefcase`, `coffee`, `wind`, `nav-menu-vertical`) after verifying in the worktree that no `AppIcon` call site renders them (`briefcase`/`coffee` survive only as garment-taxonomy/color words in `lib/`; `wind`/`nav-menu-vertical` have no reference anywhere).
+- **Explicit `strokeWidth` call sites rescaled by 24/14** so their on-screen thickness is unchanged: tab bar focused 1.6 → 2.7, unfocused 1.1 → 1.9 (`app/(app)/_layout.tsx`, 4 tabs); Create `add` 1.8 → 3.1; viewer chrome 1.3 → 2.2 (`components/ui/immersive-outfit-viewer.tsx`). All other call sites use the default 1.5. Note the default itself reads lighter than before (1.5 on a 24 grid is 6.25% of the rendered size vs 1.25 on a 14 grid at 8.9%) — a deliberate consequence of adopting the source's native weight, to be judged on the specimen sheet.
+
+**Specimen sheet:** new route `/icon-specimen` (`app/IconSpecimenScreen.tsx` + `app/icon-specimen.tsx`, registered in `app/_layout.tsx`) shows every icon at 14 / 20 / 28 with its Hugeicons source name, plus the three tuned non-default weights rendered exactly as their call sites render them. No tab entry — deep-link only. **Remove the screen and its route once the visual pass is accepted.** Coverage is pinned by `app/__tests__/icon-specimen-data.test.ts` (sections cover exactly the catalogue; data lives in `app/icon-specimen-data.ts` so the test imports no component tree).
+
+**Docs updated:** `docs/iconography-migration-map.md` (outcome section + per-row status + notes resolved); DESIGN.md "Iconography" (migration complete, exceptions recorded); `docs/licenses/THIRD_PARTY_ICON_LICENSES.md` (55 AppIcon Hugeicons names + Streamline exception section; also notes the `shirt-01`/`t-shirt` revision drift — the illustration copies in `GarmentCategoryIllustration.tsx` are an earlier Hugeicons revision whose geometry differs slightly from the 4.4.0 paths used here; left as-is, unifying the revision is a follow-up).
+
+**Visible changes to check on the specimen sheet:** `settings` (sliders → gear), `shirt` (wardrobe → shirt), `more-horizontal` (filled dots → stroked rings in the Hugeicons source — kept as-sourced, no ad-hoc redraw), and the generally lighter default stroke.
+
+**Files:** modified `components/ui/app-icon.tsx` (rewritten: 55 Hugeicons renders + 2 Streamline exceptions + filled bookmark; 24×24 @ 1.5; `LEGACY_14_VIEWBOX` exported), `components/ui/__tests__/app-icon-catalogue.test.tsx`, `app/(app)/_layout.tsx` (stroke rescale + comment), `components/ui/immersive-outfit-viewer.tsx` (stroke rescale + comment), `app/_layout.tsx` (specimen route), `DESIGN.md`, `docs/iconography-migration-map.md`, `docs/licenses/THIRD_PARTY_ICON_LICENSES.md`. New: `app/IconSpecimenScreen.tsx`, `app/icon-specimen.tsx`, `app/icon-specimen-data.ts`, `app/__tests__/icon-specimen-data.test.ts`.
+
+**Verification:** frontend `tsc --noEmit` clean. Frontend Vitest full suite — see below. **No device verification** — no Mac, Simulator, or iPhone. Automated verification only; the on-device visual pass is Karim's iPhone, via the specimen sheet.
+
+### 26.1 Verification (CP03B)
+
+Frontend `tsc --noEmit` clean. Frontend Vitest full suite **128 files / 836 tests, all passing** (baseline 127 files / 831 tests at `20276b8a` — +1 file / +5 tests: catalogue test 2 → 4, new specimen-coverage file 3 tests). **No tests weakened; no test expectation corrected** — the catalogue test's expectation change (62 → 58 names) is the migration itself, documented above with the dead-name justification.
+
+### 26.2 Acceptance status (Dec 8, 2026)
+
+- **All live icons migrated per the map** — 55 Hugeicons + `bookmark-filled` (reuse) + `apple`/`google` (Streamline exceptions) = 58 names.
+- **AppIcon geometry adapted to 24×24 @ 1.5** — no icon redrawn; explicit call-site weights rescaled to preserve rendered thickness.
+- **Apple/Google exceptions recorded** — map, DESIGN.md, licenses file, code (`LEGACY_14_VIEWBOX`).
+- **Settings/shirt calls recorded** — map table notes + code comments + this section.
+- **Dead names removed** — verified unreferenced, deleted, absence pinned by test.
+- **Specimen sheet built** — `/icon-specimen`, coverage pinned by test, removable after acceptance.
+- **Open:** visual pass on Karim's iPhone (settings, shirt, more-horizontal, default stroke weight); `shirt-01`/`t-shirt` revision drift vs `GarmentCategoryIllustration.tsx` (follow-up, not a gap); the other two approved follow-ups (CP01 chat-scoped outfit-details sheet, CP06 diff view) are separate work.

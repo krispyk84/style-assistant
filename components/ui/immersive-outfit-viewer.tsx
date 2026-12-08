@@ -140,7 +140,10 @@ function ChromeButton({
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       style={{ alignItems: 'center', height: 44, justifyContent: 'center', width: 44 }}>
-      <AppIcon name={icon} color={CHROME_INK} size={22} strokeWidth={filled ? 0 : 1.3} />
+      {/* CP03B: 2.2 is the old 14-grid 1.3 rescaled by 24/14 — the viewer's
+          chrome icons keep their exact shipped stroke thickness. `filled`
+          (bookmark-filled) ignores strokeWidth; 0 there is harmless. */}
+      <AppIcon name={icon} color={CHROME_INK} size={22} strokeWidth={filled ? 0 : 2.2} />
     </Pressable>
   );
 }

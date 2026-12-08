@@ -4,15 +4,16 @@ import { render } from '@testing-library/react';
 
 // ── Why this file exists ─────────────────────────────────────────────────────
 //
-/// CP03 (Phase 06): the icon set converges on Hugeicons Free (Stroke Rounded)
-/// over time, but the wholesale Streamline → Hugeicons replacement is a
-/// separate, dedicated migration (DESIGN.md "Iconography" — it is
-/// mechanical-but-visually-risky and was not folded into this pass). This
-/// test pins the catalogue the migration map covers, so a future addition
-/// cannot silently grow the Streamline set: adding an `AppIconName` without
-/// a Hugeicons equivalent in `docs/iconography-migration-map.md` breaks the
-/// first assertion. The second assertion renders every name once, guarding
-/// against a catalogue entry with no (or a broken) render function.
+// CP03 (Phase 06) pinned the 62-name Streamline catalogue the migration map
+// covered, so a future addition could not silently grow the Streamline set.
+// CP03B (Dec 8, 2026) completed that migration: the catalogue is now 58
+// Hugeicons Free names (the 4 dead names — `briefcase`, `coffee`, `wind`,
+// `nav-menu-vertical` — were verified unreferenced and deleted) plus the two
+// permanent brand-mark exceptions (`apple`, `google`), which keep their
+// Streamline paths in the legacy 14×14 viewBox. This test now pins the
+// migrated 58-name catalogue, the 24×24 @ 1.5 geometry, and the two
+// exceptions — adding a name without a Hugeicons equivalent in
+// `docs/iconography-migration-map.md` breaks the first assertion.
 
 vi.mock('react-native', () => ({
   View: (props: { children?: unknown }) => <div>{props.children as never}</div>,
@@ -33,35 +34,61 @@ vi.mock('react-native-svg', () => {
   };
 });
 
-const { AppIcon, APP_ICON_NAMES } = await import('@/components/ui/app-icon');
+const { AppIcon, APP_ICON_NAMES, LEGACY_14_VIEWBOX } = await import('@/components/ui/app-icon');
 
-// The audited catalogue at CP03 (Dec 8, 2026) — 62 names, 58 live, 4 dead
-// (`briefcase`, `coffee`, `wind`, `nav-menu-vertical` have no call site;
-// see the migration map). Sorted comparison: catalogue order in
-// `app-icon.tsx` is the display order, not the audit order.
-const AUDITED_NAMES = [
+// The migrated catalogue at CP03B (Dec 8, 2026) — 58 names, all Hugeicons
+// Free (Stroke Rounded) except `apple` / `google` (brand-mark exceptions,
+// Streamline paths). Sorted comparison: catalogue order in `app-icon.tsx`
+// is the display order, not the audit order.
+const MIGRATED_NAMES = [
   'add', 'add-circle', 'apple', 'archive', 'arrow-left', 'arrow-right',
-  'bookmark', 'bookmark-filled', 'briefcase', 'calendar', 'camera',
+  'bookmark', 'bookmark-filled', 'calendar', 'camera',
   'camera-flip', 'chat', 'check', 'check-circle', 'chevron-down',
   'chevron-left', 'chevron-right', 'chevron-up', 'circle', 'clock', 'close',
-  'closet', 'clothes-pattern', 'cloud', 'cloud-rain', 'coffee', 'eye',
+  'closet', 'clothes-pattern', 'cloud', 'cloud-rain', 'eye',
   'eye-off', 'google', 'heart', 'home', 'image', 'info', 'layers',
   'link', 'log-out', 'magic-wand', 'mic', 'more-horizontal',
-  'nav-menu-vertical', 'partly-cloudy', 'pencil', 'person', 'refresh',
+  'partly-cloudy', 'pencil', 'person', 'refresh',
   'search', 'settings', 'shirt', 'snow', 'sparkles', 'star', 'suitcase',
   'sun', 'swap', 'tag', 'thumbs-down', 'thumbs-up', 'thunderstorm',
-  'trash', 'upload', 'warning', 'wind',
+  'trash', 'upload', 'warning',
 ].sort();
 
-describe('AppIcon catalogue — CP03 pin', () => {
-  it('matches the audited 62-name catalogue (add a Hugeicons equivalent to the migration map before adding a name)', () => {
-    expect([...APP_ICON_NAMES].sort()).toEqual(AUDITED_NAMES);
+// The four CP03 dead names, deleted at CP03B after verifying no call site
+// renders them (`briefcase`/`coffee` survive only as garment-taxonomy and
+// color words in `lib/`; `wind`/`nav-menu-vertical` have no reference
+// anywhere). They must not come back as AppIcon names.
+const DELETED_NAMES = ['briefcase', 'coffee', 'wind', 'nav-menu-vertical'];
+
+describe('AppIcon catalogue — CP03B pin', () => {
+  it('matches the migrated 58-name catalogue (add a Hugeicons equivalent to the migration map before adding a name)', () => {
+    expect([...APP_ICON_NAMES].sort()).toEqual(MIGRATED_NAMES);
+  });
+
+  it('does not contain the four dead names deleted at CP03B', () => {
+    for (const name of DELETED_NAMES) {
+      expect(APP_ICON_NAMES).not.toContain(name);
+    }
   });
 
   it('renders an SVG for every catalogue name', () => {
     for (const name of APP_ICON_NAMES) {
       const { container, unmount } = render(<AppIcon name={name} size={20} />);
       expect(container.querySelector('svg')).not.toBeNull();
+      unmount();
+    }
+  });
+
+  it('renders Hugeicons names in a 24×24 viewBox and only the brand-mark exceptions in 14×14', () => {
+    // The legacy set is exactly the two brand marks — a third entry here
+    // would mean a new Streamline path slipped into the migrated set.
+    expect([...LEGACY_14_VIEWBOX].sort()).toEqual(['apple', 'google']);
+    for (const name of APP_ICON_NAMES) {
+      const { container, unmount } = render(<AppIcon name={name} size={20} />);
+      const svg = container.querySelector('svg');
+      expect(svg?.getAttribute('viewBox')).toBe(
+        LEGACY_14_VIEWBOX.has(name as never) ? '0 0 14 14' : '0 0 24 24',
+      );
       unmount();
     }
   });
