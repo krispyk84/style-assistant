@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Modal, PanResponder, Pressable, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { View } from 'react-native';
 
 import { OutfitItemThumbnailRow } from '@/components/cards/OutfitItemThumbnailRow';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { radius, spacing } from '@/constants/theme';
+import { motion, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { ClosetGeneratedOutfit } from '@/types/api';
 
@@ -25,6 +27,16 @@ const MAX_SWAP_SELECTION = 2;
 // introduced. A true "add any category" wardrobe browser would need new
 // backend capability this pass didn't build — documented, not silently
 // dropped.
+//
+// Presented through the shared BottomSheetModal (Phase 02A contract), which
+// owns the motion tokens, Reduce Motion, drag-to-dismiss, safe-area insets
+// and backdrop. The parent mounts this component only while the sheet is
+// open and unmounts it in `onClose`, so the sheet keeps a local `visible`
+// flag and reports `onClose` only from `onDismissed` — after the exit
+// animation — rather than being torn down mid-slide (the
+// WeekDayActionsSheet pattern). "Generate variants" stores its action and
+// dismisses; the generation itself starts from `onDismissed`, after the
+// sheet is fully gone.
 
 type Props = {
   outfit: ClosetGeneratedOutfit;
@@ -38,39 +50,15 @@ type Props = {
 export function ClosetOutfitCustomizeSheet({ outfit, isUpdatingAccessories, onToggleHat, onToggleBag, onGenerateVariants, onClose }: Props) {
   const { theme } = useTheme();
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const sheetTranslateY = useRef(new Animated.Value(400)).current;
+  const [visible, setVisible] = useState(true);
+  const pendingActionRef = useRef<(() => void) | null>(null);
 
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 1, duration: 180, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 0, duration: 280, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-    ]).start();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function dismiss(after?: () => void) {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 150, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 400, duration: 200, useNativeDriver: true }),
-    ]).start(() => {
-      onClose();
-      after?.();
-    });
+  function handleDismissed() {
+    const action = pendingActionRef.current;
+    pendingActionRef.current = null;
+    onClose();
+    action?.();
   }
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gs) => gs.dy > 8 && gs.dy > Math.abs(gs.dx),
-      onPanResponderMove: (_, gs) => {
-        if (gs.dy > 0) sheetTranslateY.setValue(gs.dy);
-      },
-      onPanResponderRelease: (_, gs) => {
-        if (gs.dy > 60 || gs.vy > 0.5) dismiss();
-        else Animated.spring(sheetTranslateY, { toValue: 0, useNativeDriver: true }).start();
-      },
-    }),
-  ).current;
 
   function toggleItemSelected(itemId: string) {
     setSelectedItemIds((current) => {
@@ -89,65 +77,69 @@ export function ClosetOutfitCustomizeSheet({ outfit, isUpdatingAccessories, onTo
     flexDirection: 'row' as const,
     gap: spacing.md,
     justifyContent: 'space-between' as const,
-    paddingVertical: spacing.sm + 2,
+    paddingVertical: spacing.md,
   };
 
   return (
-    <Modal animationType="none" transparent visible onRequestClose={() => dismiss()}>
-      <Pressable accessibilityLabel="Dismiss" style={{ bottom: 0, left: 0, position: 'absolute', right: 0, top: 0 }} onPress={() => dismiss()}>
-        <Animated.View style={{ backgroundColor: theme.colors.overlay, bottom: 0, left: 0, opacity: backdropOpacity, position: 'absolute', right: 0, top: 0 }} />
-      </Pressable>
+    <BottomSheetModal
+      visible={visible}
+      onClose={() => setVisible(false)}
+      onDismissed={handleDismissed}
+      maxHeight="85%"
+      accessibilityLabel="Customize look">
+      <View style={{ gap: spacing.lg, paddingBottom: spacing.xl, paddingHorizontal: spacing.lg, paddingTop: spacing.sm }}>
+        <AppText variant="itemTitle">Customize look.</AppText>
 
-      <Animated.View
-        style={{
-          backgroundColor: theme.colors.surface,
-          borderTopLeftRadius: radius.lg,
-          borderTopRightRadius: radius.lg,
-          bottom: 0,
-          left: 0,
-          maxHeight: '85%',
-          position: 'absolute',
-          right: 0,
-          transform: [{ translateY: sheetTranslateY }],
-        }}>
-        <View {...panResponder.panHandlers} style={{ alignItems: 'center', paddingBottom: spacing.sm, paddingTop: spacing.md }}>
-          <View style={{ backgroundColor: theme.colors.border, borderRadius: radius.pill, height: 4, width: 40 }} />
+        <View>
+          <PressableScale
+            scaleOnPress={false}
+            disabled={isUpdatingAccessories}
+            accessibilityRole="button"
+            accessibilityLabel="Hat"
+            accessibilityState={{ disabled: isUpdatingAccessories, selected: hasHat }}
+            onPress={onToggleHat}
+            containerStyle={{ opacity: isUpdatingAccessories ? motion.press.opacityDisabled : 1 }}
+            style={[toggleRowStyle, { borderTopWidth: 0 }]}>
+            <AppText>Hat</AppText>
+            <AppIcon color={hasHat ? theme.colors.accent : theme.colors.subtleText} name={hasHat ? 'check-circle' : 'add-circle'} size={20} />
+          </PressableScale>
+          <PressableScale
+            scaleOnPress={false}
+            disabled={isUpdatingAccessories}
+            accessibilityRole="button"
+            accessibilityLabel="Bag"
+            accessibilityState={{ disabled: isUpdatingAccessories, selected: hasBag }}
+            onPress={onToggleBag}
+            containerStyle={{ opacity: isUpdatingAccessories ? motion.press.opacityDisabled : 1 }}
+            style={[toggleRowStyle, { borderTopWidth: 1 }]}>
+            <AppText>Bag</AppText>
+            <AppIcon color={hasBag ? theme.colors.accent : theme.colors.subtleText} name={hasBag ? 'check-circle' : 'add-circle'} size={20} />
+          </PressableScale>
         </View>
 
-        <View style={{ gap: spacing.lg, paddingBottom: spacing.xl, paddingHorizontal: spacing.lg }}>
-          <AppText variant="itemTitle">Customize look.</AppText>
-
-          <View>
-            <Pressable disabled={isUpdatingAccessories} onPress={onToggleHat} style={[toggleRowStyle, { borderTopWidth: 0, opacity: isUpdatingAccessories ? 0.5 : 1 }]}>
-              <AppText>Hat</AppText>
-              <AppIcon color={hasHat ? theme.colors.accent : theme.colors.subtleText} name={hasHat ? 'check-circle' : 'add-circle'} size={20} />
-            </Pressable>
-            <Pressable disabled={isUpdatingAccessories} onPress={onToggleBag} style={[toggleRowStyle, { borderTopWidth: 1, opacity: isUpdatingAccessories ? 0.5 : 1 }]}>
-              <AppText>Bag</AppText>
-              <AppIcon color={hasBag ? theme.colors.accent : theme.colors.subtleText} name={hasBag ? 'check-circle' : 'add-circle'} size={20} />
-            </Pressable>
-          </View>
-
-          <View style={{ gap: spacing.sm }}>
-            <AppText tone="muted" style={{ fontSize: 13 }}>
-              {selectedItemIds.length === 0
-                ? 'Tap 1-2 pieces to swap — everything else in this outfit stays the same.'
-                : `Swapping ${selectedItemIds.length} piece${selectedItemIds.length === 1 ? '' : 's'} — the rest stays the same.`}
-            </AppText>
-            <OutfitItemThumbnailRow
-              items={outfit.items.map((item) => ({ id: item.id, title: item.title, imageUrl: item.sketchImageUrl ?? item.uploadedImageUrl }))}
-              selectedItemIds={selectedItemIds}
-              onToggleSelect={toggleItemSelected}
-            />
-            <PrimaryButton
-              label="Generate variants"
-              variant="secondary"
-              disabled={selectedItemIds.length === 0}
-              onPress={() => dismiss(() => onGenerateVariants(selectedItemIds))}
-            />
-          </View>
+        <View style={{ gap: spacing.sm }}>
+          <AppText variant="secondaryBody" tone="muted">
+            {selectedItemIds.length === 0
+              ? 'Tap 1-2 pieces to swap — everything else in this outfit stays the same.'
+              : `Swapping ${selectedItemIds.length} piece${selectedItemIds.length === 1 ? '' : 's'} — the rest stays the same.`}
+          </AppText>
+          <OutfitItemThumbnailRow
+            items={outfit.items.map((item) => ({ id: item.id, title: item.title, imageUrl: item.sketchImageUrl ?? item.uploadedImageUrl }))}
+            selectedItemIds={selectedItemIds}
+            onToggleSelect={toggleItemSelected}
+          />
+          <PrimaryButton
+            label="Generate variants"
+            variant="secondary"
+            disabled={selectedItemIds.length === 0}
+            onPress={() => {
+              if (!visible || pendingActionRef.current) return;
+              pendingActionRef.current = () => onGenerateVariants(selectedItemIds);
+              setVisible(false);
+            }}
+          />
         </View>
-      </Animated.View>
-    </Modal>
+      </View>
+    </BottomSheetModal>
   );
 }
