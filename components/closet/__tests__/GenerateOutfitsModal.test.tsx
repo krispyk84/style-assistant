@@ -62,6 +62,14 @@ vi.mock('react-native', () => ({
 }));
 
 vi.mock('expo-router', () => ({ router: { push: pushMock } }));
+// Presentation note (Phase 05B): the modal now presents through the
+// canonical BottomSheetModal (was a hand-rolled centered Modal + raw
+// Pressables). The mock below reflects that — the behaviour these tests
+// pin is unchanged.
+vi.mock('@/components/ui/bottom-sheet-modal', () => ({
+  BottomSheetModal: (props: { visible: boolean; children?: unknown }) =>
+    props.visible ? <div>{props.children as any}</div> : null,
+}));
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
 vi.mock('@/components/ui/pressable-scale', () => ({
   PressableScale: (props: { children?: unknown; onPress?: () => void; disabled?: boolean; accessibilityLabel?: string }) => (
@@ -73,7 +81,12 @@ vi.mock('@/components/ui/pressable-scale', () => ({
     </button>
   ),
 }));
-vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => <>{props.children}</> }));
+vi.mock('@/components/ui/app-text', () => ({
+  AppText: (props: { children?: unknown }) => <>{props.children}</>,
+  // The preferences field's text takes the `body` role's family/size; the
+  // test never asserts on it, so a fixed stand-in is enough.
+  textRoleStyle: () => ({ fontFamily: 'System', fontSize: 16 }),
+}));
 // SegmentedControl reads the OS Reduce Motion setting; this file never
 // asserts on motion, so a fixed "off" stands in for AccessibilityInfo.
 vi.mock('@/hooks/use-reduce-motion', () => ({ useReduceMotionEnabled: () => false }));
