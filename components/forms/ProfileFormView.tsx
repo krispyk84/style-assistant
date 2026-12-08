@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ScrollView, TextInput, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { AppText } from '@/components/ui/app-text';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
 import { FormField } from '@/components/ui/form-field';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { radius, spacing } from '@/constants/theme';
@@ -13,6 +15,9 @@ import type { Profile, ProfileValidationErrors } from '@/types/profile';
 import { ImagePickerField } from './image-picker-field';
 import type { HeightUnit, WeightUnit } from './profile-form-mappers';
 import type { PickerConfig, PickerFieldKey } from './useProfileForm';
+
+// Shared text-input text — body role, applied to the bare TextInputs.
+const INPUT_TEXT = textRoleStyle('body');
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 
@@ -97,13 +102,12 @@ export function ProfileFormView({
   const [weightExpanded, setWeightExpanded] = useState(false);
 
   const inputStyle = {
+    ...INPUT_TEXT,
     backgroundColor: theme.colors.surface,
     borderColor: theme.colors.border,
     borderRadius: radius.sm,
     borderWidth: 1,
     color: theme.colors.text,
-    fontFamily: theme.fonts.sans,
-    fontSize: 16,
     minHeight: 50,
     paddingHorizontal: spacing.md,
   } as const;
@@ -181,7 +185,7 @@ export function ProfileFormView({
                     style={inputStyle}
                     value={heightFeet}
                   />
-                  <AppText tone="muted" style={{ fontSize: 11, textAlign: 'center' }}>feet</AppText>
+                  <AppText variant="caption" tone="muted" style={{ textAlign: 'center' }}>feet</AppText>
                 </View>
                 <View style={{ flex: 1, gap: spacing.xs }}>
                   <TextInput
@@ -192,7 +196,7 @@ export function ProfileFormView({
                     style={inputStyle}
                     value={heightInches}
                   />
-                  <AppText tone="muted" style={{ fontSize: 11, textAlign: 'center' }}>inches</AppText>
+                  <AppText variant="caption" tone="muted" style={{ textAlign: 'center' }}>inches</AppText>
                 </View>
               </View>
             )}
@@ -278,7 +282,7 @@ function rowProps(config: PickerConfig) {
 function ProfileSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={{ gap: spacing.sm }}>
-      <AppText variant="sectionTitle">{title}</AppText>
+      <AppText variant="sectionHeading">{title}</AppText>
       <View>{children}</View>
     </View>
   );
@@ -306,7 +310,8 @@ function ProfileRow({
   const isExpandable = expanded !== undefined;
   return (
     <View style={{ borderBottomColor: theme.colors.border, borderBottomWidth: isLast && !(isExpandable && expanded) ? 0 : 1 }}>
-      <Pressable
+      <PressableScale
+        scaleOnPress={false}
         onPress={onPress}
         style={{
           alignItems: 'center',
@@ -322,7 +327,7 @@ function ProfileRow({
           </AppText>
           <AppIcon color={theme.colors.subtleText} name={isExpandable ? (expanded ? 'chevron-up' : 'chevron-down') : 'chevron-right'} size={16} />
         </View>
-      </Pressable>
+      </PressableScale>
       {isExpandable && expanded ? children : null}
     </View>
   );
@@ -361,56 +366,33 @@ function PickerModal({
   } as const;
 
   return (
-    <Modal animationType="fade" transparent visible={visible} onRequestClose={onClose}>
-      <Pressable
-        onPress={onClose}
-        style={{
-          alignItems: 'center',
-          backgroundColor: theme.colors.overlay,
-          flex: 1,
-          justifyContent: 'center',
-          padding: spacing.lg,
-        }}>
-        <Pressable
-          onPress={(event) => event.stopPropagation()}
-          style={{
-            backgroundColor: theme.colors.background,
-            borderColor: theme.colors.border,
-            borderRadius: radius.lg,
-            borderWidth: 1,
-            gap: spacing.lg,
-            maxWidth: 420,
-            padding: spacing.lg,
-            width: '100%',
-          }}>
-          <View style={{ gap: spacing.xs }}>
-            <AppText variant="sectionTitle">{title}</AppText>
-            {description ? <AppText tone="muted">{description}</AppText> : null}
-          </View>
-          <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={{ gap: spacing.sm }}>
-            {options.map((option) => {
-              const isSelected = option === value;
-              return (
-                <Pressable
-                  key={option}
-                  onPress={() => onSelect(option)}
-                  style={[
-                    optionStyle,
-                    { borderColor: isSelected ? theme.colors.accent : theme.colors.border },
-                  ]}>
-                  <AppText style={{ textTransform: displayLabels ? 'none' : 'capitalize' }}>
-                    {displayLabels?.[option] ?? option.replaceAll('-', ' ')}
-                  </AppText>
-                  {isSelected ? <AppIcon color={theme.colors.accent} name="check-circle" size={20} /> : null}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-          <Pressable onPress={onClose} style={optionStyle}>
-            <AppText>Cancel</AppText>
-          </Pressable>
-        </Pressable>
-      </Pressable>
-    </Modal>
+    <BottomSheetModal visible={visible} onClose={onClose} maxHeight="90%">
+      <View style={{ gap: spacing.xs, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm }}>
+        <AppText variant="sectionHeading">{title}</AppText>
+        {description ? <AppText tone="muted">{description}</AppText> : null}
+      </View>
+      <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm }}>
+        {options.map((option) => {
+          const isSelected = option === value;
+          return (
+            <PressableScale
+              key={option}
+              onPress={() => onSelect(option)}
+              style={[
+                optionStyle,
+                { borderColor: isSelected ? theme.colors.accent : theme.colors.border },
+              ]}>
+              <AppText style={{ textTransform: displayLabels ? 'none' : 'capitalize' }}>
+                {displayLabels?.[option] ?? option.replaceAll('-', ' ')}
+              </AppText>
+              {isSelected ? <AppIcon color={theme.colors.accent} name="check-circle" size={20} /> : null}
+            </PressableScale>
+          );
+        })}
+      </ScrollView>
+      <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.lg }}>
+        <PrimaryButton label="Cancel" onPress={onClose} variant="secondary" />
+      </View>
+    </BottomSheetModal>
   );
 }
