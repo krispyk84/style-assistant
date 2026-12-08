@@ -14,15 +14,26 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 // stays visible across re-renders until the user acts, Yes replaces,
 // No cancels, an open day selects directly, and Cancel closes without
 // selecting.
+//
+// Presentation note (Phase 05B): the modal now presents through the
+// canonical BottomSheetModal with PressableScale day rows (was a hand-rolled
+// centered Modal + raw Pressables). The mocks below reflect that — the
+// behaviour these tests pin is unchanged.
 
 const mockLoadWeekPlan = vi.fn();
 
 vi.mock('react-native', () => ({
   View: (props: { children?: unknown }) => <div>{props.children as any}</div>,
-  // RN only fires the innermost Pressable for a touch; DOM events bubble,
-  // so the mock stops propagation to match (otherwise tapping a day row
-  // would also fire the backdrop's onClose).
-  Pressable: (props: { children?: unknown; onPress?: () => void }) => (
+  ScrollView: (props: { children?: unknown }) => <div>{props.children as any}</div>,
+  useWindowDimensions: () => ({ height: 800, width: 375 }),
+}));
+
+vi.mock('@/components/ui/bottom-sheet-modal', () => ({
+  BottomSheetModal: (props: { visible: boolean; children?: unknown }) =>
+    props.visible ? <div>{props.children as any}</div> : null,
+}));
+vi.mock('@/components/ui/pressable-scale', () => ({
+  PressableScale: (props: { children?: unknown; onPress?: () => void }) => (
     <button
       onClick={(e) => {
         e.stopPropagation();
@@ -31,7 +42,20 @@ vi.mock('react-native', () => ({
       {props.children as any}
     </button>
   ),
-  Modal: (props: { visible?: boolean; children?: unknown }) => (props.visible ? <div>{props.children as any}</div> : null),
+}));
+vi.mock('@/contexts/theme-context', () => ({
+  useTheme: () => ({
+    theme: {
+      colors: {
+        accent: '#C83B32',
+        border: '#E5E5EA',
+        mutedText: '#6E6E73',
+        subtleText: '#8E8E93',
+        surface: '#FFFFFF',
+        text: '#1C1C1E',
+      },
+    },
+  }),
 }));
 
 vi.mock('@/lib/week-plan-storage', async () => {
