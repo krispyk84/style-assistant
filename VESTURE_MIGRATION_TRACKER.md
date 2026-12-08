@@ -335,13 +335,25 @@ Use these five states in the tracker — do not mark native-dependent defects ve
 - **`ClosetItemSheetView` stays a full-screen Modal (item 9).** Deliberate per DESIGN.md's wardrobe capture/detail redesign — a real safe-area-aware full-screen presentation, not a rounded card sliding under the Dynamic Island. Only its interior was migrated to the canonical patterns.
 - **`app.config.ts:46` `userInterfaceStyle: 'light'` — OPEN DECISION FOR KARIM (item 12, not changed).** The app is forced light, so D21 (header back chevron invisible in dark mode) and D22 (white on white in dark mode) are unobservable in production and cannot be verified as fixed — and Craft Pass 10 (Art-Directed Dark Mode) is meaningless until the style can change. Flipping to `'automatic'` would let system-dark-mode users see the dark palette, surfacing D21/D22 plus the 45 files on static light `theme` as visible defects at once. The call is his: keep `'light'` (safe, current) until Phase 07 lands the dark-mode work, or flip to `'automatic'` earlier and accept the visible defects as the migration backlog. No code change was made here.
 
+### 11.6 Phase 03 decisions (Dec 7, 2026, coordinator, recorded for Karim's review)
+- **D17 resolved by retirement, not by enabling a backend upload category.** The backend is being retired; no local-first path depends on its headshot. Residual: if the load-time service fallback ever selected the API service, its headshot could not be filled — load-time only, effectively never; noted as a known limitation, not fixed.
+- **D26 assessed, no change.** Storage keys have no identity component, but overwrite semantics mean a regenerated sketch replaces the file at the same key, so the displayed image updates.
+- **D12 noted, not repaired.** Backend prompt/attachment mismatch (`Boolean(headshotImageUrl)` vs `https://` check) is backend-only; the backend is retired. Do not repair dead code.
+- **No `profile-headshot` image category.** The headshot stays in the existing `'haircut-headshot'` folder under `Paths.document`; changing the category would orphan existing headshot files.
+- **Canonical visualization request contract established** (`domain/ai-prompts/visualization-contract.ts`): explicit identity / garment / composition / rendering inputs; `validateVisualizationRequest` + `validateSketchPromptText` are the pure checks; all three outfit-sketch prompt builders are pinned against it. Request correctness is not visual fidelity — likeness acceptance stays three-level, with (c) recognizable likeness being Karim's call on his iPhone.
+- **Regenerate tier is latent — D15 fixed the implementation; the UI was NOT wired up in Phase 03.** `handleRegenerate` exists but no screen calls it. Wiring it up is a product/UI decision for a later phase, not a likeness fix.
+- **Trip rationale staleness out of scope.** `UpdateTripDayAccessoriesParams` documents title/rationale as "left untouched"; threading rationale through would be a bigger change. Candidate for Phase 04/05.
+- **Two adapter tests corrected with documented justification** (CI triage rule, §11.1): they pinned the fabricated anchor ("first key piece becomes the starting piece", title fallback). The new behavior — unanchored Build-from-closet outfits report `anchorItem: ''` — is the 03.6 requirement, not a regression.
+- **One representative paid live-generation test is PENDING Karim's device.** No OpenAI key exists on this VM (checked — absent; value never printed) and his saved photograph + actual wardrobe live on his iPhone, not here. Do NOT run numerous paid generations. Do NOT mark likeness visually resolved because the code attaches a photograph.
+- **Cost discipline held:** no additional paid generation stages (regenerate reuses the one vision call a fresh generation makes), no AI-generated garment placeholders, no automatic regeneration of historical outfits, no unbounded retries.
+
 ---
 
 ## 12. EXECUTION DASHBOARD
 
 | Item | Status |
 |---|---|
-| Current phase | Phase 02C (refinement) on branch `project-swiss/phase-02c-refinement` (12 commits, Dec 7) — NOT merged into `local-first/migration`; awaiting orchestrator review/merge. `local-first/migration` itself is 40 commits ahead of origin (28 at the 02B baseline + 12 02C), unpushed — push blocked on GitHub auth |
+| Current phase | Phase 03 (likeness + generation architecture) on branch `project-swiss/phase-03-likeness` (6 commits, Dec 7) — NOT merged into `local-first/migration`; awaiting orchestrator review/merge. `local-first/migration` itself is 41 commits ahead of origin, unpushed — push blocked on GitHub auth |
 | Phase 01A (production hotfix) | CANCELLED — work preserved on `project-swiss/phase-01a-security-hotfix` (`f0d913e7`), not deployed |
 | Phase 01B (local-first security) | Implemented + automated verification (backend tsc clean, backend 388 passed, frontend 450 passed); native verification pending; not deployed — merged into `local-first/migration` (Dec 7) |
 | Legacy dependency audit | Complete — core works without Render; Outfit Chat, PDF import, closet export hard-fail; Supabase Auth is a separate hard gate |
@@ -357,8 +369,9 @@ Use these five states in the tracker — do not mark native-dependent defects ve
 | Phase 02B — Closet gallery pilot | **Merged into `local-first/migration` (Dec 7). Implemented → Automated verification.** `caption` role added (11/14 Medium, DESIGN.md + `app-text.tsx`); gallery migrated to 02A contracts (typography roles, `PressableScale`/`PrimaryButton`/`SegmentedControl`/`EmptyState`, motion tokens, Reduce Motion, theme-aware colours, VoiceOver labels); 3 dark-mode bugs fixed; grid verified paired-rows + 2 tile defects fixed; `CategoryFilterModal` untouched (separate surface). Gaps recorded in `PILOT_NOTES_CLOSET.md` (no shared-primitive redesigns). Frontend `tsc` clean; Vitest **86 files / 526 tests passed** (84/518 at merge + 8 new). Native/integration verification pending; Product acceptance pending. |
 | Phase 02B — Outfit Details pilot | **Merged into `local-first/migration` (Dec 7). Implemented → Automated verification.** Canonical `LookResultCardView` + Tier Detail migrated to 02A contracts (buttons → `PrimaryButton`, compact actions → `PressableScale` opacity-only, "Second opinion" 375pt overflow fixed, title `display` → `sectionHeading`). `caption` role: this pilot defined 11/14 Regular; the merge keeps the Closet pilot's 11/14 Medium as the single definition (see §15). Gaps recorded in `PILOT_NOTES_OUTFIT.md` (`PrimaryButton` has no `containerStyle`, `GeneratedSketchPanel` default radius 22 off-scale, `ClosetItemSheet` + `StylistChooserModal` untouched). Frontend `tsc` clean; Vitest **85 files / 521 tests passed** at branch time (89/551 after all five pilots merged). Native verification + Product acceptance pending. Details §15. |
 | Craft Passes | 01/02 partial, 05 complete in code (not verified on device), 03/04/06/07/08/09 not started, 10 palette only |
-| Functional defects | D1 (sketch) + D5 (outfit-chat) fixed on active paths; D2/D3/D4/D6/D7 flagged for retirement (fallback-only); D8–D34 unchanged |
-| Likeness | Still defective in observable behavior; three-level acceptance adopted (§10.6); D13–D17 open |
+| Functional defects | D1 (sketch) + D5 (outfit-chat) fixed on active paths; D2/D3/D4/D6/D7 flagged for retirement (fallback-only). **Phase 03 (Dec 7): D8 fixed (closetItemIds/framework persisted in the rawResponse snapshot); D11 fixed (on-device client warns on unattachable refs); D13 fixed (skin-tone negatives suppressed with identity reference); D14 fixed ("menswear" removed); D15 fixed (regenerate keeps its inputs — latent, no UI calls it yet); D16 fixed (relative headshot storage key, self-healing reads, warn on missing file); D17 resolved by retirement (no code change — do NOT enable a backend upload category); D31 fixed (`tool_choice: image_generation`). D12 noted, not repaired (backend-only, retired). D26 assessed, no change (overwrite semantics).** D9/D10/D18–D34 unchanged except as noted in §17. |
+| Likeness | **Phase 03 (Dec 7): request-correctness fixes implemented + automated verification — D13–D17 closed (see §17). Observable behavior still defective until verified on device: the one representative paid live-generation test is PENDING Karim's device (no OpenAI key on the VM; his photo + wardrobe are on his iPhone). Three-level acceptance adopted (§10.6): (a) reference attached, (b) identity conditioning effective, (c) recognizable likeness (Karim's call). Do NOT mark likeness visually resolved because the code attaches a photograph.** |
+| Phase 03 — verification (Dec 7) | **Implemented → Automated verification.** Frontend `tsc --noEmit` clean; backend `tsc --noEmit` clean (backend touched only via the D31 re-export shim); frontend Vitest full suite **100 files / 632 tests passed** (94/567 at 02C + 6 files, +65 tests — see §17). No tests weakened; two adapter tests corrected with documented justification (they pinned the fabricated anchor). Integration / Native / Product acceptance pending — no device access; likeness visual fidelity is Karim's call on his physical iPhone. |
 | Phase 02A — completion state (§11.2) | **Implemented → Automated verification** (all five passes). **Integration verification:** not done (no full app run in Simulator). **Native verification:** not done; no Mac mini or physical-device build in this phase, so nothing is marked native-verified. **Product acceptance:** pending (Karim's iPhone) |
 | Phase 02A — automated verification (pass 5) | Frontend `tsc --noEmit` clean; frontend Vitest **83 files / 495 tests passed**; backend `tsc --noEmit` clean (0 errors; `prisma generate` couldn't re-download engines (ECONNRESET), so the client already generated in `backend/node_modules` was used) |
 | Phase 02A — typography | Implemented + automated (`722531ae`). Native check pending: 5 pilots, viewer footer 15→17, Settings labels, iOS "Switzer" family grouping |
@@ -368,7 +381,7 @@ Use these five states in the tracker — do not mark native-dependent defects ve
 | Phase 02C — refinement | **Complete on branch (Dec 7), awaiting merge.** All 12 items executed (§16): `containerStyle` mandate + `PrimaryButton` containerStyle (incl. the swallowed disabled dim), floating-pill exemption, `AppText` a11y passthrough, `SegmentedControl` 44pt + icon slot + no pill shadow, `VestureOrbit` configurable label, `SkeletonBlock` motion tokens + `SkeletonGrid`, `GeneratedSketchPanel` radius 22 → `radius.lg`, `SelectionSheet` → `BottomSheetModal` + `ClosetPickerModal`/`ClosetItemSheetView` interiors, `StylistChooserModal` decided bottom sheet (conversion deferred to Phase 05), `AppScreen` footer above keyboard, `ClosetOutfitOverviewGrid` paired rows, `userInterfaceStyle: 'light'` recorded as an open decision for Karim (item 12, unchanged). Frontend `tsc` clean; frontend Vitest **94 files / 567 tests passed** (89/551 at the 02B baseline + 5 files, +16 tests). No backend files touched. Native verification + Product acceptance pending. |
 | Phase 02D ratchet baselines | 02A (audit §8.3): `fontSize` 435 · `borderRadius: 999` 105/48 files · raw `Pressable` 296/100 · `ActivityIndicator` 31/22 · raw `Modal` 27/25 · off-scale radius 113/53 · `duration:` 51. Post-02B (all five pilots merged, Dec 7, same `rg` patterns/scope): `fontSize` 425 · `borderRadius: 999` 89/44 · raw `Pressable` 246/84 · `ActivityIndicator` 29/20 · raw `Modal` 26/24 · `duration:` 46 · `radius.pill` refs 25. **Post-02C (Dec 7, same patterns/scope): `fontSize` 407 (−18) · `borderRadius: 999` 87/42 (−2/−2 files) · raw `Pressable` 227/80 (−19/−4 files) · `ActivityIndicator` 28/19 (−1/−1) · raw `Modal` 25/23 (−1/−1) · `duration:` 38 (−8) · `radius.pill` refs 25 (unchanged — the picker pill gained one, the SelectionSheet handle lost one).** Every delta reconciles exactly to the 02C changes (§16). Rule: no NEW violations in migrated surfaces; existing violations removed as their owning surfaces migrate; narrow documented exceptions allowed. No lint gate added yet — 02C/02D enforcement work continues in Phase 05. |
 | Open 02A-adjacent defects (flagged, not fixed) | `WeekPickerModal` effect loop; itinerary update loop; Trip screens' double back control; `CreateSheet`/`ProfileMenuSheet` outer-provider insets. **Fixed in 02C:** `ClosetOutfitOverviewGrid` wrap-grid overflow (paired rows). **New known gap (02C, flagged not fixed):** the overview grid's header uses a fixed `paddingTop` with no nested `SafeAreaProvider`, so it can sit under the Dynamic Island — for the surface migration. |
-| Deployment | Nothing pushed or deployed in Phase 01/02 (push blocked on GitHub auth — no credential on this VM). `local-first/migration` is 40 commits ahead of origin (28 at the 02B baseline + 12 on `project-swiss/phase-02c-refinement`, unmerged). Branches: `project-swiss/phase-01a-security-hotfix` (`f0d913e7`), `project-swiss/phase-01b-security` (`eda982a9`), `project-swiss/phase-02a-contracts` (`58318e72`), `project-swiss/phase-02-buildprov` (`b6343bd0`), `project-swiss/phase-02c-refinement` (`23475b00`) |
+| Deployment | Nothing pushed or deployed in Phase 01/02/03 (push blocked on GitHub auth — no credential on this VM). `local-first/migration` is 41 commits ahead of origin. Branches: `project-swiss/phase-01a-security-hotfix` (`f0d913e7`), `project-swiss/phase-01b-security` (`eda982a9`), `project-swiss/phase-02a-contracts` (`58318e72`), `project-swiss/phase-02-buildprov` (`b6343bd0`), `project-swiss/phase-02c-refinement` (`23475b00`), **`project-swiss/phase-03-likeness` (6 commits, Dec 7 — `9d6289c4`, `be7c5afb`, `6bd60559`, `2045849e`, `68236349`, + docs/contract commit; unmerged, unpushed)** |
 
 ---
 
@@ -500,3 +513,103 @@ Frontend `tsc --noEmit` clean (one error caught during the pass: the new segment
 - `PrimaryButton` disabled/loading buttons now actually dim to 0.5 (the 02A dim never rendered) — including the Save button's disabled state and the ClosetItemSheetView delete-row buttons.
 - `ClosetItemSheetView` delete text 13 → 14 (`secondaryBody`), action-row labels 14 → 13 (`label`), hints/errors 12 → `metadata`; picker pill labels 12 → 13 (`label`); overview titles 13 → `label`, numerals 11 → `caption`.
 - `ClosetPickerModal` title eyebrow → `itemTitle`; `SelectionSheet` option rows gain press feedback they lacked (opacity-only).
+
+---
+
+## 17. PHASE 03 — LIKENESS + GENERATION ARCHITECTURE (branch `project-swiss/phase-03-likeness`, Dec 7, 2026)
+
+**Scope:** 03.1 generation-path map; 03.2 likeness defects D13–D17; 03.3 identity-reference storage; 03.4 generation-input preservation (D8 + D15); 03.5 validation (mocked/controlled + one live test pending Karim's device); 03.6 wardrobe integrity. Nothing pushed or deployed. Do NOT merge without orchestrator review.
+
+**Completion state (§11.2): Implemented → Automated verification.** Native verification and Product acceptance NOT claimed (no Mac mini / physical-device build in this phase). Likeness visual fidelity is Karim's call on his physical iPhone — request correctness is not visual fidelity.
+
+**Commits (6):** `9d6289c4` D13 + D14 · `be7c5afb` D31 + D11 · `6bd60559` D16 · `2045849e` D15 + D8 · `68236349` 03.6 wardrobe integrity · this commit (canonical contract + `docs/generation-paths.md` + tracker/DESIGN.md/AGENTS.md updates).
+
+**Process note:** Claude Code print mode cannot write in this VM environment (permission refused on every edit). Claude was used for read-only recon/investigation (two passes, Dec 7 ~23:48 EST; raw outputs `/tmp/phase03-recon-paths.log`, `/tmp/phase03-recon-defects.log` — ephemeral, capture the substance in `docs/generation-paths.md` and this section), and all changes were implemented directly. Do not waste time retrying Claude writes.
+
+### 03.1 Generation-path map
+
+Full map: `docs/generation-paths.md`. Summary:
+
+| Path | Reachable? | Generation | References attached | Persistence |
+|---|---|---|---|---|
+| 1 Style a piece | Yes | On-device (backend fallback) | Headshot only | Awaited result + SQLite row |
+| 2 Build from closet | Yes | On-device (backend fallback) | Headshot only | In-memory job registry, polled by UI |
+| 3 Ask a stylist | Yes | Path 1 with `stylistId` | Headshot only | As path 1 |
+| 4 Weekly planning | **No generation path exists** — reuses path 1 via navigation | — | — | — |
+| 5 Travel | Yes (day text + sketches) | On-device (backend fallback) | Headshot only | In-memory job map + AsyncStorage/saved-trips |
+| 6 Variants | Yes, all three kinds | Parent path | Parent path | Parent path |
+| 7a Regenerate tier | **No — code exists, no UI calls it** | On-device (fixed in Phase 03, §17 D15) | Headshot | As path 1 |
+| 7b Accessory toggles | Yes (closet + trip) | Deterministic, no AI text call | — | As parent path |
+| 8 Explicit re-sketch | Yes for trip day, closet outfit, closet item. **No for tier/look results** (`GeneratedSketchPanel` has no `onAction`) | Parent path | Parent path | Parent path |
+
+Service selection is a one-time choice at module load (mock → local-first → API fallback); no path retries on the backend after an on-device call fails at runtime. No outfit path attaches garment images to the image call — only the closet *pair* sketch uses item images as style references. The headshot chain is written out three times on-device (fresh per call; cached per session; fresh inline). There is no single shared request *format* — the canonical **contract** is `domain/ai-prompts/visualization-contract.ts` (see below); the three prompt builders keep their own input shapes.
+
+### D13–D17 outcomes
+
+| Defect | Outcome |
+|---|---|
+| D13 skin-tone negatives contradicting the photo | **Fixed** (`9d6289c4`). `buildNegativeInstruction` takes `hasIdentityReference` and skips the skin-tone branch when true; physique negatives stay. All call sites already thread the flag into `buildSubjectRenderingBrief`. Tests: all six skin tones suppressed with a reference; physique negatives survive. |
+| D14 hardcoded "menswear" in the shared sketch preamble | **Fixed** (`9d6289c4`). "Editorial menswear illustration" → "Editorial fashion illustration"; "luxury menswear style board" → "luxury fashion style board". Same-class unconditional occurrences also fixed (`closet-vision.prompts.ts:86`, selfie-review + compatibility schema descriptions). Gender-branched menswear/womenswear text is correct and untouched. Backend `gemini-prompt-builder.ts` occurrences left alone (backend, retired — do not repair dead code). |
+| D15 regeneration losing original sketch inputs | **Fixed** (`2045849e`), latent — no UI calls it yet. `regenerateTierLocally` now reuses `generateSketchesForOutfit`'s preamble (vision-derived anchor description + anti-drift + colour lock, real subject brief with `hasIdentityReference`, headshot) instead of `null, null, ''`; fragrances re-scored from the original request's inputs instead of wiped to `[]`; `buildRegenerateTierInstructions` takes the stored `stylistId` and applies the persona rules. Only the regenerated tier is sketched. The regenerated outfit is a new composition — it does NOT carry forward the old tier's `closetItemIds`/`framework` (D8 persistence is what makes them survive reload). |
+| D16 fragile `file://` headshot storage + silent generic fallback | **Fixed** (`6bd60559`). Profile service stores the relative storage key (`pathFromUri`), never the uploads service's absolute `file://` URI; `imageUriFor`/`pathFromUri` self-heal old absolute paths at read time (extraction only rewrites remainders starting with a known image category, so unrelated URIs are never rewritten). `localImageToDataUrl` warns on a missing/unreadable file instead of returning null silently; `data:` URIs are never logged. Headshot stays in the existing `'haircut-headshot'` folder under `Paths.document` (durable, not Caches); no new category, no re-save of existing files. |
+| D17 backend headshot unreachable (not an allowed upload category) | **Resolved by retirement — no code change** (§11.6). Do NOT enable a backend upload category. Residual: if the load-time service fallback ever selected the API service, its headshot could not be filled — load-time only, effectively never; noted, not fixed. |
+
+Related, fixed in Phase 03: **D31** (`tool_choice: { type: 'image_generation' }` in the shared domain request builder; the backend gets it via its re-export shim); **D11** (on-device client warns when style-ref URLs fail the `https:`/`data:` check instead of silently dropping every reference). Related, assessed, no change: **D26** (storage keys have no identity component, but overwrite semantics mean a regenerated sketch replaces the file at the same key); **D12** (backend prompt/attachment mismatch — backend-only, retired, not repaired).
+
+### 03.3 Identity-reference storage (D16 — see above)
+
+Profile references survive restarts (relative key under `Paths.document`, rebased at read time), navigation, profile updates (subject-brief cache reset is wired on profile-save success), regeneration (headshot resolved fresh per call / per session with reset), and upgrades (no container path persisted). No upload to any additional service. No silent fallback to a generic model when personalization is expected — a missing file now warns, and the generic brief is used only when no profile row exists at all.
+
+### 03.4 Input preservation (D8 + D15)
+
+- **D8 fixed** (`2045849e`): `closetItemIds`/`framework` were on the `LocalTierRecommendation` type but in no column and not in the rawResponse snapshot, so they vanished on Tier Detail, history reopen, refetch, and regenerate. They are now carried in the rawResponse snapshot per tier (no schema migration — same mechanism as `fragranceRecommendations`) and read back by `mapToOutfitResponse`; the per-tier merge preserves siblings. Round-trip + sibling-preservation tests.
+- **D15 fixed** (see above): regenerate keeps anchor vision inputs, subject brief, headshot, stylist persona, and fragrance picks.
+
+### Canonical visualization request contract
+
+`domain/ai-prompts/visualization-contract.ts` — one contract, three separated responsibilities: **identity** (the photo determines WHO appears — an identity reference, not a style reference), **garment** (the wardrobe determines WHAT that person is wearing — the authoritative outfit composition), **composition** (exactly one subject, full figure, Vesture Editorial Realism). `validateVisualizationRequest` (request shape) + `validateSketchPromptText` (prompt text) are the pure checks. All three outfit-sketch builders are pinned against it by `domain/ai-prompts/__tests__/visualization-contract.test.ts` — with an identity reference present (identity instruction present, no skin-tone negatives, no "menswear", no generic-appearance fragment) and absent (generic brief present, no identity instruction). DESIGN.md's illustration-style section points at the contract; AGENTS.md's headshot rule is extended with the contract pointer + the D13/D16 rules.
+
+### 03.6 Wardrobe integrity
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Build from closet uses only actual wardrobe identifiers | PASS (unchanged) |
+| 2 | Directly selected items need no approximate matching | **Fixed.** `OutfitPieceMeta.closetItemId` (types + domain contract), set by both piece synthesizers; display resolves by direct id first (100% confidence — a certainty, not a scored guess), fuzzy only as fallback; stale id falls through to fuzzy. Trip slots carry no id, so trip behavior is unchanged. |
+| 3 | Starting-piece labels require explicit user-selected anchors | **Fixed.** No anchor row without real anchor text; generic fallbacks ("Anchor item not provided") no longer leak through as display text. |
+| 4 | Unanchored outfits get no fabricated anchor-based titles | **Fixed.** Adapter reports `anchorItem: ''`; `buildEditorialOutfitTitle` returns the outfit's own title as-is (regex fallback removed). |
+| 5 | Garment imagery resolves from actual wardrobe records | **Fixed** (Build from closet) — by #2/#3/#4: no anchor row, every piece resolves by direct id, anatomy tiles show the real photo. No LookbookPage change needed. |
+| 6 | Optional outfit roles may stay empty | PASS (unchanged; caveat: `ensureFootwearPresent` still deterministically adds footwear when missing) |
+| 7 | Layering physically coherent | PARTIAL (structural only — one item per slot, suit dual-role normalization, duplicate-id rejection, weather-gated slots; no cross-slot physical-compatibility check; out of scope) |
+| 8 | Styling commentary matches the selected garments | **Fixed.** Shared pure `amendWhyItWorksForItemChange` (additions append "Finished with the X."; removals "Worn without the X."); `ensureFootwearPresent` amends when it appends footwear; `updateOutfitAccessoriesLocally` amends for hat/bag toggles. No AI call. Trip rationale staleness out of scope (documents title/rationale as "left untouched"). |
+| 9 | Outfit illustrations don't invent extra visible pieces | PASS at prompt level only (exclusivity rule, QUALITY_ADDENDUM "do not add…"; no post-generation image check) |
+| 10 | Redundant textual outfit frameworks removed | **Fixed.** `<OutfitFrameworkView>` render + import removed from `LookResultCardView`; component deleted. Framework data is still persisted (D8) and still drives composition; only the redundant textual breakdown is gone. |
+
+Two adapter tests were corrected with documented justification (CI triage rule, §11.1): they pinned the fabricated anchor. The accessories amendment is covered at the helper level (`amendWhyItWorksForItemChange` + `ensureFootwearPresent` tests); no DB-backed test exists for `updateOutfitAccessoriesLocally` itself.
+
+### 03.5 Validation
+
+- **Mocked/controlled:** unit tests pin the three prompt builders against the visualization contract, the D13/D14/D16/D31/D11 fixes, the D8 round-trip, the D15 regenerate inputs, and the 03.6 behaviors (test list below).
+- **One representative paid live-generation test: PENDING Karim's device.** `OPENAI_API_KEY` is absent on this VM (checked Dec 7 — existence only, value never printed) and there is no `~/.config/openai`; Karim's saved photograph and actual wardrobe items live on his iPhone (local-first DB), not on the VM. Do NOT run numerous paid generations. Do NOT mark likeness visually resolved simply because the code attaches a photograph. If the configured model cannot adequately preserve likeness, document the limitation and available alternatives — Karim verifies the resulting likeness himself.
+
+### Verification
+
+Frontend `tsc --noEmit` clean; backend `tsc --noEmit` clean (backend touched only via the D31 re-export shim). Frontend Vitest full suite **100 files / 632 tests passed** (94/567 at 02C + 6 files, +65 tests). No tests weakened.
+
+New/changed tests by commit:
+- `9d6289c4` (D13+D14): `body-type-severity.test.ts`, `tier-sketch.prompts.test.ts`, new `closet-vision.prompts.test.ts` — 19 tests.
+- `be7c5afb` (D31+D11): new `openai-request-builder.test.ts`, new `lib/ai/__tests__/openai-client.test.ts` — 6 tests.
+- `6bd60559` (D16): `image-paths.test.ts` additions — 17 tests.
+- `2045849e` (D15+D8): `outfits.repository.test.ts` (round-trip + sibling-merge), `outfits.prompts.test.ts` (stylistId in regenerate instructions) — 4 new tests.
+- `68236349` (03.6): updated `closet-outfit-to-recommendation.test.ts` (anchor tests corrected + metadata-id test), new `look-result-card-helpers.test.ts` (5 tests: direct-id-beats-exact-title-match, stale-id fallback, real anchor row, no anchor row for generic fallback, unanchored end-to-end with real photo), new `outfit-utils.test.ts` (5 title tests), `closet-outfit-resolution.test.ts` (+7: amend helper 5 + footwear amendment 2), `LookResultCardView.test.tsx` (framework mock removed; new test asserting the framework breakdown never renders).
+- Docs/contract commit: new `visualization-contract.test.ts` — 17 tests (request-shape validator 6, prompt-text validator 5, builder conformance 6 across all three builders × identity present/absent).
+
+### Known limitations left open (not Phase 03 scope)
+
+- D12 backend prompt/attachment mismatch (backend-only, retired).
+- On-device `generateOutfits` ignores the abort signal.
+- No concurrency limit on trip-day sketches on-device (closet limited to 3).
+- Trip and closet sketch job state is in-memory only — after a relaunch, a pending trip job reports `failed`.
+- No re-sketch for tier/look results from the UI (`GeneratedSketchPanel` has no `onAction`).
+- No week-specific generation path — Week reuses path 1 through navigation (by design).
+- Trip rationale staleness (see 03.6 #8).
+- D17 residual: load-time API-service fallback cannot fill a headshot.
