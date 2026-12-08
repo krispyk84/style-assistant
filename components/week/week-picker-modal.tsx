@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 
 import { AppIcon, weatherIcon } from '@/components/ui/app-icon';
@@ -30,7 +30,14 @@ type WeekPickerModalProps = {
 };
 
 export function WeekPickerModal({ visible, onClose, onSelectDay }: WeekPickerModalProps) {
-  const days = getNextSevenDays();
+  // `getNextSevenDays()` builds a fresh array on every call, so calling it
+  // inline would hand the hydrate effect below a new `days` identity on
+  // every render — and that effect clears the replace-confirmation on each
+  // run, so the confirmation vanished the instant it opened (the Phase 00
+  // effect-loop defect). Memoize per open instead: the 7-day window only
+  // needs recomputing when the modal opens, and while it is open the same
+  // array keeps the effect (and the confirmation) stable.
+  const days = useMemo(() => getNextSevenDays(), [visible]);
   const [assignedDays, setAssignedDays] = useState<WeekPlannedOutfit[]>([]);
   const [replacementCandidate, setReplacementCandidate] = useState<WeekPlannedOutfit | null>(null);
   const [forecastByDay, setForecastByDay] = useState<Record<string, WeekForecastDay>>({});
