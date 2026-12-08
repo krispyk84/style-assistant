@@ -6,6 +6,7 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
+import { ClosetItemActionsSheet, type ClosetItemAction } from './ClosetItemActionsSheet';
 import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { ClosetItem } from '@/types/closet';
@@ -28,13 +29,17 @@ type ClosetGridRowProps = {
   /** Columns in the grid — a short final row gets (columnCount - row.length) invisible spacers. */
   columnCount?: number;
   onPressItem: (item: ClosetItem) => void;
+  /** Tile long-press menu (CP04) — Edit opens the item sheet in edit mode. */
+  onEditItem?: (item: ClosetItem) => void;
+  /** Tile long-press menu (CP04) — Pair enters pair-select mode with the item already selected. */
+  onPairItem?: (item: ClosetItem) => void;
   /** When set, tapping an item toggles selection instead of opening it — used by the pairing flow. */
   isSelectMode?: boolean;
   selectedItemIds?: Set<string>;
   onToggleSelect?: (item: ClosetItem) => void;
 };
 
-export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth, columnCount = COLUMN_COUNT, onPressItem, isSelectMode, selectedItemIds, onToggleSelect }: ClosetGridRowProps) {
+export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth, columnCount = COLUMN_COUNT, onPressItem, onEditItem, onPairItem, isSelectMode, selectedItemIds, onToggleSelect }: ClosetGridRowProps) {
   return (
     <View style={{ flexDirection: 'row', gap: spacing.sm }}>
       {row.map((item) => (
@@ -43,6 +48,8 @@ export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth,
           item={item}
           cellWidth={cellWidth}
           onPress={onPressItem}
+          onEditItem={onEditItem}
+          onPairItem={onPairItem}
           isSelectMode={isSelectMode}
           isSelected={selectedItemIds?.has(item.id) ?? false}
           onToggleSelect={onToggleSelect}
@@ -63,12 +70,16 @@ type ClosetGridItemProps = {
   item: ClosetItem;
   cellWidth: number;
   onPress: (item: ClosetItem) => void;
+  /** Tile long-press menu (CP04) — Edit opens the item sheet in edit mode. */
+  onEditItem?: (item: ClosetItem) => void;
+  /** Tile long-press menu (CP04) — Pair enters pair-select mode with the item already selected. */
+  onPairItem?: (item: ClosetItem) => void;
   isSelectMode?: boolean;
   isSelected?: boolean;
   onToggleSelect?: (item: ClosetItem) => void;
 };
 
-const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onPress, isSelectMode, isSelected, onToggleSelect }: ClosetGridItemProps) {
+const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onPress, onEditItem, onPairItem, isSelectMode, isSelected, onToggleSelect }: ClosetGridItemProps) {
   const { theme } = useTheme();
   const hasBoth = Boolean(item.sketchImageUrl) && Boolean(item.uploadedImageUrl);
   const primaryUri = item.sketchImageUrl ?? item.uploadedImageUrl ?? null;
@@ -81,16 +92,28 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
   // on — the dots below read this, so they indicate the visible page
   // instead of sitting static (WP3: the old dots never moved).
   const [activePage, setActivePage] = useState(0);
+  // Long-press menu (CP04) — same per-tile pattern as WeekDayCard's
+  // ellipsis menu: the tile owns its own open state and mounts the sheet
+  // only while open. No long-press in pair-select mode: there the tile's
+  // job is selection, and the pairing bar is the affordance.
+  const [menuVisible, setMenuVisible] = useState(false);
+  const menuActions: ClosetItemAction[] = [
+    { key: 'view', label: 'View details', icon: 'eye', onPress: () => onPress(item) },
+    ...(onEditItem ? [{ key: 'edit', label: 'Edit', icon: 'pencil' as const, onPress: () => onEditItem(item) }] : []),
+    ...(onPairItem ? [{ key: 'pair', label: 'Pair with another item', icon: 'add-circle' as const, onPress: () => onPairItem(item) }] : []),
+  ];
 
   return (
+    <>
     <View style={{ flex: 1 }}>
       <PressableScale
         style={{ flex: 1, gap: spacing.xs }}
         onPress={() => (isSelectMode ? onToggleSelect?.(item) : onPress(item))}
+        onLongPress={isSelectMode ? undefined : () => setMenuVisible(true)}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityState={{ selected: isSelectMode ? isSelected : undefined }}
-        accessibilityHint={isSelectMode ? (isSelected ? 'Selected for pairing. Activate to remove.' : 'Activate to select for pairing.') : undefined}>
+        accessibilityHint={isSelectMode ? (isSelected ? 'Selected for pairing. Activate to remove.' : 'Activate to select for pairing.') : 'Activate to view details. Long press for more actions.'}>
         <View
           style={{
             aspectRatio: 3 / 4,
@@ -171,5 +194,9 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
         </View>
       </PressableScale>
     </View>
+    {menuVisible ? (
+      <ClosetItemActionsSheet title={item.title} actions={menuActions} onClose={() => setMenuVisible(false)} />
+    ) : null}
+    </>
   );
 });

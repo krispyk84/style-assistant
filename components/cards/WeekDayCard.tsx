@@ -119,6 +119,8 @@ export function WeekDayCard({
           scaleOnPress={false}
           accessibilityRole="link"
           accessibilityLabel={`${day.dayLabel}, ${editorialTitle}`}
+          accessibilityHint="Activate to view details. Long press for more actions."
+          onLongPress={() => setMenuVisible(true)}
           style={weekRowDividerStyle(theme.colors.border)}>
           <View style={[WEEK_DAY_ROW_STYLE, { minHeight: PLANNED_ROW_MIN_HEIGHT, paddingVertical: spacing.md }]}>
             <View style={WEEK_DATE_COLUMN_WRAPPER_STYLE}>

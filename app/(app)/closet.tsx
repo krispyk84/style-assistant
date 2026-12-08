@@ -73,6 +73,7 @@ export default function ClosetScreen() {
     flatListRef, sectionListRef,
     isPairSelectMode, togglePairSelectMode,
     pairSelectedIds, togglePairItemSelected, exitPairSelectMode,
+    startPairSelectMode,
   } = useClosetNavigation({ items, sections, columnCount: effectiveDensity });
   const [isCreatingPair, setIsCreatingPair] = useState(false);
   const [pairError, setPairError] = useState<string | null>(null);
@@ -220,6 +221,8 @@ export default function ClosetScreen() {
         onSearchQueryChange={setSearchQuery}
         cellWidth={cellWidth}
         onPressItem={(item) => { setOpenInEditMode(false); setEditingItem(item); }}
+        onEditItem={(item) => { setOpenInEditMode(true); setEditingItem(item); }}
+        onStartPairWithItem={startPairSelectMode}
         flatListRef={flatListRef}
         sectionListRef={sectionListRef}
         isPairSelectMode={isPairSelectMode}

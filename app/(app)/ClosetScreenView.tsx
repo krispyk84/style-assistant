@@ -89,6 +89,10 @@ export type ClosetScreenViewProps = {
   // Grid
   cellWidth: number;
   onPressItem: (item: ClosetItem) => void;
+  /** Opens the item sheet in edit mode — the tile long-press menu's Edit row (CP04). */
+  onEditItem: (item: ClosetItem) => void;
+  /** Enters pair-select mode with the item already selected — the tile long-press menu's Pair row (CP04). */
+  onStartPairWithItem: (item: ClosetItem) => void;
   flatListRef: React.RefObject<FlatList<ClosetRow> | null>;
   sectionListRef: React.RefObject<SectionList<ClosetRow> | null>;
   // Pair 2 items into a new combined closet item (e.g. blazer + trousers -> suit)
@@ -139,6 +143,8 @@ export function ClosetScreenView({
   onSearchQueryChange,
   cellWidth,
   onPressItem,
+  onEditItem,
+  onStartPairWithItem,
   flatListRef,
   sectionListRef,
   isPairSelectMode,
@@ -231,12 +237,14 @@ export function ClosetScreenView({
         cellWidth={cellWidth}
         columnCount={effectiveDensity}
         onPressItem={onPressItem}
+        onEditItem={onEditItem}
+        onPairItem={onStartPairWithItem}
         isSelectMode={isPairSelectMode}
         selectedItemIds={pairSelectedIdSet}
         onToggleSelect={onTogglePairItemSelected}
       />
     ),
-    [cellWidth, effectiveDensity, onPressItem, isPairSelectMode, pairSelectedIdSet, onTogglePairItemSelected],
+    [cellWidth, effectiveDensity, onPressItem, onEditItem, onStartPairWithItem, isPairSelectMode, pairSelectedIdSet, onTogglePairItemSelected],
   );
 
   // Concise count line under the heading: the total, or the filtered count

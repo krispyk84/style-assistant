@@ -48,6 +48,15 @@ export function useClosetNavigation({ items, sections, columnCount = COLUMN_COUN
     setPairSelectedIds([]);
   }
 
+  // Enter pair-select mode from a tile's long-press menu with that item
+  // already selected, so the user only has to pick the second item (CP04).
+  // Distinct from togglePairSelectMode, which flips the mode and clears
+  // any selection.
+  function startPairSelectMode(item: ClosetItem) {
+    setIsPairSelectMode(true);
+    setPairSelectedIds([item.id]);
+  }
+
   // Refs created here — returned to the screen for forwarding to ClosetScreenView,
   // which wires them to the list components. The scroll effect calls them directly.
   const flatListRef = useRef<FlatList<ClosetRow>>(null);
@@ -144,6 +153,7 @@ export function useClosetNavigation({ items, sections, columnCount = COLUMN_COUN
     togglePairSelectMode,
     pairSelectedIds,
     togglePairItemSelected,
+    startPairSelectMode,
     exitPairSelectMode,
   };
 }
