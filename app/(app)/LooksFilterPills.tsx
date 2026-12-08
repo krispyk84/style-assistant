@@ -1,7 +1,8 @@
-import { Pressable, ScrollView } from 'react-native';
+import { ScrollView } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
-import { spacing, theme as staticTheme } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 // ── Props ─────────────────────────────────────────────────────────────────────
@@ -10,7 +11,12 @@ type LooksFilterPillsProps<T extends string> = {
   options: readonly { value: T; label: string }[];
   selected: T;
   onSelect: (value: T) => void;
-  /** Pill background when active. 'text' uses theme.text (dark), 'accent' uses theme.accent (orange). */
+  /**
+   * Pill background when active. Both values render the same ink fill:
+   * `theme.accent` is intentionally equal to `theme.text` (near-black /
+   * near-white), not a brand color — the two options exist only so callers
+   * can name their intent.
+   */
   activeColor?: 'text' | 'accent';
 };
 
@@ -37,27 +43,28 @@ export function LooksFilterPills<T extends string>({
       {options.map(({ value, label }) => {
         const isActive = selected === value;
         return (
-          <Pressable
+          <PressableScale
             key={value}
             onPress={() => onSelect(value)}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ selected: isActive }}
             style={{
               backgroundColor: isActive ? activeBg : 'transparent',
               borderColor: isActive ? activeBg : theme.colors.border,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               borderWidth: 1,
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.xs,
             }}>
             <AppText
+              variant="label"
               style={{
                 color: isActive ? activeFg : theme.colors.mutedText,
-                fontFamily: staticTheme.fonts.sansMedium,
-                fontSize: 12,
-                letterSpacing: 0.3,
               }}>
               {label}
             </AppText>
-          </Pressable>
+          </PressableScale>
         );
       })}
     </ScrollView>

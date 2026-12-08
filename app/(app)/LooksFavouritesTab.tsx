@@ -110,7 +110,7 @@ export function LooksFavouritesTab({ data, tierFilter, seasonFilter, onAddToWeek
 
       {filteredClosetOutfits.length ? (
         <View>
-          <AppText variant="sectionTitle" style={{ marginBottom: spacing.xs }}>From your closet</AppText>
+          <AppText variant="itemTitle" style={{ marginBottom: spacing.xs }}>From your closet</AppText>
           {filteredClosetOutfits.map((item) => (
             <ClosetOutfitFavouriteCard
               key={item.id}

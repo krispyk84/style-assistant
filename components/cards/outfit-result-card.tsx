@@ -2,7 +2,9 @@ import { Link } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { PrimaryButton } from '@/components/ui/primary-button';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { buildTierHref } from '@/lib/look-route';
 import { formatTierLabel } from '@/lib/outfit-utils';
@@ -32,40 +34,33 @@ export function OutfitResultCard({ result, onDelete, onAddToWeek, dateLabel, onV
     result.recommendation
   );
 
-  const quietButtonStyle = { alignItems: 'center', backgroundColor: theme.colors.subtleSurface, borderRadius: 999, flexDirection: 'row', gap: spacing.xs, justifyContent: 'center', minHeight: 46, paddingHorizontal: spacing.md } as const;
-
   return (
     <View
       style={{
         backgroundColor: theme.colors.surface,
         borderColor: theme.colors.border,
-        borderRadius: 28,
+        borderRadius: radius.lg,
         borderWidth: 1,
         overflow: 'hidden',
       }}>
       <View style={{ flexDirection: 'row', gap: spacing.md, paddingBottom: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.lg }}>
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
-            <AppText variant="eyebrow" style={{ color: theme.colors.accent }}>
+            <AppText variant="eyebrow">
               {formatTierLabel(result.recommendation.tier)}
               {result.input.weatherContext?.season ? ` · ${result.input.weatherContext.season}` : ''}
             </AppText>
           </View>
-          <AppText tone="subtle" style={{ fontSize: 12 }}>{dateLabel ?? `Saved ${formatSavedPreviewDate(preview.savedAt)}`}</AppText>
+          <AppText variant="metadata" tone="subtle">{dateLabel ?? `Saved ${formatSavedPreviewDate(preview.savedAt)}`}</AppText>
         </View>
         {onDelete ? (
-          <Pressable
-            accessibilityLabel="Delete saved outfit"
-            hitSlop={10}
+          <PressableScale
             onPress={onDelete}
-            style={{
-              alignItems: 'center',
-              justifyContent: 'center',
-              minHeight: 36,
-              minWidth: 36,
-            }}>
+            accessibilityRole="button"
+            accessibilityLabel="Delete saved outfit"
+            hitSlop={12}>
             <AppIcon color={theme.colors.danger} name="trash" size={20} />
-          </Pressable>
+          </PressableScale>
         ) : null}
       </View>
 
@@ -84,9 +79,13 @@ export function OutfitResultCard({ result, onDelete, onAddToWeek, dateLabel, onV
           />
         ) : null}
         <Link href={detailHref} asChild>
+          {/* Raw Pressable is a documented exception here: expo-router's
+              Link asChild requires a pressable child to clone its onPress
+              into; the tap navigates, so the navigation itself is the
+              feedback. */}
           <Pressable>
             <View style={{ gap: spacing.xs, paddingHorizontal: spacing.lg }}>
-              <AppText style={{ flexShrink: 1, width: '100%' }} variant="display">
+              <AppText style={{ flexShrink: 1, width: '100%' }} variant="sectionHeading">
                 {preview.title}
               </AppText>
               <AppText numberOfLines={1} tone="muted">
@@ -98,10 +97,13 @@ export function OutfitResultCard({ result, onDelete, onAddToWeek, dateLabel, onV
       </View>
       {onAddToWeek ? (
         <View style={{ padding: spacing.lg, paddingTop: spacing.md }}>
-          <Pressable onPress={onAddToWeek} style={quietButtonStyle}>
-            <AppIcon color={theme.colors.text} name="calendar" size={16} />
-            <AppText style={{ fontSize: 13 }}>Add to week</AppText>
-          </Pressable>
+          <PrimaryButton
+            variant="secondary"
+            size="compact"
+            icon="calendar"
+            label="Add to week"
+            onPress={onAddToWeek}
+          />
         </View>
       ) : null}
     </View>

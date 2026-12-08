@@ -1,12 +1,12 @@
 import { useCallback, useRef, useState } from 'react';
-import { Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
 import { WeekPickerModal } from '@/components/week/week-picker-modal';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
-import { spacing, theme as staticTheme } from '@/constants/theme';
-import { useTheme } from '@/contexts/theme-context';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { spacing } from '@/constants/theme';
 import { formatTierLabel } from '@/lib/outfit-utils';
 import { LOOK_TIER_OPTIONS, type LookTierSlug } from '@/types/look-request';
 import type { WeatherSeason } from '@/types/weather';
@@ -57,8 +57,6 @@ export function LooksScreen() {
   const historyHook = useHistoryData();
   const actionsHook = useHistoryActions();
 
-  const { theme } = useTheme();
-
   // Reset to Favourites + reload on every screen focus. favouritesHook.load()
   // returns an isMounted-style cancel function — it must be returned here (not
   // just called) so useFocusEffect actually runs it on defocus/unmount; otherwise
@@ -105,44 +103,15 @@ export function LooksScreen() {
       <View style={{ gap: spacing.xl }}>
 
         {/* Header */}
-        <AppText variant="heroSmall" style={{ marginTop: spacing.sm }}>Looks</AppText>
+        <AppText variant="pageTitle" style={{ marginTop: spacing.sm }}>Looks</AppText>
 
         {/* Segmented control */}
-        <View
-          style={{
-            backgroundColor: theme.colors.card,
-            borderColor: theme.colors.border,
-            borderRadius: 14,
-            borderWidth: 1,
-            flexDirection: 'row',
-            padding: 3,
-          }}>
-          {(['favourites', 'history'] as ActiveTab[]).map((tab) => {
-            const isActive = activeTab === tab;
-            return (
-              <Pressable
-                key={tab}
-                onPress={() => handleTabChange(tab)}
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: isActive ? theme.colors.text : 'transparent',
-                  borderRadius: 11,
-                  flex: 1,
-                  paddingVertical: spacing.sm,
-                }}>
-                <AppText
-                  style={{
-                    color: isActive ? theme.colors.inverseText : theme.colors.mutedText,
-                    fontFamily: staticTheme.fonts.sansMedium,
-                    fontSize: 13,
-                    letterSpacing: 0.4,
-                  }}>
-                  {tab === 'favourites' ? 'Favourites' : 'History'}
-                </AppText>
-              </Pressable>
-            );
-          })}
-        </View>
+        <SegmentedControl
+          options={['favourites', 'history'] as const}
+          value={activeTab}
+          onChange={handleTabChange}
+          displayLabels={{ favourites: 'Favourites', history: 'History' }}
+        />
 
         <LooksFilterPills
           options={TIER_FILTER_OPTIONS}

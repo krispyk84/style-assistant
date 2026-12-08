@@ -20,7 +20,7 @@ const HISTORY_RETENTION_LIMIT = 50;
 
 function RetentionNotice() {
   return (
-    <AppText tone="muted" style={{ fontSize: 12, paddingBottom: spacing.sm }}>
+    <AppText variant="metadata" tone="muted" style={{ paddingBottom: spacing.sm }}>
       Only your {HISTORY_RETENTION_LIMIT} most recent generated looks are kept — older ones are
       automatically removed. Anything saved to Favourites or your Week planner is kept regardless.
     </AppText>
@@ -144,8 +144,9 @@ export function LooksHistoryTab({ data, tierFilter, seasonFilter, onAddToWeek }:
         <LoadingState label="Loading more." />
       ) : !historyHasMore ? (
         <AppText
+          variant="metadata"
           tone="muted"
-          style={{ fontSize: 12, letterSpacing: 0.5, paddingVertical: spacing.sm, textAlign: 'center' }}>
+          style={{ paddingVertical: spacing.sm, textAlign: 'center' }}>
           All looks loaded
         </AppText>
       ) : null}
