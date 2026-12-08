@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
 import { View } from 'react-native';
 
-import { radius, spacing, theme } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
 import type { Profile } from '@/types/profile';
 import { AppText } from '@/components/ui/app-text';
 
@@ -30,6 +31,7 @@ const rows = (profile: Profile): SummaryRow[] => [
 // field, so the view reads as one coherent list rather than two disconnected
 // boxes.
 export function ProfileSummaryCard({ profile, email, signInMethod }: ProfileSummaryCardProps) {
+  const { theme } = useTheme();
   const allRows: SummaryRow[] = [
     ...(email ? [{ label: 'Signed in as', value: email, noCapitalize: true }] : []),
     ...(signInMethod ? [{ label: 'Sign-in method', value: signInMethod, noCapitalize: true }] : []),
