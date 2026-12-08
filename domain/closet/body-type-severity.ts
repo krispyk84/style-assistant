@@ -117,6 +117,7 @@ function buildNegativeInstruction(
   skinTone: string | null | undefined,
   bodyType: string | null | undefined,
   physique: string,
+  hasIdentityReference?: boolean,
 ): string {
   const lines: string[] = [];
 
@@ -140,16 +141,23 @@ function buildNegativeInstruction(
     lines.push('Do not render a heavy, muscular, or bulky build — the physique should appear lean and light.');
   }
 
-  // Skin tone negative
-  if (skinTone === 'fair' || skinTone === 'light') {
-    const toneName = skinTone === 'fair' ? 'very pale/fair (near-porcelain)' : 'pale/light';
-    lines.push(`Do not render olive, medium, tan, dark, or brown skin — skin tone must be ${toneName}.`);
-  } else if (skinTone === 'deep' || skinTone === 'black') {
-    lines.push('Do not render light, pale, or fair skin — skin tone must be deep/dark brown.');
-  } else if (skinTone === 'olive') {
-    lines.push('Do not render pale/fair or dark skin — skin tone must be warm olive.');
-  } else if (skinTone === 'medium') {
-    lines.push('Do not render very pale or very dark skin — skin tone must be medium/tanned.');
+  // Skin tone negative — suppressed entirely when a real identity-reference
+  // photo is attached to this same call (D13): the photo governs complexion,
+  // and a "Do not render … skin" line directly contradicts the identity
+  // instruction telling the model to match the person in the photo. The
+  // physique negatives above stay — build and proportion still come from
+  // text, not from the photo.
+  if (!hasIdentityReference) {
+    if (skinTone === 'fair' || skinTone === 'light') {
+      const toneName = skinTone === 'fair' ? 'very pale/fair (near-porcelain)' : 'pale/light';
+      lines.push(`Do not render olive, medium, tan, dark, or brown skin — skin tone must be ${toneName}.`);
+    } else if (skinTone === 'deep' || skinTone === 'black') {
+      lines.push('Do not render light, pale, or fair skin — skin tone must be deep/dark brown.');
+    } else if (skinTone === 'olive') {
+      lines.push('Do not render pale/fair or dark skin — skin tone must be warm olive.');
+    } else if (skinTone === 'medium') {
+      lines.push('Do not render very pale or very dark skin — skin tone must be medium/tanned.');
+    }
   }
 
   lines.push('The physique must be clearly visible through garment drape and silhouette — do not default to a generic slim fashion mannequin figure.');
@@ -261,7 +269,7 @@ export function buildSubjectRenderingBrief(input: SubjectRenderingInput): Subjec
     attributeLines.push(`FIT CUES: ${fitCue}`);
   }
 
-  const negativeInstruction = buildNegativeInstruction(input.skinTone, input.bodyType, severity.description);
+  const negativeInstruction = buildNegativeInstruction(input.skinTone, input.bodyType, severity.description, input.hasIdentityReference);
   const negativePrompt = [
     severity.negativePrompt,
     skinSpec?.negative ?? '',

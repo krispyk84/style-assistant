@@ -78,3 +78,23 @@ describe('buildTierSketchPrompt — identity reference', () => {
     expect(prompt).toMatch(/determines the PERSON.s appearance only/);
   });
 });
+
+// D14: the shared sketch preamble hard-coded "menswear" for every user,
+// regardless of profile gender — every womenswear outfit sketch was
+// instructed as an "Editorial menswear illustration". The preamble is now
+// gender-neutral; gender is expressed by the subject brief, the identity
+// reference, and the garments themselves — never by the shared style text.
+describe('buildTierSketchPrompt — D14 no hard-coded menswear in the shared preamble', () => {
+  it('describes the illustration as fashion, not menswear, with or without an identity reference', () => {
+    for (const hasIdentityReference of [true, false]) {
+      const prompt = buildTierSketchPrompt({
+        tierLabel: 'Casual',
+        anchorItemDescription: 'White tee',
+        hasIdentityReference,
+        recommendation: fakeRecommendation(),
+      });
+      expect(prompt).toContain('Editorial fashion illustration');
+      expect(prompt).not.toContain('menswear');
+    }
+  });
+});

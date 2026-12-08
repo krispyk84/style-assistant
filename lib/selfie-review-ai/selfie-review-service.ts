@@ -53,7 +53,7 @@ export async function analyzeSelfieLocally(
     schema: selfieReviewModelSchema,
     jsonSchema: {
       name: 'selfie_review_against_outfit',
-      description: 'Selfie-based review of a completed menswear outfit.',
+      description: 'Selfie-based review of a completed outfit.',
       schema: selfieReviewJsonSchema,
     },
     instructions: buildSelfieReviewInstructions(profile?.gender),

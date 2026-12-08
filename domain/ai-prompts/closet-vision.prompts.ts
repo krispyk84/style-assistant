@@ -83,7 +83,7 @@ export const GARMENT_DESCRIPTION_JSON_SCHEMA = {
 };
 
 export const GARMENT_DESCRIPTION_INSTRUCTIONS = [
-  'You are an expert menswear product analyst and fashion illustrator briefer.',
+  'You are an expert fashion product analyst and fashion illustrator briefer.',
   'Extract a precise, specific description of this garment for use in a fashion illustration brief.',
   '',
   'CRITICAL: Do NOT describe generic category versions. Identify the exact construction and design details that make this specific garment unique.',

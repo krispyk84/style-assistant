@@ -54,3 +54,38 @@ describe('buildSubjectRenderingBrief — identity-reference suppression', () => 
     expect(block).not.toContain('HEAD / FACE:');
   });
 });
+
+// D13: the skin-tone "Do not render …" lines in buildNegativeInstruction
+// contradicted the attached identity photo — the same prompt told the model
+// to match the real person's complexion AND not to render that complexion.
+// They are now suppressed whenever a real identity reference is attached,
+// while the physique negatives (which still come from text) stay.
+describe('buildSubjectRenderingBrief — D13 skin-tone negatives vs identity reference', () => {
+  const baseInput = {
+    gender: 'man',
+    heightCm: 180,
+    weightKg: 80,
+    bodyType: 'rectangle',
+    skinTone: 'medium',
+    hairColor: 'brown',
+  };
+
+  it.each(['fair', 'light', 'medium', 'olive', 'deep', 'black'] as const)(
+    'emits no skin-tone "Do not render" line for skinTone %s when hasIdentityReference is true',
+    (skinTone) => {
+      const { block } = buildSubjectRenderingBrief({ ...baseInput, skinTone, hasIdentityReference: true });
+      expect(block).not.toMatch(/Do not render .*skin/i);
+    },
+  );
+
+  it('still emits the skin-tone "Do not render" line when no identity reference is attached', () => {
+    const { block } = buildSubjectRenderingBrief({ ...baseInput, skinTone: 'medium' });
+    expect(block).toContain('Do not render very pale or very dark skin — skin tone must be medium/tanned.');
+  });
+
+  it('keeps the physique negatives when hasIdentityReference is true (build still comes from text)', () => {
+    const { block } = buildSubjectRenderingBrief({ ...baseInput, bodyType: 'slim', hasIdentityReference: true });
+    expect(block).toContain('Do not render a heavy, muscular, or bulky build');
+    expect(block).toContain('do not default to a generic slim fashion mannequin figure');
+  });
+});

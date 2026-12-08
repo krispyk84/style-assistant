@@ -49,7 +49,7 @@ export const STYLE_PREAMBLE =
   'The top of the head sits with modest clearance from the top edge -- enough that the head is never cropped. ' +
   'The shoe soles MUST be fully visible with clear empty background below them. Cropped ankles or invisible feet are a composition failure. ' +
   'The figure is centered horizontally with clear empty background on both left and right sides; it never touches any canvas edge. ' +
-  'Editorial menswear illustration in the style of a high-end contemporary luxury fashion lookbook. ' +
+  'Editorial fashion illustration in the style of a high-end contemporary luxury fashion lookbook. ' +
   'Richly saturated, true-to-life colors with strong contrast and depth. ' +
   'Confident, deliberate linework with a subtle painterly finish. ' +
   'Visible fabric texture on every garment — show weave on knits, sheen on nylon, grain on leather. ' +
@@ -66,7 +66,7 @@ export const STYLE_PREAMBLE =
 // Appended after the outfit bullet list to push rendering quality and fidelity.
 
 export const QUALITY_ADDENDUM =
-  'Push the RENDERING CRAFT toward a high-end fashion concept sketch — the kind printed in a luxury menswear style board or editorial lookbook — through more confident, polished illustration technique (linework, shading, texture, detail). ' +
+  'Push the RENDERING CRAFT toward a high-end fashion concept sketch — the kind printed in a luxury fashion style board or editorial lookbook — through more confident, polished illustration technique (linework, shading, texture, detail). ' +
   'This is about HOW the outfit is drawn, never WHAT is drawn: do not add, remove, substitute, or "elevate" any garment, layer, or accessory to make the look feel more complete, directional, or editorial — render exactly and only the real pieces described below, no matter how simple or casual that combination is. ' +
   'Increase color fidelity: the anchor piece and every described clothing item must match the real garment color as accurately as possible, prioritizing the exact hue, depth, temperature, and saturation of the source item rather than drifting toward generic beige, tan, or neutralized approximations. ' +
   'Do not reinterpret the anchor item\'s color; preserve it faithfully. ' +

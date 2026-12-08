@@ -59,7 +59,7 @@ export async function analyzePieceLocally(
     schema: compatibilityModelSchema,
     jsonSchema: {
       name: 'candidate_piece_compatibility',
-      description: 'Compatibility verdict for a candidate menswear piece.',
+      description: 'Compatibility verdict for a candidate piece.',
       schema: compatibilityJsonSchema,
     },
     instructions: buildCompatibilityInstructions(profile?.gender),
