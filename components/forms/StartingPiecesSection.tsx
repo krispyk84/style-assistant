@@ -25,7 +25,7 @@ function chunk<T>(list: T[], size: number): T[][] {
   return rows;
 }
 
-export function StartingPiecesSection({ form }: { form: ReturnType<typeof useStartingPieces> }) {
+export function StartingPiecesSection({ form, onHelpMePick }: { form: ReturnType<typeof useStartingPieces>; onHelpMePick?: () => void }) {
   const { theme } = useTheme();
   const {
     items, anchorError, closetItems, isClosetPickerVisible, isAddMenuVisible, sheetItem, isUploading,
@@ -73,6 +73,7 @@ export function StartingPiecesSection({ form }: { form: ReturnType<typeof useSta
           onCamera={() => openCamera(null)}
           onLibrary={() => openLibrary(null)}
           onDescribe={openDescribeNew}
+          onHelpMeChoose={onHelpMePick}
         />
       )}
 
@@ -88,6 +89,7 @@ export function StartingPiecesSection({ form }: { form: ReturnType<typeof useSta
             onCamera={() => openCamera(null)}
             onLibrary={() => openLibrary(null)}
             onDescribe={openDescribeNew}
+            onHelpMeChoose={onHelpMePick}
           />
         </View>
       </BottomSheetModal>

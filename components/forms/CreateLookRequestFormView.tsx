@@ -25,9 +25,11 @@ export type CreateLookRequestFormViewProps = {
   lookForm: ReturnType<typeof useCreateLookRequestForm>;
   /** Set only when launched to swap a trip day's outfit — the tier is already decided by that day, so the picker becomes a static label instead of a choice, and "Number of looks" is hidden since it's fixed at 3. */
   lockedTier?: LookTierSlug;
+  /** Opens Help Me Pick (a stylist chooses a starting piece from the closet). */
+  onHelpMePick?: () => void;
 };
 
-export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier }: CreateLookRequestFormViewProps) {
+export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier, onHelpMePick }: CreateLookRequestFormViewProps) {
   const { theme } = useTheme();
   const {
     selectedTiers, tierError, toggleTier,
@@ -40,7 +42,11 @@ export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier
   return (
     <View style={{ gap: spacing.xl }}>
 
-      <StartingPiecesSection form={startingPieces} />
+      {/* "Help me choose" is gated on closet readiness (≥10 items, ≥3 tops,
+          ≥2 bottoms, ≥2 footwear) — the old Closet entry gated on ≥10
+          eligible pieces; readiness is the stricter, already-computed check
+          this form uses for closet-only pairing. */}
+      <StartingPiecesSection form={startingPieces} onHelpMePick={isClosetReady ? onHelpMePick : undefined} />
 
       {/* Formality */}
       <View style={{ gap: spacing.md }}>

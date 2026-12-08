@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import {
-  Animated, Easing, FlatList, LayoutAnimation, Platform, SectionList, TextInput, View,
+  FlatList, Platform, SectionList, TextInput, View, type ViewToken,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,6 +9,8 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { AppText, textRoleStyle } from '@/components/ui/app-text';
 import { CategoryFilterModal } from '@/components/closet/CategoryFilterModal';
 import { ClosetGridRow, ClosetGridRowSeparator } from '@/components/closet/ClosetGrid';
+import { ClosetToolsMenu } from '@/components/closet/ClosetToolsMenu';
+import { ClosetViewOptions } from '@/components/closet/ClosetViewOptions';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -17,12 +19,20 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { SkeletonGrid } from '@/components/ui/skeleton';
 import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
-import { useReduceMotionEnabled } from '@/hooks/use-reduce-motion';
 import type { ClosetItem } from '@/types/closet';
 import {
-  type CategoryEntry, type ClosetRow, type ClosetSection,
+  locateItemInRows, locateItemInSections,
+  type CategoryEntry, type ClosetDensity, type ClosetRow, type ClosetSection,
 } from './closet-grid-utils';
 import type { ClosetSortMode } from './useClosetNavigation';
+
+// ── Collection (Clothing / Fragrances) ────────────────────────────────────────
+// The top-level split. Rendered inside this view's header, directly under
+// the "Closet." heading — the heading is the first thing on screen, the
+// collection selector follows it (ChatGPT spec §2 hierarchy).
+
+export const CLOSET_COLLECTION_OPTIONS = ['Clothing', 'Fragrances'] as const;
+export type ClosetCollection = (typeof CLOSET_COLLECTION_OPTIONS)[number];
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 
@@ -37,6 +47,14 @@ export type ClosetScreenViewProps = {
   eligibleItemCount: number;
   categories: CategoryEntry[];
   sections: ClosetSection[];
+  // Collection (Clothing / Fragrances)
+  closetSection: ClosetCollection;
+  onSectionChange: (section: ClosetCollection) => void;
+  // Density (Craft Pass 08)
+  density: ClosetDensity;
+  effectiveDensity: ClosetDensity;
+  isFourAllowed: boolean;
+  onDensityChange: (density: ClosetDensity) => void;
   // Navigation / filter
   selectedCategory: string | null;
   filteredRows: ClosetRow[];
@@ -53,16 +71,16 @@ export type ClosetScreenViewProps = {
   onAddPress: () => void;
   onAddModalClose: () => void;
   onNewItemSaved: (item: ClosetItem) => void;
-  // Help Me Pick
-  onHelpMePickPress: () => void;
-  // Closet Analyser
+  // Styling — canonical home is Create; these rows open the same workflows
+  onStyleAPiecePress: () => void;
+  // Wardrobe intelligence (WP1 ported analysis)
   onAnalysePress: () => void;
-  // Generate 5 Outfits
+  // Build from closet — the same canonical config Create opens
   onGenerateOutfitsPress: () => void;
   // Closet Fit Check ("Does this work in my closet?")
   onFitCheckPress: () => void;
   // Wardrobe Score (analytics: essentials, versatility, trend relevance) —
-  // reachable from the Closet Options accordion; opening it never triggers
+  // reachable from the Closet tools menu; opening it never triggers
   // paid AI analysis (the score is computed locally, see wardrobeScoreService).
   onWardrobeScorePress: () => void;
   // Search
@@ -94,6 +112,12 @@ export function ClosetScreenView({
   eligibleItemCount,
   categories,
   sections,
+  closetSection,
+  onSectionChange,
+  density,
+  effectiveDensity,
+  isFourAllowed,
+  onDensityChange,
   selectedCategory,
   filteredRows,
   filterModalVisible,
@@ -107,7 +131,7 @@ export function ClosetScreenView({
   onAddPress,
   onAddModalClose,
   onNewItemSaved,
-  onHelpMePickPress,
+  onStyleAPiecePress,
   onAnalysePress,
   onGenerateOutfitsPress,
   onFitCheckPress,
@@ -130,7 +154,6 @@ export function ClosetScreenView({
   pairError,
 }: ClosetScreenViewProps) {
   const { theme } = useTheme();
-  const reduceMotion = useReduceMotionEnabled();
   const activeLabel = selectedCategory ?? 'All items';
   const pairSelectedIdSet = React.useMemo(() => new Set(pairSelectedIds), [pairSelectedIds]);
   // The pairing action bar's real height, measured on layout -- the list's
@@ -141,53 +164,68 @@ export function ClosetScreenView({
   const [pairBarHeight, setPairBarHeight] = useState(0);
   const pairBarSpace = isPairSelectMode ? pairBarHeight : 0;
 
-  // ── Floating add button — appears once header scrolls out of view ────────────
-  const [fabVisible, setFabVisible] = useState(false);
-  const fabOpacity = useRef(new Animated.Value(0)).current;
+  // ── Tools + View menus ────────────────────────────────────────────────────
+  const [toolsMenuVisible, setToolsMenuVisible] = useState(false);
+  const [viewOptionsVisible, setViewOptionsVisible] = useState(false);
+
+  // ── Scroll-position preservation across density changes ───────────────────
+  // Changing density re-chunks the rows, so a raw scroll offset would land
+  // on a different garment. The view instead remembers the first visible
+  // garment (via onViewableItemsChanged on both grid lists) and restores
+  // to it — the approximate visible garment plus the current category, not
+  // the raw offset (ChatGPT advisory, adopted). If nothing was ever tracked
+  // (the menu was opened before the first scroll event), the fallback is
+  // the first garment in the current view — the top of the wardrobe.
+  const firstVisibleItemIdRef = useRef<string | null>(null);
+  const prevDensityRef = useRef(effectiveDensity);
+  const viewabilityConfigRef = useRef({ itemVisiblePercentThreshold: 50 });
+  const onViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+      const first = viewableItems[0]?.item?.[0] as ClosetItem | undefined;
+      if (first) firstVisibleItemIdRef.current = first.id;
+    },
+  ).current;
 
   useEffect(() => {
-    if (reduceMotion) {
-      fabOpacity.setValue(fabVisible ? 1 : 0);
-      return;
-    }
-    Animated.timing(fabOpacity, {
-      toValue: fabVisible ? 1 : 0,
-      duration: motion.duration.crossfade,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, [fabVisible, fabOpacity, reduceMotion]);
-
-  const handleScroll = useCallback(
-    (e: { nativeEvent: { contentOffset: { y: number } } }) => {
-      setFabVisible(e.nativeEvent.contentOffset.y > 80);
-    },
-    [],
-  );
-
-  // ── Options accordion ────────────────────────────────────────────────────────
-  const [optionsOpen, setOptionsOpen] = useState(false);
-  const chevronAnim = useRef(new Animated.Value(0)).current;
-  const chevronRotate = chevronAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '90deg'] });
-  const optionsOpacity = useRef(new Animated.Value(0)).current;
-
-  function toggleOptions() {
-    const next = !optionsOpen;
-    setOptionsOpen(next);
-    if (reduceMotion) {
-      // No movement at all: the chevron and the content snap to their
-      // resting states instantly.
-      chevronAnim.setValue(next ? 1 : 0);
-      optionsOpacity.setValue(next ? 1 : 0);
-      return;
-    }
-    LayoutAnimation.configureNext({
-      duration: motion.duration.expand,
-      update: { type: LayoutAnimation.Types.easeInEaseOut },
-    });
-    Animated.timing(chevronAnim, { toValue: next ? 1 : 0, duration: motion.duration.expand, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-    Animated.timing(optionsOpacity, { toValue: next ? 1 : 0, duration: motion.duration.crossfade, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }
+    if (prevDensityRef.current === effectiveDensity) return;
+    prevDensityRef.current = effectiveDensity;
+    if (searchOpen || isPairSelectMode) return;
+    const fallbackId =
+      filteredRows[0]?.[0]?.id ?? sections[0]?.data[0]?.[0]?.id ?? null;
+    const anchorId = firstVisibleItemIdRef.current ?? fallbackId;
+    if (!anchorId) return;
+    // The new chunking renders in the same commit as the density change;
+    // a short delay lets the list lay out before scrolling to the anchor.
+    const timeout = setTimeout(() => {
+      if (useFlatList) {
+        const pos = locateItemInRows(anchorId, filteredRows);
+        if (pos) {
+          flatListRef.current?.scrollToIndex({
+            index: pos.rowIndex,
+            animated: false,
+            viewPosition: 0,
+            viewOffset: spacing.md,
+          });
+        }
+      } else {
+        const pos = locateItemInSections(anchorId, sections);
+        if (pos && pos.kind === 'section') {
+          try {
+            sectionListRef.current?.scrollToLocation({
+              sectionIndex: pos.sectionIndex,
+              itemIndex: pos.rowIndex,
+              animated: false,
+              viewPosition: 0,
+              viewOffset: spacing.md,
+            });
+          } catch {
+            // scrollToLocation can throw for unrendered items — ignore
+          }
+        }
+      }
+    }, 100);
+    return () => clearTimeout(timeout);
+  }, [effectiveDensity, searchOpen, isPairSelectMode, useFlatList, filteredRows, sections, flatListRef, sectionListRef]);
 
   // renderItem is stable unless cellWidth, onPressItem, or pair-select state changes
   const renderRow = useCallback(
@@ -195,33 +233,36 @@ export function ClosetScreenView({
       <ClosetGridRow
         row={row}
         cellWidth={cellWidth}
+        columnCount={effectiveDensity}
         onPressItem={onPressItem}
         isSelectMode={isPairSelectMode}
         selectedItemIds={pairSelectedIdSet}
         onToggleSelect={onTogglePairItemSelected}
       />
     ),
-    [cellWidth, onPressItem, isPairSelectMode, pairSelectedIdSet, onTogglePairItemSelected],
+    [cellWidth, effectiveDensity, onPressItem, isPairSelectMode, pairSelectedIdSet, onTogglePairItemSelected],
   );
 
-  const pillStyle = {
-    alignItems: 'center',
-    backgroundColor: theme.colors.surface,
-    borderColor: theme.colors.border,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  } as const;
+  // Concise count line under the heading: the total, or the filtered count
+  // when a category is active.
+  const displayCount = filteredRows.reduce((n, row) => n + row.length, 0);
+  const countLine = selectedCategory
+    ? `${displayCount} of ${itemCount} · ${selectedCategory}`
+    : `${itemCount} piece${itemCount === 1 ? '' : 's'}`;
 
   const listHeaderContent = (
-    <View style={{ gap: spacing.xl, paddingBottom: spacing.xs }}>
-      {/* Title + search/add buttons (original position) */}
+    <View style={{ gap: spacing.md, paddingBottom: spacing.xs }}>
+      {/* Heading + compact toolbar: one prominent "Closet." heading, the
+          count line, and the actions as stable header buttons -- search,
+          add, view options, tools. The Add action lives here, not in a
+          floating pill overlapping the imagery (WP3). View/tools act on
+          the grid, so they hide while searching or pairing. */}
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginTop: spacing.sm }}>
-        <View style={{ flex: 1 }}>
-          <AppText variant="pageTitle">My Closet</AppText>
+        <View style={{ flex: 1, gap: 2 }}>
+          <AppText variant="pageTitle">Closet.</AppText>
+          {itemCount > 0 ? (
+            <AppText variant="metadata" tone="muted">{countLine}</AppText>
+          ) : null}
         </View>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           {itemCount > 0 && !isPairSelectMode ? (
@@ -248,24 +289,73 @@ export function ClosetScreenView({
               />
             </PressableScale>
           ) : null}
-          <PressableScale
-            scaleOnPress={false}
-            accessibilityRole="button"
-            accessibilityLabel="Add a piece"
-            hitSlop={8}
-            onPress={onAddPress}
-            style={{
-              alignItems: 'center',
-              backgroundColor: theme.colors.accent,
-              borderRadius: radius.pill,
-              height: 40,
-              justifyContent: 'center',
-              width: 40,
-            }}>
-            <AppIcon color={theme.colors.inverseText} name="add" size={22} />
-          </PressableScale>
+          {!isPairSelectMode ? (
+            <PressableScale
+              scaleOnPress={false}
+              accessibilityRole="button"
+              accessibilityLabel="Add a piece"
+              hitSlop={8}
+              onPress={onAddPress}
+              style={{
+                alignItems: 'center',
+                backgroundColor: theme.colors.accent,
+                borderRadius: radius.pill,
+                height: 40,
+                justifyContent: 'center',
+                width: 40,
+              }}>
+              <AppIcon color={theme.colors.inverseText} name="add" size={22} />
+            </PressableScale>
+          ) : null}
+          {itemCount > 0 && !searchOpen && !isPairSelectMode ? (
+            <>
+              <PressableScale
+                scaleOnPress={false}
+                accessibilityRole="button"
+                accessibilityLabel="View options"
+                hitSlop={8}
+                onPress={() => setViewOptionsVisible(true)}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.border,
+                  borderRadius: radius.pill,
+                  borderWidth: 1,
+                  height: 40,
+                  justifyContent: 'center',
+                  width: 40,
+                }}>
+                <AppIcon color={theme.colors.text} name="layers" size={18} />
+              </PressableScale>
+              <PressableScale
+                scaleOnPress={false}
+                accessibilityRole="button"
+                accessibilityLabel="Closet tools"
+                hitSlop={8}
+                onPress={() => setToolsMenuVisible(true)}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.border,
+                  borderRadius: radius.pill,
+                  borderWidth: 1,
+                  height: 40,
+                  justifyContent: 'center',
+                  width: 40,
+                }}>
+                <AppIcon color={theme.colors.text} name="more-horizontal" size={18} />
+              </PressableScale>
+            </>
+          ) : null}
         </View>
       </View>
+
+      {/* Collection — Clothing / Fragrances, directly under the heading */}
+      <SegmentedControl
+        options={CLOSET_COLLECTION_OPTIONS}
+        value={closetSection}
+        onChange={onSectionChange}
+      />
 
       {/* Search input — appears when search is toggled, autoFocuses to open the keyboard */}
       {searchOpen && !isPairSelectMode ? (
@@ -318,126 +408,7 @@ export function ClosetScreenView({
           when real thumbnails arrive. Caption lines are sketched too, so the
           rows don't grow when the real titles land. */}
       {isLoading && cellWidth > 0 ? (
-        <SkeletonGrid columns={3} rows={2} cellWidth={cellWidth} />
-      ) : null}
-
-      {/* Sort segmented control + (when grouping by Type) the type filter pill */}
-      {!isLoading && itemCount > 0 ? (
-        <View style={{ gap: spacing.sm }}>
-          <SegmentedControl
-            options={['recent', 'category'] as const}
-            value={sortMode}
-            onChange={(next) => {
-              if (next !== sortMode) onToggleSort();
-            }}
-            displayLabels={{ recent: 'Recent', category: 'Type' }}
-          />
-          {sortMode === 'category' ? (
-            <View style={{ alignItems: 'flex-start' }}>
-              <PressableScale
-                scaleOnPress={false}
-                onPress={onFilterPress}
-                accessibilityRole="button"
-                accessibilityLabel={`Filter: ${activeLabel}`}
-                hitSlop={5}
-                style={[pillStyle, { alignSelf: 'flex-start' }]}>
-                <AppText variant="label">{activeLabel}</AppText>
-                <AppIcon color={theme.colors.mutedText} name="chevron-down" size={14} />
-              </PressableScale>
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-
-      {/* Options accordion */}
-      {!isLoading && itemCount > 0 ? (
-        <>
-          <PressableScale
-            scaleOnPress={false}
-            hitSlop={8}
-            onPress={toggleOptions}
-            accessibilityRole="button"
-            accessibilityLabel="Options"
-            accessibilityState={{ expanded: optionsOpen }}
-            style={{
-              alignItems: 'center',
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              paddingVertical: spacing.xs,
-            }}>
-            <AppText variant="label" tone="muted">
-              Options
-            </AppText>
-            <Animated.View style={{ transform: [{ rotate: chevronRotate }] }}>
-              <AppIcon color={theme.colors.mutedText} name="chevron-right" size={14} />
-            </Animated.View>
-          </PressableScale>
-
-          {optionsOpen ? (
-            <Animated.View style={{ opacity: optionsOpacity }}>
-              {eligibleItemCount >= 10 ? (
-                <>
-                  <ClosetOptionRow
-                    icon="sparkles"
-                    title="Help me pick an anchor"
-                    description="Let a stylist choose your starting piece"
-                    onPress={onHelpMePickPress}
-                  />
-                  <ClosetOptionRow
-                    icon="layers"
-                    title="Wardrobe intelligence"
-                    description="See how complete and versatile your wardrobe is"
-                    onPress={onAnalysePress}
-                  />
-                  <ClosetOptionRow
-                    icon="magic-wand"
-                    title="Generate 5 outfits"
-                    description="Built entirely from what you already own"
-                    onPress={onGenerateOutfitsPress}
-                  />
-                </>
-              ) : eligibleItemCount > 0 ? (
-                <AppText variant="secondaryBody" tone="muted">
-                  Add {10 - eligibleItemCount} more top{10 - eligibleItemCount === 1 ? '' : 's'}, bottom{10 - eligibleItemCount === 1 ? '' : 's'}, or outerwear to unlock Help me pick, Wardrobe intelligence, and Generate 5 outfits.
-                </AppText>
-              ) : null}
-
-              {/* Closet Fit Check — available as soon as the closet has any items,
-                  so the user can sanity-check purchases before bulking up the wardrobe. */}
-              <ClosetOptionRow
-                icon="search"
-                title="Does this work in my closet?"
-                description="Check a piece you're considering against your wardrobe"
-                onPress={onFitCheckPress}
-              />
-              {/* Wardrobe Score — the /wardrobe-score screen was built but had
-                  no entry point (Phase 00 defect 3); it lives here in the
-                  Options accordion, next to Fit Check, gated by the accordion
-                  itself (only renders when the closet has items). Opening it
-                  never triggers paid AI analysis — the score is computed
-                  locally (see wardrobeScoreService). */}
-              <ClosetOptionRow
-                icon="star"
-                title="Wardrobe Score"
-                description="See how your closet scores on essentials, versatility, and trends."
-                onPress={onWardrobeScorePress}
-                showDivider={itemCount >= 2}
-              />
-
-              {/* Pair 2 items (e.g. a blazer + trousers) into a new combined closet item */}
-              {itemCount >= 2 ? (
-                <ClosetOptionRow
-                  icon={isPairSelectMode ? 'close' : 'add-circle'}
-                  title={isPairSelectMode ? 'Cancel pairing' : 'Pair two items'}
-                  description={isPairSelectMode ? 'Tap two items below, or cancel' : 'Combine e.g. a blazer + trousers into a suit'}
-                  onPress={onTogglePairSelectMode}
-                  showChevron={!isPairSelectMode}
-                  showDivider={false}
-                />
-              ) : null}
-            </Animated.View>
-          ) : null}
-        </>
+        <SkeletonGrid columns={effectiveDensity} rows={2} cellWidth={cellWidth} />
       ) : null}
 
       {/* Empty state */}
@@ -525,8 +496,8 @@ export function ClosetScreenView({
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
-          scrollEventThrottle={16}
-          onScroll={handleScroll}
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={viewabilityConfigRef.current}
           onScrollToIndexFailed={(info) => {
             flatListRef.current?.scrollToOffset({
               offset: info.averageItemLength * info.index,
@@ -558,52 +529,11 @@ export function ClosetScreenView({
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
-          scrollEventThrottle={16}
-          onScroll={handleScroll}
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={viewabilityConfigRef.current}
           onScrollToIndexFailed={() => undefined}
         />
       )}
-
-      {/* Floating add button — appears over content once header scrolls off screen,
-          mirrors the AppScreen floatingBack pattern exactly. It fades over
-          `motion.duration.crossfade` (instant under Reduce Motion) instead of
-          popping in. Pill shape + shadow are the floating-pill pattern
-          (DESIGN.md's radius table, `pill` row, decided in 02C): the shadow
-          separates a floating control from the content scrolling beneath it,
-          not decorative elevation. */}
-      <Animated.View
-        pointerEvents={fabVisible ? 'auto' : 'none'}
-        style={{
-          opacity: fabOpacity,
-          position: 'absolute',
-          right: spacing.lg,
-          top: spacing.md,
-        }}>
-        <PressableScale
-          hitSlop={8}
-          onPress={onAddPress}
-          accessibilityRole="button"
-          accessibilityLabel="Add a piece"
-          style={{
-            alignItems: 'center',
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
-            borderRadius: radius.pill,
-            borderWidth: 1,
-            elevation: 4,
-            flexDirection: 'row',
-            gap: spacing.xs,
-            paddingHorizontal: spacing.md,
-            paddingVertical: spacing.sm,
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.1,
-            shadowRadius: 8,
-          }}>
-          <AppIcon color={theme.colors.text} name="add" size={16} />
-          <AppText variant="label">Add</AppText>
-        </PressableScale>
-      </Animated.View>
 
       {/* Pairing action bar — fixed at the bottom while select mode is active */}
       {isPairSelectMode ? (
@@ -654,54 +584,34 @@ export function ClosetScreenView({
         onSelect={onCategorySelect}
         onClose={onFilterModalClose}
       />
+
+      <ClosetToolsMenu
+        visible={toolsMenuVisible}
+        onClose={() => setToolsMenuVisible(false)}
+        eligibleItemCount={eligibleItemCount}
+        itemCount={itemCount}
+        isPairSelectMode={isPairSelectMode}
+        onStyleAPiece={onStyleAPiecePress}
+        onBuildFromCloset={onGenerateOutfitsPress}
+        onWardrobeIntelligence={onAnalysePress}
+        onWardrobeScore={onWardrobeScorePress}
+        onFitCheck={onFitCheckPress}
+        onTogglePairSelectMode={onTogglePairSelectMode}
+      />
+
+      <ClosetViewOptions
+        visible={viewOptionsVisible}
+        onClose={() => setViewOptionsVisible(false)}
+        density={density}
+        effectiveDensity={effectiveDensity}
+        isFourAllowed={isFourAllowed}
+        sortMode={sortMode}
+        onToggleSort={onToggleSort}
+        onDensityChange={onDensityChange}
+        selectedCategory={selectedCategory}
+        onFilterPress={onFilterPress}
+      />
     </SafeAreaView>
-  );
-}
-
-// ── Options action row ───────────────────────────────────────────────────────
-// One hairline-divided row (DESIGN.md → Lists): no card, no border box --
-// the row is the affordance, separated from its neighbours by a hairline
-// `border` rule. Opacity-only press feedback: a full-width row scaling
-// would read as the whole panel moving.
-
-function ClosetOptionRow({
-  icon,
-  title,
-  description,
-  onPress,
-  showChevron = true,
-  showDivider = true,
-}: {
-  icon: React.ComponentProps<typeof AppIcon>['name'];
-  title: string;
-  description: string;
-  onPress: () => void;
-  showChevron?: boolean;
-  /** A hairline under every row except the last visible one. */
-  showDivider?: boolean;
-}) {
-  const { theme } = useTheme();
-  return (
-    <PressableScale
-      scaleOnPress={false}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      style={{
-        alignItems: 'center',
-        borderBottomColor: theme.colors.border,
-        borderBottomWidth: showDivider ? 1 : 0,
-        flexDirection: 'row',
-        gap: spacing.sm,
-        paddingVertical: spacing.md,
-      }}>
-      <AppIcon color={theme.colors.accent} name={icon} size={18} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <AppText variant="label">{title}</AppText>
-        <AppText variant="metadata" tone="muted">{description}</AppText>
-      </View>
-      {showChevron ? <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} /> : null}
-    </PressableScale>
   );
 }
 

@@ -15,6 +15,10 @@ type Props = {
   onCamera: () => void;
   onLibrary: () => void;
   onDescribe: () => void;
+  /** Optional — "Help me choose" (a stylist picks a starting piece from the
+      closet). Only offered when the closet is ready for it; omitted
+      elsewhere, e.g. a fresh closet with too few pieces. */
+  onHelpMeChoose?: () => void;
 };
 
 const ROWS: { key: string; label: string; icon: AppIconName }[] = [
@@ -24,13 +28,17 @@ const ROWS: { key: string; label: string; icon: AppIconName }[] = [
   { key: 'describe', label: 'Describe', icon: 'pencil' },
 ];
 
-export function StartingPieceEntryOptions({ onCloset, onCamera, onLibrary, onDescribe }: Props) {
+export function StartingPieceEntryOptions({ onCloset, onCamera, onLibrary, onDescribe, onHelpMeChoose }: Props) {
   const { theme } = useTheme();
   const handlers: Record<string, () => void> = { closet: onCloset, camera: onCamera, library: onLibrary, describe: onDescribe };
+  const rows = onHelpMeChoose
+    ? [...ROWS, { key: 'help-me-choose', label: 'Help me choose', icon: 'sparkles' as AppIconName }]
+    : ROWS;
+  if (onHelpMeChoose) handlers['help-me-choose'] = onHelpMeChoose;
 
   return (
     <View>
-      {ROWS.map((row, index) => (
+      {rows.map((row, index) => (
         <Pressable
           key={row.key}
           accessibilityRole="button"

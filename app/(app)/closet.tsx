@@ -8,20 +8,19 @@ import { spacing } from '@/constants/theme';
 import { ClosetItemSheetView } from '@/components/closet/ClosetItemSheetView';
 import { ClosetAnalyzerModal } from '@/components/closet/ClosetAnalyzerModal';
 import { GenerateOutfitsModal } from '@/components/closet/GenerateOutfitsModal';
-import { HelpMePickModal } from '@/components/closet/HelpMePickModal';
 import { useClosetAnalyzer } from '@/components/closet/useClosetAnalyzer';
 import { useGenerateOutfits } from '@/components/closet/useGenerateOutfits';
-import { useHelpMePick } from '@/components/closet/useHelpMePick';
 import { closetService } from '@/services/closet';
+import { loadAppSettings, saveAppSettings } from '@/lib/app-settings-storage';
 import type { ClosetItem } from '@/types/closet';
-import { COLUMN_COUNT } from './closet-grid-utils';
+import {
+  cellWidthForDensity, coerceClosetDensity, DEFAULT_CLOSET_DENSITY, resolveEffectiveDensity,
+  type ClosetDensity,
+} from './closet-grid-utils';
 import { FragranceClosetSection } from './FragranceClosetSection';
 import { useClosetData } from './useClosetData';
 import { useClosetNavigation } from './useClosetNavigation';
-import { ClosetScreenView } from './ClosetScreenView';
-
-const CLOSET_SECTION_OPTIONS = ['Clothing', 'Fragrances'] as const;
-type ClosetSection = (typeof CLOSET_SECTION_OPTIONS)[number];
+import { CLOSET_COLLECTION_OPTIONS, ClosetScreenView, type ClosetCollection } from './ClosetScreenView';
 
 // Categories excluded from Help Me Pick eligibility (accessories + shoes)
 const HELP_ME_PICK_EXCLUDED = new Set([
@@ -33,11 +32,32 @@ export default function ClosetScreen() {
   // ── Clothing / Fragrances split — purely a render switch; useClosetData's
   // polling and every other garment hook below runs unconditionally exactly
   // as before, so the Clothing tab's behavior stays byte-identical. ─────────
-  const [closetSection, setClosetSection] = useState<ClosetSection>('Clothing');
+  const [closetSection, setClosetSection] = useState<ClosetCollection>('Clothing');
   const insets = useSafeAreaInsets();
 
+  // ── Density (Craft Pass 08, WP3) — the user's persisted preference, loaded
+  // once on mount; `effectiveDensity` clamps 4 columns where the viewport
+  // or text size doesn't permit it. The grid chunks at the effective
+  // density so rows never re-chunk mid-scroll on a resize. ───────────────
+  const [density, setDensity] = useState<ClosetDensity>(DEFAULT_CLOSET_DENSITY);
+  useEffect(() => {
+    let cancelled = false;
+    void loadAppSettings().then((settings) => {
+      if (!cancelled) setDensity(coerceClosetDensity(settings.closetDensity));
+    });
+    return () => { cancelled = true; };
+  }, []);
+  const { width: screenWidth, fontScale } = useWindowDimensions();
+  const effectiveDensity = resolveEffectiveDensity(density, { width: screenWidth, fontScale });
+  const isFourAllowed = effectiveDensity === 4 || density !== 4;
+
+  function handleDensityChange(next: ClosetDensity) {
+    setDensity(next);
+    void saveAppSettings({ closetDensity: next });
+  }
+
   // ── Step 1: Data — items, loading, polling, categories, sections ──────────
-  const { items, setItems, isLoading, loadItems, categories, sections } = useClosetData();
+  const { items, setItems, isLoading, loadItems, categories, sections } = useClosetData(effectiveDensity);
 
   // ── Step 2: Navigation — consumes items and sections from step 1 ──────────
   const {
@@ -55,7 +75,7 @@ export default function ClosetScreen() {
     flatListRef, sectionListRef,
     isPairSelectMode, togglePairSelectMode,
     pairSelectedIds, togglePairItemSelected, exitPairSelectMode,
-  } = useClosetNavigation({ items, sections });
+  } = useClosetNavigation({ items, sections, columnCount: effectiveDensity });
   const [isCreatingPair, setIsCreatingPair] = useState(false);
   const [pairError, setPairError] = useState<string | null>(null);
   // Only the sheet opened right after creating a pair should start in edit
@@ -75,16 +95,16 @@ export default function ClosetScreen() {
     });
   }, [items, setEditingItem]);
 
-  // ── Step 4: Help Me Pick + Closet Analyser + Generate 5 Outfits ──────────
-  const helpMePick = useHelpMePick();
+  // ── Step 4: Closet Analyser + Build from closet ───────────────────────────
+  // Help Me Pick moved into Style a piece in WP3 (its anchor-discovery
+  // capability lives there now); nothing here mounts it any more.
   const closetAnalyzer = useClosetAnalyzer();
   const generateOutfits = useGenerateOutfits();
 
   // ── Cell width — purely a render calculation ──────────────────────────────
-  const { width: screenWidth } = useWindowDimensions();
   const cellWidth = useMemo(
-    () => (screenWidth - spacing.lg * 2 - spacing.sm * (COLUMN_COUNT - 1)) / COLUMN_COUNT,
-    [screenWidth],
+    () => cellWidthForDensity(screenWidth, effectiveDensity),
+    [screenWidth, effectiveDensity],
   );
 
   const eligibleItemCount = useMemo(
@@ -144,7 +164,7 @@ export default function ClosetScreen() {
     return (
       <View style={{ flex: 1 }}>
         <View style={{ paddingHorizontal: spacing.lg, paddingTop: insets.top + spacing.sm }}>
-          <SegmentedControl options={CLOSET_SECTION_OPTIONS} value={closetSection} onChange={setClosetSection} />
+          <SegmentedControl options={CLOSET_COLLECTION_OPTIONS} value={closetSection} onChange={setClosetSection} />
         </View>
         <FragranceClosetSection />
       </View>
@@ -153,15 +173,18 @@ export default function ClosetScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ paddingHorizontal: spacing.lg, paddingTop: insets.top + spacing.sm }}>
-        <SegmentedControl options={CLOSET_SECTION_OPTIONS} value={closetSection} onChange={setClosetSection} />
-      </View>
       <ClosetScreenView
         isLoading={isLoading}
         itemCount={items.length}
         eligibleItemCount={eligibleItemCount}
         categories={categories}
         sections={sections}
+        closetSection={closetSection}
+        onSectionChange={setClosetSection}
+        density={density}
+        effectiveDensity={effectiveDensity}
+        isFourAllowed={isFourAllowed}
+        onDensityChange={handleDensityChange}
         selectedCategory={selectedCategory}
         filteredRows={filteredRows}
         filterModalVisible={filterModalVisible}
@@ -181,7 +204,7 @@ export default function ClosetScreen() {
         onAddPress={() => setAddModalVisible(true)}
         onAddModalClose={() => setAddModalVisible(false)}
         onNewItemSaved={handleNewItemSaved}
-        onHelpMePickPress={helpMePick.open}
+        onStyleAPiecePress={() => router.push({ pathname: '/create-look', params: { fresh: String(Date.now()) } } as never)}
         onAnalysePress={closetAnalyzer.open}
         onGenerateOutfitsPress={generateOutfits.open}
         onFitCheckPress={() => router.push('/closet-fit-check' as never)}
@@ -218,10 +241,6 @@ export default function ClosetScreen() {
           onRestore={handleItemRestored}
         />
       ) : null}
-      <HelpMePickModal
-        hook={helpMePick}
-        onUseItem={() => undefined}
-      />
       <ClosetAnalyzerModal hook={closetAnalyzer} />
       <GenerateOutfitsModal hook={generateOutfits} />
     </View>
