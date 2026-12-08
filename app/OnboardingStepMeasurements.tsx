@@ -3,8 +3,9 @@ import { TextInput, View } from 'react-native';
 import { AppText } from '@/components/ui/app-text';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { spacing, theme } from '@/constants/theme';
-import { ONBOARDING_INPUT_STYLE } from './onboarding-assets';
+import { spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
+import { useOnboardingInputStyle } from './onboarding-assets';
 import type { useOnboardingForms } from './useOnboardingForms';
 
 type Props = {
@@ -13,6 +14,8 @@ type Props = {
 };
 
 export function OnboardingStepMeasurements({ formsHook, onAdvance }: Props) {
+  const { theme } = useTheme();
+  const inputStyle = useOnboardingInputStyle();
   const { profile, heightUnit, weightUnit, heightFeet, heightInches } = formsHook;
 
   function submit() {
@@ -34,7 +37,7 @@ export function OnboardingStepMeasurements({ formsHook, onAdvance }: Props) {
             onChangeText={(v) => formsHook.setField('heightCm', v.replace(/[^0-9]/g, ''))}
             placeholder="183"
             placeholderTextColor={theme.colors.subtleText}
-            style={ONBOARDING_INPUT_STYLE}
+            style={inputStyle}
             value={profile.heightCm}
           />
         ) : (
@@ -45,10 +48,10 @@ export function OnboardingStepMeasurements({ formsHook, onAdvance }: Props) {
                 onChangeText={(v) => formsHook.setHeightFeet(v.replace(/[^0-9]/g, ''))}
                 placeholder="5"
                 placeholderTextColor={theme.colors.subtleText}
-                style={ONBOARDING_INPUT_STYLE}
+                style={inputStyle}
                 value={heightFeet}
               />
-              <AppText tone="muted" style={{ fontSize: 11, textAlign: 'center' }}>feet</AppText>
+              <AppText variant="caption" tone="muted" style={{ textAlign: 'center' }}>feet</AppText>
             </View>
             <View style={{ flex: 1, gap: spacing.xs }}>
               <TextInput
@@ -56,10 +59,10 @@ export function OnboardingStepMeasurements({ formsHook, onAdvance }: Props) {
                 onChangeText={(v) => formsHook.setHeightInches(v.replace(/[^0-9.]/g, ''))}
                 placeholder="10"
                 placeholderTextColor={theme.colors.subtleText}
-                style={ONBOARDING_INPUT_STYLE}
+                style={inputStyle}
                 value={heightInches}
               />
-              <AppText tone="muted" style={{ fontSize: 11, textAlign: 'center' }}>inches</AppText>
+              <AppText variant="caption" tone="muted" style={{ textAlign: 'center' }}>inches</AppText>
             </View>
           </View>
         )}
@@ -76,7 +79,7 @@ export function OnboardingStepMeasurements({ formsHook, onAdvance }: Props) {
           onChangeText={(v) => formsHook.setField('weightKg', v.replace(/[^0-9.]/g, ''))}
           placeholder={weightUnit === 'kg' ? '79' : '160'}
           placeholderTextColor={theme.colors.subtleText}
-          style={ONBOARDING_INPUT_STYLE}
+          style={inputStyle}
           value={profile.weightKg}
         />
       </View>

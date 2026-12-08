@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { spacing, theme } from '@/constants/theme';
+import { textRoleStyle } from '@/components/ui/app-text';
+import { useTheme } from '@/contexts/theme-context';
+import { radius, spacing } from '@/constants/theme';
 import type { Step } from './onboarding-mappers';
 
 // ── Step labels ───────────────────────────────────────────────────────────────
@@ -169,7 +171,7 @@ export function colorSwatch(color: string): ReactNode {
       style={{
         backgroundColor: color,
         borderColor: 'rgba(0,0,0,0.08)',
-        borderRadius: 999,
+        borderRadius: radius.pill,
         borderWidth: 1,
         height: 52,
         width: 52,
@@ -180,14 +182,24 @@ export function colorSwatch(color: string): ReactNode {
 
 // ── Shared text-input style ───────────────────────────────────────────────────
 
-export const ONBOARDING_INPUT_STYLE = {
-  backgroundColor: theme.colors.surface,
-  borderColor: theme.colors.border,
-  borderRadius: 18,
-  borderWidth: 1,
-  color: theme.colors.text,
-  fontFamily: theme.fonts.sans,
-  fontSize: 16,
-  minHeight: 54,
-  paddingHorizontal: spacing.md,
-} as const;
+// The text takes the `body` role's family/size, the same pattern the shared
+// TextInput uses.
+const INPUT_TEXT = textRoleStyle('body');
+
+/** The shared onboarding text-input style, resolved through useTheme() so it
+ * follows the active appearance (it was a module-level const on the static
+ * light-only theme). The radius is the `radius.lg` token. */
+export function useOnboardingInputStyle() {
+  const { theme } = useTheme();
+  return {
+    backgroundColor: theme.colors.surface,
+    borderColor: theme.colors.border,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    color: theme.colors.text,
+    fontFamily: INPUT_TEXT.fontFamily,
+    fontSize: INPUT_TEXT.fontSize,
+    minHeight: 54,
+    paddingHorizontal: spacing.md,
+  } as const;
+}

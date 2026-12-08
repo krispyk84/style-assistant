@@ -1,7 +1,8 @@
 import { type ReactNode } from 'react';
 import { Image, type ImageSourcePropType, View } from 'react-native';
 
-import { fontFamilies, spacing, theme } from '@/constants/theme';
+import { fontFamilies, radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 
@@ -28,6 +29,7 @@ export function SelectorCard({
   thumbnailContent,
   thumbnailHeight = 110,
 }: SelectorCardProps) {
+  const { theme } = useTheme();
   const displayLabel = label.replaceAll('-', ' ');
   return (
     // An image-led option tile -- gets the full scale + opacity feedback.
@@ -42,7 +44,7 @@ export function SelectorCard({
       style={{
         backgroundColor: selected ? theme.colors.subtleSurface : theme.colors.surface,
         borderColor: selected ? theme.colors.accent : theme.colors.border,
-        borderRadius: 20,
+        borderRadius: radius.lg,
         borderWidth: selected ? 2 : 1,
         flex: 1,
         overflow: 'hidden',
@@ -80,6 +82,9 @@ export function SelectorCard({
 }
 
 function DefaultPlaceholder({ label }: { label: string }) {
+  const { theme } = useTheme();
+  // A decorative initial — a 36pt Bold single letter at 0.4 opacity, not
+  // text in any role. No role fits it, so it keeps its literal size.
   return (
     <AppText
       style={{

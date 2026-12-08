@@ -1,8 +1,9 @@
 import { TextInput, View } from 'react-native';
 
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { spacing, theme } from '@/constants/theme';
-import { ONBOARDING_INPUT_STYLE } from './onboarding-assets';
+import { spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
+import { useOnboardingInputStyle } from './onboarding-assets';
 import type { useOnboardingForms } from './useOnboardingForms';
 
 type Props = {
@@ -11,6 +12,9 @@ type Props = {
 };
 
 export function OnboardingStepName({ formsHook, onAdvance }: Props) {
+  const { theme } = useTheme();
+  const inputStyle = useOnboardingInputStyle();
+
   function submit() {
     if (formsHook.validateName()) onAdvance();
   }
@@ -28,7 +32,7 @@ export function OnboardingStepName({ formsHook, onAdvance }: Props) {
         placeholderTextColor={theme.colors.subtleText}
         returnKeyType="next"
         onSubmitEditing={submit}
-        style={ONBOARDING_INPUT_STYLE}
+        style={inputStyle}
         value={formsHook.profile.name}
       />
       <PrimaryButton label="Continue" onPress={submit} />
