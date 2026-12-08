@@ -1,13 +1,16 @@
 import { CameraView } from 'expo-camera';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { fontFamilies, spacing, theme } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { fontFamilies, radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
 import { TIMER_OPTIONS, useCameraCapture } from './useCameraCapture';
 
 export default function CameraCaptureScreen() {
+  const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const {
     permission,
@@ -27,7 +30,7 @@ export default function CameraCaptureScreen() {
   if (!permission) {
     return (
       <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }}>
-        <AppText style={{ color: '#FFF' }}>Loading camera…</AppText>
+        <AppText style={{ color: theme.colors.onImageText }}>Loading camera…</AppText>
       </View>
     );
   }
@@ -35,15 +38,15 @@ export default function CameraCaptureScreen() {
   if (!permission.granted) {
     return (
       <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.xl }}>
-        <AppText style={{ color: '#FFF', textAlign: 'center' }}>Camera access is required to take a selfie.</AppText>
-        <Pressable
+        <AppText style={{ color: theme.colors.onImageText, textAlign: 'center' }}>Camera access is required to take a selfie.</AppText>
+        <PressableScale
           onPress={requestPermission}
-          style={{ backgroundColor: theme.colors.accent, borderRadius: 999, paddingHorizontal: spacing.xl, paddingVertical: spacing.md }}>
-          <AppText style={{ color: '#FFF' }}>Allow camera</AppText>
-        </Pressable>
-        <Pressable onPress={cancel}>
-          <AppText style={{ color: '#AAA', marginTop: spacing.sm }}>Cancel</AppText>
-        </Pressable>
+          style={{ backgroundColor: theme.colors.onImageText, borderRadius: radius.pill, paddingHorizontal: spacing.xl, paddingVertical: spacing.md }}>
+          <AppText style={{ color: theme.colors.onImageInk }}>Allow camera</AppText>
+        </PressableScale>
+        <PressableScale onPress={cancel}>
+          <AppText style={{ color: theme.colors.onImageMutedText, marginTop: spacing.sm }}>Cancel</AppText>
+        </PressableScale>
       </View>
     );
   }
@@ -59,18 +62,21 @@ export default function CameraCaptureScreen() {
 
       {/* Flip camera button — top-right corner */}
       {countdown === null ? (
-        <Pressable
+        <PressableScale
+          accessibilityLabel="Flip camera"
+          accessibilityRole="button"
+          hitSlop={2}
           onPress={flipCamera}
           style={{
             position: 'absolute',
             top: insets.top + spacing.md,
             right: spacing.lg,
-            backgroundColor: 'rgba(0,0,0,0.45)',
-            borderRadius: 999,
+            backgroundColor: theme.colors.imageScrim,
+            borderRadius: radius.pill,
             padding: spacing.sm,
           }}>
-          <AppIcon name="camera-flip" size={26} color="#FFF" />
-        </Pressable>
+          <AppIcon name="camera-flip" size={26} color={theme.colors.onImageText} />
+        </PressableScale>
       ) : null}
 
       {/* Countdown overlay — full-screen dark backdrop with large number */}
@@ -100,19 +106,19 @@ export default function CameraCaptureScreen() {
             }}>
             {countdown}
           </Text>
-          <Pressable
+          <PressableScale
             onPress={clearCountdown}
             style={{
               marginTop: spacing.lg,
               backgroundColor: 'rgba(255,255,255,0.2)',
-              borderRadius: 999,
+              borderRadius: radius.pill,
               borderWidth: 1,
-              borderColor: 'rgba(255,255,255,0.4)',
+              borderColor: theme.colors.onImageBorder,
               paddingHorizontal: spacing.xl,
               paddingVertical: spacing.sm,
             }}>
-            <AppText style={{ color: '#FFF', fontSize: 16 }}>Cancel</AppText>
-          </Pressable>
+            <AppText style={{ color: theme.colors.onImageText }}>Cancel</AppText>
+          </PressableScale>
         </View>
       ) : null}
 
@@ -133,44 +139,52 @@ export default function CameraCaptureScreen() {
 
         {/* Timer selector */}
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          {TIMER_OPTIONS.map((option) => (
-            <Pressable
-              key={option}
-              onPress={() => selectTimer(option)}
-              style={{
-                alignItems: 'center',
-                backgroundColor: timerDelay === option ? theme.colors.accent : 'rgba(255,255,255,0.15)',
-                borderColor: timerDelay === option ? theme.colors.accent : 'rgba(255,255,255,0.3)',
-                borderRadius: 999,
-                borderWidth: 1,
-                minWidth: 52,
-                paddingHorizontal: spacing.md,
-                paddingVertical: spacing.xs,
-              }}>
-              <AppText style={{ fontSize: 13, color: '#FFF' }}>
-                {option === 0 ? 'Off' : `${option}s`}
-              </AppText>
-            </Pressable>
-          ))}
+          {TIMER_OPTIONS.map((option) => {
+            const selected = timerDelay === option;
+            return (
+              <PressableScale
+                key={option}
+                accessibilityLabel={`Timer ${option === 0 ? 'off' : `${option} seconds`}`}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => selectTimer(option)}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: selected ? theme.colors.onImageText : 'rgba(255,255,255,0.15)',
+                  borderColor: selected ? theme.colors.onImageText : 'rgba(255,255,255,0.3)',
+                  borderRadius: radius.pill,
+                  borderWidth: 1,
+                  minWidth: 52,
+                  paddingHorizontal: spacing.md,
+                  paddingVertical: spacing.xs,
+                }}>
+                <AppText variant="label" style={{ color: selected ? theme.colors.onImageInk : theme.colors.onImageText }}>
+                  {option === 0 ? 'Off' : `${option}s`}
+                </AppText>
+              </PressableScale>
+            );
+          })}
         </View>
 
         {/* Shutter row: cancel | capture | spacer */}
         <View style={{ flexDirection: 'row', alignItems: 'center', width: '100%', justifyContent: 'space-between' }}>
-          <Pressable
+          <PressableScale
             onPress={cancel}
             style={{ width: 56, alignItems: 'center' }}>
-            <AppText style={{ color: '#FFF', fontSize: 16 }}>Cancel</AppText>
-          </Pressable>
+            <AppText style={{ color: theme.colors.onImageText }}>Cancel</AppText>
+          </PressableScale>
 
           {/* Shutter button */}
-          <Pressable
+          <PressableScale
+            accessibilityLabel="Take photo"
+            accessibilityRole="button"
             onPress={countdown !== null ? undefined : handleCapture}
             disabled={isCapturing || countdown !== null}
             style={{
               width: 72,
               height: 72,
-              borderRadius: 36,
-              backgroundColor: isCapturing || countdown !== null ? 'rgba(255,255,255,0.4)' : '#FFF',
+              borderRadius: radius.pill,
+              backgroundColor: isCapturing || countdown !== null ? 'rgba(255,255,255,0.4)' : theme.colors.onImageText,
               borderWidth: 4,
               borderColor: 'rgba(255,255,255,0.6)',
             }}
