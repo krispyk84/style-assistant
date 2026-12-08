@@ -1,7 +1,8 @@
-import { Image, Pressable, View } from 'react-native';
+import { Image, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { SelectedAnchor } from '@/app/trip-anchors-types';
@@ -29,12 +30,12 @@ export function AnchorChip({ anchor, onRemove }: AnchorChipProps) {
       {imageUri ? (
         <Image
           source={{ uri: imageUri }}
-          style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: theme.colors.subtleSurface }}
+          style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: theme.colors.subtleSurface }}
           resizeMode="cover"
         />
       ) : (
         <View style={{
-          width: 40, height: 40, borderRadius: 10,
+          width: 40, height: 40, borderRadius: radius.md,
           backgroundColor: theme.colors.subtleSurface,
           alignItems: 'center', justifyContent: 'center',
         }}>
@@ -53,14 +54,14 @@ export function AnchorChip({ anchor, onRemove }: AnchorChipProps) {
         </AppText>
       </View>
       {/* 14pt glyph + 4pt padding + 12pt hitSlop = a 46pt target (44pt floor) without changing the row's layout. */}
-      <Pressable
+      <PressableScale
         accessibilityLabel={`Remove ${anchor.label}`}
         accessibilityRole="button"
         onPress={onRemove}
         hitSlop={12}
         style={{ padding: 4 }}>
         <AppIcon name="close" color={theme.colors.subtleText} size={14} />
-      </Pressable>
+      </PressableScale>
     </View>
   );
 }

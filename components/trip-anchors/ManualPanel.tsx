@@ -1,8 +1,9 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { AnchorCategory, AnchorRecommendation } from '@/lib/trip-anchor-recommender';
 import type { SelectedAnchor } from '@/app/trip-anchors-types';
@@ -28,17 +29,17 @@ export function ManualPanel({ anchors, recommendation, numDays, onAdd, onRemove 
       {/* Guidance bar */}
       <View style={{
         backgroundColor: theme.colors.subtleSurface,
-        borderRadius: 14,
+        borderRadius: radius.lg,
         padding: spacing.md,
         gap: spacing.xs,
       }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <AppIcon name="sparkles" color={theme.colors.accent} size={13} />
-          <AppText style={{ flex: 1, fontFamily: theme.fonts.sansMedium, fontSize: 12, color: theme.colors.mutedText }}>
+          <AppText tone="muted" variant="metadata" style={{ flex: 1, fontFamily: theme.fonts.sansMedium }}>
             Recommended for this trip: {recommendation.minCount}–{recommendation.maxCount} anchors
           </AppText>
         </View>
-        <AppText style={{ color: theme.colors.subtleText, fontSize: 11, marginLeft: spacing.lg + spacing.sm }}>
+        <AppText tone="subtle" variant="caption" style={{ marginLeft: spacing.lg + spacing.sm }}>
           Up to {cap} anchors for a {numDays}-day trip.
         </AppText>
       </View>
@@ -52,15 +53,13 @@ export function ManualPanel({ anchors, recommendation, numDays, onAdd, onRemove 
               key={cat}
               style={{
                 backgroundColor: hasCat ? theme.colors.text : theme.colors.subtleSurface,
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 paddingHorizontal: spacing.sm,
                 paddingVertical: 3,
               }}>
-              <AppText style={{
-                color: hasCat ? theme.colors.inverseText : theme.colors.subtleText,
-                fontFamily: theme.fonts.sansMedium,
-                fontSize: 11,
-              }}>
+              <AppText
+                variant="caption"
+                style={{ color: hasCat ? theme.colors.inverseText : theme.colors.subtleText }}>
                 {hasCat ? '✓ ' : ''}{cat}
               </AppText>
             </View>
@@ -75,7 +74,9 @@ export function ManualPanel({ anchors, recommendation, numDays, onAdd, onRemove 
 
       {/* Add button */}
       {!atCap && (
-        <Pressable
+        <PressableScale
+          accessibilityLabel="Add anchor piece"
+          accessibilityRole="button"
           onPress={onAdd}
           style={{
             flexDirection: 'row',
@@ -83,21 +84,21 @@ export function ManualPanel({ anchors, recommendation, numDays, onAdd, onRemove 
             justifyContent: 'center',
             gap: spacing.sm,
             backgroundColor: theme.colors.subtleSurface,
-            borderRadius: 14,
+            borderRadius: radius.lg,
             borderColor: theme.colors.border,
             borderWidth: 1,
             borderStyle: 'dashed',
             paddingVertical: spacing.md,
           }}>
           <AppIcon name="add" color={theme.colors.mutedText} size={14} />
-          <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+          <AppText tone="muted" variant="label">
             Add anchor piece
           </AppText>
-        </Pressable>
+        </PressableScale>
       )}
 
       {atCap && (
-        <AppText style={{ color: theme.colors.accent, fontSize: 12, textAlign: 'center' }}>
+        <AppText variant="metadata" style={{ color: theme.colors.accent, textAlign: 'center' }}>
           You have reached the maximum number of anchors for this trip.
         </AppText>
       )}

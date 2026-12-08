@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
@@ -7,6 +7,8 @@ import { ClosetReadinessTracker, joinWithAnd } from '@/components/closet/ClosetR
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { FloatingBackButton } from '@/components/ui/floating-back-button';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { PrimaryButton } from '@/components/ui/primary-button';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
@@ -146,13 +148,13 @@ export function TripModeScreen() {
 
         {/* Header */}
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
-          <Pressable onPress={() => router.back()} style={{ padding: spacing.xs, marginTop: 2 }}>
+          <PressableScale accessibilityLabel="Back" accessibilityRole="button" hitSlop={11} onPress={() => router.back()} style={{ padding: spacing.xs, marginTop: 2 }}>
             <AppIcon name="arrow-left" color={theme.colors.text} size={20} />
-          </Pressable>
+          </PressableScale>
           <View style={{ flex: 1, gap: 4 }}>
-            <AppText variant="heroSmall">How should I build your outfits?</AppText>
+            <AppText variant="pageTitle">How should I build your outfits?</AppText>
             {draft && (
-              <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontSize: 12, marginTop: 4 }}>
+              <AppText variant="caption" style={{ color: theme.colors.accent, marginTop: 4 }}>
                 {draft.destinationLabel} · {draft.numDays} day{draft.numDays !== 1 ? 's' : ''}
               </AppText>
             )}
@@ -164,13 +166,16 @@ export function TripModeScreen() {
           {visibleModes.map((m) => {
             const isActive = mode === m.id;
             return (
-              <Pressable
+              <PressableScale
                 key={m.id}
+                accessibilityLabel={m.title}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isActive }}
                 onPress={() => setMode(m.id)}
                 style={{
                   backgroundColor: theme.colors.surface,
                   borderColor:     isActive ? theme.colors.text : theme.colors.border,
-                  borderRadius: 20,
+                  borderRadius: radius.lg,
                   borderWidth: isActive ? 2 : 1,
                   padding: spacing.lg,
                   gap: spacing.sm,
@@ -181,7 +186,7 @@ export function TripModeScreen() {
                   style={{
                     alignItems: 'center',
                     backgroundColor: isActive ? theme.colors.text : theme.colors.subtleSurface,
-                    borderRadius: 22,
+                    borderRadius: radius.pill,
                     height: 44,
                     justifyContent: 'center',
                     width: 44,
@@ -189,11 +194,11 @@ export function TripModeScreen() {
                   <AppIcon color={isActive ? theme.colors.inverseText : theme.colors.subtleText} name={m.icon} size={20} />
                 </View>
                 <View style={{ flex: 1, gap: 4 }}>
-                  <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 16 }}>{m.title}</AppText>
-                  <AppText tone="muted" style={{ fontSize: 13, lineHeight: 18 }}>{m.copy}</AppText>
+                  <AppText variant="body" style={{ fontFamily: theme.fonts.sansMedium }}>{m.title}</AppText>
+                  <AppText tone="muted" variant="secondaryBody">{m.copy}</AppText>
                 </View>
                 {isActive ? <AppIcon color={theme.colors.text} name="check-circle" size={20} /> : null}
-              </Pressable>
+              </PressableScale>
             );
           })}
         </View>
@@ -206,7 +211,7 @@ export function TripModeScreen() {
             style={{
               backgroundColor: theme.colors.subtleSurface,
               borderColor: theme.colors.border,
-              borderRadius: 20,
+              borderRadius: radius.lg,
               borderWidth: 1,
               gap: spacing.md,
               padding: spacing.lg,
@@ -214,11 +219,11 @@ export function TripModeScreen() {
             <View style={{ gap: spacing.xs }}>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
                 <AppIcon color={theme.colors.subtleText} name="closet" size={18} />
-                <AppText tone="subtle" style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
+                <AppText tone="subtle" variant="secondaryBody" style={{ fontFamily: theme.fonts.sansMedium }}>
                   Building from your closet isn't available yet
                 </AppText>
               </View>
-              <AppText tone="subtle" style={{ fontSize: 12, lineHeight: 17 }}>
+              <AppText tone="subtle" variant="metadata">
                 Add a few more pieces to your closet and I can build entire outfits from what you own. You&apos;re missing{' '}
                 {joinWithAnd(readiness.missing)}. For now, Guided and Anchors can still suggest new pieces alongside what you have.
               </AppText>
@@ -232,7 +237,7 @@ export function TripModeScreen() {
         ) : null}
 
         {buildError ? (
-          <AppText style={{ color: theme.colors.danger, fontSize: 13, textAlign: 'center' }}>{buildError}</AppText>
+          <AppText variant="secondaryBody" style={{ color: theme.colors.danger, textAlign: 'center' }}>{buildError}</AppText>
         ) : null}
 
       </ScrollView>
@@ -250,28 +255,12 @@ export function TripModeScreen() {
         paddingBottom: spacing.lg,
         paddingTop: spacing.sm,
       }}>
-        <Pressable
-          disabled={isBuilding}
+        <PrimaryButton
+          label={isBuilding ? 'Curating your travel wardrobe' : 'Build my travel wardrobe'}
+          loading={isBuilding}
+          icon="arrow-right"
           onPress={() => void handleBuild()}
-          style={{
-            backgroundColor: theme.colors.text,
-            borderRadius: radius.sm,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: spacing.sm,
-            opacity: isBuilding ? 0.6 : 1,
-            paddingVertical: spacing.md,
-          }}>
-          {isBuilding ? <VestureOrbit size="small" color={theme.colors.inverseText} /> : <AppIcon name="arrow-right" color={theme.colors.inverseText} size={15} />}
-          <AppText style={{
-            color: theme.colors.inverseText,
-            fontFamily: theme.fonts.sansMedium,
-            fontSize: 16,
-          }}>
-            {isBuilding ? 'Curating your travel wardrobe' : 'Build my travel wardrobe'}
-          </AppText>
-        </Pressable>
+        />
       </View>
 
       {showFloatingBack && <FloatingBackButton />}

@@ -1,8 +1,9 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { AnchorRecommendation, AnchorSlot } from '@/lib/trip-anchor-recommender';
 import type { SelectedAnchor } from '@/app/trip-anchors-types';
@@ -34,13 +35,13 @@ export function GuidedPanel({
       {/* Summary card */}
       <View style={{
         backgroundColor: theme.colors.subtleSurface,
-        borderRadius: 16,
+        borderRadius: radius.lg,
         padding: spacing.md,
         gap: spacing.xs,
       }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
           <AppIcon name="sparkles" color={theme.colors.accent} size={14} />
-          <AppText style={{ flex: 1, fontSize: 13, lineHeight: 19, color: theme.colors.mutedText }}>
+          <AppText tone="muted" variant="secondaryBody" style={{ flex: 1 }}>
             {recommendation.summary}
           </AppText>
         </View>
@@ -56,7 +57,7 @@ export function GuidedPanel({
             style={{
               backgroundColor: theme.colors.surface,
               borderColor: selected ? theme.colors.accent : theme.colors.border,
-              borderRadius: 20,
+              borderRadius: radius.lg,
               borderWidth: 1,
               padding: spacing.lg,
               gap: spacing.sm,
@@ -65,35 +66,25 @@ export function GuidedPanel({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
               <View style={{
                 backgroundColor: slot.required ? theme.colors.text : theme.colors.subtleSurface,
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 paddingHorizontal: spacing.sm,
                 paddingVertical: 2,
               }}>
-                <AppText style={{
-                  color: slot.required ? theme.colors.inverseText : theme.colors.mutedText,
-                  fontFamily: theme.fonts.sansMedium,
-                  fontSize: 10,
-                  letterSpacing: 0.8,
-                  textTransform: 'uppercase',
-                }}>
+                <AppText
+                  variant="eyebrow"
+                  style={{ color: slot.required ? theme.colors.inverseText : theme.colors.mutedText }}>
                   {isExtra ? 'Extra' : slot.required ? 'Required' : 'Optional'}
                 </AppText>
               </View>
-              <AppText style={{
-                color: theme.colors.mutedText,
-                fontFamily: theme.fonts.sansMedium,
-                fontSize: 10,
-                letterSpacing: 0.8,
-                textTransform: 'uppercase',
-              }}>
+              <AppText variant="eyebrow" tone="muted">
                 {slot.category}
               </AppText>
             </View>
 
-            <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
+            <AppText variant="secondaryBody" style={{ fontFamily: theme.fonts.sansMedium }}>
               {slot.label}
             </AppText>
-            <AppText style={{ color: theme.colors.mutedText, fontSize: 12, lineHeight: 17 }}>
+            <AppText tone="muted" variant="metadata">
               {slot.rationale}
             </AppText>
 
@@ -101,21 +92,23 @@ export function GuidedPanel({
             {selected ? (
               <View style={{ gap: spacing.sm }}>
                 <AnchorChip anchor={selected} onRemove={() => onClearSlot(slot.id)} />
-                <Pressable
+                <PressableScale
+                  accessibilityLabel="Replace item"
+                  accessibilityRole="button"
                   onPress={() => onAddToSlot(slot.id)}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                   <AppIcon name="refresh" color={theme.colors.accent} size={11} />
-                  <AppText style={{
-                    color: theme.colors.accent,
-                    fontFamily: theme.fonts.sansMedium,
-                    fontSize: 12,
-                  }}>
+                  <AppText
+                    variant="metadata"
+                    style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium }}>
                     Replace item
                   </AppText>
-                </Pressable>
+                </PressableScale>
               </View>
             ) : (
-              <Pressable
+              <PressableScale
+                accessibilityLabel="Add anchor piece"
+                accessibilityRole="button"
                 onPress={() => onAddToSlot(slot.id)}
                 style={{
                   flexDirection: 'row',
@@ -123,21 +116,17 @@ export function GuidedPanel({
                   justifyContent: 'center',
                   gap: spacing.sm,
                   backgroundColor: theme.colors.subtleSurface,
-                  borderRadius: 12,
+                  borderRadius: radius.lg,
                   borderColor: theme.colors.border,
                   borderWidth: 1,
                   borderStyle: 'dashed',
                   paddingVertical: spacing.md,
                 }}>
                 <AppIcon name="add" color={theme.colors.mutedText} size={14} />
-                <AppText style={{
-                  color: theme.colors.mutedText,
-                  fontFamily: theme.fonts.sansMedium,
-                  fontSize: 13,
-                }}>
+                <AppText tone="muted" variant="label">
                   Add anchor piece
                 </AppText>
-              </Pressable>
+              </PressableScale>
             )}
           </View>
         );
@@ -145,7 +134,9 @@ export function GuidedPanel({
 
       {/* Add extra anchor slot */}
       {recommendation.slots.length + extraSlots.length < numDays + 3 && (
-        <Pressable
+        <PressableScale
+          accessibilityLabel="Add anchor piece"
+          accessibilityRole="button"
           onPress={onAddExtraSlot}
           style={{
             flexDirection: 'row',
@@ -153,17 +144,17 @@ export function GuidedPanel({
             justifyContent: 'center',
             gap: spacing.sm,
             backgroundColor: theme.colors.subtleSurface,
-            borderRadius: 14,
+            borderRadius: radius.lg,
             borderColor: theme.colors.border,
             borderWidth: 1,
             borderStyle: 'dashed',
             paddingVertical: spacing.md,
           }}>
           <AppIcon name="add" color={theme.colors.mutedText} size={14} />
-          <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+          <AppText tone="muted" variant="label">
             Add anchor piece
           </AppText>
-        </Pressable>
+        </PressableScale>
       )}
     </View>
   );
