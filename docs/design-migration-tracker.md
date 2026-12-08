@@ -30,7 +30,7 @@ Code-level audit (not a full screenshot inventory) against the expanded DESIGN.m
 | Check a piece | `app/CheckPieceScreen.tsx` | Not started | |
 | Closet item detail/edit sheet | `components/closet/ClosetItemSheetView.tsx` | In progress | Image now fills frame (`cover`); sketch generate/regenerate added; full layout/typography audit pending. |
 | Save to closet / product import | `components/closet/SaveToClosetForm.tsx` | Not started | |
-| Wardrobe Score (Analyze My Closet) | `app/(app)/WardrobeScoreScreen.tsx` | In progress | Color sweep done (monochrome score tiers); information-design layout (rings, dimension bars) not yet rebuilt per Swiss information-design direction. |
+| Wardrobe Score (Analyze My Closet) | `app/(app)/WardrobeScoreScreen.tsx` | In progress | Reachable from Closet Options in Phase 04 (§18) — was unreachable (nothing navigated to it). Color sweep done (monochrome score tiers); information-design layout (rings, dimension bars) not yet rebuilt per Swiss information-design direction. |
 | Does It Work? (compatibility check) | — (find current route) | Not started | |
 | Second opinion / stylist chooser | `components/second-opinion/StylistChooserModalView.tsx`, `StylistOpinionResultView.tsx` | Not started | Brief explicitly wants stylists to feel like consultants, not chatbots — needs real content/presentation work, not just visual. |
 | Haircut planner | `app/haircut-planner.tsx` (verify path) | Not started | |
