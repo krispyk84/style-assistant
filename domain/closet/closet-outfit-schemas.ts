@@ -5,6 +5,7 @@
 
 import { z } from 'zod';
 import { FRAGRANCE_VIBE_OPTIONS, FRAGRANCE_VIBE_SCHEMA_DESCRIPTION } from '../fragrances/fragrance-types.js';
+import type { ChoiceOutfit } from './closet-outfit-resolution.js';
 
 // ── Help Me Pick (LLM picks today's anchor) ───────────────────────────────────
 
@@ -49,6 +50,67 @@ const closetOutfitChoiceItemSchema = z.object({
 export const closetOutfitsChoiceResponseSchema = z.object({
   outfits: z.array(closetOutfitChoiceItemSchema).min(1),
 });
+
+// WP1 (Dec 2026): the static schema above is looser than the generation-time
+// JSON schema — `chosenIds` is an unconstrained record, so an invalid model
+// response (an id never offered for its slot) parses cleanly and only fails
+// later in the resolver, silently resolving to zero outfits. This builder
+// mirrors buildClosetOutfitsChoiceJsonSchema /
+// buildClosetOutfitVariationsChoiceJsonSchema exactly (same slots, same
+// required-ness, same per-slot enums, same accessory enum), so an invalid
+// response fails fast at parse time with OPENAI_SCHEMA_MISMATCH instead.
+// Optional slots stay genuinely optional: nullable in the JSON schema, in
+// this zod schema, in the resolver, and in the framework display.
+// includePrimaryVibe is true for generateOutfits and false for variations —
+// the static schema wrongly required primaryVibe for BOTH, while the
+// variations JSON schema forbids it (additionalProperties: false), so a
+// valid variations response could never parse. The builder fixes that
+// latent mismatch by construction.
+function enumSchema(ids: string[]): z.ZodType<string> {
+  // z.enum requires a non-empty tuple — fail closed when nothing was
+  // offered for the slot (no value is valid) rather than weakening the
+  // constraint. Callers only pass slots with ≥1 candidate, so this is a
+  // defensive guard, not a reachable path.
+  return ids.length > 0 ? z.enum(ids as [string, ...string[]]) : z.never();
+}
+
+export function buildClosetOutfitsChoiceResponseSchema(params: {
+  slots: string[];
+  requiredSlots: string[];
+  idsBySlot: Record<string, string[]>;
+  accessoryIds: string[];
+  includePrimaryVibe: boolean;
+  // The return type is annotated as ZodType<{ outfits: ChoiceOutfit[] }> —
+  // the runtime validation is strictly stronger than that type (the
+  // enum-constrained chosenIds are a subset of Record<string, string|null>),
+  // so a successful parse genuinely satisfies ChoiceOutfit, but zod's
+  // inferred type for the dynamically-built object is too loose
+  // ({[x: string]: any}) for the call sites to use directly.
+}): z.ZodType<{ outfits: ChoiceOutfit[] }> {
+  const requiredSet = new Set(params.requiredSlots);
+  const chosenIdsShape: Record<string, z.ZodTypeAny> = {};
+  for (const slot of params.slots) {
+    const ids = params.idsBySlot[slot] ?? [];
+    chosenIdsShape[slot] = requiredSet.has(slot) ? enumSchema(ids) : z.union([enumSchema(ids), z.null()]);
+  }
+  const accessorySchema =
+    params.accessoryIds.length > 0
+      ? z.array(z.enum(params.accessoryIds as [string, ...string[]])).max(4)
+      : z.array(z.string()).max(0);
+  const itemShape: Record<string, z.ZodTypeAny> = {
+    index: z.number(),
+    title: z.string().min(1),
+    whyItWorks: z.string().min(1),
+    chosenIds: z.object(chosenIdsShape),
+    accessoryIds: accessorySchema,
+  };
+  if (params.includePrimaryVibe) {
+    itemShape.primaryVibe = z.enum(FRAGRANCE_VIBE_OPTIONS);
+  }
+  // Cast is type-level only: the runtime schema above is the
+  // enum-constrained one; see the doc comment on the return type.
+  return z.object({ outfits: z.array(z.object(itemShape)).min(1) }) as unknown as z.ZodType<{ outfits: ChoiceOutfit[] }>;
+}
 
 // Builds the chosenIds property schema for a slot: required slots must
 // resolve to a real id (enum-constrained), optional slots may resolve to

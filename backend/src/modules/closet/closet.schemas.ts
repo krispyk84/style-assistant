@@ -197,6 +197,7 @@ export {
   helpMePickResponseSchema,
   HELP_ME_PICK_JSON_SCHEMA,
   closetOutfitsChoiceResponseSchema,
+  buildClosetOutfitsChoiceResponseSchema,
   buildClosetOutfitsChoiceJsonSchema,
   buildClosetOutfitVariationsChoiceJsonSchema,
 } from '@vesture/domain/closet/closet-outfit-schemas.js';

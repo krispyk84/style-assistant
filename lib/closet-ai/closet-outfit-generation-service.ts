@@ -60,8 +60,8 @@ import {
   type OutfitSlot,
   type TierSlug,
 } from '@/domain/closet/closet-taxonomy';
-import { amendWhyItWorksForItemChange, resolveChoiceOutfits, ensureFootwearPresent } from '@/domain/closet/closet-outfit-resolution';
-import { closetOutfitsChoiceResponseSchema, buildClosetOutfitsChoiceJsonSchema, buildClosetOutfitVariationsChoiceJsonSchema } from '@/domain/closet/closet-outfit-schemas';
+import { amendWhyItWorksForItemChange, resolveChoiceOutfits, ensureFootwearPresent, diagnoseChoiceOutfits } from '@/domain/closet/closet-outfit-resolution';
+import { buildClosetOutfitsChoiceResponseSchema, buildClosetOutfitsChoiceJsonSchema, buildClosetOutfitVariationsChoiceJsonSchema } from '@/domain/closet/closet-outfit-schemas';
 import {
   buildClosetOutfitsChoiceSystemPrompt,
   buildClosetOutfitsChoiceUserPrompt,
@@ -193,6 +193,11 @@ export async function generateOutfitsLocally(
   database: AnyVestureDb,
   onUsage?: OnUsage,
 ): Promise<{ outfits: ClosetGeneratedOutfit[] }> {
+  // Correlation id for the structured diagnostics below — one per
+  // generation request, so a failure can be traced without logging any
+  // wardrobe/profile content (WP1: structured diagnostics only, never raw
+  // model output or item ids in ordinary production logs).
+  const correlationId = randomUuid();
   const allItems = await getClosetItems(database);
   if (allItems.length < MIN_WARDROBE_SIZE) {
     throw new Error(`Add at least ${MIN_WARDROBE_SIZE} closet items before generating full outfits.`);
@@ -253,7 +258,16 @@ export async function generateOutfitsLocally(
   const modelConfig = await resolveModelConfig();
 
   const aiResult = await openAiClient.createStructuredResponse({
-    schema: closetOutfitsChoiceResponseSchema,
+    // WP1: per-request enum-constrained zod schema (mirrors the JSON schema
+    // exactly) so an invalid model response fails fast at parse time with
+    // OPENAI_SCHEMA_MISMATCH instead of silently resolving to zero outfits.
+    schema: buildClosetOutfitsChoiceResponseSchema({
+      slots,
+      requiredSlots,
+      idsBySlot,
+      accessoryIds: accessoryShortlist.map((item) => item.id),
+      includePrimaryVibe: true,
+    }),
     jsonSchema: buildClosetOutfitsChoiceJsonSchema({
       slots,
       requiredSlots,
@@ -279,8 +293,44 @@ export async function generateOutfitsLocally(
     mapItem: toFrontendClosetItem,
   });
 
+  // WP1 recovery order: resolve and validate each outfit independently and
+  // deliver the valid ones immediately — if 3 of 5 resolve, the user gets
+  // 3, not an error for missing the count. No second paid request is made
+  // to reach the requested count, and no deterministic outfit is fabricated
+  // to mask a failure (a code-assembled outfit has no composition-quality
+  // validator behind it, so it cannot be built to the required bar — the
+  // local-fallback option is deferred, and a zero-valid batch fails
+  // honestly instead).
+  const diagnosis = diagnoseChoiceOutfits({
+    outfits: aiResult.outfits,
+    idsBySlot,
+    validAccessoryIds: new Set(accessoryShortlist.map((item) => item.id)),
+    fixedItemIds: [],
+    itemsById,
+    tier,
+  });
+  const normalizedCount = diagnosis.filter((d) => d.outcome === 'normalized').length;
   if (resolved.length === 0) {
-    throw new Error('Could not assemble outfits from your closet. Please try again.');
+    console.error('[closet-outfit] no outfits resolved', {
+      correlationId,
+      formality: request.formality,
+      requestedCount: count,
+      parsedCount: aiResult.outfits.length,
+      resolvedCount: 0,
+      outfits: diagnosis,
+    });
+    throw new Error("Couldn't assemble an outfit from your closet. Try a different formality, or add more tops, bottoms, or layers.");
+  }
+  if (resolved.length < aiResult.outfits.length || normalizedCount > 0) {
+    console.warn('[closet-outfit] partial resolution', {
+      correlationId,
+      formality: request.formality,
+      requestedCount: count,
+      parsedCount: aiResult.outfits.length,
+      resolvedCount: resolved.length,
+      normalizedCount,
+      outfits: diagnosis.filter((d) => d.outcome !== 'accepted'),
+    });
   }
   ensureFootwearPresent(resolved, allItems, tier, targetFormalityRank, toFrontendClosetItem);
 
@@ -362,7 +412,17 @@ export async function generateOutfitVariationsLocally(
   const modelConfig = await resolveModelConfig();
 
   const aiResult = await openAiClient.createStructuredResponse({
-    schema: closetOutfitsChoiceResponseSchema,
+    // WP1: per-request schema mirroring the variations JSON schema — the
+    // static schema wrongly required primaryVibe, which the variations
+    // JSON schema forbids, so a valid variations response could never
+    // parse. includePrimaryVibe: false fixes that latent mismatch.
+    schema: buildClosetOutfitsChoiceResponseSchema({
+      slots,
+      requiredSlots: slots,
+      idsBySlot,
+      accessoryIds: [],
+      includePrimaryVibe: false,
+    }),
     jsonSchema: buildClosetOutfitVariationsChoiceJsonSchema({
       slots,
       requiredSlots: slots,

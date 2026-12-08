@@ -12,8 +12,8 @@
  * Outfits, Trip Planner From My Closet, Create a Look closet-only):
  *
  *   Footwear (required) · Bottoms (required) · Primary Top (required)
- *   Secondary Top (optional; blazer/sport jacket, or a thin sweater for
- *   smart-casual — REQUIRED for business, blazer/sport jacket only)
+ *   Secondary Top (optional; blazer/sport jacket — REQUIRED for business,
+ *   blazer/sport jacket only)
  *   Thermal Layer (optional, weather-gated — sweaters/hoodies/overshirts/
  *   vests; business restricts this to a plain sweater worn under the jacket)
  *   Outerwear (optional, weather-gated — jackets/coats; business restricts
@@ -221,6 +221,12 @@ export const TIER_SLOT_RULES: Record<TierSlug, Partial<Record<OutfitSlot, TierSl
     primaryTop:   { required: true },
     // A thin sweater can stand in as the secondary top itself (not layered
     // under something else) alongside the usual blazer/sport coat.
+    // WP1 (Dec 2026, revised per ChatGPT challenge): knitwear is deliberately
+    // KEPT eligible for both secondaryTop and thermalLayer. A garment may
+    // be eligible for multiple roles — the defect is assigning the SAME
+    // garment ID to two simultaneous positions, and that is enforced in
+    // the resolver (closet-outfit-resolution.ts: one ID, one position),
+    // not by shrinking role eligibility here.
     secondaryTop: { required: false, allowedGroups: ['blazer', 'knitwear'] },
     thermalLayer: { required: false },
     outerwear:    { required: false },

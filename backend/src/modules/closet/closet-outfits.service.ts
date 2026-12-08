@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { HttpError, describeError } from '../../lib/http-error.js';
@@ -25,7 +26,7 @@ import { buildClosetIndex } from './closet-index.js';
 import { closetRepository } from './closet.repository.js';
 import { mapClosetItem } from './closet-response-mapper.js';
 import {
-  closetOutfitsChoiceResponseSchema,
+  buildClosetOutfitsChoiceResponseSchema,
   buildClosetOutfitsChoiceJsonSchema,
   buildClosetOutfitVariationsChoiceJsonSchema,
 } from './closet.schemas.js';
@@ -49,7 +50,7 @@ import {
   type OutfitSlot,
   type TierSlug,
 } from './closet-taxonomy.js';
-import { resolveChoiceOutfits, ensureFootwearPresent, type ChoiceOutfit } from '@vesture/domain/closet/closet-outfit-resolution.js';
+import { resolveChoiceOutfits, ensureFootwearPresent, diagnoseChoiceOutfits, type ChoiceOutfit } from '@vesture/domain/closet/closet-outfit-resolution.js';
 import type {
   GenerateClosetOutfitsPayload,
   GenerateClosetOutfitVariationsPayload,
@@ -283,6 +284,10 @@ async function attachSketchJobs(
 
 export const closetOutfitsService = {
   async generateOutfits(payload: GenerateClosetOutfitsPayload, supabaseUserId: string) {
+    // Correlation id for the structured diagnostics below (WP1) — one per
+    // generation request, so a failure can be traced without logging any
+    // wardrobe/profile content.
+    const correlationId = randomUUID();
     const { itemsById } = await loadIndex(supabaseUserId);
     const closetItems = [...itemsById.values()];
 
@@ -345,7 +350,16 @@ export const closetOutfitsService = {
     });
 
     const aiResult = await openAiClient.createStructuredResponse({
-      schema: closetOutfitsChoiceResponseSchema,
+      // WP1: per-request enum-constrained zod schema (mirrors the JSON schema
+      // exactly) so an invalid model response fails fast at parse time with
+      // OPENAI_SCHEMA_MISMATCH instead of silently resolving to zero outfits.
+      schema: buildClosetOutfitsChoiceResponseSchema({
+        slots,
+        requiredSlots,
+        idsBySlot,
+        accessoryIds: accessoryShortlist.map((item) => item.id),
+        includePrimaryVibe: true,
+      }),
       jsonSchema: buildClosetOutfitsChoiceJsonSchema({
         slots,
         requiredSlots,
@@ -370,8 +384,51 @@ export const closetOutfitsService = {
       mapItem: mapClosetItem,
     });
 
+    // WP1 recovery order (mirrors the on-device service): resolve and
+    // validate each outfit independently and deliver the valid ones
+    // immediately — if 3 of 5 resolve, the caller gets 3, not an error for
+    // missing the count. No second paid request is made to reach the
+    // requested count, and no deterministic outfit is fabricated to mask a
+    // failure (no composition-quality validator exists behind such a
+    // fallback — the option is deferred, and a zero-valid batch fails
+    // honestly instead). Structured diagnostics only — never raw model
+    // output or item ids in ordinary production logs.
+    const diagnosis = diagnoseChoiceOutfits({
+      outfits: aiResult.outfits,
+      idsBySlot,
+      validAccessoryIds: new Set(accessoryShortlist.map((item) => item.id)),
+      fixedItemIds: [],
+      itemsById,
+      tier,
+    });
+    const normalizedCount = diagnosis.filter((d) => d.outcome === 'normalized').length;
     if (resolved.length === 0) {
-      throw new HttpError(502, 'CLOSET_OUTFITS_INVALID', 'Could not assemble outfits from your closet. Please try again.');
+      logger.error(
+        {
+          correlationId,
+          formality: payload.formality,
+          requestedCount: count,
+          parsedCount: aiResult.outfits.length,
+          resolvedCount: 0,
+          outfits: diagnosis,
+        },
+        'Closet outfit generation resolved zero outfits',
+      );
+      throw new HttpError(502, 'CLOSET_OUTFITS_INVALID', "Couldn't assemble an outfit from your closet. Try a different formality, or add more tops, bottoms, or layers.");
+    }
+    if (resolved.length < aiResult.outfits.length || normalizedCount > 0) {
+      logger.warn(
+        {
+          correlationId,
+          formality: payload.formality,
+          requestedCount: count,
+          parsedCount: aiResult.outfits.length,
+          resolvedCount: resolved.length,
+          normalizedCount,
+          outfits: diagnosis.filter((d) => d.outcome !== 'accepted'),
+        },
+        'Closet outfit generation partially resolved',
+      );
     }
     ensureFootwearPresent(resolved, closetItems, tier, targetFormalityRank, mapClosetItem);
 
@@ -471,7 +528,17 @@ export const closetOutfitsService = {
     });
 
     const aiResult = await openAiClient.createStructuredResponse({
-      schema: closetOutfitsChoiceResponseSchema,
+      // WP1: per-request schema mirroring the variations JSON schema — the
+      // static schema wrongly required primaryVibe, which the variations
+      // JSON schema forbids, so a valid variations response could never
+      // parse. includePrimaryVibe: false fixes that latent mismatch.
+      schema: buildClosetOutfitsChoiceResponseSchema({
+        slots,
+        requiredSlots: slots,
+        idsBySlot,
+        accessoryIds: [],
+        includePrimaryVibe: false,
+      }),
       jsonSchema: buildClosetOutfitVariationsChoiceJsonSchema({
         slots,
         requiredSlots: slots,
