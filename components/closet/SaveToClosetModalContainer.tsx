@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { Modal, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useUploadedImage } from '@/hooks/use-uploaded-image';
@@ -293,11 +294,11 @@ export function SaveToClosetModalContainer({
                   comes back a confident-but-not-auto-switched fragrance guess. */}
               {itemKindDetection.detected?.kind === 'fragrance' ? (
                 <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm }}>
-                  <Pressable onPress={() => itemKindDetection.setItemKind('fragrance')} hitSlop={6}>
-                    <AppText tone="muted" style={{ fontSize: 12, textDecorationLine: 'underline' }}>
+                  <PressableScale accessibilityLabel="Looks like a fragrance bottle — tap to switch" accessibilityRole="button" onPress={() => itemKindDetection.setItemKind('fragrance')} hitSlop={6} scaleOnPress={false}>
+                    <AppText tone="muted" variant="metadata" style={{ textDecorationLine: 'underline' }}>
                       Looks like a fragrance bottle — tap to switch
                     </AppText>
-                  </Pressable>
+                  </PressableScale>
                 </View>
               ) : null}
               <SaveToClosetForm
