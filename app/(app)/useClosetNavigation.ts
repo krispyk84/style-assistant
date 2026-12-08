@@ -11,9 +11,11 @@ export type ClosetSortMode = 'category' | 'recent';
 type UseClosetNavigationParams = {
   items: ClosetItem[];
   sections: ClosetSection[];
+  /** Columns in the grid — drives chunking and the scroll-to-item row math. */
+  columnCount?: number;
 };
 
-export function useClosetNavigation({ items, sections }: UseClosetNavigationParams) {
+export function useClosetNavigation({ items, sections, columnCount = COLUMN_COUNT }: UseClosetNavigationParams) {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [filterModalVisible, setFilterModalVisible] = useState(false);
   const [editingItem, setEditingItem] = useState<ClosetItem | null>(null);
@@ -70,7 +72,7 @@ export function useClosetNavigation({ items, sections }: UseClosetNavigationPara
     () => (selectedCategory ? sortedItems.filter((item) => item.category === selectedCategory) : sortedItems),
     [sortedItems, selectedCategory],
   );
-  const filteredRows = useMemo(() => chunkIntoRows(displayItems), [displayItems]);
+  const filteredRows = useMemo(() => chunkIntoRows(displayItems, columnCount), [displayItems, columnCount]);
 
   // Scroll-to-new-item using FlatList/SectionList index-based APIs (no measureLayout needed)
   useEffect(() => {
@@ -80,7 +82,7 @@ export function useClosetNavigation({ items, sections }: UseClosetNavigationPara
       // FlatList — scroll to the row containing the new item
       const itemIndex = displayItems.findIndex((i) => i.id === pendingScrollItemId);
       if (itemIndex < 0) return;
-      const rowIndex = Math.floor(itemIndex / COLUMN_COUNT);
+      const rowIndex = Math.floor(itemIndex / columnCount);
       const timeout = setTimeout(() => {
         flatListRef.current?.scrollToIndex({ index: rowIndex, animated: true, viewOffset: spacing.xl });
         setPendingScrollItemId(null);
@@ -113,7 +115,7 @@ export function useClosetNavigation({ items, sections }: UseClosetNavigationPara
       }, 150);
       return () => clearTimeout(timeout);
     }
-  }, [displayItems, items, pendingScrollItemId, sections, useFlatList]);
+  }, [displayItems, items, pendingScrollItemId, sections, useFlatList, columnCount]);
 
   return {
     selectedCategory,
