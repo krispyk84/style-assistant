@@ -1,13 +1,18 @@
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { AppText } from '@/components/ui/app-text';
-import { spacing, theme } from '@/constants/theme';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
 import { useUploadedImage } from '@/hooks/use-uploaded-image';
 import type { LookAnchorItem } from '@/types/look-request';
 import { ActionPill } from './look-form-primitives';
+
+// The description field's text — body role, applied to the bare TextInput.
+const INPUT_TEXT = textRoleStyle('body');
 
 type AnchorItemCardProps = {
   item: LookAnchorItem;
@@ -32,6 +37,7 @@ export function AnchorItemCard({
   saveToCloset = false,
   onToggleSaveToCloset,
 }: AnchorItemCardProps) {
+  const { theme } = useTheme();
   const [description, setDescription] = useState(item.description);
   const {
     image,
@@ -66,7 +72,7 @@ export function AnchorItemCard({
       style={{
         backgroundColor: theme.colors.surface,
         borderColor: theme.colors.border,
-        borderRadius: 24,
+        borderRadius: radius.lg,
         borderWidth: 1,
         overflow: 'hidden',
       }}>
@@ -82,15 +88,17 @@ export function AnchorItemCard({
           padding: spacing.md,
           paddingBottom: 0,
         }}>
-        <AppText variant="eyebrow" style={{ letterSpacing: 1.4 }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.accent, letterSpacing: 1.4 }}>
+        <AppText variant="eyebrow">
+          <AppText variant="eyebrow" style={{ color: theme.colors.accent }}>
             {isPrimary ? 'Starting Piece' : 'Additional Piece'}
           </AppText>
-          {isPrimary ? <AppText variant="eyebrow" tone="subtle" style={{ letterSpacing: 1.4 }}> · Fixed</AppText> : null}
+          {isPrimary ? <AppText variant="eyebrow" tone="subtle"> · Fixed</AppText> : null}
         </AppText>
         {!isPrimary && removable ? (
-          <Pressable
-            hitSlop={8}
+          <PressableScale
+            accessibilityLabel="Remove item"
+            accessibilityRole="button"
+            hitSlop={12}
             onPress={async () => {
               if (image || uploadedImage) {
                 await removeImage();
@@ -98,7 +106,7 @@ export function AnchorItemCard({
               onRemove();
             }}>
             <AppIcon color={theme.colors.subtleText} name="close" size={20} />
-          </Pressable>
+          </PressableScale>
         ) : null}
       </View>
 
@@ -111,7 +119,7 @@ export function AnchorItemCard({
             item-sketch containment convention — full-item visibility over a
             filled frame). */}
         {image ? (
-          <View style={{ backgroundColor: theme.colors.card, borderRadius: 16, overflow: 'hidden' }}>
+          <View style={{ backgroundColor: theme.colors.card, borderRadius: radius.lg, overflow: 'hidden' }}>
             <Image
               contentFit="contain"
               source={{ uri: image.uri }}
@@ -119,7 +127,7 @@ export function AnchorItemCard({
             />
           </View>
         ) : uploadedImage ? (
-          <View style={{ backgroundColor: theme.colors.card, borderRadius: 16, overflow: 'hidden' }}>
+          <View style={{ backgroundColor: theme.colors.card, borderRadius: radius.lg, overflow: 'hidden' }}>
             <Image
               contentFit="contain"
               source={{ uri: uploadedImage.publicUrl }}
@@ -164,7 +172,7 @@ export function AnchorItemCard({
 
         {/* Description */}
         <View style={{ gap: spacing.xs }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>
+          <AppText variant="eyebrow" tone="muted">
             Item Description
           </AppText>
           <TextInput
@@ -172,11 +180,10 @@ export function AnchorItemCard({
             placeholder="Describe the item..."
             placeholderTextColor={theme.colors.subtleText}
             style={{
+              ...INPUT_TEXT,
               backgroundColor: theme.colors.subtleSurface,
-              borderRadius: 14,
+              borderRadius: radius.lg,
               color: theme.colors.text,
-              fontFamily: theme.fonts.sans,
-              fontSize: 16,
               minHeight: 48,
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.sm,
@@ -186,7 +193,7 @@ export function AnchorItemCard({
         </View>
 
         {showSaveToCloset ? (
-          <Pressable
+          <PressableScale
             onPress={onToggleSaveToCloset}
             style={{
               alignItems: 'center',
@@ -199,10 +206,10 @@ export function AnchorItemCard({
               name={saveToCloset ? 'check-circle' : 'circle'}
               size={22}
             />
-            <AppText tone="muted" style={{ flex: 1, fontSize: 14 }}>
+            <AppText variant="secondaryBody" tone="muted" style={{ flex: 1 }}>
               Save this piece to my closet
             </AppText>
-          </Pressable>
+          </PressableScale>
         ) : null}
       </View>
     </View>

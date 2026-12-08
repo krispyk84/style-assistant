@@ -1,6 +1,7 @@
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { useTheme } from '@/contexts/theme-context';
 import { radius, spacing } from '@/constants/theme';
 
@@ -25,7 +26,7 @@ export function PillPicker<T extends string>({ label, options, value, onChange }
         {options.map((opt) => {
           const active = value === opt.value;
           return (
-            <Pressable
+            <PressableScale
               key={opt.value}
               onPress={() => onChange(active ? undefined : opt.value)}
               style={{
@@ -39,7 +40,7 @@ export function PillPicker<T extends string>({ label, options, value, onChange }
               <AppText variant="label" style={{ color: active ? theme.colors.inverseText : theme.colors.text }}>
                 {opt.label}
               </AppText>
-            </Pressable>
+            </PressableScale>
           );
         })}
       </ScrollView>

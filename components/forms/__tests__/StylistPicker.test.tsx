@@ -21,6 +21,23 @@ vi.mock('react-native', () => ({
 vi.mock('expo-image', () => ({ Image: () => null }));
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
 vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => <>{props.children}</> }));
+vi.mock('@/components/ui/pressable-scale', () => ({
+  PressableScale: (props: {
+    children?: unknown;
+    onPress?: () => void;
+    disabled?: boolean;
+    accessibilityLabel?: string;
+    accessibilityState?: { selected?: boolean };
+  }) => (
+    <button
+      aria-label={props.accessibilityLabel}
+      aria-pressed={props.accessibilityState?.selected ?? false}
+      onClick={props.disabled ? undefined : props.onPress}
+      disabled={props.disabled}>
+      {props.children as any}
+    </button>
+  ),
+}));
 vi.mock('@/contexts/theme-context', () => ({
   useTheme: () => ({ theme: { colors: { accent: '#000', border: '#ccc', card: '#eee', surface: '#fff' } } }),
 }));

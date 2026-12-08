@@ -24,7 +24,10 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('expo-image', () => ({ Image: () => null }));
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
-vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => <>{props.children}</> }));
+vi.mock('@/components/ui/app-text', () => ({
+  AppText: (props: { children?: unknown }) => <>{props.children}</>,
+  textRoleStyle: () => ({}),
+}));
 vi.mock('@/components/ui/vesture-orbit', () => ({ VestureOrbit: () => null }));
 // ActionPill/OptionalItemRow read the ACTIVE theme via useTheme(); the real
 // theme-context pulls in lib/crashlytics → @react-native-firebase (a native
