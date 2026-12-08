@@ -1,15 +1,18 @@
 import { Image } from 'expo-image';
-import { Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 
 import { ImagePickerField } from '@/components/forms/image-picker-field';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
-import { AppText } from '@/components/ui/app-text';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
-import { fontFamilies, spacing, theme } from '@/constants/theme';
+import { fontFamilies, radius, spacing } from '@/constants/theme';
+import type { AppTheme } from '@/constants/themes';
+import { useTheme } from '@/contexts/theme-context';
 import { getShareDiagnostics } from '@/lib/share-handoff';
 import { STYLISTS, type StylistId } from '@/lib/stylists';
 import type {
@@ -21,6 +24,9 @@ import type {
 import type { ClosetItem } from '@/types/closet';
 import { useClosetFitCheck } from './useClosetFitCheck';
 
+// The notes field's text — body role, applied to the bare TextInput.
+const INPUT_TEXT = textRoleStyle('body');
+
 // ── Verdict copy + colors ─────────────────────────────────────────────────────
 
 const VERDICT_LABEL: Record<ClosetFitCheckVerdict, string> = {
@@ -30,12 +36,17 @@ const VERDICT_LABEL: Record<ClosetFitCheckVerdict, string> = {
   skip: 'Skip',
 };
 
-const VERDICT_TONE: Record<ClosetFitCheckVerdict, { bg: string; text: string }> = {
-  'strong-buy': { bg: theme.colors.accent, text: theme.colors.inverseText },
-  'worth-considering': { bg: theme.colors.card, text: theme.colors.text },
-  'only-if-you-love-it': { bg: theme.colors.subtleSurface, text: theme.colors.text },
-  skip: { bg: theme.colors.danger, text: '#FFFFFF' },
-};
+// A function of the active theme, not a module-level constant — the old
+// VERDICT_TONE read the static light-only theme, so the verdict pill
+// would have carried light values on a dark screen.
+function verdictTone(theme: AppTheme, verdict: ClosetFitCheckVerdict): { bg: string; text: string } {
+  return {
+    'strong-buy': { bg: theme.colors.accent, text: theme.colors.inverseText },
+    'worth-considering': { bg: theme.colors.card, text: theme.colors.text },
+    'only-if-you-love-it': { bg: theme.colors.subtleSurface, text: theme.colors.text },
+    skip: { bg: theme.colors.danger, text: theme.colors.onImageText },
+  }[verdict];
+}
 
 // ── Dimension labels — order matters; matches the weights ordering ───────────
 
@@ -50,6 +61,7 @@ const DIMENSIONS: { key: keyof ClosetFitCheckScores; label: string; description:
 // ── Screen ────────────────────────────────────────────────────────────────────
 
 export function ClosetFitCheckScreen() {
+  const { theme } = useTheme();
   const hook = useClosetFitCheck();
   const canAnalyze = Boolean(hook.image.uploadedImage) && !hook.image.isUploading;
 
@@ -73,7 +85,7 @@ export function ClosetFitCheckScreen() {
         <ScreenHeader title="Closet Fit Check" showBack />
 
         <View style={{ gap: spacing.xs }}>
-          <AppText variant="heroSmall">Does this work in my closet?</AppText>
+          <AppText variant="pageTitle">Does this work in my closet?</AppText>
           <AppText tone="muted">
             Take a photo in store, pick from your library, or upload a screenshot. We&apos;ll check it honestly against your profile and your existing pieces.
           </AppText>
@@ -107,7 +119,7 @@ export function ClosetFitCheckScreen() {
         />
 
         <View style={{ gap: spacing.sm }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
+          <AppText variant="eyebrow" tone="muted">
             Notes (optional)
           </AppText>
           <TextInput
@@ -118,13 +130,12 @@ export function ClosetFitCheckScreen() {
             placeholderTextColor={theme.colors.subtleText}
             maxLength={500}
             style={{
+              ...INPUT_TEXT,
               backgroundColor: theme.colors.surface,
               borderColor: theme.colors.border,
-              borderRadius: 18,
+              borderRadius: radius.lg,
               borderWidth: 1,
               color: theme.colors.text,
-              fontFamily: theme.fonts.sans,
-              fontSize: 15,
               minHeight: 84,
               paddingHorizontal: spacing.md,
               paddingTop: spacing.md,
@@ -139,7 +150,8 @@ export function ClosetFitCheckScreen() {
         ) : null}
 
         <PrimaryButton
-          label={hook.image.isUploading ? 'Uploading...' : 'Evaluate this piece'}
+          label={hook.image.isUploading ? 'Uploading' : 'Evaluate this piece'}
+          loading={hook.image.isUploading}
           onPress={() => void hook.runAnalysis()}
           disabled={!canAnalyze}
         />
@@ -156,6 +168,7 @@ export function ClosetFitCheckScreen() {
 // glance whether the App Group bridge is reachable from the main app.
 
 function ShareDiagnosticsPanel() {
+  const { theme } = useTheme();
   const diag = getShareDiagnostics();
   const everScanned = diag.lastScan !== null || diag.lastUrlHandoff !== null || diag.lastIngest !== null;
   if (!everScanned) return null;
@@ -164,31 +177,31 @@ function ShareDiagnosticsPanel() {
       style={{
         backgroundColor: theme.colors.subtleSurface,
         borderColor: theme.colors.border,
-        borderRadius: 16,
+        borderRadius: radius.lg,
         borderWidth: 1,
         gap: spacing.xs,
         padding: spacing.md,
       }}>
-      <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6, fontSize: 10 }}>
-        SHARE HANDOFF
+      <AppText variant="eyebrow" tone="muted">
+        Share handoff
       </AppText>
-      <AppText style={{ color: theme.colors.mutedText, fontSize: 12, lineHeight: 17 }}>
+      <AppText variant="secondaryBody" tone="muted">
         App Group: {diag.appGroupContainerResolved ? 'connected' : 'not reachable'}
         {diag.appGroupId ? ` (${diag.appGroupId})` : ''}
       </AppText>
       {diag.lastScan ? (
-        <AppText style={{ color: theme.colors.mutedText, fontSize: 12, lineHeight: 17 }}>
+        <AppText variant="secondaryBody" tone="muted">
           Last scan: {diag.lastScan.candidatesFound} pending share
           {diag.lastScan.candidatesFound === 1 ? '' : 's'} found.
         </AppText>
       ) : null}
       {diag.lastIngest ? (
-        <AppText style={{ color: theme.colors.mutedText, fontSize: 11, lineHeight: 16 }}>
+        <AppText variant="caption" tone="muted">
           Last ingest: {diag.lastIngest.shareId} → {diag.lastIngest.destExists ? 'file present' : 'FILE MISSING'}
         </AppText>
       ) : null}
       {diag.lastError ? (
-        <AppText style={{ color: theme.colors.danger, fontSize: 11, lineHeight: 16 }}>
+        <AppText variant="caption" style={{ color: theme.colors.danger }}>
           {diag.lastError}
         </AppText>
       ) : null}
@@ -209,7 +222,8 @@ function ReportView({
   closetItems: ClosetItem[];
   onNewCheck: () => void;
 }) {
-  const verdictTone = VERDICT_TONE[report.verdict];
+  const { theme } = useTheme();
+  const tone = verdictTone(theme, report.verdict);
   const similar = report.similarClosetItemIds
     .map((id) => closetItems.find((item) => item.id === id))
     .filter((item): item is ClosetItem => !!item);
@@ -228,7 +242,7 @@ function ReportView({
             alignItems: 'center',
             backgroundColor: theme.colors.card,
             borderColor: theme.colors.border,
-            borderRadius: 24,
+            borderRadius: radius.lg,
             borderWidth: 1,
             overflow: 'hidden',
           }}>
@@ -241,11 +255,11 @@ function ReportView({
 
         {/* Item header */}
         <View style={{ gap: spacing.xs }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
+          <AppText variant="eyebrow" tone="muted">
             {report.item.category}
             {report.item.formality ? ` · ${report.item.formality}` : ''}
           </AppText>
-          <AppText variant="heroSmall">{report.item.title}</AppText>
+          <AppText variant="pageTitle">{report.item.title}</AppText>
           {report.item.material || report.item.primaryColor ? (
             <AppText tone="muted">
               {[report.item.primaryColor, report.item.material].filter(Boolean).join(' · ')}
@@ -258,7 +272,7 @@ function ReportView({
           style={{
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
-            borderRadius: 28,
+            borderRadius: radius.lg,
             borderWidth: 1,
             gap: spacing.lg,
             padding: spacing.lg,
@@ -267,17 +281,15 @@ function ReportView({
             <View
               style={{
                 alignSelf: 'center',
-                backgroundColor: verdictTone.bg,
-                borderRadius: 999,
+                backgroundColor: tone.bg,
+                borderRadius: radius.pill,
                 paddingHorizontal: spacing.lg,
                 paddingVertical: spacing.xs + 2,
               }}>
               <AppText
                 variant="eyebrow"
                 style={{
-                  color: verdictTone.text,
-                  fontFamily: theme.fonts.sansMedium,
-                  letterSpacing: 1.6,
+                  color: tone.text,
                 }}>
                 {VERDICT_LABEL[report.verdict]}
               </AppText>
@@ -286,9 +298,9 @@ function ReportView({
               <AppText style={{ fontSize: 56, fontFamily: fontFamilies.semibold, lineHeight: 64 }}>
                 {report.overallScore}
               </AppText>
-              <AppText tone="muted" style={{ fontSize: 20 }}> / 100</AppText>
+              <AppText variant="numeric" tone="muted"> / 100</AppText>
             </View>
-            <AppText style={{ color: theme.colors.text, fontSize: 14, lineHeight: 21, textAlign: 'center' }}>
+            <AppText variant="secondaryBody" style={{ textAlign: 'center' }}>
               {report.summary}
             </AppText>
           </View>
@@ -296,7 +308,7 @@ function ReportView({
 
         {/* Five-dimension breakdown */}
         <View style={{ gap: spacing.md }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
+          <AppText variant="eyebrow" tone="muted">
             Breakdown
           </AppText>
           {DIMENSIONS.map(({ key, label, description }) => (
@@ -315,7 +327,7 @@ function ReportView({
         <Section title="Closet impact" body={report.closetImpact}>
           {similar.length > 0 ? (
             <View style={{ gap: spacing.sm, marginTop: spacing.sm }}>
-              <AppText variant="eyebrow" style={{ color: theme.colors.subtleText, letterSpacing: 1.4 }}>
+              <AppText variant="eyebrow" tone="subtle">
                 Similar to what you own
               </AppText>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
@@ -329,7 +341,7 @@ function ReportView({
 
         {/* Stylist take — two perspectives */}
         <View style={{ gap: spacing.md }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
+          <AppText variant="eyebrow" tone="muted">
             Stylist take
           </AppText>
           <StylistTakeCard stylistId="vittorio" body={report.stylistTake.vittorio} />
@@ -360,62 +372,64 @@ function DimensionRow({
   weight: number;
   reasoning: string;
 }) {
+  const { theme } = useTheme();
   return (
     <View
       style={{
         backgroundColor: theme.colors.surface,
         borderColor: theme.colors.border,
-        borderRadius: 20,
+        borderRadius: radius.lg,
         borderWidth: 1,
         gap: spacing.sm,
         padding: spacing.md,
       }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.md }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>{label}</AppText>
-          <AppText tone="muted" style={{ fontSize: 11 }}>
+          <AppText variant="secondaryBody" style={{ fontFamily: theme.fonts.sansMedium }}>{label}</AppText>
+          <AppText variant="caption" tone="muted">
             {description} · weight {Math.round(weight * 100)}%
           </AppText>
         </View>
-        <AppText style={{ fontFamily: fontFamilies.semibold, fontSize: 18 }}>{Math.round(score)}</AppText>
+        <AppText variant="numeric">{Math.round(score)}</AppText>
       </View>
       <View
         style={{
           backgroundColor: theme.colors.border,
-          borderRadius: 999,
+          borderRadius: radius.pill,
           height: 5,
           overflow: 'hidden',
         }}>
         <View
           style={{
             backgroundColor: theme.colors.accent,
-            borderRadius: 999,
+            borderRadius: radius.pill,
             height: '100%',
             width: `${Math.max(2, Math.min(100, score))}%`,
           }}
         />
       </View>
-      <AppText style={{ color: theme.colors.mutedText, fontSize: 13, lineHeight: 19 }}>{reasoning}</AppText>
+      <AppText variant="secondaryBody" tone="muted">{reasoning}</AppText>
     </View>
   );
 }
 
 function Section({ title, body, children }: { title: string; body: string; children?: React.ReactNode }) {
+  const { theme } = useTheme();
   return (
     <View style={{ gap: spacing.sm }}>
-      <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
+      <AppText variant="eyebrow" tone="muted">
         {title}
       </AppText>
       <View
         style={{
           backgroundColor: theme.colors.surface,
           borderColor: theme.colors.border,
-          borderRadius: 20,
+          borderRadius: radius.lg,
           borderWidth: 1,
           gap: spacing.sm,
           padding: spacing.md,
         }}>
-        <AppText style={{ color: theme.colors.text, fontSize: 14, lineHeight: 21 }}>{body}</AppText>
+        <AppText variant="secondaryBody">{body}</AppText>
         {children}
       </View>
     </View>
@@ -423,6 +437,7 @@ function Section({ title, body, children }: { title: string; body: string; child
 }
 
 function StylistTakeCard({ stylistId, body }: { stylistId: StylistId; body: string }) {
+  const { theme } = useTheme();
   const stylist = STYLISTS.find((s) => s.id === stylistId);
   if (!stylist) return null;
   return (
@@ -430,7 +445,7 @@ function StylistTakeCard({ stylistId, body }: { stylistId: StylistId; body: stri
       style={{
         backgroundColor: theme.colors.surface,
         borderColor: theme.colors.border,
-        borderRadius: 20,
+        borderRadius: radius.lg,
         borderWidth: 1,
         gap: spacing.sm,
         padding: spacing.md,
@@ -439,7 +454,7 @@ function StylistTakeCard({ stylistId, body }: { stylistId: StylistId; body: stri
         <View
           style={{
             borderColor: theme.colors.border,
-            borderRadius: 24,
+            borderRadius: radius.pill,
             borderWidth: 1,
             height: 44,
             overflow: 'hidden',
@@ -453,11 +468,11 @@ function StylistTakeCard({ stylistId, body }: { stylistId: StylistId; body: stri
           />
         </View>
         <View style={{ gap: 1 }}>
-          <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>{stylist.name}</AppText>
-          <AppText tone="muted" style={{ fontSize: 11 }}>{stylist.title}</AppText>
+          <AppText variant="secondaryBody" style={{ fontFamily: theme.fonts.sansMedium }}>{stylist.name}</AppText>
+          <AppText variant="caption" tone="muted">{stylist.title}</AppText>
         </View>
       </View>
-      <AppText style={{ color: theme.colors.text, fontSize: 14, fontFamily: fontFamilies.italic, lineHeight: 21 }}>
+      <AppText variant="secondaryBody" style={{ fontFamily: fontFamilies.italic }}>
         &ldquo;{body}&rdquo;
       </AppText>
     </View>
@@ -465,14 +480,15 @@ function StylistTakeCard({ stylistId, body }: { stylistId: StylistId; body: stri
 }
 
 function SimilarItemChip({ item }: { item: ClosetItem }) {
+  const { theme } = useTheme();
   const uri = item.sketchImageUrl ?? item.uploadedImageUrl ?? null;
   return (
-    <Pressable
+    <View
       style={{
         alignItems: 'center',
         backgroundColor: theme.colors.card,
         borderColor: theme.colors.border,
-        borderRadius: 14,
+        borderRadius: radius.lg,
         borderWidth: 1,
         flexDirection: 'row',
         gap: spacing.sm,
@@ -483,7 +499,7 @@ function SimilarItemChip({ item }: { item: ClosetItem }) {
         style={{
           alignItems: 'center',
           backgroundColor: theme.colors.background,
-          borderRadius: 10,
+          borderRadius: radius.md,
           height: 36,
           justifyContent: 'center',
           overflow: 'hidden',
@@ -495,9 +511,9 @@ function SimilarItemChip({ item }: { item: ClosetItem }) {
           <AppIcon color={theme.colors.subtleText} name="shirt" size={14} />
         )}
       </View>
-      <AppText style={{ fontSize: 12, maxWidth: 140 }} numberOfLines={2}>
+      <AppText variant="metadata" style={{ maxWidth: 140 }} numberOfLines={2}>
         {item.title}
       </AppText>
-    </Pressable>
+    </View>
   );
 }
