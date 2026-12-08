@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
-import { useEffect, useRef } from 'react';
-import { Animated, Easing, Modal, PanResponder, Pressable, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRef, useState } from 'react';
+import { View } from 'react-native';
 
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { radius, spacing } from '@/constants/theme';
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 type ProfileMenuSheetProps = {
@@ -24,127 +25,72 @@ type MenuRow = {
 // Opened from Home's header profile entry point -- not a tab. Holds every
 // destination the old "More" tab used to, plus Profile itself, as one plain
 // hairline-divided list (no per-row card box) rather than the old boxed rows.
+//
+// Presented through the shared BottomSheetModal (Phase 02A contract), which
+// owns the motion tokens, Reduce Motion, drag-to-dismiss, safe-area insets
+// (via its nested SafeAreaProvider — the old hand-rolled Modal read insets
+// from outside its own native window, so content could sit under the
+// Dynamic Island) and backdrop. The parent mounts this component only while
+// the menu is open and unmounts it in `onClose`, so the sheet keeps a local
+// `visible` flag and reports `onClose` only from `onDismissed` — after the
+// exit animation — rather than being torn down mid-slide (the
+// WeekDayActionsSheet pattern). A tapped row stores its navigation and
+// dismisses; the navigation itself runs from `onDismissed`, after the sheet
+// is fully gone, so a new screen never presents over a leaving sheet.
 export function ProfileMenuSheet({ onClose, onSignOut }: ProfileMenuSheetProps) {
   const { theme } = useTheme();
-  const insets = useSafeAreaInsets();
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const sheetTranslateY = useRef(new Animated.Value(300)).current;
+  const [visible, setVisible] = useState(true);
+  const pendingActionRef = useRef<(() => void) | null>(null);
 
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, {
-        toValue: 0,
-        duration: 280,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function dismiss(callback?: () => void) {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 160, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 300, duration: 220, useNativeDriver: true }),
-    ]).start(() => {
-      onClose();
-      callback?.();
-    });
+  function handleDismissed() {
+    const action = pendingActionRef.current;
+    pendingActionRef.current = null;
+    onClose();
+    action?.();
   }
 
-  const panResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gs) => gs.dy > 8 && gs.dy > Math.abs(gs.dx),
-      onPanResponderMove: (_, gs) => {
-        if (gs.dy > 0) sheetTranslateY.setValue(gs.dy);
-      },
-      onPanResponderRelease: (_, gs) => {
-        if (gs.dy > 60 || gs.vy > 0.5) {
-          dismiss();
-        } else {
-          Animated.spring(sheetTranslateY, { toValue: 0, useNativeDriver: true }).start();
-        }
-      },
-    })
-  ).current;
-
   const rows: MenuRow[] = [
-    { key: 'profile', icon: 'person', label: 'Profile', onPress: () => dismiss(() => router.push('/profile')) },
-    { key: 'travel', icon: 'suitcase', label: 'Travel Planner', onPress: () => dismiss(() => router.push('/travel-planner')) },
-    { key: 'haircut', icon: 'person', label: 'Haircut Planner', onPress: () => dismiss(() => router.push('/haircut-planner')) },
-    { key: 'settings', icon: 'settings', label: 'Settings', onPress: () => dismiss(() => router.push('/settings')) },
-    { key: 'sign-out', icon: 'log-out', label: 'Sign out', danger: true, onPress: () => dismiss(onSignOut) },
+    { key: 'profile', icon: 'person', label: 'Profile', onPress: () => router.push('/profile') },
+    { key: 'travel', icon: 'suitcase', label: 'Travel Planner', onPress: () => router.push('/travel-planner') },
+    { key: 'haircut', icon: 'person', label: 'Haircut Planner', onPress: () => router.push('/haircut-planner') },
+    { key: 'settings', icon: 'settings', label: 'Settings', onPress: () => router.push('/settings') },
+    { key: 'sign-out', icon: 'log-out', label: 'Sign out', danger: true, onPress: onSignOut },
   ];
 
   return (
-    <Modal animationType="none" transparent visible onRequestClose={() => dismiss()}>
-      {/* Backdrop */}
-      <Pressable style={{ flex: 1 }} onPress={() => dismiss()}>
-        <Animated.View
-          style={{
-            backgroundColor: theme.colors.overlay,
-            bottom: 0,
-            left: 0,
-            opacity: backdropOpacity,
-            position: 'absolute',
-            right: 0,
-            top: 0,
-          }}
-        />
-      </Pressable>
-
-      {/* Sheet */}
-      <Animated.View
-        style={{
-          backgroundColor: theme.colors.surface,
-          borderTopLeftRadius: radius.lg,
-          borderTopRightRadius: radius.lg,
-          bottom: 0,
-          left: 0,
-          position: 'absolute',
-          right: 0,
-          transform: [{ translateY: sheetTranslateY }],
-        }}>
-
-        {/* Drag handle */}
-        <View
-          {...panResponder.panHandlers}
-          style={{ alignItems: 'center', paddingTop: spacing.md, paddingBottom: spacing.sm }}>
-          <View
-            style={{
-              backgroundColor: theme.colors.border,
-              borderRadius: radius.pill,
-              height: 4,
-              width: 40,
+    <BottomSheetModal
+      visible={visible}
+      onClose={() => setVisible(false)}
+      onDismissed={handleDismissed}
+      accessibilityLabel="Profile menu">
+      {/* Rows — plain hairline-divided list, no per-row card. The sheet owns
+          the bottom home-indicator inset, so this only adds its own padding. */}
+      <View style={{ paddingBottom: spacing.xl, paddingHorizontal: spacing.lg, paddingTop: spacing.sm }}>
+        {rows.map((row, index) => (
+          <PressableScale
+            key={row.key}
+            scaleOnPress={false}
+            accessibilityRole="button"
+            accessibilityLabel={row.label}
+            onPress={() => {
+              if (!visible || pendingActionRef.current) return;
+              pendingActionRef.current = row.onPress;
+              setVisible(false);
             }}
-          />
-        </View>
-
-        {/* Rows — plain hairline-divided list, no per-row card */}
-        <View style={{ paddingHorizontal: spacing.lg, paddingBottom: insets.bottom + spacing.xl }}>
-          {rows.map((row, index) => (
-            <Pressable
-              key={row.key}
-              onPress={row.onPress}
-              style={({ pressed }) => [
-                {
-                  alignItems: 'center' as const,
-                  borderTopColor: theme.colors.border,
-                  borderTopWidth: index === 0 ? 0 : 1,
-                  flexDirection: 'row' as const,
-                  gap: spacing.md,
-                  paddingVertical: spacing.md,
-                },
-                { backgroundColor: pressed ? theme.colors.subtleSurface : 'transparent' },
-              ]}>
-              <AppIcon color={row.danger ? theme.colors.danger : theme.colors.text} name={row.icon} size={18} />
-              <AppText style={{ flex: 1, color: row.danger ? theme.colors.danger : theme.colors.text }}>{row.label}</AppText>
-              {row.danger ? null : <AppIcon color={theme.colors.subtleText} name="chevron-right" size={14} />}
-            </Pressable>
-          ))}
-        </View>
-      </Animated.View>
-    </Modal>
+            style={{
+              alignItems: 'center',
+              borderTopColor: theme.colors.border,
+              borderTopWidth: index === 0 ? 0 : 1,
+              flexDirection: 'row',
+              gap: spacing.md,
+              paddingVertical: spacing.md,
+            }}>
+            <AppIcon color={row.danger ? theme.colors.danger : theme.colors.text} name={row.icon} size={18} />
+            <AppText style={{ flex: 1, color: row.danger ? theme.colors.danger : theme.colors.text }}>{row.label}</AppText>
+            {row.danger ? null : <AppIcon color={theme.colors.subtleText} name="chevron-right" size={14} />}
+          </PressableScale>
+        ))}
+      </View>
+    </BottomSheetModal>
   );
 }
