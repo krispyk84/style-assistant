@@ -20,7 +20,23 @@ vi.mock('react-native', () => ({
   ),
 }));
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
-vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => <>{props.children}</> }));
+vi.mock('@/components/ui/app-text', () => ({
+  AppText: (props: { children?: unknown }) => <>{props.children}</>,
+  textRoleStyle: () => ({}),
+}));
+// The card reads the ACTIVE theme via useTheme(); the real theme-context
+// pulls in lib/crashlytics → @react-native-firebase (a native module
+// vitest cannot transform), so it is mocked at the test boundary like
+// every other component test that renders a useTheme() consumer does.
+vi.mock('@/contexts/theme-context', async () => {
+  const { lightTheme: t } = await import('@/constants/themes');
+  return { useTheme: () => ({ theme: t }) };
+});
+vi.mock('@/components/ui/pressable-scale', () => ({
+  PressableScale: (props: { children?: unknown; onPress?: () => void; disabled?: boolean }) => (
+    <button onClick={props.disabled ? undefined : props.onPress} disabled={props.disabled}>{props.children as any}</button>
+  ),
+}));
 
 const { ItineraryDayCard } = await import('@/components/forms/ItineraryDayCard');
 
