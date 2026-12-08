@@ -5,12 +5,17 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 // ── Why this file exists ─────────────────────────────────────────────────────
 //
 // WP3 replaced the Closet's full-screen Options accordion with this compact
-// tools sheet. This file protects: all six actions stay reachable (under
-// their adopted homes — Styling / Wardrobe intelligence / Wardrobe tools),
+// tools sheet. This file protects: all five actions stay reachable (under
+// their adopted homes — Styling / Analysis / Wardrobe tools),
 // the "Generate 5 outfits" label is gone for good, the ≥10-eligible gating
 // and unlock hint survive, Help Me Pick is NOT here (it moved into Style a
 // piece), and a tapped action runs only after the sheet dismisses — never
 // over a leaving sheet (the CreateSheet deferred-action pattern).
+//
+// WP4 folded the separate "Wardrobe Score" row into the unified Wardrobe
+// intelligence destination, so five rows remain — the score content is
+// still reachable, through the Wardrobe intelligence row, not a second row.
+// That is a deliberate unification, not a lost action.
 
 // RN's Pressable onPress is a non-bubbling gesture-responder callback —
 // nesting a real DOM <button>/<span onClick> reintroduces DOM event bubbling
@@ -76,7 +81,6 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     onStyleAPiece: vi.fn(),
     onBuildFromCloset: vi.fn(),
     onWardrobeIntelligence: vi.fn(),
-    onWardrobeScore: vi.fn(),
     onFitCheck: vi.fn(),
     onTogglePairSelectMode: vi.fn(),
     ...overrides,
@@ -96,16 +100,16 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('ClosetToolsMenu — all six actions reachable', () => {
+describe('ClosetToolsMenu — all five actions reachable', () => {
   it('renders every action under its adopted home, with no legacy labels', () => {
     const { container } = render(<ClosetToolsMenu {...(baseProps() as any)} />);
     const text = textOf(container);
     expect(text).toContain('Style a piece');
     expect(text).toContain('Build from closet');
     expect(text).toContain('Wardrobe intelligence');
-    expect(text).toContain('Wardrobe Score');
     expect(text).toContain('Does this work in my closet?');
     expect(text).toContain('Pair two items');
+    expect(text).not.toContain('Wardrobe Score');
     expect(text).not.toContain('Generate 5 outfits');
     expect(text).not.toContain('Help me pick');
     expect(text).not.toContain('Analyse my closet');
@@ -114,8 +118,8 @@ describe('ClosetToolsMenu — all six actions reachable', () => {
   it('hides the gated rows and shows the unlock hint below 10 eligible items', () => {
     const { container } = render(<ClosetToolsMenu {...(baseProps({ eligibleItemCount: 7 }) as any)} />);
     const text = textOf(container);
-    // The section heading and the hint itself still name the locked actions —
-    // what must be gone is the tappable row for each.
+    // The unlock hint itself still names the locked actions — what must
+    // be gone is the tappable row for each.
     expect(screen.queryByLabelText('Build from closet')).toBeNull();
     expect(screen.queryByLabelText('Wardrobe intelligence')).toBeNull();
     expect(text).toContain('Add 3 more tops, bottoms, or outerwear to unlock Build from closet and Wardrobe intelligence.');

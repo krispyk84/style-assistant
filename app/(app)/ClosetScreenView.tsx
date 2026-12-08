@@ -73,16 +73,13 @@ export type ClosetScreenViewProps = {
   onNewItemSaved: (item: ClosetItem) => void;
   // Styling — canonical home is Create; these rows open the same workflows
   onStyleAPiecePress: () => void;
-  // Wardrobe intelligence (WP1 ported analysis)
+  // Wardrobe intelligence — the unified destination (WP4); navigates to
+  // /wardrobe-intelligence. Opening it never triggers paid AI analysis.
   onAnalysePress: () => void;
   // Build from closet — the same canonical config Create opens
   onGenerateOutfitsPress: () => void;
   // Closet Fit Check ("Does this work in my closet?")
   onFitCheckPress: () => void;
-  // Wardrobe Score (analytics: essentials, versatility, trend relevance) —
-  // reachable from the Closet tools menu; opening it never triggers
-  // paid AI analysis (the score is computed locally, see wardrobeScoreService).
-  onWardrobeScorePress: () => void;
   // Search
   searchOpen: boolean;
   searchQuery: string;
@@ -135,7 +132,6 @@ export function ClosetScreenView({
   onAnalysePress,
   onGenerateOutfitsPress,
   onFitCheckPress,
-  onWardrobeScorePress,
   searchOpen,
   searchQuery,
   searchResults,
@@ -594,7 +590,6 @@ export function ClosetScreenView({
         onStyleAPiece={onStyleAPiecePress}
         onBuildFromCloset={onGenerateOutfitsPress}
         onWardrobeIntelligence={onAnalysePress}
-        onWardrobeScore={onWardrobeScorePress}
         onFitCheck={onFitCheckPress}
         onTogglePairSelectMode={onTogglePairSelectMode}
       />

@@ -208,7 +208,6 @@ export default function ClosetScreen() {
         onAnalysePress={() => router.push('/wardrobe-intelligence' as never)}
         onGenerateOutfitsPress={generateOutfits.open}
         onFitCheckPress={() => router.push('/closet-fit-check' as never)}
-        onWardrobeScorePress={() => router.push('/wardrobe-intelligence' as never)}
         searchOpen={searchOpen}
         searchQuery={searchQuery}
         searchResults={searchResults}

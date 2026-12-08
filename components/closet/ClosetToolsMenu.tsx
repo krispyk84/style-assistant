@@ -10,11 +10,14 @@ import { useTheme } from '@/contexts/theme-context';
 
 // ── Closet tools menu — the compact replacement for the old Options ──────────
 // accordion (WP3). The accordion expanded to nearly a full screen before the
-// wardrobe appeared; this sheet groups the same six actions under the two
-// adopted homes — Wardrobe intelligence (analysis + score) and Wardrobe
-// tools (fit check + pairing) — plus the styling entries whose canonical
-// home is Create. Help me pick is NOT here: its capability moved into
-// Style a piece (see StartingPiecesSection), which this menu links to.
+// wardrobe appeared; this sheet groups the same five actions under the three
+// adopted homes — Styling, Analysis (the unified Wardrobe intelligence
+// destination, WP4), and Wardrobe tools (fit check + pairing) — plus the
+// styling entries whose canonical home is Create. Help me pick is NOT here:
+// its capability moved into Style a piece (see StartingPiecesSection),
+// which this menu links to. There used to be a separate "Wardrobe Score"
+// row here; WP4 folded the score into the Wardrobe intelligence destination,
+// so the row is gone — one destination, one number.
 //
 // Actions run deferred from onDismissed (the CreateSheet pattern): a tapped
 // row stores its action and closes this sheet; the action itself — a
@@ -31,7 +34,6 @@ export type ClosetToolsMenuProps = {
   onStyleAPiece: () => void;
   onBuildFromCloset: () => void;
   onWardrobeIntelligence: () => void;
-  onWardrobeScore: () => void;
   onFitCheck: () => void;
   onTogglePairSelectMode: () => void;
 };
@@ -45,7 +47,6 @@ export function ClosetToolsMenu({
   onStyleAPiece,
   onBuildFromCloset,
   onWardrobeIntelligence,
-  onWardrobeScore,
   onFitCheck,
   onTogglePairSelectMode,
 }: ClosetToolsMenuProps) {
@@ -99,9 +100,12 @@ export function ClosetToolsMenu({
           </View>
         </View>
 
-        {/* Wardrobe intelligence — the entry point WP3 builds; the unified destination UI is WP4 */}
+        {/* Analysis — the unified Wardrobe intelligence destination (WP4).
+            The heading used to read "Wardrobe intelligence", duplicating the
+            row's own label; renamed so the heading names the group and the
+            row names the destination. */}
         <View style={{ gap: spacing.xs }}>
-          <AppText variant="eyebrow" tone="muted">Wardrobe intelligence</AppText>
+          <AppText variant="eyebrow" tone="muted">Analysis</AppText>
           {gated ? (
             <View>
               <ToolRow
@@ -109,12 +113,6 @@ export function ClosetToolsMenu({
                 title="Wardrobe intelligence"
                 description="See how complete and versatile your wardrobe is"
                 onPress={() => runAfterDismiss(onWardrobeIntelligence)}
-              />
-              <ToolRow
-                icon="star"
-                title="Wardrobe Score"
-                description="See how your closet scores on essentials, versatility, and trends."
-                onPress={() => runAfterDismiss(onWardrobeScore)}
                 showDivider={false}
               />
             </View>
