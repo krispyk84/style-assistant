@@ -31,6 +31,12 @@ const SPLASH_FADE_OUT_MS = 900;
 
 const TAB_ICON_SIZE = 22;
 
+// CP03B: AppIcon renders on a 24×24 grid now (was 14×14), so the tuned
+// stroke weights below are the old 14-grid values rescaled by 24/14 —
+// 1.6 → 2.7 focused, 1.1 → 1.9 unfocused, 1.8 → 3.1 for the Create button.
+// The rescale preserves the exact on-screen stroke thickness the tab bar
+// shipped with; the ratio (and the focused/unfocused contrast) is unchanged.
+
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => void }) {
   const { theme } = useTheme();
   return (
@@ -219,7 +225,7 @@ export default function AppTabsLayout() {
           options={{
             title: 'Home',
             tabBarIcon: ({ color, focused }) => (
-              <AppIcon name="home" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 1.6 : 1.1} />
+              <AppIcon name="home" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 2.7 : 1.9} />
             ),
           }}
         />
@@ -228,7 +234,7 @@ export default function AppTabsLayout() {
           options={{
             title: 'Week',
             tabBarIcon: ({ color, focused }) => (
-              <AppIcon name="calendar" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 1.6 : 1.1} />
+              <AppIcon name="calendar" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 2.7 : 1.9} />
             ),
           }}
         />
@@ -248,7 +254,7 @@ export default function AppTabsLayout() {
                   opacity: focused ? 0.85 : 1,
                   width: 44,
                 }}>
-                <AppIcon name="add" color={theme.colors.inverseText} size={22} strokeWidth={1.8} />
+                <AppIcon name="add" color={theme.colors.inverseText} size={22} strokeWidth={3.1} />
               </View>
             ),
           }}
@@ -265,7 +271,7 @@ export default function AppTabsLayout() {
           options={{
             title: 'Looks',
             tabBarIcon: ({ color, focused }) => (
-              <AppIcon name="clothes-pattern" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 1.6 : 1.1} />
+              <AppIcon name="clothes-pattern" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 2.7 : 1.9} />
             ),
           }}
         />
@@ -274,7 +280,7 @@ export default function AppTabsLayout() {
           options={{
             title: 'Closet',
             tabBarIcon: ({ color, focused }) => (
-              <AppIcon name="closet" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 1.6 : 1.1} />
+              <AppIcon name="closet" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 2.7 : 1.9} />
             ),
           }}
         />
