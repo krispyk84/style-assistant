@@ -30,6 +30,7 @@
 // resolves, the UI already has 'ready', so polling never actually fires.
 
 import { openAiClient } from '@/lib/ai/openai-client';
+import { classifyGenerationError } from '@/lib/generation-errors';
 import type { OnUsage } from '@/lib/ai/openai-client';
 import { resolveModelConfig } from '@/lib/ai/model-config';
 import { localImageToDataUrl } from '@/lib/closet-ai/closet-ai-service';
@@ -153,7 +154,10 @@ async function generateSketchForRecommendation(
     console.error('[outfits] tier sketch generation failed', { requestId, tier: recommendation.tier, error });
     recommendation.sketchStatus = 'failed';
     recommendation.sketchImagePath = null;
-    recommendation.sketchErrorMessage = error instanceof Error ? error.message : 'Unknown error.';
+    // WP5: store the classified message, not the raw error — the parser
+    // embeds raw provider text ("(HTTP …: …)") in image-failure messages,
+    // and this string renders verbatim as GeneratedSketchPanel's failedDetail.
+    recommendation.sketchErrorMessage = classifyGenerationError(error).message;
   }
 }
 

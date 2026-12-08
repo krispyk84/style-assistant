@@ -34,6 +34,8 @@ import { loadAppSettings } from '@/lib/app-settings-storage';
 import { resolveSketchJob, getSketchJob } from '@/lib/closet-ai/closet-sketch-job-registry';
 import { importProductFromUrlLocally, ProductImportError } from '@/lib/product-import-ai/product-import-service';
 import { recordAiUsage } from '@/lib/ai/usage-tracker';
+import { AiRequestError } from '@/lib/ai/ai-request-error';
+import { classifyGenerationError } from '@/lib/generation-errors';
 import { randomUuid } from '@/lib/uuid';
 import { mockClosetService } from '@/services/closet/mock-closet-service';
 import type { ClosetService } from '@/services/closet/closet-service';
@@ -68,9 +70,10 @@ function toPairSketchSource(item: ClosetItemRow): ClosetItemPairSource {
   };
 }
 
-/** Converts a thrown business-rule Error (e.g. "add at least 10 items") into the ApiResponse error shape every generation method below shares -- the frontend only ever reads `.message`, not `.code`, for these flows. */
+/** Converts a thrown business-rule Error (e.g. "add at least 10 items") into the ApiResponse error shape every generation method below shares -- the frontend only ever reads `.message`, not `.code`, for these flows. WP5: an AiRequestError keeps its own code (OPENAI_TIMEOUT, OPENAI_API_KEY_MISSING, …) instead of being flattened into the fallback code — the code is what lib/generation-errors.ts classifies on, and the message alone cannot carry it (the parser embeds raw provider text in the message). */
 function toErrorResponse(code: string, error: unknown) {
-  return { success: false as const, data: null, error: { code, message: error instanceof Error ? error.message : 'Something went wrong. Please try again.' } };
+  const preservedCode = error instanceof AiRequestError ? error.code : code;
+  return { success: false as const, data: null, error: { code: preservedCode, message: error instanceof Error ? error.message : 'Something went wrong. Please try again.' } };
 }
 
 export const localFirstClosetService: ClosetService = {
@@ -206,7 +209,11 @@ export const localFirstClosetService: ClosetService = {
       // valid <Image> source).
       resolveSketchJob(jobId, { sketchStatus: 'ready', sketchImageUrl: imageUriFor(saved.imagePath) });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error.';
+      // WP5: store the classified message, not the raw error — the parser
+      // embeds raw provider text ("(HTTP …: …)") in image-failure messages,
+      // and this string renders verbatim as GeneratedSketchPanel's
+      // failedDetail / the save-to-closet sketch error.
+      const message = classifyGenerationError(error).message;
       console.error('[closet-sketch] generation failed', error);
       resolveSketchJob(jobId, { sketchStatus: 'failed', sketchImageUrl: null, sketchErrorMessage: message });
     }

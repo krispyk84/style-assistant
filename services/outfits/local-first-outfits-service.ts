@@ -41,12 +41,18 @@ import type { ApiResponse, GenerateOutfitsRequest, GenerateOutfitsResponse, Outf
 import { normalizeOutfitResponse } from './outfits-response-normalizers';
 import type { GenerateOutfitsRequest as InternalGenerateOutfitsRequest, OutfitTierSlug } from '@/domain/contracts/outfits.contracts';
 
+import { AiRequestError } from '@/lib/ai/ai-request-error';
+
 function ok<T>(data: T): ApiResponse<T> {
   return { success: true, data, error: null };
 }
 
 function fail<T>(error: unknown): ApiResponse<T> {
-  return { success: false, data: null, error: { code: 'LOCAL_GENERATION_FAILED', message: error instanceof Error ? error.message : 'Outfit generation failed.' } };
+  // WP5: an AiRequestError keeps its own code — the code is what
+  // lib/generation-errors.ts classifies on, and the message alone cannot
+  // carry it (the parser embeds raw provider text in the message).
+  const code = error instanceof AiRequestError ? error.code : 'LOCAL_GENERATION_FAILED';
+  return { success: false, data: null, error: { code, message: error instanceof Error ? error.message : 'Outfit generation failed.' } };
 }
 
 function toInternalRequest(request: GenerateOutfitsRequest): InternalGenerateOutfitsRequest {
