@@ -2,8 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { buildSubjectRenderingBrief } from '@/domain/closet/body-type-severity';
 import type { VisualizationRequest } from '../visualization-contract';
-import { validateSketchPromptText, validateVisualizationRequest } from '../visualization-contract';
+import {
+  validateSketchPromptText,
+  validateTorsoLayerCount,
+  validateVisualizationRequest,
+} from '../visualization-contract';
 import { buildClosetOutfitSketchPrompt } from '../closet-outfit-sketch.prompts';
+import { buildClosetOutfitsChoiceSystemPrompt } from '../closet-outfits.prompts';
+import { buildGenerateOutfitsInstructions } from '../outfits.prompts';
 import { buildTierSketchPrompt } from '../tier-sketch.prompts';
 import { buildTripDaySketchPrompt } from '../trips.prompts';
 import type { TierRecommendationDto } from '../../contracts/outfits.contracts';
@@ -225,5 +231,57 @@ describe('sketch prompt builders — visualization contract conformance', () => 
     expect(prompt).not.toContain('IDENTITY REFERENCE');
     expect(prompt).not.toContain('menswear');
     expect(validateSketchPromptText(prompt, false)).toEqual([]);
+  });
+});
+
+describe('validateTorsoLayerCount — Item 1c layer ceiling', () => {
+  it('a single top, or top + one layer, passes', () => {
+    expect(validateTorsoLayerCount({ primaryTop: 'shirt' })).toBeNull();
+    expect(
+      validateTorsoLayerCount({ primaryTop: 'shirt', secondaryTop: 'blazer' }),
+    ).toBeNull();
+  });
+
+  it('primary top + two layers (three torso pieces) passes — the ceiling', () => {
+    expect(
+      validateTorsoLayerCount({ primaryTop: 'shirt', secondaryTop: 'blazer', outerwear: 'overcoat' }),
+    ).toBeNull();
+    expect(
+      validateTorsoLayerCount({ primaryTop: 'tee', thermalLayer: 'sweater', outerwear: 'coat' }),
+    ).toBeNull();
+  });
+
+  it('four torso layers — the forced cold-weather business stack — is flagged', () => {
+    const violation = validateTorsoLayerCount({
+      primaryTop: 'shirt',
+      secondaryTop: 'blazer',
+      thermalLayer: 'sweater',
+      outerwear: 'overcoat',
+    });
+    expect(violation).toContain('too many torso layers (4');
+    expect(violation).toContain('primaryTop, secondaryTop, thermalLayer, outerwear');
+  });
+
+  it('null/undefined slots do not count as layers', () => {
+    expect(
+      validateTorsoLayerCount({ primaryTop: 'shirt', secondaryTop: null, thermalLayer: undefined }),
+    ).toBeNull();
+  });
+});
+
+describe('layer ceiling in the shared stylist rules (Item 1c)', () => {
+  it('closet-outfits rule 7 states the ceiling: bottoms + one top, at most two more torso layers', () => {
+    const prompt = buildClosetOutfitsChoiceSystemPrompt(1);
+    expect(prompt).toContain('LAYER CEILING');
+    expect(prompt).toContain('a complete outfit is bottoms + one top');
+    expect(prompt).toContain('at most two additional torso layers');
+    expect(prompt).toContain('at most three torso pieces in total');
+  });
+
+  it('the closet-only outfit framework states the same ceiling', () => {
+    const instructions = buildGenerateOutfitsInstructions(['business'], 'male', true);
+    expect(instructions).toContain('LAYER CEILING');
+    expect(instructions).toContain('a complete outfit is bottoms + one top');
+    expect(instructions).toContain('At most three torso pieces in total');
   });
 });

@@ -130,6 +130,39 @@ export function validateVisualizationRequest(request: VisualizationRequest): str
   return violations;
 }
 
+// ── Torso layer ceiling (Item 1c) ────────────────────────────────────────────
+
+/**
+ * The four torso slots, in layer order. A complete outfit is bottoms + one
+ * top; above the primary top, at most two additional torso layers. Each
+ * slot holds at most one piece, so counting filled slots is counting torso
+ * pieces — no keyword heuristics on free-text descriptions.
+ */
+export type TorsoLayerSlots = {
+  primaryTop?: unknown;
+  secondaryTop?: unknown;
+  thermalLayer?: unknown;
+  outerwear?: unknown;
+};
+
+/**
+ * Pure check for the layer ceiling: at most three torso pieces in total
+ * (primary top + two). Returns the violation message when the composition
+ * is over-layered, or null when it is within the ceiling. Slot-based
+ * composition builders (trip fullCloset, closet-outfit) should call this
+ * on the resolved slots before the request reaches the model — the prompt
+ * ceiling alone cannot stop a builder that force-fills required slots.
+ */
+export function validateTorsoLayerCount(slots: TorsoLayerSlots): string | null {
+  const filled = (['primaryTop', 'secondaryTop', 'thermalLayer', 'outerwear'] as const).filter(
+    (slot) => slots[slot] != null,
+  );
+  if (filled.length > 3) {
+    return `too many torso layers (${filled.length}: ${filled.join(', ')}) — a complete outfit is bottoms + one top, with at most two additional torso layers above the primary top`;
+  }
+  return null;
+}
+
 // ── Garment-reference consistency (closet-item pair sketches) ───────────────
 
 export type GarmentReferenceConsistencyInput = {
