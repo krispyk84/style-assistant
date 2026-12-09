@@ -75,6 +75,29 @@ export function resolveEffectiveDensity(requested: ClosetDensity, constraints: D
   return isDensityAllowed(requested, constraints) ? requested : DEFAULT_CLOSET_DENSITY;
 }
 
+// ── Row keys (P0 Closet crash fix, Corrective Pass Phase 2) ─────────────────
+// `rowKeyExtractor` used to call `row.map((i) => i.id).join(',')` unguarded.
+// When a density re-chunk shrinks the row count, viewability tokens
+// measured under the old chunking can reach `getItem` indices that no
+// longer exist, so VirtualizedList calls the keyExtractor with `undefined`
+// (or a section-header token, which is not an array) — and Hermes throws
+// `TypeError: undefined is not a function`, a fatal uncaught JS error
+// outside React render (no error boundary can catch it). This helper is
+// the single place that turns a row into a key: valid rows keep the exact
+// historical format (joined item ids, so a sketch finishing never remounts
+// the row), anything else gets a stable index-based fallback key and never
+// throws.
+
+export function rowKeyForIndex(row: unknown, index: number): string {
+  if (Array.isArray(row) && row.length > 0) {
+    const ids = row
+      .filter((item): item is ClosetItem => Boolean(item) && typeof (item as ClosetItem).id === 'string')
+      .map((item) => item.id);
+    if (ids.length > 0) return ids.join(',');
+  }
+  return `row-${index}`;
+}
+
 // ── Scroll-position preservation ─────────────────────────────────────────────
 // Changing density re-chunks the rows, so a raw scroll offset would land on
 // a different garment. The view instead remembers the first visible garment

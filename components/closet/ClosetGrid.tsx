@@ -40,6 +40,10 @@ type ClosetGridRowProps = {
 };
 
 export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth, columnCount = COLUMN_COUNT, onPressItem, onEditItem, onPairItem, isSelectMode, selectedItemIds, onToggleSelect }: ClosetGridRowProps) {
+  // Defensive, same crash shape as rowKeyForIndex: a non-array row (stale
+  // token after a density re-chunk) renders nothing instead of throwing in
+  // row.map.
+  if (!Array.isArray(row)) return null;
   return (
     <View style={{ flexDirection: 'row', gap: spacing.sm }}>
       {row.map((item) => (

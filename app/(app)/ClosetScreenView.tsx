@@ -21,7 +21,7 @@ import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { ClosetItem } from '@/types/closet';
 import {
-  locateItemInRows, locateItemInSections,
+  locateItemInRows, locateItemInSections, rowKeyForIndex,
   type CategoryEntry, type ClosetDensity, type ClosetRow, type ClosetSection,
 } from './closet-grid-utils';
 import type { ClosetSortMode } from './useClosetNavigation';
@@ -201,13 +201,22 @@ export function ClosetScreenView({
     const timeout = setTimeout(() => {
       if (useFlatList) {
         const pos = locateItemInRows(anchorId, filteredRows);
-        if (pos) {
-          flatListRef.current?.scrollToIndex({
-            index: pos.rowIndex,
-            animated: false,
-            viewPosition: 0,
-            viewOffset: spacing.md,
-          });
+        // Guarded exactly like the scrollToLocation branch below:
+        // scrollToIndex throws for an out-of-range index, and the anchor's
+        // row can go stale if the rows re-chunked again between the locate
+        // and the scroll (the density-4 crash's own shape).
+        if (pos && pos.rowIndex >= 0 && pos.rowIndex < filteredRows.length) {
+          try {
+            flatListRef.current?.scrollToIndex({
+              index: pos.rowIndex,
+              animated: false,
+              viewPosition: 0,
+              viewOffset: spacing.md,
+            });
+          } catch {
+            // scrollToIndex can throw for unrendered items — ignore, same
+            // as the section branch; onScrollToIndexFailed covers the rest.
+          }
         }
       } else {
         const pos = locateItemInSections(anchorId, sections);
@@ -229,27 +238,33 @@ export function ClosetScreenView({
     return () => clearTimeout(timeout);
   }, [effectiveDensity, searchOpen, isPairSelectMode, useFlatList, filteredRows, sections, flatListRef, sectionListRef]);
 
-  // renderItem is stable unless cellWidth, onPressItem, or pair-select state changes
+  // renderItem is stable unless cellWidth, onPressItem, or pair-select state changes.
+  // A non-array row (e.g. a stale viewability token after a density
+  // re-chunk) renders nothing instead of throwing inside ClosetGridRow's
+  // row.map — the same undefined-row shape that crashed the keyExtractor.
   const renderRow = useCallback(
-    ({ item: row }: { item: ClosetRow }) => (
-      <ClosetGridRow
-        row={row}
-        cellWidth={cellWidth}
-        columnCount={effectiveDensity}
-        onPressItem={onPressItem}
-        onEditItem={onEditItem}
-        onPairItem={onStartPairWithItem}
-        isSelectMode={isPairSelectMode}
-        selectedItemIds={pairSelectedIdSet}
-        onToggleSelect={onTogglePairItemSelected}
-      />
-    ),
+    ({ item: row }: { item: ClosetRow }) => {
+      if (!Array.isArray(row)) return null;
+      return (
+        <ClosetGridRow
+          row={row}
+          cellWidth={cellWidth}
+          columnCount={effectiveDensity}
+          onPressItem={onPressItem}
+          onEditItem={onEditItem}
+          onPairItem={onStartPairWithItem}
+          isSelectMode={isPairSelectMode}
+          selectedItemIds={pairSelectedIdSet}
+          onToggleSelect={onTogglePairItemSelected}
+        />
+      );
+    },
     [cellWidth, effectiveDensity, onPressItem, onEditItem, onStartPairWithItem, isPairSelectMode, pairSelectedIdSet, onTogglePairItemSelected],
   );
 
   // Concise count line under the heading: the total, or the filtered count
   // when a category is active.
-  const displayCount = filteredRows.reduce((n, row) => n + row.length, 0);
+  const displayCount = filteredRows.reduce((n, row) => n + (Array.isArray(row) ? row.length : 0), 0);
   const countLine = selectedCategory
     ? `${displayCount} of ${itemCount} · ${selectedCategory}`
     : `${itemCount} piece${itemCount === 1 ? '' : 's'}`;
@@ -446,8 +461,11 @@ export function ClosetScreenView({
   // items) never remounts the row or re-decodes its images. Insert/delete
   // still rechunks the rows and re-keys the ones after the change -- true
   // per-item stability would need a single-item list with numColumns, which
-  // is a larger refactor recorded in PILOT_NOTES.md.
-  const rowKeyExtractor = useCallback((row: ClosetRow) => row.map((i) => i.id).join(','), []);
+  // is a larger refactor recorded in PILOT_NOTES.md. rowKeyForIndex guards
+  // the crash: an undefined/non-array row (stale viewability token after a
+  // density re-chunk, or a section-header token) gets a stable `row-<index>`
+  // fallback key instead of throwing `undefined is not a function`.
+  const rowKeyExtractor = useCallback((row: ClosetRow, index: number) => rowKeyForIndex(row, index), []);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['left', 'right']}>

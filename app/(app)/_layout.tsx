@@ -17,6 +17,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/contexts/theme-context';
 import { useAppSession } from '@/hooks/use-app-session';
 import { evaluateClosetReadiness, type ClosetReadiness } from '@/lib/closet-readiness';
+import { recordError } from '@/lib/crashlytics';
 import { homeReadiness } from '@/lib/home-readiness';
 import { registerProfileMenuHandler } from '@/lib/profile-menu-bridge';
 import { splashShrinkOverlay } from '@/lib/splash-shrink-overlay';
@@ -121,7 +122,7 @@ export default function AppTabsLayout() {
       if (response.success && response.data) {
         setClosetReadiness(evaluateClosetReadiness(response.data.items));
       }
-    });
+    }).catch((error) => recordError(error, 'closet_readiness_refresh'));
   }, []);
 
   useEffect(() => {

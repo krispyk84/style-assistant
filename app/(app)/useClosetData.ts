@@ -25,6 +25,11 @@ export function useClosetData(columnCount: number = COLUMN_COUNT) {
       if (response.success && response.data) {
         setItems(response.data.items);
       }
+    } catch (error) {
+      // Called fire-and-forget (`void loadItems()`) from the focus effect,
+      // so a throw here would otherwise be an unhandled rejection with no
+      // record of the failure — and the finally below still clears loading.
+      recordError(error, 'closet_load_items');
     } finally {
       setIsLoading(false);
       hasLoadedOnceRef.current = true;

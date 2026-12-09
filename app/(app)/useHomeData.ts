@@ -64,7 +64,9 @@ export function useHomeData() {
       // alternative looks transition through a smooth crossfade").
       if (selection.state === 'carousel' && selection.outfits.length > 1) {
         const remainingUrls = selection.outfits.slice(1).map((outfit) => outfit.sketchImageUrl).filter((url): url is string => Boolean(url));
-        if (remainingUrls.length > 0) void Image.prefetch(remainingUrls);
+        if (remainingUrls.length > 0) {
+          void Image.prefetch(remainingUrls).catch((error) => recordError(error, 'home_outfit_prefetch'));
+        }
       }
       setHomeOutfit(selection);
     } catch (error) {
@@ -111,7 +113,9 @@ export function useHomeData() {
             Image.prefetch(shuffled[0]!),
             new Promise<void>((resolve) => setTimeout(resolve, 1500)),
           ]);
-          if (shuffled.length > 1) void Image.prefetch(shuffled.slice(1));
+          if (shuffled.length > 1) {
+            void Image.prefetch(shuffled.slice(1)).catch((error) => recordError(error, 'home_closet_carousel_prefetch'));
+          }
         }
 
         if (!isMounted) return;
