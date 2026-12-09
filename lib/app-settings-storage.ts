@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { LookTierSlug } from '@/types/look-request';
+import type { ClosetAuditMode } from '@/domain/closet/closet-audit';
 
 const STORAGE_KEY = 'style-assistant/app-settings';
 
@@ -47,6 +48,14 @@ export type AppSettings = {
    */
   lastStylingFormality?: LookTierSlug[];
   lastStylingClosetOnly?: boolean;
+  /**
+   * Wardrobe audit mode (Item 2 P1): 'unset' until Karim picks —
+   * analysis may fill the review queue, but nothing is ever applied to
+   * closet_items while unset. 'auto-apply' writes sanitized suggestions
+   * straight to the item rows; 'review-queue' leaves them pending for
+   * per-item approval. Defaults to 'unset'.
+   */
+  closetAuditMode?: ClosetAuditMode;
 };
 
 /** OpenAI's current Images API quality tiers (gpt-image-2.5/2.6 models). */
@@ -59,6 +68,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   closetDensity: 3,
   lastStylingFormality: ['smart-casual'],
   lastStylingClosetOnly: false,
+  closetAuditMode: 'unset',
 };
 
 export async function loadAppSettings(): Promise<AppSettings> {

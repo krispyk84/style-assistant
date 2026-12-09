@@ -111,6 +111,18 @@ export const closetItems = sqliteTable(
     fitStatus: text('fit_status'),
     lensShape: text('lens_shape'),
     frameColor: text('frame_color'),
+    // ── Wardrobe audit fields (Item 2 P1, migration 0004) ──────────────────
+    // Structured attributes the wardrobe audit fills from each item's
+    // photo (length, structured subtype, layering role, closure, collar).
+    // Nullable: null means "not yet audited". The audit NEVER writes
+    // title/category — those stay exactly as recorded. The matcher reads
+    // these directly once populated (structuredSubtype replaces the
+    // title-keyword parsing the Item 2 P0 guards do today).
+    length: text('length'),
+    structuredSubtype: text('structured_subtype'),
+    layeringRole: text('layering_role'),
+    closure: text('closure'),
+    collar: text('collar'),
     // Image #2 in the module comment: direct path columns, no separate
     // UploadedImage-style indirection table.
     uploadedImagePath: text('uploaded_image_path'),
@@ -137,6 +149,58 @@ export const closetItems = sqliteTable(
     deletedAt: timestamp('deleted_at'),
   },
   (t) => [index('closet_items_category_idx').on(t.category), index('closet_items_deleted_at_idx').on(t.deletedAt)],
+);
+
+export const closetAuditRuns = sqliteTable('closet_audit_runs', {
+  id: text('id').primaryKey(),
+  /** ClosetAuditMode the run was executed under: 'auto-apply' | 'review-queue' (never 'unset' — a run with no mode applies nothing). */
+  mode: text('mode').notNull(),
+  /** 'running' | 'completed' | 'failed' */
+  status: text('status').notNull(),
+  totalItems: integer('total_items').notNull(),
+  analyzedItems: integer('analyzed_items').notNull(),
+  appliedItems: integer('applied_items').notNull(),
+  pendingItems: integer('pending_items').notNull(),
+  skippedItems: integer('skipped_items').notNull(),
+  model: text('model'),
+  promptVersion: text('prompt_version'),
+  startedAt: timestamp('started_at').notNull(),
+  finishedAt: timestamp('finished_at'),
+  createdAt: timestamp('created_at').notNull(),
+  updatedAt: timestamp('updated_at').notNull(),
+});
+
+export const closetAuditResults = sqliteTable(
+  'closet_audit_results',
+  {
+    id: text('id').primaryKey(),
+    runId: text('run_id')
+      .notNull()
+      .references(() => closetAuditRuns.id, { onDelete: 'cascade' }),
+    closetItemId: text('closet_item_id')
+      .notNull()
+      .references(() => closetItems.id, { onDelete: 'cascade' }),
+    /** ClosetAuditStatus: 'pending' | 'approved' | 'rejected' | 'applied' | 'skipped' */
+    status: text('status').notNull(),
+    /** The AI-suggested audit values (already sanitized by domain/closet/closet-audit.ts before insert). */
+    length: text('length'),
+    structuredSubtype: text('structured_subtype'),
+    layeringRole: text('layering_role'),
+    closure: text('closure'),
+    collar: text('collar'),
+    /** 0–100 confidence for the suggestion as a whole, from the vision call. */
+    confidence: integer('confidence'),
+    /** Why the item was skipped (e.g. 'no-image', 'already-audited') — null when analyzed. */
+    skipReason: text('skip_reason'),
+    reviewedAt: timestamp('reviewed_at'),
+    createdAt: timestamp('created_at').notNull(),
+    updatedAt: timestamp('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('closet_audit_results_run_item_idx').on(t.runId, t.closetItemId),
+    index('closet_audit_results_status_idx').on(t.status),
+    index('closet_audit_results_item_idx').on(t.closetItemId),
+  ],
 );
 
 export const closetAnalysisSnapshots = sqliteTable(

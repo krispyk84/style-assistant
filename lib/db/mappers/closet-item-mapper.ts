@@ -49,6 +49,11 @@ export function toFrontendClosetItem(row: ClosetItemRow): ClosetItem {
     fitStatus: row.fitStatus as ClosetItem['fitStatus'],
     lensShape: row.lensShape as ClosetItem['lensShape'],
     frameColor: row.frameColor as ClosetItem['frameColor'],
+    length: row.length as ClosetItem['length'],
+    structuredSubtype: row.structuredSubtype as ClosetItem['structuredSubtype'],
+    layeringRole: row.layeringRole as ClosetItem['layeringRole'],
+    closure: row.closure as ClosetItem['closure'],
+    collar: row.collar as ClosetItem['collar'],
     anchorCount: row.timesAnchored,
     matchCount: row.matchCount,
   };
