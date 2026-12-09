@@ -9,7 +9,7 @@ import {
   buildVariantCandidates,
   type BuilderClosetItem,
 } from '../closet-outfit-builder';
-import { weatherGates, SLOT_GROUPS, type OutfitSlot, type TierSlug } from '../closet-taxonomy';
+import { weatherGates, requiredWeatherLayer, SLOT_GROUPS, type OutfitSlot, type TierSlug } from '../closet-taxonomy';
 
 // ── What this file is ───────────────────────────────────────────────────────
 //
@@ -271,5 +271,55 @@ describe('pickAccessory — single hat/bag addition', () => {
 
   it('returns null when no candidate of that group exists at all', () => {
     expect(pickAccessory('hat', [bag], 'casual', 0, new Set())).toBeNull();
+  });
+});
+
+describe('requiredWeatherLayer — at most ONE weather layer is ever required (Item 1c)', () => {
+  // weatherGates answers which weather layers belong in the shortlist
+  // (both may be OFFERED as options); this answers which ONE, if any, the
+  // day must fill. Requiring both was the Dec 9 layering bug: a cold
+  // business day was code-forced to primaryTop + blazer + thermal +
+  // outerwear — four torso layers — before the model made any choice.
+
+  it('cold (< 10°C): outerwear is the single required layer, for every tier including business', () => {
+    for (const tier of ['casual', 'smart-casual', 'business'] as TierSlug[]) {
+      expect(requiredWeatherLayer(5, tier)).toBe('outerwear');
+      expect(requiredWeatherLayer(9, tier)).toBe('outerwear');
+    }
+  });
+
+  it('cool (10–18°C): thermal is required for casual/smart-casual, but NEVER for business', () => {
+    expect(requiredWeatherLayer(10, 'casual')).toBe('thermalLayer');
+    expect(requiredWeatherLayer(12, 'smart-casual')).toBe('thermalLayer');
+    expect(requiredWeatherLayer(17, 'casual')).toBe('thermalLayer');
+    // A sweater under a required business blazer is never required unless
+    // it is genuinely cold (< 10°C) — and even then outerwear is the
+    // single required layer, not thermal.
+    expect(requiredWeatherLayer(10, 'business')).toBeNull();
+    expect(requiredWeatherLayer(12, 'business')).toBeNull();
+    expect(requiredWeatherLayer(17, 'business')).toBeNull();
+  });
+
+  it('mild (18–24°C): outerwear is the single required layer, for every tier', () => {
+    for (const tier of ['casual', 'smart-casual', 'business'] as TierSlug[]) {
+      expect(requiredWeatherLayer(18, tier)).toBe('outerwear');
+      expect(requiredWeatherLayer(23, tier)).toBe('outerwear');
+    }
+  });
+
+  it('warm (>= 24°C): no weather layer is required', () => {
+    for (const tier of ['casual', 'smart-casual', 'business'] as TierSlug[]) {
+      expect(requiredWeatherLayer(24, tier)).toBeNull();
+      expect(requiredWeatherLayer(30, tier)).toBeNull();
+    }
+  });
+
+  it('unknown temperature (null): no weather layer is required — it does not force both layers', () => {
+    // weatherGates(null) still OFFERS both (the shortlist), but the trip
+    // must not REQUIRE both (or either) on an unknown temperature — a
+    // forced layer here would be a guess.
+    for (const tier of ['casual', 'smart-casual', 'business'] as TierSlug[]) {
+      expect(requiredWeatherLayer(null, tier)).toBeNull();
+    }
   });
 });

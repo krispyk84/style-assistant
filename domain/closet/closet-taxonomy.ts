@@ -263,6 +263,35 @@ export function requiredSlotsForTier(tier: TierSlug): OutfitSlot[] {
     .map(([slot]) => slot);
 }
 
+// The single weather layer a trip day may REQUIRE — the counterpart to
+// weatherGates' "offer" flags. weatherGates answers which weather layers
+// belong in the shortlist (both may be offered as options); this answers
+// which ONE, if any, the day must fill. Requiring both is the Dec 9
+// layering bug: a cold business day was code-forced to primaryTop +
+// secondaryTop (blazer) + thermalLayer + outerwear — four torso layers —
+// before the model made any choice. The layer ceiling is three torso
+// pieces total, so at most one weather layer is ever required.
+// - Unknown temperature: require neither — the model decides from the
+//   destination/climate context; a forced layer here is a guess.
+// - >= 24 °C: require neither (warm).
+// - 18–24 °C: outerwear (a light layer; the only one offered).
+// - 10–18 °C: thermal for non-business (a sweater is the natural
+//   cool-weather layer); business requires neither — a sweater under a
+//   required blazer is never required unless it is genuinely cold.
+// - < 10 °C: outerwear for every tier (a proper overcoat, over the
+//   blazer for business). A thermal stays offered as an option the model
+//   may add, but it is never also required.
+export function requiredWeatherLayer(
+  temperatureC: number | null,
+  tier: TierSlug,
+): 'thermalLayer' | 'outerwear' | null {
+  if (temperatureC == null) return null;
+  if (temperatureC >= 24) return null;
+  if (temperatureC >= 18) return 'outerwear';
+  if (temperatureC >= 10) return tier === 'business' ? null : 'thermalLayer';
+  return 'outerwear';
+}
+
 // Previously duplicated verbatim in outfits.service.ts, trips.service.ts,
 // and closet-outfits.service.ts — all three now call this.
 export function weatherGates(temperatureC: number | null, tier: TierSlug): { includeThermalLayer: boolean; includeOuterwear: boolean } {

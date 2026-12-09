@@ -28,11 +28,13 @@ import {
   resolveGarmentGroup,
   GROUP_TO_SLOTS,
   requiredSlotsForTier,
+  requiredWeatherLayer,
   TIER_FORMALITY_TARGET,
   weatherGates,
   type OutfitSlot,
   type TierSlug,
 } from '../closet/closet-taxonomy.js';
+import { validateTorsoLayerCount } from '../ai-prompts/visualization-contract.js';
 import { buildTripDayChoiceUserPrompt, type TripDayToChoose } from '../ai-prompts/trips.prompts.js';
 import type { ClosetOutfitIndexItem, ClosetOutfitSlotShortlists } from '../ai-prompts/closet-outfits.prompts.js';
 import { buildTripDayChoiceJsonSchema } from './trips.schemas.js';
@@ -159,6 +161,22 @@ export function parseShoesCap(shoesCount: string | undefined): number {
   if (shoesCount === '4+') return 4;
   const n = Number(shoesCount ?? '2');
   return Number.isFinite(n) && n > 0 ? n : 2;
+}
+
+/**
+ * Enforces the layer ceiling on a resolved day's slots: at most three
+ * torso pieces in total (primary top + two). The prompt ceiling alone
+ * cannot stop a builder that force-fills required slots, nor a model
+ * that chooses both offered weather layers on top of a required blazer
+ * — so this runs after the day's bySlot is final. When all four torso
+ * slots are filled, the thermal layer is dropped: the blazer and the
+ * overcoat are structural, the thermal is the supplement. Pure guard —
+ * a no-op when the composition is already within the ceiling.
+ */
+export function enforceTorsoLayerCeiling<TItem>(bySlot: Partial<Record<OutfitSlot, TItem>>): void {
+  if (validateTorsoLayerCount(bySlot) !== null) {
+    delete bySlot.thermalLayer;
+  }
 }
 
 // Same dayType→formality mapping already stated in trips.prompts.ts's own
@@ -425,8 +443,13 @@ export async function chooseFullClosetDay<TItem extends TripBuilderItem>(params:
   const slots = (Object.keys(shortlists) as OutfitSlot[]).filter((slot) => (shortlists[slot]?.length ?? 0) > 0);
   const tierRequiredSlots = requiredSlotsForTier(tier);
   const requiredSlots: OutfitSlot[] = [...tierRequiredSlots];
-  if (includeThermalLayer) requiredSlots.push('thermalLayer');
-  if (includeOuterwear) requiredSlots.push('outerwear');
+  // At most ONE weather layer is ever required (Item 1c): weatherGates
+  // offers both thermal and outerwear in the shortlist as options, but
+  // requiring both code-forces four torso layers on a cold business day
+  // (primary + blazer + thermal + outerwear). requiredWeatherLayer picks
+  // the single required layer (or none) by temperature and tier.
+  const weatherLayer = requiredWeatherLayer(params.avgHighC ?? params.avgLowC ?? null, tier);
+  if (weatherLayer) requiredSlots.push(weatherLayer);
 
   if (slots.length === 0) {
     // Even with every shortlist empty (unexpected, but not impossible after
@@ -436,6 +459,7 @@ export async function chooseFullClosetDay<TItem extends TripBuilderItem>(params:
     const bySlot: Partial<Record<OutfitSlot, TItem>> = {};
     fillMissingRequiredSlots({ bySlot, closetItems: params.closetItems, requiredSlots, tier, targetFormalityRank });
     normalizeSuitDualRole(bySlot);
+    enforceTorsoLayerCeiling(bySlot);
     return {
       bySlot,
       accessoryItems: [],
@@ -510,10 +534,11 @@ export async function chooseFullClosetDay<TItem extends TripBuilderItem>(params:
     .map((id) => itemsById.get(id)!);
 
   // Hard guarantee, no exceptions: footwear/bottoms/primaryTop/watch/
-  // sunglasses always, secondaryTop additionally for business, plus thermal
-  // layer/outerwear whenever the weather calls for them.
+  // sunglasses always, secondaryTop additionally for business, plus the
+  // single required weather layer (see requiredWeatherLayer above).
   fillMissingRequiredSlots({ bySlot, closetItems: params.closetItems, requiredSlots, tier, targetFormalityRank });
   normalizeSuitDualRole(bySlot);
+  enforceTorsoLayerCeiling(bySlot);
 
   const rationale = guardAgainstHallucinatedRationale(bySlot, chosen?.rationale ?? FALLBACK_TRIP_RATIONALE);
 
