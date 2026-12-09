@@ -26,6 +26,58 @@ export type AnchorSketchInfo = {
   colorMetadata: AnchorColorMetadata | null;
 };
 
+// ── Per-brief anchor-description cache (Corrective Pass Phase 2) ────────────
+//
+// The identical anchor used to be re-described by a vision call once per
+// slot — a 2-look brief paid for the same description twice. The
+// description depends only on the anchor (same anchor, same brief), so it
+// is cached per brief and reused across variant slots and tier
+// regenerations within that brief. The cache key is the brief's base
+// requestId (variant ids `${requestId}-vN` share their brief's base id) —
+// callers pass it via resolveAnchorDescriptionForSketchCached; the
+// uncached resolveAnchorDescriptionForSketch below is unchanged.
+//
+// The cached value is the promise itself, so concurrent slots awaiting the
+// same description share one in-flight vision call instead of racing two.
+// A rejected promise evicts itself so a later retry can run a fresh call.
+// The cache is small and brief-scoped; entries are never evicted by time,
+// only by clearAnchorDescriptionCache (tests) — a requestId is unique per
+// submit, so a stale entry cannot serve a different brief.
+
+export type AnchorDescriptionResult = { description: string; antiDrift: string | null; colorMetadata: AnchorColorMetadata | null };
+
+const anchorDescriptionCache = new Map<string, Promise<AnchorDescriptionResult>>();
+
+/** Base requestId for a brief: variant ids (`${requestId}-v2`) share their brief's cache entry. */
+export function baseRequestIdForAnchorCache(requestId: string): string {
+  return requestId.replace(/-v\d+$/, '');
+}
+
+export function resolveAnchorDescriptionForSketchCached(
+  cacheKey: string,
+  outfit: Pick<LocalOutfitResponse, 'input'>,
+  resolveAnchorImageDataUrl: (imagePathOrUri: string) => string | null,
+  onUsage?: OnUsage,
+): Promise<AnchorDescriptionResult> {
+  const cached = anchorDescriptionCache.get(cacheKey);
+  if (cached) return cached;
+  const promise = resolveAnchorDescriptionForSketch(outfit, resolveAnchorImageDataUrl, onUsage);
+  anchorDescriptionCache.set(cacheKey, promise);
+  promise.catch(() => {
+    if (anchorDescriptionCache.get(cacheKey) === promise) anchorDescriptionCache.delete(cacheKey);
+  });
+  return promise;
+}
+
+/** Drops one cached anchor description, or the whole cache when called with no argument. */
+export function clearAnchorDescriptionCache(cacheKey?: string): void {
+  if (cacheKey === undefined) {
+    anchorDescriptionCache.clear();
+    return;
+  }
+  anchorDescriptionCache.delete(cacheKey);
+}
+
 /**
  * Calls OpenAI vision to produce a structurally precise description of ANY
  * anchor item (garments, footwear, bags, belts, hats, eyewear, watches,
@@ -67,7 +119,7 @@ export async function resolveAnchorDescriptionForSketch(
   outfit: Pick<LocalOutfitResponse, 'input'>,
   resolveAnchorImageDataUrl: (imagePathOrUri: string) => string | null,
   onUsage?: OnUsage,
-): Promise<{ description: string; antiDrift: string | null; colorMetadata: AnchorColorMetadata | null }> {
+): Promise<AnchorDescriptionResult> {
   const anchorItems = outfit.input.anchorItems;
 
   if (anchorItems && anchorItems.length > 1) {

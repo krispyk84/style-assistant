@@ -236,6 +236,21 @@ export type GetClosetSketchResponse = {
   sketchErrorMessage?: string;
 };
 
+/**
+ * Tier-illustration poll response (Corrective Pass Phase 2, P1 decoupling).
+ * Same shape as GetClosetSketchResponse plus 'cancelled': a cancelled
+ * illustration is a real terminal state for tier sketches, and the results
+ * screens poll it by jobId. Kept separate from GetClosetSketchResponse on
+ * purpose — widening the shared closet response type cascades 'cancelled'
+ * into every closet UI surface (ClosetGeneratedOutfit, gallery tiles,
+ * GeneratedSketchPanel), none of which can produce a cancellation today.
+ */
+export type GetOutfitSketchResponse = {
+  sketchStatus: 'pending' | 'ready' | 'failed' | 'cancelled';
+  sketchImageUrl: string | null;
+  sketchErrorMessage?: string;
+};
+
 export type SecondOpinionRequest = {
   stylistId: 'vittorio' | 'alessandra';
   profileId?: string;

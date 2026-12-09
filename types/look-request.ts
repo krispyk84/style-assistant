@@ -174,6 +174,15 @@ export type LookRecommendation = {
   sketchStatus?: 'pending' | 'ready' | 'failed';
   sketchImageUrl?: string | null;
   /**
+   * Corrective Pass Phase 2 (P1 decoupling): the sketch job this
+   * recommendation's illustration is registered under in the shared
+   * sketch-job registry. Persisted with the recommendation so a pending
+   * sketch survives remount and a re-opened/polling screen can re-attach
+   * it via getOutfitSketch(jobId) instead of orphaning it. Absent/null for
+   * recommendations generated before this field existed.
+   */
+  sketchJobId?: string | null;
+  /**
    * Relative local-image-store key (e.g. `tier-sketch/<requestId>-<tier>-<variantIndex>.jpg`)
    * when the sketch was generated on-device — resolved to a file:// URI at read time
    * (lib/outfit-sketch-url.ts). Absent/null for legacy cloud sketches, which only ever

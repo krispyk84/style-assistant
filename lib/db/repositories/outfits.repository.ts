@@ -56,6 +56,15 @@ export type LocalTierRecommendation = {
   sketchImagePath: string | null;
   sketchErrorCode?: string | null;
   sketchErrorMessage?: string | null;
+  /**
+   * Corrective Pass Phase 2 (P1 decoupling): the sketch job this tier's
+   * illustration is registered under in the shared sketch-job registry.
+   * Persisted (via outfitResults' rawResponse snapshot) so a pending
+   * sketch survives remount/restart and a re-opened/polling screen can
+   * re-attach it via getOutfitSketch(jobId). Absent for rows written
+   * before this field existed.
+   */
+  sketchJobId?: string | null;
   variantIndex: number;
   closetItemIds?: string[];
   framework?: OutfitFrameworkDto;
@@ -95,8 +104,9 @@ type RawResponseSnapshot = {
   // reopening from history, refetch, regenerate), and closet-only looks
   // fall back to fuzzy "Best closet match" captions. Merged per tier by
   // upsertGeneratedOutfit's existing snapshot merge, same as
-  // fragranceRecommendations.
-  recommendations?: Array<{ tier?: OutfitTierSlug; fragranceRecommendations?: FragranceRecommendationDto[]; closetItemIds?: string[]; framework?: OutfitFrameworkDto }>;
+  // fragranceRecommendations. sketchJobId rides the same snapshot (Phase 2
+  // P1 decoupling) so a pending sketch survives remount/restart.
+  recommendations?: Array<{ tier?: OutfitTierSlug; sketchJobId?: string | null; fragranceRecommendations?: FragranceRecommendationDto[]; closetItemIds?: string[]; framework?: OutfitFrameworkDto }>;
 };
 
 function serializePiece(piece: OutfitPieceDto): string {
@@ -126,7 +136,7 @@ function mapToOutfitResponse(request: OutfitRequestRow, result: OutfitResultRow,
   const rawResponse = (result.rawResponse ?? null) as RawResponseSnapshot | null;
   const rawRecommendationByTier = new Map(
     (rawResponse?.recommendations ?? [])
-      .filter((r): r is { tier: OutfitTierSlug; fragranceRecommendations?: FragranceRecommendationDto[]; closetItemIds?: string[]; framework?: OutfitFrameworkDto } => Boolean(r.tier))
+      .filter((r): r is { tier: OutfitTierSlug; sketchJobId?: string | null; fragranceRecommendations?: FragranceRecommendationDto[]; closetItemIds?: string[]; framework?: OutfitFrameworkDto } => Boolean(r.tier))
       .map((r) => [r.tier, r] as const),
   );
 
@@ -168,6 +178,7 @@ function mapToOutfitResponse(request: OutfitRequestRow, result: OutfitResultRow,
       sketchImagePath: tier.sketchImagePath ?? null,
       sketchErrorCode: tier.sketchErrorCode ?? null,
       sketchErrorMessage: tier.sketchErrorMessage ?? null,
+      sketchJobId: rawRecommendationByTier.get(tier.tier as OutfitTierSlug)?.sketchJobId ?? null,
       variantIndex: tier.variantIndex,
       closetItemIds: rawRecommendationByTier.get(tier.tier as OutfitTierSlug)?.closetItemIds,
       framework: rawRecommendationByTier.get(tier.tier as OutfitTierSlug)?.framework,
@@ -204,7 +215,7 @@ export async function upsertGeneratedOutfit(response: LocalOutfitResponse, datab
       fragranceVariety: response.input.fragranceVariety,
       stylistId: response.input.stylistId,
     },
-    recommendations: response.recommendations.map((r) => ({ tier: r.tier, fragranceRecommendations: r.fragranceRecommendations, closetItemIds: r.closetItemIds, framework: r.framework })),
+    recommendations: response.recommendations.map((r) => ({ tier: r.tier, sketchJobId: r.sketchJobId ?? null, fragranceRecommendations: r.fragranceRecommendations, closetItemIds: r.closetItemIds, framework: r.framework })),
   };
 
   const existingRequest = await database.select().from(outfitRequests).where(eq(outfitRequests.id, response.requestId)).limit(1);

@@ -27,7 +27,10 @@ import { recordAiUsage } from '@/lib/ai/usage-tracker';
 import {
   generateOutfitsLocally,
   regenerateTierLocally,
+  retryOutfitSketch as retryOutfitSketchLocally,
+  cancelOutfitSketches as cancelOutfitSketchesLocally,
 } from '@/lib/outfits-ai/outfits-generation-service';
+import { getSketchJob, getSketchJobState } from '@/lib/closet-ai/closet-sketch-job-registry';
 import { inferStylistBriefTierLocally } from '@/lib/outfits-ai/stylist-tier-inference-service';
 import {
   findGeneratedOutfit,
@@ -99,6 +102,10 @@ function toWireRecommendation(recommendation: LocalTierRecommendation) {
     detailNotes: recommendation.detailNotes,
     sketchStatus: recommendation.sketchStatus,
     sketchImageUrl: recommendation.sketchImagePath ? imageUriFor(recommendation.sketchImagePath) : null,
+    // P1 decoupling: the registry jobId rides the wire shape so a
+    // re-opened/polling screen can re-attach a pending sketch via
+    // getOutfitSketch(jobId) instead of orphaning it.
+    sketchJobId: recommendation.sketchJobId ?? null,
     // R4-D: the relative key rides along with the resolved URL so saved /
     // week-plan hydration can adopt (and persist) the local pointer instead
     // of re-deriving it — without this, the wire shape drops the key and
@@ -150,9 +157,9 @@ function toApiResponse(response: LocalOutfitResponse): GenerateOutfitsResponse {
 }
 
 export const localFirstOutfitsService: OutfitsService = {
-  async generateOutfits(request) {
+  async generateOutfits(request, options) {
     try {
-      const result = await generateOutfitsLocally(toInternalRequest(request), db, recordAiUsage);
+      const result = await generateOutfitsLocally(toInternalRequest(request), db, recordAiUsage, options);
       return ok(toApiResponse(result));
     } catch (error) {
       return fail(error);
@@ -166,6 +173,38 @@ export const localFirstOutfitsService: OutfitsService = {
     } catch (error) {
       return fail(error);
     }
+  },
+
+  /**
+   * P1 decoupling polling entry point: resolves one tier illustration by
+   * its sketchJobId from the shared registry — the tiered equivalent of
+   * the closet path's getItemSketch. The registry's illustration state
+   * is mapped onto the response, so a cancelled job reads 'cancelled'
+   * here (the shared closet wire shape has no such status). A jobId with
+   * no registry entry (e.g. after an app restart — the registry is
+   * session-lived) is NOT_FOUND; the persisted recommendation still
+   * carries sketchStatus 'pending' and can be recovered with
+   * retryOutfitSketch.
+   */
+  async getOutfitSketch(jobId) {
+    const job = getSketchJob(jobId);
+    const state = getSketchJobState(jobId);
+    if (!job || !state) return { success: false, data: null, error: { code: 'NOT_FOUND', message: 'Sketch job not found.' } };
+    if (state === 'cancelled') return ok({ sketchStatus: 'cancelled' as const, sketchImageUrl: null });
+    return ok(job);
+  },
+
+  async retryOutfitSketch(requestId, tier) {
+    try {
+      const result = await retryOutfitSketchLocally(requestId, tier as OutfitTierSlug, db, recordAiUsage);
+      return ok(result);
+    } catch (error) {
+      return fail(error);
+    }
+  },
+
+  async cancelOutfitSketches(requestId) {
+    return ok({ cancelledJobIds: cancelOutfitSketchesLocally(requestId) });
   },
 
   async getOutfitHistory(params) {

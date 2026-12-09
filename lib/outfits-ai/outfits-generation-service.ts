@@ -19,20 +19,45 @@
 //   - Seasonal fashion trends + fragrance recommendations -- always null/[]
 //     for the same reason as the closet-outfit-generation port.
 //
-// Sketches are generated SEQUENTIALLY and SYNCHRONOUSLY per tier, not via
-// the backend's job/poll pattern (tier-sketch.service.ts's
-// queueSketchesForOutfit) -- that pattern exists only for Render's
-// ephemeral filesystem and shared-process concurrency limits, neither
-// applicable on-device. sketchStatus still flows through 'pending' ->
-// 'ready'/'failed' in the persisted row purely so the existing frontend
-// polling hooks (useResultsPolling.ts etc.) stay harmless no-ops rather
-// than needing changes -- by the time generateOutfits/regenerateTier
-// resolves, the UI already has 'ready', so polling never actually fires.
+// Sketches are generated PROGRESSIVELY, not synchronously (Corrective
+// Pass Phase 2, P1 decoupling — the closet path's proven pattern, see
+// lib/closet-ai/closet-outfit-generation-service.ts's
+// attachSketchesProgressive). generateOutfits/regenerateTier return as
+// soon as the text recommendation is parsed, validated, resolved, and
+// PERSISTED with sketchStatus 'pending' — each recommendation carries a
+// sketchJobId registered in the shared sketch-job registry, and its
+// illustration runs fire-and-forget through a bounded pool (first
+// recommendation on a dedicated lane, the rest at limit 2 — total 3,
+// SKETCH_CONCURRENCY_LIMIT). The existing frontend polling hooks
+// (useResultsPolling.ts, via getOutfitResult re-reads and the new
+// getOutfitSketch(jobId)) pick each sketch up as it completes, and a
+// per-sketch row update (updateTierSketch) records the completion so a
+// re-opened screen sees it. A mid-generation kill now loses at most the
+// in-flight illustration — never the complete text recommendation.
+//
+// What the refactor moves is WHEN the illustration call happens, never
+// WHAT it contains: every sketch still goes through
+// checkVisualizationRequest + the same prompt builders, identity
+// reference, wardrobe references, starting pieces, and composition rules
+// (generateTierSketchLocally is unchanged). No quality/model downgrade,
+// no extra styling request: slot text calls stay sequential (the
+// previousVariations distinctness dependency is real), and the anchor
+// description is cached per brief instead of re-described per slot.
 
 import { openAiClient } from '@/lib/ai/openai-client';
 import { classifyGenerationError } from '@/lib/generation-errors';
 import type { OnUsage } from '@/lib/ai/openai-client';
 import { resolveModelConfig } from '@/lib/ai/model-config';
+import { randomUuid } from '@/lib/uuid';
+import { runWithConcurrencyLimit } from '@/domain/shared/concurrency-limit';
+import {
+  registerPendingSketchJob,
+  resolveSketchJob,
+  getSketchJobState,
+  setSketchJobState,
+  cancelSketchJob,
+} from '@/lib/closet-ai/closet-sketch-job-registry';
+import { record as recordTiming, persistTimings as persistGenerationTimings } from '@/lib/generation-timing';
 import { localImageToDataUrl } from '@/lib/closet-ai/closet-ai-service';
 import { resolveHeadshotDataUrl } from '@/lib/images/headshot-data-url';
 import { imageUriFor } from '@/lib/images/local-image-store';
@@ -43,6 +68,7 @@ import type { AnyVestureDb } from '@/lib/db/repositories/closet-items.repository
 import { loadOwnedFragrancesLocally, scoreLoadedFragrancesLocally } from '@/lib/fragrances-ai/load-owned-fragrances';
 import {
   upsertGeneratedOutfit,
+  updateTierSketch,
   findGeneratedOutfit,
   findHistoryRequestIdsBeyondLimit,
   findProtectedRequestIds,
@@ -77,12 +103,22 @@ import {
   buildClosetOnlySingleTierRegenerationJsonSchema,
   type TieredOutfitGeneration,
 } from '@/domain/outfits/outfits.schemas';
-import { resolveAnchorDescriptionForSketch } from './anchor-description-service';
+import { resolveAnchorDescriptionForSketchCached, baseRequestIdForAnchorCache, type AnchorDescriptionResult } from './anchor-description-service';
 import { generateTierSketchLocally } from './tier-sketch-service';
 import type { GenerateOutfitsRequest, OutfitTierSlug, StylistId } from '@/domain/contracts/outfits.contracts';
 
 const CANONICAL_TIERS: OutfitTierSlug[] = ['business', 'smart-casual', 'casual'];
 export const HISTORY_RETENTION_LIMIT = 50;
+
+/**
+ * Bounded illustration concurrency, device-wide per batch — exactly the
+ * closet path's proven SKETCH_CONCURRENCY_LIMIT = 3 (first recommendation
+ * on a dedicated lane, the rest at limit − 1). The tiered path's calls are
+ * heavier (sunburst/high + reference-image Responses path), so 3 is a
+ * ceiling, not a floor — if the live-generation test shows 429s on this
+ * path, drop it to 2 and record it; do not change the bound pre-emptively.
+ */
+export const TIER_SKETCH_CONCURRENCY_LIMIT = 3;
 
 // LocalOutfitResponse's anchor path fields store the RELATIVE storage key
 // (lib/images/local-image-store.ts's convention) -- imageUriFor resolves it
@@ -108,58 +144,329 @@ function profileToSubject(profile: ProfileRow | null) {
   };
 }
 
-/** Generates every tier sketch in this response sequentially, writing status/path onto each recommendation in place. Mirrors tier-sketch.service.ts's queueSketchesForOutfit, made synchronous. */
-async function generateSketchesForOutfit(response: LocalOutfitResponse, profile: ProfileRow | null, onUsage?: OnUsage): Promise<void> {
-  const { description: anchorItemDescription, antiDrift, colorMetadata } = await resolveAnchorDescriptionForSketch(
-    response,
-    resolveAnchorImageDataUrl,
-    onUsage,
-  );
-  const headshotDataUrl = resolveHeadshotDataUrl(profile?.headshotImagePath);
-  const { buildSubjectRenderingBrief } = await import('@/domain/closet/body-type-severity');
-  const { block: subjectBrief } = buildSubjectRenderingBrief({
-    ...profileToSubject(profile),
-    hasIdentityReference: Boolean(headshotDataUrl),
-  });
+// ── Progressive tier sketches (P1 decoupling) ───────────────────────────────
+//
+// The recommendation (text) and its illustration are independent axes:
+//   recommendation per outfit — Queued → Generating → Validating → Ready | Failed
+//   illustration per jobId    — Not started → Queued → Generating → Ready | Failed | Cancelled
+// A failed illustration never invalidates its recommendation (the
+// per-recommendation try/catch below preserves it); a failed
+// recommendation never starts an illustration (jobs are only registered
+// once the recommendation is built and persisted). Results are applied by
+// (requestId, tier) — never by array index — and a sketch job's identity
+// is its own randomUuid jobId, mapped 1:1 in the shared registry.
 
-  for (const recommendation of response.recommendations) {
-    await generateSketchForRecommendation(response.requestId, anchorItemDescription, antiDrift, colorMetadata, subjectBrief, recommendation, onUsage, headshotDataUrl);
+/** Everything one tier sketch needs that is identical across the batch: the cached anchor description, the subject brief, and the headshot. */
+type TierSketchPreamble = {
+  anchorDescription: string;
+  anchorAntiDrift: string | null;
+  colorMetadata: AnchorDescriptionResult['colorMetadata'];
+  subjectBrief: string;
+  headshotDataUrl: string | null;
+};
+
+/** Per-brief preamble promises, keyed by base requestId. The anchor vision call inside is itself cached per brief (anchor-description-service), so variant slots and tier regenerations share one description; the subject brief + headshot are local and cheap but resolved once for the same reason. Bounded — a requestId is unique per submit. */
+const sketchPreamblePromises = new Map<string, Promise<TierSketchPreamble>>();
+const MAX_CACHED_PREAMBLES = 20;
+
+function getSketchPreamble(
+  requestId: string,
+  response: LocalOutfitResponse,
+  profile: ProfileRow | null,
+  onUsage?: OnUsage,
+): Promise<TierSketchPreamble> {
+  const cacheKey = baseRequestIdForAnchorCache(requestId);
+  const cached = sketchPreamblePromises.get(cacheKey);
+  if (cached) return cached;
+
+  const promise = (async (): Promise<TierSketchPreamble> => {
+    const { description: anchorItemDescription, antiDrift, colorMetadata } = await resolveAnchorDescriptionForSketchCached(
+      cacheKey,
+      response,
+      resolveAnchorImageDataUrl,
+      onUsage,
+    );
+    const headshotDataUrl = resolveHeadshotDataUrl(profile?.headshotImagePath);
+    const { buildSubjectRenderingBrief } = await import('@/domain/closet/body-type-severity');
+    const { block: subjectBrief } = buildSubjectRenderingBrief({
+      ...profileToSubject(profile),
+      hasIdentityReference: Boolean(headshotDataUrl),
+    });
+    return { anchorDescription: anchorItemDescription, anchorAntiDrift: antiDrift, colorMetadata, subjectBrief, headshotDataUrl };
+  })();
+  if (sketchPreamblePromises.size >= MAX_CACHED_PREAMBLES) {
+    const oldest = sketchPreamblePromises.keys().next().value;
+    if (oldest !== undefined) sketchPreamblePromises.delete(oldest);
   }
+  sketchPreamblePromises.set(cacheKey, promise);
+  promise.catch(() => {
+    if (sketchPreamblePromises.get(cacheKey) === promise) sketchPreamblePromises.delete(cacheKey);
+  });
+  return promise;
 }
 
-async function generateSketchForRecommendation(
-  requestId: string,
-  anchorItemDescription: string,
-  anchorAntiDrift: string | null,
-  colorMetadata: Awaited<ReturnType<typeof resolveAnchorDescriptionForSketch>>['colorMetadata'],
-  subjectBrief: string,
-  recommendation: LocalTierRecommendation,
-  onUsage?: OnUsage,
-  headshotDataUrl?: string | null,
-): Promise<void> {
+type TierSketchJob = {
+  jobId: string;
+  requestId: string;
+  recommendation: LocalTierRecommendation;
+  preamble: Promise<TierSketchPreamble>;
+  database: AnyVestureDb;
+  onUsage?: OnUsage;
+  /** Aborted by cancelOutfitSketches. The provider client takes no external signal, so an already-submitted image call cannot be un-submitted — the abort stops queued work from starting and stops a late result from being applied. */
+  controller: AbortController;
+};
+
+/** Live sketch jobs by jobId, and the jobIds belonging to each requestId (for cancellation + terminal checks). */
+const tierSketchJobs = new Map<string, TierSketchJob>();
+const tierSketchJobIdsByRequest = new Map<string, Set<string>>();
+
+function trackTierSketchJob(job: TierSketchJob): void {
+  tierSketchJobs.set(job.jobId, job);
+  let set = tierSketchJobIdsByRequest.get(job.requestId);
+  if (!set) {
+    set = new Set();
+    tierSketchJobIdsByRequest.set(job.requestId, set);
+  }
+  set.add(job.jobId);
+}
+
+/** When the last outstanding sketch for a request reaches a terminal state, the timing record is complete — record it and persist it for export. */
+function maybeFinishGenerationTiming(requestId: string): void {
+  const jobIds = tierSketchJobIdsByRequest.get(requestId);
+  if (!jobIds || jobIds.size === 0) return;
+  for (const jobId of jobIds) {
+    const state = getSketchJobState(jobId);
+    if (state !== 'ready' && state !== 'failed' && state !== 'cancelled') return;
+  }
+  recordTiming('generation-complete', { requestId, outcome: 'all-terminal' });
+  void persistGenerationTimings(requestId);
+}
+
+/** Runs one tier sketch job: Queued → Generating → Ready | Failed | Cancelled. Never throws — a failure degrades only this outfit's sketch. */
+async function runTierSketchJob(job: TierSketchJob): Promise<void> {
+  const { jobId, requestId, recommendation, database, onUsage, controller } = job;
+  const { tier } = recommendation;
   try {
-    const sketch = await generateTierSketchLocally(requestId, anchorItemDescription, anchorAntiDrift, colorMetadata, subjectBrief, recommendation, onUsage, headshotDataUrl);
+    if (controller.signal.aborted) {
+      cancelSketchJob(jobId);
+      maybeFinishGenerationTiming(requestId);
+      return;
+    }
+    setSketchJobState(jobId, 'generating');
+    recordTiming('illustration-initiated', { requestId, tier });
+    const preamble = await job.preamble;
+    if (controller.signal.aborted) {
+      cancelSketchJob(jobId);
+      maybeFinishGenerationTiming(requestId);
+      return;
+    }
+    const sketch = await generateTierSketchLocally(
+      requestId,
+      preamble.anchorDescription,
+      preamble.anchorAntiDrift,
+      preamble.colorMetadata,
+      preamble.subjectBrief,
+      recommendation,
+      onUsage,
+      preamble.headshotDataUrl,
+    );
+    if (controller.signal.aborted) {
+      // The image was already generated and saved by the leaf call, but
+      // the user cancelled — do not attach it; the job stays Cancelled and
+      // a retry can re-run it.
+      cancelSketchJob(jobId);
+      maybeFinishGenerationTiming(requestId);
+      return;
+    }
     recommendation.sketchStatus = 'ready';
     recommendation.sketchImagePath = sketch.imagePath;
+    resolveSketchJob(jobId, { sketchStatus: 'ready', sketchImageUrl: imageUriFor(sketch.imagePath) });
+    recordTiming('illustration-complete', { requestId, tier, outcome: 'ready' });
+    await updateTierSketch(requestId, tier, { sketchStatus: 'ready', sketchImagePath: sketch.imagePath }, database).catch((error) =>
+      console.error('[outfits] per-sketch persistence failed', { requestId, tier, error }),
+    );
   } catch (error) {
-    console.error('[outfits] tier sketch generation failed', { requestId, tier: recommendation.tier, error });
+    if (controller.signal.aborted) {
+      cancelSketchJob(jobId);
+      maybeFinishGenerationTiming(requestId);
+      return;
+    }
+    console.error('[outfits] tier sketch generation failed', { requestId, tier, error });
     recommendation.sketchStatus = 'failed';
     recommendation.sketchImagePath = null;
     // WP5: store the classified message, not the raw error — the parser
     // embeds raw provider text ("(HTTP …: …)") in image-failure messages,
     // and this string renders verbatim as GeneratedSketchPanel's failedDetail.
     recommendation.sketchErrorMessage = classifyGenerationError(error).message;
+    resolveSketchJob(jobId, {
+      sketchStatus: 'failed',
+      sketchImageUrl: null,
+      sketchErrorMessage: recommendation.sketchErrorMessage,
+    });
+    recordTiming('illustration-complete', { requestId, tier, outcome: 'failed' });
+    await updateTierSketch(
+      requestId,
+      tier,
+      { sketchStatus: 'failed', sketchImagePath: null, sketchErrorMessage: recommendation.sketchErrorMessage },
+      database,
+    ).catch((persistenceError) => console.error('[outfits] per-sketch persistence failed', { requestId, tier, error: persistenceError }));
+  } finally {
+    maybeFinishGenerationTiming(requestId);
   }
+}
+
+/**
+ * Fires a batch's tier sketches fire-and-forget through the shared
+ * registry — the tiered equivalent of the closet path's
+ * attachSketchesProgressive. The first recommendation gets a dedicated
+ * generation lane; the rest share a pool at limit − 1, so total concurrent
+ * generations never exceed TIER_SKETCH_CONCURRENCY_LIMIT (3). Every job
+ * must already be registered pending with a sketchJobId on its
+ * recommendation before this is called. Returns void — callers return
+ * their persisted recommendations immediately.
+ */
+function attachTierSketchesProgressive(jobs: TierSketchJob[]): void {
+  const [first, ...rest] = jobs;
+  if (first) {
+    runTierSketchJob(first).catch((error) => console.error('[outfits] sketch generation failed (first tier)', error));
+  }
+  if (rest.length > 0) {
+    runWithConcurrencyLimit(rest, Math.max(1, TIER_SKETCH_CONCURRENCY_LIMIT - 1), runTierSketchJob).catch((error) =>
+      console.error('[outfits] sketch batch generation failed', error),
+    );
+  }
+}
+
+/**
+ * Aborts outstanding tier sketches for a request: queued work never
+ * starts, late results are not applied, and the jobs are marked Cancelled
+ * in the registry. Completed illustrations (and their recommendations)
+ * persist untouched. Returns the jobIds actually cancelled.
+ */
+export function cancelOutfitSketches(requestId: string): string[] {
+  const jobIds = tierSketchJobIdsByRequest.get(requestId);
+  if (!jobIds) return [];
+  const cancelled: string[] = [];
+  for (const jobId of [...jobIds]) {
+    const job = tierSketchJobs.get(jobId);
+    if (!job) continue;
+    const state = getSketchJobState(jobId);
+    if (state === 'ready' || state === 'failed' || state === 'cancelled') continue;
+    job.controller.abort();
+    if (cancelSketchJob(jobId)) cancelled.push(jobId);
+  }
+  if (cancelled.length > 0) maybeFinishGenerationTiming(requestId);
+  return cancelled;
+}
+
+/**
+ * Re-runs ONLY the illustration for one failed (or cancelled) tier —
+ * no new styling request, no new vision call: the anchor description,
+ * subject brief, and headshot are reused from the per-brief preamble
+ * cache (rebuilt from the persisted recommendation only if the cache
+ * missed, e.g. after an app restart). Reuses the recommendation's
+ * persisted sketchJobId so polling by jobId keeps working. Returns the
+ * jobId with its (pending) status; the caller polls getOutfitSketch.
+ * A sketch that is already ready, or already in flight, is not re-run.
+ */
+export async function retryOutfitSketch(
+  requestId: string,
+  tier: OutfitTierSlug,
+  database: AnyVestureDb,
+  onUsage?: OnUsage,
+): Promise<{ jobId: string; sketchStatus: 'pending' | 'ready' | 'failed' }> {
+  const existing = await findGeneratedOutfit(requestId, database);
+  const recommendation = existing?.recommendations.find((item) => item.tier === tier);
+  if (!existing || !recommendation) {
+    throw new Error('No outfit request exists for the provided id.');
+  }
+  const jobId = recommendation.sketchJobId ?? randomUuid();
+  const state = getSketchJobState(jobId);
+  if (state === 'queued' || state === 'generating') {
+    return { jobId, sketchStatus: 'pending' };
+  }
+  if (recommendation.sketchStatus === 'ready' && recommendation.sketchImagePath) {
+    return { jobId, sketchStatus: 'ready' };
+  }
+
+  registerPendingSketchJob(jobId, { requestId, tier, variantIndex: recommendation.variantIndex });
+  await updateTierSketch(requestId, tier, { sketchStatus: 'pending', sketchImagePath: null }, database).catch((error) =>
+    console.error('[outfits] sketch retry persistence failed', { requestId, tier, error }),
+  );
+  const profile = await getProfile(database);
+  const job: TierSketchJob = {
+    jobId,
+    requestId,
+    recommendation,
+    preamble: getSketchPreamble(requestId, existing, profile, onUsage),
+    database,
+    onUsage,
+    controller: new AbortController(),
+  };
+  trackTierSketchJob(job);
+  runTierSketchJob(job).catch((error) => console.error('[outfits] sketch retry failed', { requestId, tier, error }));
+  return { jobId, sketchStatus: 'pending' };
+}
+
+/** True while a generateOutfits/regenerateTier call for this identity is still in flight (duplicate-submission guard). */
+export function isOutfitGenerationInFlight(requestId: string): boolean {
+  return inFlightGenerations.has(requestId);
+}
+
+// ── In-flight generation dedupe ─────────────────────────────────────────────
+//
+// A second generate/regenerate call for the same identity while one is in
+// flight returns the SAME promise instead of starting a second paid
+// styling request. Keyed by requestId for generateOutfits, and by
+// `${requestId}:${tier}` for regenerateTier.
+
+const inFlightGenerations = new Map<string, Promise<LocalOutfitResponse>>();
+
+function dedupeInFlight<T extends LocalOutfitResponse>(key: string, start: () => Promise<T>): Promise<T> {
+  const existing = inFlightGenerations.get(key);
+  if (existing) return existing as Promise<T>;
+  const promise = start().finally(() => {
+    if (inFlightGenerations.get(key) === promise) inFlightGenerations.delete(key);
+  });
+  inFlightGenerations.set(key, promise);
+  return promise;
 }
 
 function toLocalAnchorItems(items: GenerateOutfitsRequest['anchorItems']): LocalAnchorItem[] | undefined {
   return items?.map((item) => ({ description: item.description, imagePath: item.imageUrl ?? null }));
 }
 
-export async function generateOutfitsLocally(
+/**
+ * Generates the tiered recommendations for one request and returns as soon
+ * as the recommendations are Ready — parsed, validated, resolved, and
+ * PERSISTED with sketchStatus 'pending'. Illustrations run
+ * fire-and-forget through attachTierSketchesProgressive and resolve into
+ * the shared registry (poll via getOutfitSketch(jobId) / getOutfitResult).
+ * A second concurrent call for the same requestId returns the in-flight
+ * promise instead of starting a second paid styling request.
+ */
+export function generateOutfitsLocally(
   input: GenerateOutfitsRequest,
   database: AnyVestureDb,
   onUsage?: OnUsage,
+  options?: { signal?: AbortSignal },
+): Promise<LocalOutfitResponse> {
+  return dedupeInFlight(input.requestId, async () => {
+    try {
+      return await generateOutfitsLocallyInner(input, database, onUsage, options);
+    } catch (error) {
+      recordTiming('generation-complete', { requestId: input.requestId, outcome: 'failed' });
+      void persistGenerationTimings(input.requestId);
+      throw error;
+    }
+  });
+}
+
+async function generateOutfitsLocallyInner(
+  input: GenerateOutfitsRequest,
+  database: AnyVestureDb,
+  onUsage?: OnUsage,
+  options?: { signal?: AbortSignal },
 ): Promise<LocalOutfitResponse> {
   const selectedTiers = CANONICAL_TIERS.filter((tier) => input.selectedTiers.includes(tier));
   const tiersToGenerate = input.generateOnlyTier ? selectedTiers.filter((t) => t === input.generateOnlyTier) : selectedTiers;
@@ -220,6 +527,7 @@ export async function generateOutfitsLocally(
       unionRoleIds.accessories.push(...idSets.accessories);
     }
 
+    recordTiming('styling-initiated', { requestId: input.requestId, model: modelConfig.textModel });
     const aiOutput = await openAiClient.createStructuredResponse({
       schema: closetOnlyTieredOutfitGenerationSchema,
       jsonSchema: { name: 'tiered_outfit_generation_closet_only', schema: buildClosetOnlyTieredOutfitGenerationJsonSchema(unionRoleIds, tiersToGenerate.length) },
@@ -229,14 +537,20 @@ export async function generateOutfitsLocally(
       feature: 'outfit-generation',
       onUsage,
     });
+    recordTiming('recommendation-available', { requestId: input.requestId, model: modelConfig.textModel });
 
+    const validationStartedAt = Date.now();
     recommendationMap = new Map(
       aiOutput.recommendations.map((recommendation) => [
         recommendation.tier,
         resolveClosetOnlyRecommendation(recommendation, idSetsByTier[recommendation.tier]!, itemsById, closetItems as ClosetOnlyItem[]),
       ]),
     );
+    const validationDurationMs = Date.now() - validationStartedAt;
+    recordTiming('validation-complete', { requestId: input.requestId, durationMs: validationDurationMs });
+    recordTiming('wardrobe-resolution-complete', { requestId: input.requestId, durationMs: validationDurationMs });
   } else {
+    recordTiming('styling-initiated', { requestId: input.requestId, model: modelConfig.textModel });
     const aiOutput = await openAiClient.createStructuredResponse({
       schema: tieredOutfitGenerationSchema,
       jsonSchema: { name: 'tiered_outfit_generation', schema: buildTieredOutfitGenerationJsonSchema() },
@@ -246,7 +560,10 @@ export async function generateOutfitsLocally(
       feature: 'outfit-generation',
       onUsage,
     });
+    recordTiming('recommendation-available', { requestId: input.requestId, model: modelConfig.textModel });
+    const validationStartedAt = Date.now();
     recommendationMap = new Map(aiOutput.recommendations.map((recommendation) => [recommendation.tier, recommendation]));
+    recordTiming('validation-complete', { requestId: input.requestId, durationMs: Date.now() - validationStartedAt });
   }
 
   const response: LocalOutfitResponse = {
@@ -305,13 +622,80 @@ export async function generateOutfitsLocally(
     }),
   };
 
-  await generateSketchesForOutfit(response, profile, onUsage);
+  // P1 decoupling: each recommendation gets its sketch jobId and is
+  // registered pending BEFORE persistence, so a re-read finds the
+  // recommendation with sketchStatus 'pending' + sketchJobId and can
+  // re-attach the sketch by polling getOutfitSketch(jobId).
+  for (const recommendation of response.recommendations) {
+    const sketchJobId = randomUuid();
+    recommendation.sketchJobId = sketchJobId;
+    registerPendingSketchJob(sketchJobId, { requestId: input.requestId, tier: recommendation.tier, variantIndex: recommendation.variantIndex });
+  }
+
+  // Persist at recommendation-Ready — BEFORE any sketch runs. A kill
+  // mid-generation now loses at most the in-flight illustrations, never
+  // the complete text recommendations.
+  const persistenceStartedAt = Date.now();
   await upsertGeneratedOutfit(response, database);
+  recordTiming('recommendation-ready', { requestId: input.requestId, detail: { tierCount: response.recommendations.length } });
+  recordTiming('persistence-complete', { requestId: input.requestId, durationMs: Date.now() - persistenceStartedAt });
   pruneOutfitHistoryLocally(database).catch((error) => console.error('[outfits] history prune failed', error));
+
+  // Illustrations run fire-and-forget through the bounded pool; this
+  // function returns now, with every sketch still pending. If the caller
+  // already aborted (e.g. navigated away), cancel the jobs instead of
+  // starting work nobody will see.
+  const preamble = getSketchPreamble(input.requestId, response, profile, onUsage);
+  const sketchJobs: TierSketchJob[] = response.recommendations.map((recommendation) => {
+    const job: TierSketchJob = {
+      jobId: recommendation.sketchJobId!,
+      requestId: input.requestId,
+      recommendation,
+      preamble,
+      database,
+      onUsage,
+      controller: new AbortController(),
+    };
+    trackTierSketchJob(job);
+    return job;
+  });
+  if (options?.signal?.aborted) {
+    cancelOutfitSketches(input.requestId);
+  } else {
+    if (options?.signal) {
+      options.signal.addEventListener('abort', () => cancelOutfitSketches(input.requestId));
+    }
+    attachTierSketchesProgressive(sketchJobs);
+  }
   return response;
 }
 
-export async function regenerateTierLocally(
+/**
+ * Regenerates one tier and returns as soon as the new recommendation is
+ * Ready (persisted with sketchStatus 'pending'); its illustration runs
+ * fire-and-forget through the shared registry, like generateOutfits.
+ * Only the regenerated tier is sketched; siblings are untouched. A second
+ * concurrent regenerate for the same (requestId, tier) returns the
+ * in-flight promise instead of starting a second paid styling request.
+ */
+export function regenerateTierLocally(
+  requestId: string,
+  tier: OutfitTierSlug,
+  database: AnyVestureDb,
+  onUsage?: OnUsage,
+): Promise<LocalOutfitResponse> {
+  return dedupeInFlight(`${requestId}:${tier}`, async () => {
+    try {
+      return await regenerateTierLocallyInner(requestId, tier, database, onUsage);
+    } catch (error) {
+      recordTiming('generation-complete', { requestId, tier, outcome: 'failed' });
+      void persistGenerationTimings(requestId);
+      throw error;
+    }
+  });
+}
+
+async function regenerateTierLocallyInner(
   requestId: string,
   tier: OutfitTierSlug,
   database: AnyVestureDb,
@@ -394,6 +778,7 @@ export async function regenerateTierLocally(
   let regeneratedRecommendation: TieredOutfitGeneration['recommendations'][number];
 
   if (existing.input.closetOnly && idSets) {
+    recordTiming('styling-initiated', { requestId, tier, model: modelConfig.textModel });
     const aiOutput = await openAiClient.createStructuredResponse({
       schema: closetOnlySingleTierRegenerationSchema,
       jsonSchema: { name: 'single_tier_regeneration_closet_only', schema: buildClosetOnlySingleTierRegenerationJsonSchema({ keyPieces: [...idSets.keyPieces], shoes: [...idSets.shoes], accessories: [...idSets.accessories] }) },
@@ -403,8 +788,14 @@ export async function regenerateTierLocally(
       feature: 'tier-regeneration',
       onUsage,
     });
+    recordTiming('recommendation-available', { requestId, tier, model: modelConfig.textModel });
+    const validationStartedAt = Date.now();
     regeneratedRecommendation = resolveClosetOnlyRecommendation(aiOutput.recommendation, idSets, itemsById, closetItems as ClosetOnlyItem[]);
+    const validationDurationMs = Date.now() - validationStartedAt;
+    recordTiming('validation-complete', { requestId, tier, durationMs: validationDurationMs });
+    recordTiming('wardrobe-resolution-complete', { requestId, tier, durationMs: validationDurationMs });
   } else {
+    recordTiming('styling-initiated', { requestId, tier, model: modelConfig.textModel });
     const aiOutput = await openAiClient.createStructuredResponse({
       schema: singleTierRegenerationSchema,
       jsonSchema: { name: 'single_tier_regeneration', schema: buildSingleTierRegenerationJsonSchema() },
@@ -414,7 +805,10 @@ export async function regenerateTierLocally(
       feature: 'tier-regeneration',
       onUsage,
     });
+    recordTiming('recommendation-available', { requestId, tier, model: modelConfig.textModel });
+    const validationStartedAt = Date.now();
     regeneratedRecommendation = aiOutput.recommendation;
+    recordTiming('validation-complete', { requestId, tier, durationMs: Date.now() - validationStartedAt });
   }
 
   const anchorText = regeneratedRecommendation.anchorItem.trim() || existing.input.anchorItemDescription;
@@ -459,8 +853,28 @@ export async function regenerateTierLocally(
   // sketch with no anchor fidelity. Same one vision call as a fresh
   // generation, not a new generation stage. Only the regenerated tier is
   // sketched; siblings are untouched.
-  await generateSketchesForOutfit({ ...mergedResponse, recommendations: [newRecommendation] }, profile, onUsage);
+  //
+  // P1 decoupling: the regenerated recommendation is persisted Ready
+  // (pending sketch) BEFORE its illustration starts, and the sketch runs
+  // fire-and-forget through the shared registry.
+  const sketchJobId = randomUuid();
+  newRecommendation.sketchJobId = sketchJobId;
+  registerPendingSketchJob(sketchJobId, { requestId, tier, variantIndex: newRecommendation.variantIndex });
+  const persistenceStartedAt = Date.now();
   await upsertGeneratedOutfit({ ...mergedResponse, recommendations: [newRecommendation] }, database);
+  recordTiming('recommendation-ready', { requestId, tier });
+  recordTiming('persistence-complete', { requestId, tier, durationMs: Date.now() - persistenceStartedAt });
+  const sketchJob: TierSketchJob = {
+    jobId: sketchJobId,
+    requestId,
+    recommendation: newRecommendation,
+    preamble: getSketchPreamble(requestId, mergedResponse, profile, onUsage),
+    database,
+    onUsage,
+    controller: new AbortController(),
+  };
+  trackTierSketchJob(sketchJob);
+  attachTierSketchesProgressive([sketchJob]);
   return findGeneratedOutfit(existing.requestId, database) as Promise<LocalOutfitResponse>;
 }
 

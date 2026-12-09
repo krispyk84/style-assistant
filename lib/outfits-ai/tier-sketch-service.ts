@@ -21,6 +21,7 @@
 import { openAiClient } from '@/lib/ai/openai-client';
 import type { OnUsage } from '@/lib/ai/openai-client';
 import { resolveModelConfig } from '@/lib/ai/model-config';
+import { record as recordTiming } from '@/lib/generation-timing';
 import { checkVisualizationRequest } from '@/lib/ai/visualization-contract-check';
 import { saveImageBase64 } from '@/lib/images/local-image-store';
 import { buildTierSketchPrompt } from '@/domain/ai-prompts/tier-sketch.prompts';
@@ -124,6 +125,10 @@ export async function generateTierSketchLocally(
 
   const modelConfig = await resolveModelConfig();
 
+  // P1 decoupling instrumentation (latency report §4.1 point 7): image-call
+  // start, base64 return, save completion — stage names/ids/model only.
+  const illustrationStartedAt = Date.now();
+  recordTiming('illustration-initiated', { requestId, tier: recommendation.tier, model: modelConfig.outfitSketchModel });
   const generatedImage = await openAiClient.generateImage({
     prompt,
     model: modelConfig.outfitSketchModel,
@@ -141,7 +146,11 @@ export async function generateTierSketchLocally(
     onUsage,
   });
 
+  recordTiming('illustration-image-returned', { requestId, tier: recommendation.tier, durationMs: Date.now() - illustrationStartedAt, model: modelConfig.outfitSketchModel });
+
   // 'tier-sketch' is the existing storage bucket for full-outfit
   // illustrations (lib/images/image-paths.ts's ImageCategory union).
-  return saveImageBase64('tier-sketch', `${requestId}-${recommendation.tier}-${recommendation.variantIndex}`, generatedImage.base64, generatedImage.mimeType);
+  const saved = await saveImageBase64('tier-sketch', `${requestId}-${recommendation.tier}-${recommendation.variantIndex}`, generatedImage.base64, generatedImage.mimeType);
+  recordTiming('illustration-saved', { requestId, tier: recommendation.tier, durationMs: Date.now() - illustrationStartedAt, model: modelConfig.outfitSketchModel });
+  return saved;
 }

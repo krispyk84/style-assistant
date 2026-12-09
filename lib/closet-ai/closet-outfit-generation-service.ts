@@ -71,6 +71,7 @@ import {
 } from '@/domain/ai-prompts/closet-outfits.prompts';
 import { generateClosetOutfitSketchLocally } from './closet-outfit-sketch-service';
 import { registerPendingSketchJob, resolveSketchJob } from './closet-sketch-job-registry';
+import { record as recordTiming, persistTimings as persistGenerationTimings } from '@/lib/generation-timing';
 import { toFrontendClosetItem } from '@/lib/db/mappers/closet-item-mapper';
 import { getClosetItems } from '@/lib/db/repositories/closet-items.repository';
 import type { AnyVestureDb, ClosetItemRow } from '@/lib/db/repositories/closet-items.repository';
@@ -103,23 +104,24 @@ async function loadVarietyContext(itemsById: Map<string, ClosetItemRow>, databas
   };
 }
 
-/** Generates a resolved outfit's sketch, converting any failure into sketchStatus 'failed' rather than aborting the whole batch -- same resilience the backend's own try/catch around generateOutfitSketch provides. */
+/** Generates a resolved outfit's sketch, converting any failure into sketchStatus 'failed' rather than aborting the whole batch -- same resilience the backend's own try/catch around generateOutfitSketch provides. `sketchJobId` is the pre-minted job the caller registered pending (progressive callers); without it a fresh id is minted for the synchronous single-sketch path. */
 async function attachSketch(
   outfit: { id: string; title: string; whyItWorks: string; items: ReturnType<typeof toFrontendClosetItem>[]; framework: ClosetGeneratedOutfit['framework']; feedbackId: string },
   onUsage?: OnUsage,
+  sketchJobId: string = randomUuid(),
 ): Promise<ClosetGeneratedOutfit> {
   try {
     const sketch = await generateClosetOutfitSketchLocally(outfit.id, { title: outfit.title, items: outfit.items }, onUsage);
     return {
       ...outfit,
       feedback: null,
-      sketchJobId: randomUuid(),
+      sketchJobId,
       sketchStatus: 'ready',
       sketchImageUrl: imageUriFor(sketch.imagePath),
     };
   } catch (error) {
     console.error('[closet-outfit] sketch generation failed', { outfitId: outfit.id, error });
-    return { ...outfit, feedback: null, sketchJobId: randomUuid(), sketchStatus: 'failed', sketchImageUrl: null };
+    return { ...outfit, feedback: null, sketchJobId, sketchStatus: 'failed', sketchImageUrl: null };
   }
 }
 
@@ -143,6 +145,7 @@ async function attachSketch(
 function attachSketchesProgressive(
   resolvedOutfits: Parameters<typeof attachSketch>[0][],
   onUsage?: OnUsage,
+  timingRequestId?: string,
 ): ClosetGeneratedOutfit[] {
   const pending = resolvedOutfits.map((outfit) => {
     const sketchJobId = randomUuid();
@@ -150,9 +153,26 @@ function attachSketchesProgressive(
     return { outfit, sketchJobId };
   });
 
+  // P1 decoupling instrumentation (latency report §4.1): per-illustration
+  // initiation/completion, and generation-complete when the batch's last
+  // outstanding sketch reaches a terminal state.
+  const outstanding = new Set(pending.map((p) => p.sketchJobId));
+  function noteSketchTerminal(sketchJobId: string) {
+    outstanding.delete(sketchJobId);
+    if (timingRequestId && outstanding.size === 0) {
+      recordTiming('generation-complete', { requestId: timingRequestId, outcome: 'all-terminal' });
+      void persistGenerationTimings(timingRequestId);
+    }
+  }
+
   async function generateOne({ outfit, sketchJobId }: (typeof pending)[number]) {
-    const resolved = await attachSketch(outfit, onUsage);
+    if (timingRequestId) recordTiming('illustration-initiated', { requestId: timingRequestId });
+    const resolved = await attachSketch(outfit, onUsage, sketchJobId);
     resolveSketchJob(sketchJobId, { sketchStatus: resolved.sketchStatus, sketchImageUrl: resolved.sketchImageUrl });
+    if (timingRequestId) {
+      recordTiming('illustration-complete', { requestId: timingRequestId, outcome: resolved.sketchStatus });
+    }
+    noteSketchTerminal(sketchJobId);
   }
 
   const [first, ...rest] = pending;
@@ -243,6 +263,7 @@ export async function generateOutfitsLocally(
 
   const modelConfig = await resolveModelConfig();
 
+  recordTiming('styling-initiated', { requestId: `closet-${correlationId}`, model: modelConfig.textModel });
   const aiResult = await openAiClient.createStructuredResponse({
     // WP1: per-request enum-constrained zod schema (mirrors the JSON schema
     // exactly) so an invalid model response fails fast at parse time with
@@ -267,7 +288,9 @@ export async function generateOutfitsLocally(
     feature: 'outfit-generation',
     onUsage,
   });
+  recordTiming('recommendation-available', { requestId: `closet-${correlationId}`, model: modelConfig.textModel });
 
+  const resolutionStartedAt = Date.now();
   const resolved = resolveChoiceOutfits({
     outfits: aiResult.outfits,
     idsBySlot,
@@ -319,6 +342,7 @@ export async function generateOutfitsLocally(
     });
   }
   ensureFootwearPresent(resolved, allItems, tier, targetFormalityRank, toFrontendClosetItem);
+  recordTiming('wardrobe-resolution-complete', { requestId: `closet-${correlationId}`, durationMs: Date.now() - resolutionStartedAt });
 
   const feedbackRows = await createOutfitFeedbackRows(
     resolved.map((outfit) => ({ title: outfit.title, itemIds: outfit.items.map((item) => item.id) })),
@@ -329,6 +353,7 @@ export async function generateOutfitsLocally(
   const outfits = attachSketchesProgressive(
     resolved.map((outfit, i) => ({ ...outfit, feedbackId: feedbackRows[i]!.id })),
     onUsage,
+    `closet-${correlationId}`,
   );
 
   return { outfits };
@@ -397,6 +422,8 @@ export async function generateOutfitVariationsLocally(
 
   const modelConfig = await resolveModelConfig();
 
+  const variationsTimingId = `closet-variations-${randomUuid()}`;
+  recordTiming('styling-initiated', { requestId: variationsTimingId, model: modelConfig.textModel });
   const aiResult = await openAiClient.createStructuredResponse({
     // WP1: per-request schema mirroring the variations JSON schema — the
     // static schema wrongly required primaryVibe, which the variations
@@ -422,7 +449,9 @@ export async function generateOutfitVariationsLocally(
     feature: 'outfit-generation',
     onUsage,
   });
+  recordTiming('recommendation-available', { requestId: variationsTimingId, model: modelConfig.textModel });
 
+  const resolutionStartedAt = Date.now();
   const resolved = resolveChoiceOutfits({
     outfits: aiResult.outfits,
     idsBySlot,
@@ -437,6 +466,7 @@ export async function generateOutfitVariationsLocally(
   if (resolved.length === 0) {
     throw new Error('Could not generate variations for that outfit. Please try again.');
   }
+  recordTiming('wardrobe-resolution-complete', { requestId: variationsTimingId, durationMs: Date.now() - resolutionStartedAt });
 
   const feedbackRows = await createOutfitFeedbackRows(
     resolved.map((outfit) => ({ title: outfit.title, itemIds: outfit.items.map((item) => item.id) })),
@@ -447,6 +477,7 @@ export async function generateOutfitVariationsLocally(
   const outfits = attachSketchesProgressive(
     resolved.map((outfit, i) => ({ ...outfit, feedbackId: feedbackRows[i]!.id })),
     onUsage,
+    variationsTimingId,
   );
 
   return { outfits };
@@ -489,17 +520,35 @@ export async function updateOutfitAccessoriesLocally(
 
   const { bySlot: framedBySlot, accessoryItems: framedAccessoryItems } = classifyItemsBySlot(itemIds, itemsById);
 
-  const outfit = await attachSketch(
-    {
-      id: `outfit-${itemIds.join('-')}`,
-      title: request.title,
-      whyItWorks,
-      items,
-      framework: buildFrameworkBreakdown({ tier, bySlot: framedBySlot, accessoryItems: framedAccessoryItems }),
-      feedbackId: feedbackRow!.id,
-    },
-    onUsage,
-  );
+  // P1 decoupling: a single-outfit accessory toggle returns pending
+  // immediately and resolves its sketch into the shared registry (polled
+  // via closetService.getItemSketch), like the batch paths — it no longer
+  // blocks the caller on the whole image call.
+  const sketchJobId = randomUuid();
+  registerPendingSketchJob(sketchJobId);
+  const outfitBase = {
+    id: `outfit-${itemIds.join('-')}`,
+    title: request.title,
+    whyItWorks,
+    items,
+    framework: buildFrameworkBreakdown({ tier, bySlot: framedBySlot, accessoryItems: framedAccessoryItems }),
+    feedbackId: feedbackRow!.id,
+  };
+  const outfit: ClosetGeneratedOutfit = {
+    ...outfitBase,
+    feedback: null,
+    sketchJobId,
+    sketchStatus: 'pending',
+    sketchImageUrl: null,
+  };
+
+  attachSketch(outfitBase, onUsage, sketchJobId)
+    .then((resolved) => {
+      resolveSketchJob(sketchJobId, { sketchStatus: resolved.sketchStatus, sketchImageUrl: resolved.sketchImageUrl });
+      recordTiming('illustration-complete', { requestId: `closet-accessories-${sketchJobId}`, outcome: resolved.sketchStatus });
+    })
+    .catch((error) => console.error('[closet-outfit] accessory sketch generation failed', error));
+  recordTiming('illustration-initiated', { requestId: `closet-accessories-${sketchJobId}` });
 
   return { outfit };
 }

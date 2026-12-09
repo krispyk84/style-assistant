@@ -2,22 +2,27 @@
 // (startDaySketchJob/generateDaySketch/getDaySketchStatus), as part of the
 // local-first migration's Trips phase.
 //
-// The backend's job/poll pattern exists only for Render's ephemeral
-// filesystem and shared-process concurrency limits, neither applicable
-// on-device — same reasoning as every other *-sketch-service.ts in this
-// migration. Unlike Create a Look's tier sketches (generated inline as part
-// of one synchronous generation call), trip day sketches are a genuinely
-// separate step on the frontend's own contract (startDaySketch returns a
-// jobId, a separate getDaySketchStatus(jobId) polls for the result — see
-// useTripSketchPolling.ts) — preserved here via an in-memory job map rather
-// than collapsing the two calls into one, so the existing frontend contract
-// needs no changes. startDaySketchLocally does the full generation
-// synchronously before returning; the jobId it returns already points at a
-// resolved ('ready' or 'failed') entry, so the first poll tick resolves
-// immediately. Jobs are session-lived only (never persisted) — once a day's
-// sketch is ready, its url is folded into the day object and saved via the
-// normal trip-outfits-storage/saved-trips path, which is the only durable
-// copy that matters.
+// Trip day sketches are a genuinely separate step on the frontend's own
+// contract (startDaySketch returns a jobId, a separate
+// getDaySketchStatus(jobId) polls for the result — see
+// useTripSketchPolling.ts).
+//
+// Corrective Pass Phase 2 (P1 decoupling): startDaySketchLocally used to
+// do the full generation SYNCHRONOUSLY before returning — the jobId it
+// returned already pointed at a resolved entry, so the caller's loading
+// state sat through the whole ~15–30s image call even though the poll
+// contract was already in place. It now returns the jobId immediately
+// with status 'pending' and runs the generation fire-and-forget; the
+// existing poll (useTripResultsActions → startSketchPoll →
+// getDaySketchStatusLocally) picks the result up as it lands. Callers
+// already await only to get the jobId, then poll — no caller change
+// needed. The job is additionally mirrored into the shared sketch-job
+// registry (same state vocabulary: pending/ready/failed) so every
+// illustration workflow resolves through one poll-by-jobId shape. Jobs
+// are session-lived only (never persisted) — once a day's sketch is
+// ready, its url is folded into the day object and saved via the normal
+// trip-outfits-storage/saved-trips path, which is the only durable copy
+// that matters.
 
 import { openAiClient } from '@/lib/ai/openai-client';
 import type { OnUsage } from '@/lib/ai/openai-client';
@@ -25,6 +30,8 @@ import { resolveModelConfig } from '@/lib/ai/model-config';
 import { checkVisualizationRequest } from '@/lib/ai/visualization-contract-check';
 import { saveImageBase64, imageUriFor } from '@/lib/images/local-image-store';
 import { buildTripDaySketchPrompt } from '@/domain/ai-prompts/trips.prompts';
+import { registerPendingSketchJob, resolveSketchJob } from '@/lib/closet-ai/closet-sketch-job-registry';
+import { record as recordTiming } from '@/lib/generation-timing';
 
 type SketchJobState =
   | { status: 'pending' }
@@ -52,10 +59,28 @@ export type StartDaySketchParams = {
   headshotDataUrl?: string | null;
 };
 
+/**
+ * Starts a day sketch and returns its jobId IMMEDIATELY with status
+ * 'pending' — the generation runs fire-and-forget and resolves into the
+ * job map (and the shared sketch-job registry) as it completes; poll with
+ * getDaySketchStatusLocally. Previously this awaited the whole image call
+ * before returning, which blocked the caller's loading state for the full
+ * generation even though the poll contract was already in place.
+ */
 export async function startDaySketchLocally(params: StartDaySketchParams, onUsage?: OnUsage): Promise<string> {
   const jobId = createJobId();
   jobs.set(jobId, { status: 'pending' });
+  registerPendingSketchJob(jobId, { requestId: jobId });
+  recordTiming('illustration-initiated', { requestId: jobId });
 
+  void runDaySketch(jobId, params, onUsage).catch((error) =>
+    console.error('[trip-day-sketch] sketch generation failed (unhandled)', { jobId, error }),
+  );
+
+  return jobId;
+}
+
+async function runDaySketch(jobId: string, params: StartDaySketchParams, onUsage?: OnUsage): Promise<void> {
   try {
     const prompt = buildTripDaySketchPrompt({
       destination: params.destination,
@@ -116,12 +141,14 @@ export async function startDaySketchLocally(params: StartDaySketchParams, onUsag
     // trip days are the same kind of asset, no need for a dedicated category.
     const saved = await saveImageBase64('tier-sketch', jobId, generatedImage.base64, generatedImage.mimeType);
     jobs.set(jobId, { status: 'ready', imagePath: saved.imagePath });
+    resolveSketchJob(jobId, { sketchStatus: 'ready', sketchImageUrl: imageUriFor(saved.imagePath) });
+    recordTiming('illustration-complete', { requestId: jobId, outcome: 'ready' });
   } catch (error) {
     console.error('[trip-day-sketch] sketch generation failed', { jobId, error });
     jobs.set(jobId, { status: 'failed' });
+    resolveSketchJob(jobId, { sketchStatus: 'failed', sketchImageUrl: null });
+    recordTiming('illustration-complete', { requestId: jobId, outcome: 'failed' });
   }
-
-  return jobId;
 }
 
 export function getDaySketchStatusLocally(jobId: string): { sketchStatus: 'pending' | 'ready' | 'failed'; sketchImageUrl: string | null } {
