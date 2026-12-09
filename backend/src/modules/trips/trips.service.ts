@@ -249,8 +249,11 @@ async function regenerateFullClosetDay(
     buildInstructions: buildTripDayChoiceSystemPrompt,
   });
 
+  // The regenerated day keeps the original day id on purpose: the client
+  // replaces and persists the day by id, so a new id would show in memory
+  // but never persist (the outfit "disappears" on remount).
   return {
-    id: `${request.tripId}-day-${request.dayIndex}-r${Date.now()}`,
+    id: `${request.tripId}-day-${request.dayIndex}`,
     tripId: request.tripId,
     dayIndex: request.dayIndex,
     date: request.date,
@@ -375,9 +378,10 @@ export const tripsService = {
       feature: 'trip-generation',
     });
 
+    // Same stable-id rule as the full-closet regenerate above.
     return {
       ...result.day,
-      id: `${request.tripId}-day-${request.dayIndex}-r${Date.now()}`,
+      id: `${request.tripId}-day-${request.dayIndex}`,
       tripId: request.tripId,
       bag: result.day.bag ?? null,
       accessories: result.day.accessories ?? [],

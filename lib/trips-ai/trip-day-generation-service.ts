@@ -244,8 +244,12 @@ async function regenerateFullClosetDay(
     buildInstructions: buildTripDayChoiceSystemPrompt,
   });
 
+  // The regenerated day keeps the original day id on purpose: handleHate
+  // replaces the day by id and persistDay matches by id, so a new id here
+  // would show in memory but never persist (the outfit "disappears" on
+  // remount). A regenerated day is an edit of the same day, not a new day.
   return {
-    id: `${request.tripId}-day-${request.dayIndex}-r${Date.now()}`,
+    id: `${request.tripId}-day-${request.dayIndex}`,
     tripId: request.tripId,
     dayIndex: request.dayIndex,
     date: request.date,
@@ -343,9 +347,11 @@ export async function regenerateTripDayLocally(
     onUsage,
   });
 
+  // Same stable-id rule as regenerateFullClosetDay above: a regenerated
+  // day is an edit of the same day, so it keeps the original id.
   return {
     ...result.day,
-    id: `${request.tripId}-day-${request.dayIndex}-r${Date.now()}`,
+    id: `${request.tripId}-day-${request.dayIndex}`,
     tripId: request.tripId,
     bag: result.day.bag ?? null,
     accessories: result.day.accessories ?? [],

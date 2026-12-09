@@ -50,6 +50,18 @@ export function useTripResultsActions({
   // does exactly that (which also clears them from this set).
   const awaitingManualSketchRef = useRef<Set<string>>(new Set());
 
+  // Latest rendered days, for persistDay below: the full days array it
+  // posts must come from the freshest state, not the `days` value closed
+  // over when the callback was created — two quick edits (or an edit + a
+  // sketch-poll update) could otherwise re-post a stale sibling list and
+  // silently wipe the first edit server-side. The ref is synced in an
+  // effect, so inside the same tick as a setDays call it still holds the
+  // last-confirmed days — exactly what nextDays/previousDay need.
+  const daysRef = useRef(days);
+  useEffect(() => {
+    daysRef.current = days;
+  }, [days]);
+
   // Persists a single day's edit past this screen session. An unsaved trip
   // lives only in local AsyncStorage (tripOutfitsStorage); an already-saved
   // trip has to be re-posted to the backend (upserts on tripId) — without
@@ -69,17 +81,26 @@ export function useTripResultsActions({
   // savedTripsService.save already converts a resolved {success:false} API
   // response into a thrown Error (services/saved-trips/api-saved-trips-service.ts),
   // so the only two outcomes this needs to distinguish are "resolved" and
-  // "rejected" — both handled by the same catch below. `days` here is a stale
-  // (pre-optimistic-update) closure at the moment each caller invokes this —
+  // "rejected" — both handled by the same catch below. `daysRef.current`
+  // is the last-confirmed days at the moment each caller invokes this —
   // every call site does setDays(...) then synchronously `await
-  // persistDay(...)` in the same tick, before React re-renders and this
-  // callback gets recreated with the new `days` — so `previousDay` reliably
-  // holds the last-confirmed value to revert to on failure, with no new
-  // state needed to track it separately.
+  // persistDay(...)` in the same tick, before React re-renders and the
+  // effect syncs the ref — so `previousDay` reliably holds the
+  // last-confirmed value to revert to on failure, with no new state needed
+  // to track it separately.
   const persistDay = useCallback(async (activeTripId: string, updatedDay: TripOutfitDay) => {
     if (savedDbId && plan) {
-      const previousDay = days.find((d) => d.id === updatedDay.id);
-      const nextDays = days.map((d) => (d.id === updatedDay.id ? updatedDay : d));
+      const latestDays = daysRef.current;
+      // Match by id first; fall back to dayIndex so an edit is never
+      // silently dropped when the id changed. If neither matches, append —
+      // the edit is real, losing it is worse than an extra entry.
+      const hasIdMatch = latestDays.some((d) => d.id === updatedDay.id);
+      const matches = (d: TripOutfitDay) =>
+        hasIdMatch ? d.id === updatedDay.id : d.dayIndex === updatedDay.dayIndex;
+      const previousDay = latestDays.find(matches);
+      const nextDays = latestDays.some(matches)
+        ? latestDays.map((d) => (matches(d) ? updatedDay : d))
+        : [...latestDays, updatedDay];
       try {
         await savedTripsService.save(buildSaveTripPayload(plan, nextDays));
       } catch (error) {
@@ -88,13 +109,13 @@ export function useTripResultsActions({
         // the server never actually got it, so revert rather than leave a
         // phantom "saved" state that silently disappears on next load.
         if (previousDay) {
-          setDays((prev) => prev.map((d) => (d.id === updatedDay.id ? previousDay : d)));
+          setDays((prev) => prev.map((d) => (matches(d) ? previousDay : d)));
         }
       }
     } else {
       await tripOutfitsStorage.updateDay(activeTripId, updatedDay);
     }
-  }, [days, plan, savedDbId, setDays]);
+  }, [plan, savedDbId, setDays]);
 
   const handleGenerateSketch = useCallback(async (day: TripOutfitDay) => {
     const activeTripId = plan?.tripId ?? tripId;

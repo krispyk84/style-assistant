@@ -19,6 +19,7 @@ import {
   collectUsedFootwear,
   collectUsedOuterwear,
   computeTripGenerationResumePoint,
+  dedupeTripDaysByIndex,
 } from './trip-results-mappers';
 
 type UseTripResultsDataParams = {
@@ -96,8 +97,12 @@ export function useTripResultsData({
       // future entry point ever lets a user navigate back into an
       // already-generating (not-yet-saved) trip by its original tripId.
       const existingPlan = await tripOutfitsStorage.load(activeTripId).catch(() => null);
-      const generatedDays: TripOutfitDay[] = existingPlan?.days ? [...existingPlan.days] : [];
-      const { totalDays, isAlreadyComplete } = computeTripGenerationResumePoint({
+      // Normalise the seed: a previous run could have persisted the same
+      // dayIndex twice (the old days[0] bug) or left a gap.
+      const generatedDays: TripOutfitDay[] = existingPlan?.days
+        ? dedupeTripDaysByIndex(existingPlan.days)
+        : [];
+      const { totalDays, startIndex, isAlreadyComplete } = computeTripGenerationResumePoint({
         numDays: draft.numDays,
         existingDays: existingPlan?.days,
       });
@@ -112,7 +117,7 @@ export function useTripResultsData({
       }
 
       setTotalProgressDays(totalDays);
-      setProgressDay(generatedDays.length);
+      setProgressDay(startIndex);
 
       const planMeta = existingPlan ?? buildStoredTripPlanFromDraft(activeTripId, draft);
       if (!existingPlan) await tripOutfitsStorage.save(planMeta);
@@ -123,32 +128,62 @@ export function useTripResultsData({
         setIsLoading(false);
       }
 
-      for (let index = generatedDays.length; index < totalDays; index++) {
+      for (let index = startIndex; index < totalDays; index++) {
+        // A gap-filling resume can already hold later days (e.g. day 2
+        // exists while day 1 is missing) — never re-generate (and re-bill)
+        // a day that already exists.
+        if (generatedDays.some((d) => d.dayIndex === index)) continue;
         setProgressDay(index);
 
-        let result;
-        try {
-          result = await tripOutfitsService.generateTripOutfits(buildTripDayGenerationParams({
-            tripId: activeTripId,
-            draft,
-            dayIndex: index,
-            previousDaysSummary: buildPreviousTripDaysSummary(generatedDays),
-            usedOuterwear: collectUsedOuterwear(generatedDays),
-            usedFootwear: collectUsedFootwear(generatedDays),
-            usedAnchorItemIds: collectUsedAnchorItemIds(generatedDays),
-            fragranceVariety,
-          }));
-        } catch (err) {
-          recordError(err, 'trip_progressive_generation_day_failed');
-          setErrorMessage(err instanceof Error ? err.message : 'Generation failed. Please go back and try again.');
-          setIsLoading(false);
-          return;
+        const params = buildTripDayGenerationParams({
+          tripId: activeTripId,
+          draft,
+          dayIndex: index,
+          previousDaysSummary: buildPreviousTripDaysSummary(generatedDays),
+          usedOuterwear: collectUsedOuterwear(generatedDays),
+          usedFootwear: collectUsedFootwear(generatedDays),
+          usedAnchorItemIds: collectUsedAnchorItemIds(generatedDays),
+          fragranceVariety,
+        });
+
+        // The service can return all days it computed (or a stale day), not
+        // just the requested one — never trust result.days[0]. Find the day
+        // actually generated for this index; retry once on a mismatch, then
+        // leave the gap and move on rather than losing the whole trip. The
+        // resume point (max contiguous dayIndex) re-attempts a skipped day
+        // on the next run.
+        let newDay: TripOutfitDay | undefined;
+        for (let attempt = 0; attempt < 2 && !newDay; attempt++) {
+          let result;
+          try {
+            result = await tripOutfitsService.generateTripOutfits(params);
+          } catch (err) {
+            recordError(err, 'trip_progressive_generation_day_failed');
+            setErrorMessage(err instanceof Error ? err.message : 'Generation failed. Please go back and try again.');
+            setIsLoading(false);
+            return;
+          }
+          newDay = (result.days ?? []).find((d) => d.dayIndex === index);
+        }
+        if (!newDay) {
+          recordError(
+            new Error(`Trip generation returned no day for dayIndex ${index}`),
+            'trip_progressive_generation_day_mismatch',
+          );
+          continue;
         }
 
-        const newDay = result.days[0];
-        if (!newDay) continue;
-
-        generatedDays.push(newDay);
+        // Replace any existing entry for this dayIndex (or id) instead of
+        // appending — a re-generated day must never produce a duplicate card.
+        const existingAtIndex = generatedDays.findIndex(
+          (d) => d.dayIndex === index || d.id === newDay.id,
+        );
+        if (existingAtIndex >= 0) {
+          generatedDays[existingAtIndex] = newDay;
+        } else {
+          generatedDays.push(newDay);
+        }
+        generatedDays.sort((a, b) => a.dayIndex - b.dayIndex);
         setDays([...generatedDays]);
 
         if (index === 0) {

@@ -26,8 +26,9 @@ const { recordErrorMock } = vi.hoisted(() => ({ recordErrorMock: vi.fn() }));
 vi.mock('@/lib/crashlytics', () => ({ recordError: recordErrorMock, log: vi.fn() }));
 
 const { updateDayMock } = vi.hoisted(() => ({ updateDayMock: vi.fn() }));
+const { regenerateDayMock } = vi.hoisted(() => ({ regenerateDayMock: vi.fn() }));
 vi.mock('@/lib/trip-outfits-storage', () => ({ tripOutfitsStorage: { updateDay: updateDayMock } }));
-vi.mock('@/services/trip-outfits', () => ({ tripOutfitsService: {} }));
+vi.mock('@/services/trip-outfits', () => ({ tripOutfitsService: { regenerateDay: regenerateDayMock } }));
 vi.mock('@/lib/trip-day-variant-flow', () => ({
   tripDayVariantFlow: { setPendingRequest: vi.fn(), setListener: vi.fn(), clearListener: vi.fn() },
 }));
@@ -292,5 +293,63 @@ describe('persistDay — fresh-reload proves real persistence (stateful save/get
     expect(reloadedDayA?.sketchUrl).toBe('https://example.com/a.jpg');
     expect(reloadedDayA?.sketchStatus).toBe('ready');
     expect(reloadedDayB).toEqual(dayB);
+  });
+});
+
+describe('handleHate — regenerated day persists (Item 1b, Mechanism 1)', () => {
+  it('a regenerated day is present on a fresh read: the stable id makes the persist a replace, not a no-op', async () => {
+    // Mechanism 1: regenerate used to mint a new id (`-r${Date.now()}`), so
+    // persistDay's id-based replace matched nothing and the regenerated
+    // outfit showed in memory but reverted on remount — it "disappeared".
+    // The service now returns the original id; this test proves the full
+    // handleHate → persistDay → backing-store chain stores it.
+    const day = fakeDay({ id: 'trip-1-day-0', dayIndex: 0, pieces: ['Old shirt'] });
+    const regenerated = fakeDay({ id: 'trip-1-day-0', dayIndex: 0, pieces: ['New shirt'] });
+    regenerateDayMock.mockResolvedValue(regenerated);
+
+    let backingStore: { id: string; days: TripOutfitDay[] } = { id: 'saved-1', days: [day] };
+    saveMock.mockImplementation(async (payload: { days: TripOutfitDay[] }) => {
+      backingStore = { id: backingStore.id, days: payload.days };
+      return backingStore;
+    });
+
+    const { result, sync, getDays } = renderActionsWithSavedTripId([day], 'saved-1');
+    await act(async () => {
+      await result.current.handleHate(day);
+    });
+    sync();
+
+    expect(regenerateDayMock).toHaveBeenCalledWith(expect.objectContaining({ dayIndex: 0 }));
+    expect(getDays()).toHaveLength(1);
+    expect(getDays()[0]?.pieces).toEqual(['New shirt']);
+
+    // Fresh read from the backing store, independent of React state.
+    expect(backingStore.days).toHaveLength(1);
+    expect(backingStore.days[0]?.id).toBe('trip-1-day-0');
+    expect(backingStore.days[0]?.pieces).toEqual(['New shirt']);
+  });
+});
+
+describe('persistDay — dayIndex fallback when the id is absent (Item 1b)', () => {
+  it('an updated day with a NEW id is still stored, matched by dayIndex — never silently dropped', async () => {
+    // A legacy/older client could still hand persistDay a regenerated day
+    // with a fresh `-r...` id. The id matches nothing, so the dayIndex
+    // fallback must replace the same day instead of dropping the edit.
+    const day = fakeDay({ id: 'trip-1-day-0', dayIndex: 0, pieces: ['Old shirt'] });
+    let backingStore: { id: string; days: TripOutfitDay[] } = { id: 'saved-1', days: [day] };
+    saveMock.mockImplementation(async (payload: { days: TripOutfitDay[] }) => {
+      backingStore = { id: backingStore.id, days: payload.days };
+      return backingStore;
+    });
+
+    const { result } = renderActionsWithSavedTripId([day], 'saved-1');
+    const renamed = fakeDay({ id: 'trip-1-day-0-r9999999999999', dayIndex: 0, pieces: ['Regenerated shirt'] });
+    await act(async () => {
+      await result.current.persistDay('trip-1', renamed);
+    });
+
+    expect(backingStore.days).toHaveLength(1);
+    expect(backingStore.days[0]?.dayIndex).toBe(0);
+    expect(backingStore.days[0]?.pieces).toEqual(['Regenerated shirt']);
   });
 });

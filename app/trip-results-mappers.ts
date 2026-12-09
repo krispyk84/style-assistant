@@ -17,21 +17,45 @@ export type TripGenerationResumePoint = {
  * Pure resume-vs-restart decision for useTripResultsData's progressive
  * generation loop, extracted so it's testable without rendering the hook.
  * A remount (e.g. back-then-forward navigation) re-runs the effect that
- * calls this — resuming from existingDays.length instead of always
+ * calls this — resuming from the first missing day instead of always
  * restarting at 0 is what stops already-generated (and already-billed)
  * days from being silently regenerated.
+ *
+ * startIndex is the max contiguous dayIndex prefix (0..N-1 all present),
+ * NOT existingDays.length: a previous run could have left a gap (a day
+ * skipped after a mismatched generation response) or duplicates (the old
+ * days[0] bug), and length would resume past the gap and never fill it.
  */
 export function computeTripGenerationResumePoint(params: {
   numDays: number;
   existingDays: TripOutfitDay[] | undefined;
 }): TripGenerationResumePoint {
   const totalDays = Math.min(8, params.numDays);
-  const startIndex = params.existingDays?.length ?? 0;
+  const present = new Set((params.existingDays ?? []).map((d) => d.dayIndex));
+  let startIndex = 0;
+  while (present.has(startIndex)) startIndex++;
   return {
     totalDays,
     startIndex,
     isAlreadyComplete: params.existingDays !== undefined && startIndex >= totalDays,
   };
+}
+
+/**
+ * Normalise a persisted/generated day list: drop duplicate dayIndexes
+ * (keep the first occurrence) and sort chronologically. The old
+ * progressive loop could persist the same dayIndex twice (it trusted
+ * result.days[0]); a resumed run must start from a clean, ordered list or
+ * it re-generates days that already exist.
+ */
+export function dedupeTripDaysByIndex(days: TripOutfitDay[]): TripOutfitDay[] {
+  const seen = new Set<number>();
+  const unique = days.filter((day) => {
+    if (seen.has(day.dayIndex)) return false;
+    seen.add(day.dayIndex);
+    return true;
+  });
+  return unique.sort((a, b) => a.dayIndex - b.dayIndex);
 }
 
 export function buildStoredTripPlanFromDraft(tripId: string, draft: TripDraft): StoredTripPlan {
