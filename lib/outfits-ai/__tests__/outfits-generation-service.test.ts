@@ -42,6 +42,8 @@ const {
   updateTierSketchMock,
   findGeneratedOutfitMock,
   resolveAnchorDescriptionMock,
+  getWardrobeCollectionByIdMock,
+  getWardrobeCollectionItemIdsMock,
 } = vi.hoisted(() => ({
   createStructuredResponseMock: vi.fn(),
   generateTierSketchMock: vi.fn(),
@@ -54,6 +56,8 @@ const {
   updateTierSketchMock: vi.fn(),
   findGeneratedOutfitMock: vi.fn(),
   resolveAnchorDescriptionMock: vi.fn(),
+  getWardrobeCollectionByIdMock: vi.fn(),
+  getWardrobeCollectionItemIdsMock: vi.fn(),
 }));
 
 vi.mock('@/lib/ai/openai-client', () => ({
@@ -89,6 +93,15 @@ vi.mock('@/lib/db/repositories/profiles.repository', () => ({
 
 vi.mock('@/lib/db/repositories/closet-items.repository', () => ({
   getClosetItems: getClosetItemsMock,
+}));
+
+// C04: the REAL scope function runs in these tests — only its two
+// repository reads are mocked, so pool filtering + the missing-wardrobe
+// throw are exercised for real. The scope helper itself is unit-tested
+// in lib/wardrobes/__tests__/wardrobe-scope.test.ts.
+vi.mock('@/lib/db/repositories/collections.repository', () => ({
+  getWardrobeCollectionById: getWardrobeCollectionByIdMock,
+  getWardrobeCollectionItemIds: getWardrobeCollectionItemIdsMock,
 }));
 
 vi.mock('@/lib/fragrances-ai/load-owned-fragrances', () => ({
@@ -232,9 +245,23 @@ beforeEach(() => {
     updateTierSketchMock,
     findGeneratedOutfitMock,
     resolveAnchorDescriptionMock,
+    getWardrobeCollectionByIdMock,
+    getWardrobeCollectionItemIdsMock,
   ]) {
     mock.mockReset();
   }
+
+  // C04 defaults: a "Business wardrobe" holding the shirt, trousers and
+  // shoes — but NOT the blazer, which stays in the closet outside it.
+  getWardrobeCollectionByIdMock.mockResolvedValue({
+    id: 'wardrobe-1',
+    name: 'Business wardrobe',
+    description: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    deletedAt: null,
+  });
+  getWardrobeCollectionItemIdsMock.mockResolvedValue(new Set(['shirt-1', 'trousers-1', 'shoes-1']));
 
   resolveModelConfigMock.mockResolvedValue({
     textModel: 'gpt-4o-mini',
@@ -601,5 +628,183 @@ describe('regenerateTierLocally — progressive delivery (P1 decoupling)', () =>
 
     dRegenSketch.resolve({ imagePath: 'tier-sketch/regen.jpg', thumbnailPath: 'tier-sketch/regen-thumb.jpg', mimeType: 'image/jpeg' });
     await vi.waitFor(() => expect(getSketchJobState(rec.sketchJobId!)).toBe('ready'));
+  });
+});
+
+describe('generateOutfitsLocally — wardrobe-constrained generation (C04)', () => {
+  // Closet fixture: shirt/trousers/shoes are IN the Business wardrobe;
+  // the blazer is in the closet but OUTSIDE it. The AI fixture names the
+  // shirt and trousers; the shoes resolve via the first-valid-ID fallback
+  // (the fixture names loafers, the closet holds Oxfords) — which must
+  // still only ever draw from the scoped pool.
+  const wardrobeCloset = [
+    { id: 'shirt-1', title: 'White Oxford shirt', category: 'Dress Shirt', colorFamily: 'white', formality: 'Formal', material: 'cotton' },
+    { id: 'trousers-1', title: 'Charcoal trousers', category: 'Trousers', colorFamily: 'charcoal', formality: 'Formal', material: 'wool' },
+    { id: 'shoes-1', title: 'Black Oxford shoes', category: 'Shoes', colorFamily: 'black', formality: 'Formal', material: 'leather' },
+    { id: 'blazer-1', title: 'Navy blazer', category: 'Blazer', colorFamily: 'navy', formality: 'Formal', material: 'wool' },
+  ];
+
+  // The closetOnly schema's recommendation carries per-role id picks, not
+  // display names: keyPieceIds / shoeIds / accessoryIds. The shoe pick
+  // below is deliberately INVALID (blazer-1 is neither footwear nor a
+  // wardrobe member) so the test also proves the first-valid-ID fallback
+  // draws only from the scoped pool — it must land on shoes-1, never on
+  // the out-of-wardrobe blazer.
+  function closetOnlyTierRec(tier: OutfitTierSlug) {
+    return {
+      ...tierRec(tier),
+      keyPieceIds: ['shirt-1', 'trousers-1'],
+      shoeIds: ['blazer-1'],
+      accessoryIds: [],
+    };
+  }
+
+  function closetOnlyStructuredOutput(tiers: OutfitTierSlug[]) {
+    return { recommendations: tiers.map(closetOnlyTierRec) };
+  }
+
+  function wardrobeInput(requestId: string, overrides: Partial<GenerateOutfitsRequest> = {}): GenerateOutfitsRequest {
+    return {
+      requestId,
+      anchorItems: [{ description: 'Navy blazer' }],
+      anchorItemDescription: 'Navy blazer',
+      photoPending: false,
+      selectedTiers: ['business'],
+      closetOnly: true,
+      collectionId: 'wardrobe-1',
+      ...overrides,
+    };
+  }
+
+  it('resolves only in-wardrobe garments — the out-of-wardrobe blazer never appears', async () => {
+    const requestId = 'req-wardrobe';
+    getClosetItemsMock.mockResolvedValue(wardrobeCloset);
+    const dStructured = deferred<StructuredResult>();
+    structuredQueue.push(dStructured);
+    const dSketch = sketchDeferredFor(requestId, 'business');
+
+    const resultPromise = generateOutfitsLocally(wardrobeInput(requestId), db);
+    await flush();
+    dStructured.resolve(closetOnlyStructuredOutput(['business']));
+    const result = await resultPromise;
+
+    const rec = result.recommendations.find((r) => r.tier === 'business')!;
+    expect(rec.closetItemIds).toBeDefined();
+    expect(rec.closetItemIds!.length).toBeGreaterThan(0);
+    expect(rec.closetItemIds).not.toContain('blazer-1');
+    for (const id of rec.closetItemIds!) {
+      expect(['shirt-1', 'trousers-1', 'shoes-1']).toContain(id);
+    }
+    // Provenance rides the persisted response input.
+    expect(result.input.collectionId).toBe('wardrobe-1');
+    expect(result.input.closetOnly).toBe(true);
+    expect(result.input.anchorOutsideCollection).toBe(false);
+
+    dSketch.resolve({ imagePath: 'tier-sketch/w.jpg', thumbnailPath: 'tier-sketch/w-thumb.jpg', mimeType: 'image/jpeg' });
+    await flush();
+  });
+
+  it('an out-of-wardrobe closet anchor is allowed as an explicit exception and flagged', async () => {
+    const requestId = 'req-wardrobe-anchor';
+    getClosetItemsMock.mockResolvedValue(wardrobeCloset);
+    const dStructured = deferred<StructuredResult>();
+    structuredQueue.push(dStructured);
+    const dSketch = sketchDeferredFor(requestId, 'business');
+
+    const resultPromise = generateOutfitsLocally(
+      wardrobeInput(requestId, {
+        anchorItems: [{ description: 'Navy blazer' }],
+        anchorClosetItemIds: ['blazer-1'],
+      }),
+      db,
+    );
+    await flush();
+    dStructured.resolve(closetOnlyStructuredOutput(['business']));
+    const result = await resultPromise;
+
+    expect(result.input.anchorOutsideCollection).toBe(true);
+    // Complements still come from inside the wardrobe only.
+    const rec = result.recommendations.find((r) => r.tier === 'business')!;
+    expect(rec.closetItemIds).not.toContain('blazer-1');
+
+    dSketch.resolve({ imagePath: 'tier-sketch/w.jpg', thumbnailPath: 'tier-sketch/w-thumb.jpg', mimeType: 'image/jpeg' });
+    await flush();
+  });
+
+  it('an in-wardrobe closet anchor is not flagged as an exception', async () => {
+    const requestId = 'req-wardrobe-anchor-in';
+    getClosetItemsMock.mockResolvedValue(wardrobeCloset);
+    const dStructured = deferred<StructuredResult>();
+    structuredQueue.push(dStructured);
+    const dSketch = sketchDeferredFor(requestId, 'business');
+
+    const resultPromise = generateOutfitsLocally(
+      wardrobeInput(requestId, { anchorClosetItemIds: ['shirt-1'] }),
+      db,
+    );
+    await flush();
+    dStructured.resolve(closetOnlyStructuredOutput(['business']));
+    const result = await resultPromise;
+    expect(result.input.anchorOutsideCollection).toBe(false);
+
+    dSketch.resolve({ imagePath: 'tier-sketch/w.jpg', thumbnailPath: 'tier-sketch/w-thumb.jpg', mimeType: 'image/jpeg' });
+    await flush();
+  });
+
+  it('an empty wardrobe fails before any paid AI call — never silently widens to All my closet', async () => {
+    const requestId = 'req-wardrobe-empty';
+    getClosetItemsMock.mockResolvedValue(wardrobeCloset);
+    getWardrobeCollectionItemIdsMock.mockResolvedValue(new Set<string>([]));
+
+    await expect(generateOutfitsLocally(wardrobeInput(requestId), db)).rejects.toThrow(
+      "This wardrobe can't support that outfit.",
+    );
+    expect(createStructuredResponseMock).not.toHaveBeenCalled();
+    expect(getClosetItemsMock).toHaveBeenCalled();
+  });
+
+  it('a wardrobe with no shoes fails the same way (required role missing)', async () => {
+    const requestId = 'req-wardrobe-no-shoes';
+    getClosetItemsMock.mockResolvedValue(wardrobeCloset);
+    getWardrobeCollectionItemIdsMock.mockResolvedValue(new Set(['shirt-1', 'trousers-1']));
+
+    await expect(generateOutfitsLocally(wardrobeInput(requestId), db)).rejects.toThrow(
+      "This wardrobe can't support that outfit.",
+    );
+    expect(createStructuredResponseMock).not.toHaveBeenCalled();
+  });
+
+  it('a deleted wardrobe fails honestly instead of generating from the wrong pool', async () => {
+    const requestId = 'req-wardrobe-gone';
+    getClosetItemsMock.mockResolvedValue(wardrobeCloset);
+    getWardrobeCollectionByIdMock.mockResolvedValue(null);
+
+    await expect(generateOutfitsLocally(wardrobeInput(requestId), db)).rejects.toThrow(
+      'That wardrobe no longer exists.',
+    );
+    expect(createStructuredResponseMock).not.toHaveBeenCalled();
+  });
+
+  it('collectionId without closetOnly still constrains (stale-route defence)', async () => {
+    const requestId = 'req-wardrobe-stale-flag';
+    getClosetItemsMock.mockResolvedValue(wardrobeCloset);
+    const dStructured = deferred<StructuredResult>();
+    structuredQueue.push(dStructured);
+    const dSketch = sketchDeferredFor(requestId, 'business');
+
+    const resultPromise = generateOutfitsLocally(
+      wardrobeInput(requestId, { closetOnly: false }),
+      db,
+    );
+    await flush();
+    dStructured.resolve(closetOnlyStructuredOutput(['business']));
+    const result = await resultPromise;
+
+    expect(result.input.closetOnly).toBe(true);
+    const rec = result.recommendations.find((r) => r.tier === 'business')!;
+    expect(rec.closetItemIds).not.toContain('blazer-1');
+
+    dSketch.resolve({ imagePath: 'tier-sketch/w.jpg', thumbnailPath: 'tier-sketch/w-thumb.jpg', mimeType: 'image/jpeg' });
+    await flush();
   });
 });

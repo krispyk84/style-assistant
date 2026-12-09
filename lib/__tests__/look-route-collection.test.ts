@@ -11,15 +11,19 @@ import type { TripDraft } from '@/lib/trip-draft-storage';
 // here would silently generate from All my closet.
 
 function lookInput(overrides: Partial<CreateLookInput> = {}): CreateLookInput {
-  return {
+  const base: CreateLookInput = {
     anchorItems: [],
     anchorItemDescription: 'Navy blazer',
+    anchorImage: null,
+    uploadedAnchorImage: null,
     photoPending: false,
     selectedTiers: ['business'],
     closetOnly: true,
     collectionId: 'wardrobe-1',
-    ...overrides,
   };
+  // The Partial spread would widen required nullable fields to include
+  // undefined; re-pin anchorImage explicitly.
+  return { ...base, ...overrides, anchorImage: overrides.anchorImage ?? base.anchorImage };
 }
 
 describe('collectionId route plumbing', () => {

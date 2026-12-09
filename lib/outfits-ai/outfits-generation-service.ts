@@ -84,6 +84,12 @@ import {
   type ClosetOnlyItem,
 } from '@/domain/outfits/closet-only-resolution';
 import { weatherGates } from '@/domain/closet/closet-taxonomy';
+import { formatTierLabel } from '@/lib/outfit-utils';
+import {
+  scopeClosetItemsToWardrobe,
+  CollectionCannotSupportError,
+  tierCannotSupportDetail,
+} from '@/lib/wardrobes/wardrobe-scope';
 import type { ClosetOutfitSlotShortlists } from '@/domain/ai-prompts/closet-outfits.prompts';
 import {
   buildGenerateOutfitsInstructions,
@@ -475,13 +481,35 @@ async function generateOutfitsLocallyInner(
   const vibeKeywords = input.vibeKeywords?.trim() || null;
   const ownedFragrances = await loadOwnedFragrancesLocally(database);
 
-  const closetItems = input.closetOnly ? await getClosetItems(database) : [];
+  // C04: a collectionId implies closetOnly — a wardrobe request never
+  // generates unconstrained, even from a stale route that forgot the flag.
+  const closetConstrained = input.closetOnly || !!input.collectionId;
+  const loadedClosetItems = closetConstrained ? await getClosetItems(database) : [];
+  // C04: collection scoping — filter the pool right after loading, before
+  // itemsById / shortlists / the schema enum / resolution. Everything
+  // downstream draws from the scoped pool only; that is what closes the
+  // resolveRole first-valid-ID hole (the fallback and the fill pool can
+  // only ever substitute an in-collection item — there is no wider pool
+  // downstream to fall back to).
+  const scope = await scopeClosetItemsToWardrobe(loadedClosetItems, input.collectionId ?? null, database);
+  const closetItems = scope.scopedItems;
   const itemsById = new Map((closetItems as ClosetOnlyItem[]).map((item) => [item.id, item]));
+  // C04: anchor exception — a closet anchor outside the wardrobe is
+  // allowed as an explicit exception (the anchor never moves); complements
+  // still come from inside the wardrobe only. The anchor's closet
+  // identity is the candidate ids threaded through toInternalRequest,
+  // verified against the FULL loaded closet here (the scoped pool alone
+  // cannot tell an out-of-collection closet anchor from an external
+  // photo/described anchor).
+  const fullClosetIds = new Set(loadedClosetItems.map((item) => item.id));
+  const anchorClosetIds = (input.anchorClosetItemIds ?? []).filter((id) => fullClosetIds.has(id));
+  const anchorOutsideCollection =
+    scope.collectionId !== null && anchorClosetIds.some((id) => !scope.memberIds!.has(id));
   const temperatureC = input.weatherContext?.apparentTemperatureC ?? input.weatherContext?.temperatureC ?? null;
 
   const shortlistsByTier: Record<string, ClosetOutfitSlotShortlists> = {};
   const idSetsByTier: Record<string, TierRoleIdSets> = {};
-  if (input.closetOnly) {
+  if (closetConstrained) {
     for (const tier of tiersToGenerate) {
       const { includeThermalLayer, includeOuterwear } = weatherGates(temperatureC, tier);
       const { forPrompt, idSets } = buildTierRoleShortlists({
@@ -495,6 +523,25 @@ async function generateOutfitsLocallyInner(
       shortlistsByTier[tier] = forPrompt;
       idSetsByTier[tier] = idSets;
     }
+    // C04: pre-generation check — before any paid AI call, a wardrobe
+    // that cannot support a requested tier fails with the recovery
+    // options (add pieces / change formality / use the entire closet)
+    // instead of generating a degraded outfit or silently widening.
+    if (scope.collectionId) {
+      for (const tier of tiersToGenerate) {
+        const idSets = idSetsByTier[tier]!;
+        const missing: string[] = [];
+        if (idSets.keyPieces.size === 0) missing.push('key pieces');
+        if (idSets.shoes.size === 0) missing.push('shoes');
+        if (missing.length > 0) {
+          throw new CollectionCannotSupportError(
+            scope.collectionId,
+            scope.wardrobeName!,
+            tierCannotSupportDetail(formatTierLabel(tier), missing),
+          );
+        }
+      }
+    }
   }
 
   const userContent: Array<{ type: 'input_text'; text: string } | { type: 'input_image'; image_url: string; detail?: 'low' | 'high' | 'auto' }> = [
@@ -505,7 +552,7 @@ async function generateOutfitsLocallyInner(
         profile,
         undefined,
         null,
-        input.closetOnly ? shortlistsByTier : undefined,
+        closetConstrained ? shortlistsByTier : undefined,
       ),
     },
   ];
@@ -514,12 +561,12 @@ async function generateOutfitsLocallyInner(
     if (dataUrl) userContent.push({ type: 'input_image', image_url: dataUrl, detail: 'high' });
   }
 
-  const instructions = buildGenerateOutfitsInstructions(tiersToGenerate, profile?.gender, input.closetOnly, input.stylistId);
+  const instructions = buildGenerateOutfitsInstructions(tiersToGenerate, profile?.gender, closetConstrained, input.stylistId);
   const modelConfig = await resolveModelConfig();
 
   let recommendationMap: Map<OutfitTierSlug, TieredOutfitGeneration['recommendations'][number]>;
 
-  if (input.closetOnly) {
+  if (closetConstrained) {
     const unionRoleIds = { keyPieces: [] as string[], shoes: [] as string[], accessories: [] as string[] };
     for (const idSets of Object.values(idSetsByTier)) {
       unionRoleIds.keyPieces.push(...idSets.keyPieces);
@@ -583,7 +630,12 @@ async function generateOutfitsLocallyInner(
       region: input.region,
       includeBag: input.includeBag ?? false,
       includeHat: input.includeHat ?? false,
-      closetOnly: input.closetOnly ?? false,
+      closetOnly: closetConstrained,
+      // C04: generation provenance — the wardrobe this request was
+      // constrained to, and whether the starting piece was an
+      // out-of-collection closet anchor allowed as an explicit exception.
+      collectionId: input.collectionId ?? null,
+      anchorOutsideCollection,
       additionalDetails: input.additionalDetails?.trim() || undefined,
       trendiness: input.trendiness,
       fragranceVariety: input.fragranceVariety,
@@ -717,12 +769,23 @@ async function regenerateTierLocallyInner(
     anchorImageUrl: existing.input.anchorImagePath ?? undefined,
   });
 
-  const closetItems = existing.input.closetOnly ? await getClosetItems(database) : [];
+  // C04: same constrained-scope logic as first generation — a
+  // collectionId implies closetOnly, the pool is filtered right after
+  // loading, and a wardrobe that can no longer support the tier fails
+  // before any paid AI call (membership changes since the original
+  // generation must never silently widen the regenerate to All my
+  // closet). The anchor exception is NOT re-derived here: the stored
+  // anchor items are LocalAnchorItems without closet ids, so the flag
+  // rides on existing.input and survives through mergedResponse.
+  const closetConstrained = existing.input.closetOnly || !!existing.input.collectionId;
+  const loadedClosetItems = closetConstrained ? await getClosetItems(database) : [];
+  const scope = await scopeClosetItemsToWardrobe(loadedClosetItems, existing.input.collectionId ?? null, database);
+  const closetItems = scope.scopedItems;
   const itemsById = new Map((closetItems as ClosetOnlyItem[]).map((item) => [item.id, item]));
 
   let shortlists: ClosetOutfitSlotShortlists | undefined;
   let idSets: TierRoleIdSets | undefined;
-  if (existing.input.closetOnly) {
+  if (closetConstrained) {
     const temperatureC = (existing.input.weatherContext as { apparentTemperatureC?: number; temperatureC?: number } | null)?.apparentTemperatureC
       ?? (existing.input.weatherContext as { temperatureC?: number } | null)?.temperatureC ?? null;
     const { includeThermalLayer, includeOuterwear } = weatherGates(temperatureC, tier);
@@ -736,6 +799,18 @@ async function regenerateTierLocallyInner(
     });
     shortlists = built.forPrompt;
     idSets = built.idSets;
+    if (scope.collectionId) {
+      const missing: string[] = [];
+      if (idSets.keyPieces.size === 0) missing.push('key pieces');
+      if (idSets.shoes.size === 0) missing.push('shoes');
+      if (missing.length > 0) {
+        throw new CollectionCannotSupportError(
+          scope.collectionId,
+          scope.wardrobeName!,
+          tierCannotSupportDetail(formatTierLabel(tier), missing),
+        );
+      }
+    }
   }
 
   // buildRegenerateTierUserPrompt's `existing` param expects the backend's
@@ -772,12 +847,12 @@ async function regenerateTierLocallyInner(
 
   // The stored input keeps stylistId as a plain string (rawResponse JSON
   // snapshot); it was a StylistId when saved, so this narrows it back.
-  const instructions = buildRegenerateTierInstructions(profile?.gender, existing.input.closetOnly, existing.input.stylistId as StylistId | undefined);
+  const instructions = buildRegenerateTierInstructions(profile?.gender, closetConstrained, existing.input.stylistId as StylistId | undefined);
   const modelConfig = await resolveModelConfig();
 
   let regeneratedRecommendation: TieredOutfitGeneration['recommendations'][number];
 
-  if (existing.input.closetOnly && idSets) {
+  if (closetConstrained && idSets) {
     recordTiming('styling-initiated', { requestId, tier, model: modelConfig.textModel });
     const aiOutput = await openAiClient.createStructuredResponse({
       schema: closetOnlySingleTierRegenerationSchema,
