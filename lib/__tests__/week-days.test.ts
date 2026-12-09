@@ -35,6 +35,21 @@ describe('getNextSevenDays', () => {
       expect(dates[i]! - dates[i - 1]!).toBe(24 * 60 * 60 * 1000);
     }
   });
+
+  // Item 3 — the window is ROLLING (anchored to today), not a calendar
+  // week (Mon–Sun). The planned carousel reads this window as-is; changing
+  // it to a calendar week would be a data-retention change (isFutureWeekDay
+  // prunes week-plan rows on load), so it stays decision-gated.
+  it('is a rolling window anchored to today, never to Monday — the first day is today whatever the weekday', () => {
+    const days = getNextSevenDays();
+    const today = new Date();
+    expect(parseDayKey(days[0]!.dayKey).getDay()).toBe(today.getDay());
+    // The window's last day is 6 days out, not "the coming Sunday".
+    const last = parseDayKey(days[6]!.dayKey);
+    const expectedLast = new Date();
+    expectedLast.setDate(expectedLast.getDate() + 6);
+    expect(last.getDate()).toBe(expectedLast.getDate());
+  });
 });
 
 describe('formatWeekRange', () => {
