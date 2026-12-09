@@ -24,6 +24,9 @@ import { useTheme } from '@/contexts/theme-context';
 //   Label      -> label (inputs/controls); typography.button for buttons,
 //                 typography.navigation for tab labels
 //   Numeric    -> numeric (calendar dates, measurements, scores in a row)
+//   Quote      -> quote (Sartorial Wit quotations — Switzer Italic, see
+//                 DESIGN.md's "Sartorial Wit" subsection; the one role
+//                 that uses the italic file)
 //   Caption    -> caption (dense 2-3-column grid captions under a
 //                 thumbnail; added in the 02B Closet gallery pilot --
 //                 see DESIGN.md's Typography section)
@@ -42,6 +45,7 @@ type TextVariant =
   | 'label'
   | 'numeric'
   | 'caption'
+  | 'quote'
   | 'eyebrow'
   // Legacy aliases, kept so the existing call sites across the app
   // keep compiling and rendering correctly without a mechanical rename --
@@ -89,7 +93,7 @@ type AppTextProps = PropsWithChildren<{
 // buttons, or navigation labels.
 const roleStyles: Record<
   | 'editorialDisplay' | 'pageTitle' | 'sectionHeading' | 'subheading' | 'itemTitle'
-  | 'body' | 'secondaryBody' | 'metadata' | 'link' | 'label' | 'numeric' | 'caption' | 'eyebrow',
+  | 'body' | 'secondaryBody' | 'metadata' | 'link' | 'label' | 'numeric' | 'caption' | 'quote' | 'eyebrow',
   TextStyle
 > = {
   // Home's outfit title, a screen-level editorial statement. Light weight
@@ -197,6 +201,16 @@ const roleStyles: Record<
     fontFamily: fontFamilies.medium,
     fontSize: 11,
     lineHeight: 14,
+  },
+  // A Sartorial Wit quotation (DESIGN.md's "Sartorial Wit" subsection) —
+  // the one role that uses the real Switzer Italic file (never a
+  // synthesized fontStyle override). 14/20: secondaryBody's metrics in
+  // italic, so a two-line quotation is 40 pt tall and the pinned
+  // container in components/ui/sartorial-wit.tsx can size against it.
+  quote: {
+    fontFamily: fontFamilies.italic,
+    fontSize: 14,
+    lineHeight: 20,
   },
   // The one deliberate uppercase exception (DESIGN.md's "Uppercase
   // discipline") -- a genuine category/taxonomy tag directly beside its

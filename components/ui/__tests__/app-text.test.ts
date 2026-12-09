@@ -33,6 +33,15 @@ describe('textRoleStyle', () => {
     expect(style).not.toHaveProperty('fontWeight');
   });
 
+  it('quote is 14/20 Switzer Italic with no fontWeight', () => {
+    const style = textRoleStyle('quote');
+    expect(style.fontFamily).toBe(fontFamilies.italic);
+    expect(style.fontSize).toBe(14);
+    expect(style.lineHeight).toBe(20);
+    expect(style).not.toHaveProperty('fontWeight');
+    expect(style).not.toHaveProperty('fontStyle');
+  });
+
   it('no role carries a fontWeight beside its Switzer family', () => {
     const variants = [
       'editorialDisplay',
@@ -47,6 +56,7 @@ describe('textRoleStyle', () => {
       'label',
       'numeric',
       'caption',
+      'quote',
       'eyebrow',
     ] as const;
     for (const variant of variants) {

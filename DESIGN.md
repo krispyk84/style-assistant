@@ -60,6 +60,7 @@ Vesture's grid is built from the spacing scale that already exists in `constants
 | **Label** | `label` | 13/18 | Medium | none | A control's own text — chip/segment/option labels, input field labels, compact text actions in a row or panel |
 | **Numeric** | `numeric` | 22/26 | Medium | none | A number that *is* the content — Week's date numeral, a measurement, a score in a row |
 | **Caption** | `caption` | 11/14 | Medium | none | A dense 2–3-column grid caption under a thumbnail — a garment tile's name, and its brand line in `tone="muted"` (one role, not a family of sizes); also the garment provenance line, "Starting piece" anchor caption, and fragrance reason line |
+| **Quote** | `quote` | 14/20 | Italic | none | A Sartorial Wit quotation — the one role that uses the Switzer Italic file (never a synthesized `fontStyle` override); see "Sartorial Wit" under "Motion, Loading & Progress" |
 | — | `link` | 15/22, underlined | Medium | none | Inline text link |
 | — (Metadata, restricted) | `eyebrow` | 11, uppercase | Semibold | +0.8 | Category label — **restricted use, see below** |
 
@@ -397,6 +398,7 @@ Different operations get different treatments — never replace every wait with 
 | Quick network requests | Small or Standard Orbit (`LoadingState`) |
 | Button processing | Small inline Orbit (`PrimaryButton`/`ActionPill`'s `loading` prop) |
 | Outfit generation/visualization | Large Orbit + editorial heading, within the image canvas (`GeneratedSketchPanel`'s large mode) |
+| Outfit generation (full-screen loader, while the first recommendation is still pending) | Large Orbit + operational heading + real status line + one rotating Sartorial Wit quotation below a hairline divider (see "Sartorial Wit" below) |
 | Garment/paired-item sketch generation | Orbit within the image frame, no text (`GeneratedSketchPanel`'s compact mode) |
 | Closet loading | Neutral skeleton grid (`SkeletonBlock`) |
 | Lookbook loading | Image-proportioned skeleton cards (`SkeletonOutfitCards`) |
@@ -409,9 +411,23 @@ Different operations get different treatments — never replace every wait with 
 
 `GeneratedSketchPanel`'s large-mode pending/loading state **is** the generation experience for tier results, trip days, and closet-generated outfits — not a separate modal. It preserves the eventual image's exact canvas (same `minHeight`/border/radius the ready image will occupy, so nothing shifts when it arrives): a Large Orbit, a concise `itemTitle`-weight heading ("Visualizing your outfit."), optional `secondaryBody` supporting text, no enclosing card beyond the canvas itself. When the image becomes available, `expo-image`'s `transition` prop crossfades it in over ~250ms (the 200–350ms range) — both `GeneratedSketchPanel` and `RemoteImagePanel` use real `expo-image`, not RN's bundled `Image`, specifically so this crossfade exists.
 
+### Sartorial Wit
+
+Sartorial Wit is the **one sanctioned exception** to the "never a rotating list of unrelated messages" rule in "Loading language" below — a deliberate, documented carve-out, not a quiet violation. A short, dry observation about style (`lib/sartorial-wit.ts`, 30 starters across ten themes, structured to grow to 100–150) rotates every 7 s beneath the real status line of the full-screen generation loader only, via `components/ui/sartorial-wit.tsx` and its single timer owner `hooks/use-sartorial-wit.ts`. It is commentary, never status, and it is kept visibly distinct from status by three independent cues — italic `quote` typeface vs. upright, position below a hairline divider, muted tone — not by colour alone.
+
+Guardrails, all mechanical:
+
+- **Decorative only.** The quotation never replaces, restates, or delays the operational heading or the real status line ("Creating look 1 of 3", later "1 of 3 looks ready"), which stays the only line that changes outside the 7 s cadence, and only when the underlying state actually changes.
+- **Bounded lifetime.** The wit hook's timer is owned by the full-screen loader. When the first recommendation is ready, the loader unmounts immediately — interval cleared in the same cleanup, mid-quotation or not. There is no minimum display duration, no "wait for the quotation to finish", no artificial delay of any kind.
+- **Exactly one rotating instance.** Rotation lives in the one full-screen loader composition (`GenerateOutfitsScreen`'s `stage === 'loading'` branch and `MultiLookResults`' initial gate — mounted only after the P1 generation decoupling lands, since the "first recommendation ready" signal is what bounds the loader's lifetime). Illustration placeholders (`GeneratedSketchPanel` large mode) may show at most one *static* quotation per mount, drawn once, with no timer — multiple pending panels must never produce competing rotators. It never mounts in the generic `LoadingState`, `BrandSplash`/`VestureSignature`, buttons, skeletons, Closet, or any non-generation wait.
+- **Cost-free and local.** The library is bundled, drawn from a shuffled deck (Fisher–Yates; no repeat until the deck is exhausted, no repeat across the reshuffle boundary, cross-session exclusion of the last ~10 via one AsyncStorage key). No network, no second AI call, no user modelling — a theme filter at most, never a recommendation engine.
+- **Stable layout.** The quotation container has a pinned `minHeight` sized for two lines at the `quote` role (14/20 → 40 pt) plus the sign-off line; the quotation is capped at two lines with tail ellipsis, and every library entry is ≤ 140 characters so nothing wraps to a third line. Nothing above or below it moves when it changes. The crossfade is `Animated.timing` on opacity over `motion.duration.crossfade` (220 ms), `useNativeDriver: true`; old-out fades as new-in fades, no vertical movement. Reduced Motion swaps the text instantly (opacity pinned at 1, no animation); the rotation cadence itself is unchanged.
+- **Never announced.** The quotation block is decorative — wrapper `accessible={false}`, `accessibilityElementsHidden` (iOS) / `importantForAccessibility="no-hide-descendants"` (Android), never focusable. VoiceOver hears only the operational status (Orbit's `accessibilityRole="progressbar"` + real label) and genuine state changes, never the quotation.
+- **Restrained accent.** The sign-off "Vesture — On style." renders in `metadata` (12/16), `tone="subtle"`, preceded by a short vermilion hairline rule — the only vermilion in the block, and the only accent besides the Orbit dot. Everything else is theme tokens, so dark mode works.
+
 ### Loading language
 
-Concise, present-tense, editorial, ending in a period — never a rotating list of unrelated messages (a progress bar or Orbit already communicates "still working"; rotating text doesn't make it faster, it just performs motion). A handful of approved examples:
+Concise, present-tense, editorial, ending in a period — never a rotating list of unrelated messages (a progress bar or Orbit already communicates "still working"; rotating text doesn't make it faster, it just performs motion) — **with one sanctioned exception: Sartorial Wit**, above, which rotates decorative commentary under, never instead of, the real status line, inside the one full-screen generation loader, and only for as long as the first recommendation is still pending. A handful of approved examples:
 
 | Operation | Message |
 |---|---|
@@ -426,7 +442,7 @@ Concise, present-tense, editorial, ending in a period — never a rotating list 
 | Purchase evaluation ("Does it work?") | Considering the possibilities. |
 | Weekly outfit planning | Planning your week. |
 
-**Prohibited**: "Processing request…", "Please wait…", "Loading AI response…", any "magic is happening"/enthusiastic-AI-assistant voice, technical terminology that exposes implementation details, and a rotating array of otherwise-unrelated messages whose only purpose is to create an impression of progress (the exact anti-pattern this replaced — a 27-entry joke-message array previously shown during real outfit generation).
+**Prohibited**: "Processing request…", "Please wait…", "Loading AI response…", any "magic is happening"/enthusiastic-AI-assistant voice, technical terminology that exposes implementation details, and a rotating array of otherwise-unrelated messages whose only purpose is to create an impression of progress (the exact anti-pattern this replaced — a 27-entry joke-message array previously shown during real outfit generation). The Sartorial Wit exception above is the only rotating text permitted, and only under its guardrails — it never masquerades as status.
 
 ### Button processing states
 
