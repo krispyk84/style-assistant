@@ -34,6 +34,7 @@ import { classifyGenerationError } from '@/lib/generation-errors';
 import type { OnUsage } from '@/lib/ai/openai-client';
 import { resolveModelConfig } from '@/lib/ai/model-config';
 import { localImageToDataUrl } from '@/lib/closet-ai/closet-ai-service';
+import { resolveHeadshotDataUrl } from '@/lib/images/headshot-data-url';
 import { imageUriFor } from '@/lib/images/local-image-store';
 import { getProfile } from '@/lib/db/repositories/profiles.repository';
 import type { ProfileRow } from '@/lib/db/repositories/profiles.repository';
@@ -94,16 +95,6 @@ function resolveAnchorImageDataUrl(imageUrl: string): string | null {
   return localImageToDataUrl(imageUriFor(imageUrl));
 }
 
-// Same resolution pattern as the anchor image above, for the user's own
-// saved identity-reference photo (Settings/Profile). Returns null when no
-// headshot is saved — callers fall back to the existing generic subject
-// brief exactly as before; this is purely additive.
-function resolveHeadshotDataUrl(profile: ProfileRow | null): string | null {
-  if (!profile?.headshotImagePath) return null;
-  if (profile.headshotImagePath.startsWith('data:')) return profile.headshotImagePath;
-  return localImageToDataUrl(imageUriFor(profile.headshotImagePath));
-}
-
 function profileToSubject(profile: ProfileRow | null) {
   return {
     gender: profile?.gender ?? null,
@@ -124,7 +115,7 @@ async function generateSketchesForOutfit(response: LocalOutfitResponse, profile:
     resolveAnchorImageDataUrl,
     onUsage,
   );
-  const headshotDataUrl = resolveHeadshotDataUrl(profile);
+  const headshotDataUrl = resolveHeadshotDataUrl(profile?.headshotImagePath);
   const { buildSubjectRenderingBrief } = await import('@/domain/closet/body-type-severity');
   const { block: subjectBrief } = buildSubjectRenderingBrief({
     ...profileToSubject(profile),

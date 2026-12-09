@@ -15,8 +15,8 @@ import { openAiClient } from '@/lib/ai/openai-client';
 import type { OnUsage } from '@/lib/ai/openai-client';
 import { resolveModelConfig } from '@/lib/ai/model-config';
 import { checkVisualizationRequest } from '@/lib/ai/visualization-contract-check';
-import { imageUriFor, saveImageBase64 } from '@/lib/images/local-image-store';
-import { localImageToDataUrl } from '@/lib/closet-ai/closet-ai-service';
+import { saveImageBase64 } from '@/lib/images/local-image-store';
+import { resolveHeadshotDataUrl } from '@/lib/images/headshot-data-url';
 import { buildClosetOutfitSketchPrompt, type ClosetOutfitSketchItem } from '@/domain/ai-prompts/closet-outfit-sketch.prompts';
 import { buildSubjectRenderingBrief } from '@/domain/closet/body-type-severity';
 
@@ -54,13 +54,11 @@ async function resolveSubjectBrief(hasIdentityReference: boolean): Promise<strin
   return cachedSubjectBrief;
 }
 
-/** Resolves the user's own saved identity-reference photo to a data: URI, or null when none is saved — same resolve-once-per-session caching as resolveSubjectBrief above. */
-async function resolveHeadshotDataUrl(): Promise<string | null> {
+/** Resolves the user's own saved identity-reference photo to a data: URI, or null when none is saved — same resolve-once-per-session caching as resolveSubjectBrief above. The resolution itself is the shared lib/images/headshot-data-url.ts helper; this wrapper only adds the session cache. */
+async function resolveCachedHeadshotDataUrl(): Promise<string | null> {
   if (cachedHeadshotDataUrl !== undefined) return cachedHeadshotDataUrl;
   const profile = await getProfile(db);
-  cachedHeadshotDataUrl = profile?.headshotImagePath
-    ? (profile.headshotImagePath.startsWith('data:') ? profile.headshotImagePath : localImageToDataUrl(imageUriFor(profile.headshotImagePath)))
-    : null;
+  cachedHeadshotDataUrl = resolveHeadshotDataUrl(profile?.headshotImagePath);
   return cachedHeadshotDataUrl;
 }
 
@@ -84,7 +82,7 @@ export async function generateClosetOutfitSketchLocally(
   outfit: { title: string; items: ClosetOutfitSketchItem[] },
   onUsage?: OnUsage,
 ): Promise<{ imagePath: string; thumbnailPath: string; mimeType: string }> {
-  const headshotDataUrl = await resolveHeadshotDataUrl();
+  const headshotDataUrl = await resolveCachedHeadshotDataUrl();
   const subjectBrief = await resolveSubjectBrief(Boolean(headshotDataUrl));
   const prompt = buildClosetOutfitSketchPrompt({
     outfitTitle: outfit.title,
