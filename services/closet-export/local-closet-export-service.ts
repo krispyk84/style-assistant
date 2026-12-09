@@ -29,6 +29,9 @@ import { buildClosetArchive, LARGE_EXPORT_WARNING_BYTES } from '@/services/close
 import type { ClosetExportService } from '@/services/closet-export/closet-export-service';
 import { closetService } from '@/services/closet';
 import { fragrancesService } from '@/services/fragrances';
+import { db } from '@/lib/db/client';
+import { listWardrobes, getWardrobeMemberIds } from '@/lib/wardrobes/wardrobe-service';
+import type { ClosetExportWardrobeInput } from '@/domain/closet/closet-export-format';
 import type { ApiResponse } from '@/types/api';
 
 /** Reads one local image file's bytes. Null when the file is gone or unreadable — the row still exports (see the builder). */
@@ -65,11 +68,32 @@ export const localFirstClosetExportService: ClosetExportService = {
         };
       }
 
+      // Wardrobes are export-only (C01): recorded in the manifest +
+      // wardrobes.csv. There is no restore/import path anywhere — this
+      // archive is a record of the closet, not a backup. A wardrobe load
+      // failure must not fail the whole export; export without them.
+      let wardrobes: ClosetExportWardrobeInput[] = [];
+      try {
+        const listed = await listWardrobes(db);
+        wardrobes = await Promise.all(
+          listed.map(async (w) => ({
+            id: w.id,
+            name: w.name,
+            description: w.description,
+            createdAt: w.createdAt,
+            memberItemIds: [...(await getWardrobeMemberIds(w.id, db))],
+          })),
+        );
+      } catch (error) {
+        console.warn('[closet-export] could not load wardrobes for export; continuing without them.', error);
+      }
+
       const chunks: Uint8Array[] = [];
       let totalLength = 0;
       const result = await buildClosetArchive({
         garments: closetResponse.data.items,
         fragrances: fragrancesResponse.data.fragrances,
+        wardrobes,
         readImageBytes: readLocalImageBytes,
         onChunk: (chunk) => {
           chunks.push(chunk);

@@ -14,10 +14,16 @@
 //   closet-export.json            manifest (exportedAt, counts, all rows)
 //   garments.csv                  one row per garment (see GARMENT_CSV_COLUMNS)
 //   fragrances.csv                one row per fragrance (see FRAGRANCE_CSV_COLUMNS)
+//   wardrobes.csv                 one row per wardrobe (see WARDROBE_CSV_COLUMNS)
 //   images/garments/<slug>.<ext>  original photo per garment that has one
 //   sketches/garments/<slug>.<ext> sketch per garment that has one
 //   images/fragrances/<slug>.<ext>
 //   sketches/fragrances/<slug>.<ext>
+//
+// Wardrobes (C01) are exported, not backed up: this archive is a
+// one-way export — there is no restore/import path anywhere, so the
+// wardrobe rows here are a record of what the closet contained, not a
+// backup that can be re-imported. Do not imply otherwise in UI copy.
 //
 // Rows that have no local image export with hasOriginalImage: false (and
 // hasSketch: false) and a null imageFile/sketchFile pointer — the row is
@@ -57,6 +63,11 @@ export const GARMENT_CSV_COLUMNS = [
 export const FRAGRANCE_CSV_COLUMNS = [
   'id', 'brand', 'name', 'concentration', 'primaryVibe', 'secondaryVibes', 'isSignature',
   'currentVolumeMl', 'userNotes', 'createdAt', 'hasOriginalImage', 'hasSketch',
+] as const;
+
+/** One row per wardrobe. memberItemIds is semicolon-joined by csvCell (it joins arrays). */
+export const WARDROBE_CSV_COLUMNS = [
+  'id', 'name', 'description', 'createdAt', 'memberItemIds', 'memberCount',
 ] as const;
 
 // ── Row inputs ─────────────────────────────────────────────────────────────
@@ -114,6 +125,17 @@ export type ClosetExportFragranceInput = {
   createdAt: string;
 };
 
+/** Wardrobe (C01) export input. The backend has no wardrobe data, so it never passes these — the manifest defaults them to empty. */
+export type ClosetExportWardrobeInput = {
+  id: string;
+  name: string;
+  description?: string | null;
+  /** ISO-8601 string. */
+  createdAt: string;
+  /** Closet item ids in this wardrobe, in membership (addedAt) order. */
+  memberItemIds: string[];
+};
+
 // ── Rows + manifest ─────────────────────────────────────────────────────────
 // Object-literal key order below is the manifest's serialized field order —
 // keep it in sync with the backend's original row construction.
@@ -146,12 +168,18 @@ export type ClosetExportFragranceRow = {
   sketchFile: string | null;
 };
 
+export type ClosetExportWardrobeRow = ClosetExportWardrobeInput & {
+  memberCount: number;
+};
+
 export type ClosetExportManifest = {
   exportedAt: string;
   garmentCount: number;
   fragranceCount: number;
+  wardrobeCount: number;
   garments: ClosetExportGarmentRow[];
   fragrances: ClosetExportFragranceRow[];
+  wardrobes: ClosetExportWardrobeRow[];
 };
 
 export function buildGarmentExportRow(
@@ -213,16 +241,30 @@ export function buildFragranceExportRow(
   };
 }
 
+export function buildWardrobeExportRow(entry: ClosetExportWardrobeInput): ClosetExportWardrobeRow {
+  return {
+    id: entry.id,
+    name: entry.name,
+    description: entry.description,
+    createdAt: entry.createdAt,
+    memberItemIds: entry.memberItemIds,
+    memberCount: entry.memberItemIds.length,
+  };
+}
+
 export function buildClosetExportManifest(
   exportedAt: string,
   garmentRows: ClosetExportGarmentRow[],
   fragranceRows: ClosetExportFragranceRow[],
+  wardrobeRows: ClosetExportWardrobeRow[] = [],
 ): ClosetExportManifest {
   return {
     exportedAt,
     garmentCount: garmentRows.length,
     fragranceCount: fragranceRows.length,
+    wardrobeCount: wardrobeRows.length,
     garments: garmentRows,
     fragrances: fragranceRows,
+    wardrobes: wardrobeRows,
   };
 }

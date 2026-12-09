@@ -1,19 +1,20 @@
 # Local-first SQLite database (Phase 2)
 
-Status: schema, migrations, client, and three reference repositories are
-built and tested. **Nothing here is wired into the running app yet** --
-no screen or hook imports `lib/db/client.ts`, and `useVestureMigrations`
-is not mounted anywhere. This is deliberate: Phase 2's job is to introduce
-the database and prove the repository pattern works against a real,
-migrated SQLite engine, not to cut any screen over to it yet (that's
-Phase 5, done domain-by-domain against the roadmap in
-`docs/architecture/local-first-migration-assessment.md`).
+Status: schema, migrations, client, and the reference repositories are
+built and tested. **This is the live store since the Phase 5/6
+cutover** -- screens read and write through it (starting with the closet
+via `services/closet/local-first-closet-service.ts`), and
+`useVestureMigrations` is mounted at the app root (`app/_layout.tsx`)
+where it gates first paint. The "nothing here is wired in yet" note that
+used to live here went stale at that cutover; the original Phase 2
+intent (introduce the database and prove the repository pattern against
+a real, migrated SQLite engine before cutting screens over) is done.
 
 ## Layout
 
 ```
 lib/db/
-  schema.ts                        Drizzle table definitions (26 tables)
+  schema.ts                        Drizzle table definitions (30 tables)
   client.ts                        The real expo-sqlite-backed singleton
   useVestureMigrations.ts          Hook a later phase mounts at the app root
   migrations/                      drizzle-kit generated SQL (do not hand-edit)

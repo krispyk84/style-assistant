@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { unzipSync } from 'fflate';
 
-import { FRAGRANCE_CSV_COLUMNS, GARMENT_CSV_COLUMNS } from '@/domain/closet/closet-export-format';
+import { FRAGRANCE_CSV_COLUMNS, GARMENT_CSV_COLUMNS, WARDROBE_CSV_COLUMNS } from '@/domain/closet/closet-export-format';
 import { buildClosetArchive, LARGE_EXPORT_WARNING_BYTES } from '../closet-archive-builder';
 import type { ClosetItem } from '@/types/closet';
 import type { UserFragrance } from '@/types/fragrance';
@@ -162,6 +162,7 @@ describe('buildClosetArchive', () => {
 
     expect(result.garmentCount).toBe(3);
     expect(result.fragranceCount).toBe(2);
+    expect(result.wardrobeCount).toBe(0);
     expect(result.totalSourceBytes).toBe(imageBytes.length + sketchBytes.length + fragranceImageBytes.length);
     expect(result.skippedImageCount).toBe(3);
     expect(result.sizeWarning).toBe(false);
@@ -173,6 +174,7 @@ describe('buildClosetArchive', () => {
         'closet-export.json',
         'fragrances.csv',
         'garments.csv',
+        'wardrobes.csv',
         'images/fragrances/dior-sauvage-111111.jpg',
         'images/garments/navy-wool-blazer-abcdef.jpg',
         'sketches/garments/navy-wool-blazer-abcdef.png',
@@ -188,6 +190,8 @@ describe('buildClosetArchive', () => {
     expect(manifest.exportedAt).toBe('2026-12-08T20:00:00.000Z');
     expect(manifest.garmentCount).toBe(3);
     expect(manifest.fragranceCount).toBe(2);
+    expect(manifest.wardrobeCount).toBe(0);
+    expect(manifest.wardrobes).toEqual([]);
     expect(manifest.garments[0]).toMatchObject({
       id: 'cm111111abcdef',
       title: 'Navy Wool Blazer',
@@ -215,6 +219,64 @@ describe('buildClosetArchive', () => {
     const fragrancesCsv = textDecoder.decode(entries['fragrances.csv']);
     expect(fragrancesCsv.split('\n')[0]).toBe([...FRAGRANCE_CSV_COLUMNS].join(','));
     expect(fragrancesCsv.split('\n')).toHaveLength(3);
+    const wardrobesCsv = textDecoder.decode(entries['wardrobes.csv']);
+    expect(wardrobesCsv.split('\n')[0]).toBe([...WARDROBE_CSV_COLUMNS].join(','));
+    expect(wardrobesCsv.split('\n')).toHaveLength(1);
+  });
+
+  it('records wardrobes in the manifest and wardrobes.csv (C01)', async () => {
+    const reader = makeReader();
+    const { bytes, result } = await buildArchiveBytes({
+      garments,
+      fragrances,
+      wardrobes: [
+        {
+          id: 'wardrobe-business',
+          name: 'Business wardrobe',
+          description: 'Tailoring and office essentials',
+          createdAt: '2026-12-09T10:00:00.000Z',
+          memberItemIds: ['cm111111abcdef', 'cm222222bcdefa'],
+        },
+        {
+          id: 'wardrobe-empty',
+          name: 'Weekend wardrobe',
+          description: null,
+          createdAt: '2026-12-09T11:00:00.000Z',
+          memberItemIds: [],
+        },
+      ],
+      readImageBytes: reader.readImageBytes,
+      exportedAt: '2026-12-08T20:00:00.000Z',
+    });
+
+    expect(result.wardrobeCount).toBe(2);
+    const entries = unzipSync(bytes);
+    expect(Object.keys(entries)).toContain('wardrobes.csv');
+    const manifest = JSON.parse(textDecoder.decode(entries['closet-export.json']));
+    expect(manifest.wardrobeCount).toBe(2);
+    expect(manifest.wardrobes).toEqual([
+      {
+        id: 'wardrobe-business',
+        name: 'Business wardrobe',
+        description: 'Tailoring and office essentials',
+        createdAt: '2026-12-09T10:00:00.000Z',
+        memberItemIds: ['cm111111abcdef', 'cm222222bcdefa'],
+        memberCount: 2,
+      },
+      {
+        id: 'wardrobe-empty',
+        name: 'Weekend wardrobe',
+        description: null,
+        createdAt: '2026-12-09T11:00:00.000Z',
+        memberItemIds: [],
+        memberCount: 0,
+      },
+    ]);
+    const wardrobesCsv = textDecoder.decode(entries['wardrobes.csv']);
+    expect(wardrobesCsv.split('\n')[0]).toBe([...WARDROBE_CSV_COLUMNS].join(','));
+    expect(wardrobesCsv.split('\n')).toHaveLength(3);
+    expect(wardrobesCsv.split('\n')[1]).toContain('Business wardrobe');
+    expect(wardrobesCsv.split('\n')[1]).toContain('cm111111abcdef; cm222222bcdefa');
   });
 
   it('stores already-compressed images with level 0 (no recompression)', async () => {
@@ -264,14 +326,17 @@ describe('buildClosetArchive', () => {
     });
     expect(result.garmentCount).toBe(0);
     expect(result.fragranceCount).toBe(0);
+    expect(result.wardrobeCount).toBe(0);
     const entries = unzipSync(bytes);
-    expect(Object.keys(entries).sort()).toEqual(['closet-export.json', 'fragrances.csv', 'garments.csv']);
+    expect(Object.keys(entries).sort()).toEqual(['closet-export.json', 'fragrances.csv', 'garments.csv', 'wardrobes.csv']);
     expect(JSON.parse(textDecoder.decode(entries['closet-export.json']))).toEqual({
       exportedAt: '2026-12-08T20:00:00.000Z',
       garmentCount: 0,
       fragranceCount: 0,
+      wardrobeCount: 0,
       garments: [],
       fragrances: [],
+      wardrobes: [],
     });
     expect(textDecoder.decode(entries['garments.csv'])).toBe([...GARMENT_CSV_COLUMNS].join(','));
   });

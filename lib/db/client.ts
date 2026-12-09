@@ -1,11 +1,10 @@
 // Local-first SQLite client (Phase 2 of the local-first migration).
 //
-// Not wired into the app yet -- this module and the repositories built on
-// top of it are new, inert infrastructure. Nothing in the running app
-// imports this file until a later phase (see docs/architecture/
-// local-first-migration-assessment.md's roadmap §13) actually moves a
-// screen's data source over to it. Building it now, separately from that
-// cutover, keeps this phase's change risk at zero for the shipping app.
+// This is the LIVE store: the running app reads and writes through this
+// module (via services/closet/local-first-closet-service.ts and the other
+// repositories built on top of it), and useVestureMigrations() is mounted
+// at the app root (app/_layout.tsx) and gates first paint. The "not wired
+// yet" note that used to live here went stale at the Phase 5/6 cutover.
 
 import { openDatabaseSync } from 'expo-sqlite';
 import { drizzle } from 'drizzle-orm/expo-sqlite';

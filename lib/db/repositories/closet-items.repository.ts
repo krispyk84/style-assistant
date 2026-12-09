@@ -1,8 +1,10 @@
 // Reference repository implementation for Phase 2 of the local-first
 // migration -- the pattern every other domain's repository (saved
 // outfits, trips, fragrances, ...) follows once each is migrated in a
-// later phase. See lib/db/client.ts's header comment: this is new, inert
-// infrastructure, not yet called by any screen.
+// later phase. This is the LIVE store since the Phase 5/6 cutover:
+// services/closet/local-first-closet-service.ts reads and writes through
+// here (the "not yet called by any screen" note that used to live here
+// went stale at that cutover).
 //
 // Every function takes `database` as a REQUIRED first-class parameter
 // rather than importing lib/db/client.ts's singleton directly (even as a

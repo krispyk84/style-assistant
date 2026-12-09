@@ -36,6 +36,13 @@
       "when": 1796817834813,
       "tag": "0004_wardrobe_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796858633216,
+      "tag": "0005_wardrobe_collections",
+      "breakpoints": true
     }
   ]
 }

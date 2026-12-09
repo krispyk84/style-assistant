@@ -257,6 +257,52 @@ export const closetOutfitFeedback = sqliteTable(
   (t) => [index('closet_outfit_feedback_created_at_idx').on(t.createdAt), index('closet_outfit_feedback_feedback_idx').on(t.feedback)],
 );
 
+// ── Wardrobes (Collections, C01) ────────────────────────────────────────────
+// User-defined, purpose-built wardrobes inside the one authoritative
+// closet — e.g. a Business wardrobe holding the professional pieces.
+// A wardrobe is a named grouping of existing wardrobe items, NOT a
+// separate inventory: a garment may belong to zero, one, or several
+// wardrobes without duplication, and editing a garment updates it
+// everywhere. "All my closet" is a virtual view of the complete
+// wardrobe, not a stored row here. Deleting a wardrobe removes its
+// membership rows only; member garments are untouched. The user-facing
+// word is "Wardrobes" — "Collection" already means Clothing/Fragrances
+// in the Closet header (ClosetScreenView.tsx), so the code name is
+// WardrobeCollection throughout. Follows the audit-table precedent:
+// FK references with onDelete 'cascade', a unique composite index on
+// the membership pair, and a status/item index pair.
+
+export const wardrobeCollections = sqliteTable(
+  'collections',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    description: text('description'),
+    createdAt: timestamp('created_at').notNull(),
+    updatedAt: timestamp('updated_at').notNull(),
+    deletedAt: timestamp('deleted_at'),
+  },
+  (t) => [index('collections_deleted_at_idx').on(t.deletedAt)],
+);
+
+export const wardrobeCollectionMemberships = sqliteTable(
+  'collection_memberships',
+  {
+    id: text('id').primaryKey(),
+    collectionId: text('collection_id')
+      .notNull()
+      .references(() => wardrobeCollections.id, { onDelete: 'cascade' }),
+    closetItemId: text('closet_item_id')
+      .notNull()
+      .references(() => closetItems.id, { onDelete: 'cascade' }),
+    addedAt: timestamp('added_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('collection_memberships_collection_item_idx').on(t.collectionId, t.closetItemId),
+    index('collection_memberships_item_idx').on(t.closetItemId),
+  ],
+);
+
 // ── Outfit generation ─────────────────────────────────────────────────────────
 
 export const outfitRequests = sqliteTable('outfit_requests', {

@@ -34,11 +34,15 @@ import {
   toCsv,
   GARMENT_CSV_COLUMNS,
   FRAGRANCE_CSV_COLUMNS,
+  WARDROBE_CSV_COLUMNS,
   buildGarmentExportRow,
   buildFragranceExportRow,
+  buildWardrobeExportRow,
   buildClosetExportManifest,
   type ClosetExportGarmentRow,
   type ClosetExportFragranceRow,
+  type ClosetExportWardrobeInput,
+  type ClosetExportWardrobeRow,
 } from '@/domain/closet/closet-export-format';
 import { normalizeExtension } from '@/lib/images/image-paths';
 import type { ClosetItem } from '@/types/closet';
@@ -50,6 +54,8 @@ export const LARGE_EXPORT_WARNING_BYTES = 200 * 1024 * 1024;
 export type ClosetArchiveInput = {
   garments: ClosetItem[];
   fragrances: UserFragrance[];
+  /** Wardrobes to record in the manifest + wardrobes.csv (C01). Export-only: there is no restore path, so this is a record, not a backup. Defaults to []. */
+  wardrobes?: ClosetExportWardrobeInput[];
   /** Reads one image's bytes. Return null (or throw) for a missing/unreadable file — the row still exports. Called strictly one file at a time, in order. */
   readImageBytes: (uri: string) => Promise<Uint8Array | null>;
   /** Receives each emitted ZIP chunk, in order; `final` is true on the last chunk. */
@@ -63,6 +69,7 @@ export type ClosetArchiveInput = {
 export type ClosetArchiveResult = {
   garmentCount: number;
   fragranceCount: number;
+  wardrobeCount: number;
   /** Bytes of image data read from disk. */
   totalSourceBytes: number;
   /** Bytes of ZIP data emitted to the sink. */
@@ -147,12 +154,20 @@ export async function buildClosetArchive(input: ClosetArchiveInput): Promise<Clo
     fragranceRows.push(buildFragranceExportRow(entry, imageFile, sketchFile));
   }
 
+  const wardrobeRows: ClosetExportWardrobeRow[] = (input.wardrobes ?? []).map(buildWardrobeExportRow);
+
   // Manifest + CSVs last, exactly like the backend: they need the rows
   // (with their imageFile/sketchFile pointers) to exist first.
-  const manifest = buildClosetExportManifest(input.exportedAt ?? new Date().toISOString(), garmentRows, fragranceRows);
+  const manifest = buildClosetExportManifest(
+    input.exportedAt ?? new Date().toISOString(),
+    garmentRows,
+    fragranceRows,
+    wardrobeRows,
+  );
   addTextFile('closet-export.json', JSON.stringify(manifest, null, 2));
   addTextFile('garments.csv', toCsv(garmentRows, GARMENT_CSV_COLUMNS));
   addTextFile('fragrances.csv', toCsv(fragranceRows, FRAGRANCE_CSV_COLUMNS));
+  addTextFile('wardrobes.csv', toCsv(wardrobeRows, WARDROBE_CSV_COLUMNS));
 
   zip.end();
   await done;
@@ -161,6 +176,7 @@ export async function buildClosetArchive(input: ClosetArchiveInput): Promise<Clo
   return {
     garmentCount: garmentRows.length,
     fragranceCount: fragranceRows.length,
+    wardrobeCount: wardrobeRows.length,
     totalSourceBytes,
     totalZipBytes,
     skippedImageCount,
