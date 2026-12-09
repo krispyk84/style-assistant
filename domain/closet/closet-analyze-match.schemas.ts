@@ -30,6 +30,20 @@ export const matchResponseSchema = z.object({
   ),
 });
 
+// ── Wardrobe audit response (Item 2 P1) ──────────────────────────────────────
+// One vision call per item; only the five structural audit fields plus an
+// overall confidence. Title/category are deliberately absent — the audit
+// never rewrites them.
+
+export const auditResponseSchema = z.object({
+  length: z.string().nullable().optional(),
+  structuredSubtype: z.string().nullable().optional(),
+  layeringRole: z.string().nullable().optional(),
+  closure: z.string().nullable().optional(),
+  collar: z.string().nullable().optional(),
+  confidence: z.number().int().min(0).max(100),
+});
+
 // ── Closet sketch vision descriptions ─────────────────────────────────────────
 // Also extracted from closet.schemas.ts -- consumed by closet-ai-sketch-service.ts.
 

@@ -194,3 +194,73 @@ Among items that passed both gates, pick the single best match:
   - then prefer the closest color within the family
 Return that item's id.`;
 }
+
+// ── Wardrobe audit prompt (Item 2 P1) ─────────────────────────────────────────
+// One vision call per item, filling ONLY the five structural audit fields
+// (length, structured subtype, layering role, closure, collar). The
+// vocabularies below are the closed lists from types/closet.ts — the model
+// must pick from them or return null. The audit never re-describes the
+// item and never touches title/category; those are already recorded.
+
+export const AUDIT_PROMPT_VERSION = 'audit-v1';
+
+export const AUDIT_LENGTH_OPTIONS = 'cropped, hip, mid-thigh, knee, below-knee, ankle, full-length';
+export const AUDIT_SUBTYPE_OPTIONS =
+  'chelsea, chukka, desert, loafer, oxford, derby, monk-strap, sneaker, boot, sandal, slipper, ' +
+  'overcoat, trench, bomber, field-jacket, parka, puffer, peacoat, raincoat, denim-jacket, leather-jacket, blazer, sport-coat, cardigan, overshirt, ' +
+  'chino, cargo, dress-trouser, jean, jogger, shorts, corduroy, ' +
+  'crewneck, turtleneck, v-neck, henley, polo, dress-shirt, casual-shirt, flannel, two-piece-suit, three-piece-suit';
+export const AUDIT_LAYERING_ROLE_OPTIONS = 'base, mid, outer, standalone';
+export const AUDIT_CLOSURE_OPTIONS = 'zip, button, snap, lace-up, slip-on, buckle, elastic, drawstring, hook-and-eye, open, none';
+export const AUDIT_COLLAR_OPTIONS =
+  'notch-lapel, peak-lapel, shawl-lapel, point-collar, spread-collar, button-down-collar, crew-neck, v-neck, turtleneck, hood, stand-collar, mandarin-collar, none';
+
+export const AUDIT_INSTRUCTIONS =
+  'You are a fashion expert auditing one wardrobe item for a matching engine. ' +
+  'Look at the photo and determine ONLY the five structural attributes below, using ONLY the listed values — never invent a value. ' +
+  'Return null for any attribute you cannot determine confidently from the photo. ' +
+  'Do not re-describe the item, do not guess a brand, and do not change its title or category — those are already recorded. ' +
+  "Length is the hem's fall (a knee-length overcoat vs a hip-length bomber is a real difference). " +
+  'Structured subtype is the garment\'s specific construction within its group (a Chelsea boot is slip-on with elastic sides; a chukka or desert boot laces up; an overcoat falls to the knee; a bomber ends at the hip). ' +
+  'Layering role is which layer of an outfit the piece plays. ' +
+  'Closure is how the garment fastens. ' +
+  'Collar is the collar or lapel construction. ' +
+  'Confidence is your 0–100 confidence in the suggestion as a whole.';
+
+export function buildAuditJsonSchema() {
+  return {
+    name: 'closet_item_audit',
+    description: 'Audits one wardrobe item, returning five structural attributes from a closed vocabulary',
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        length: { anyOf: [{ type: 'string' }, { type: 'null' }], description: `Hem fall: ${AUDIT_LENGTH_OPTIONS}. Null if not determinable or not applicable.` },
+        structuredSubtype: { anyOf: [{ type: 'string' }, { type: 'null' }], description: `Specific construction within its group: ${AUDIT_SUBTYPE_OPTIONS}. Null if not determinable.` },
+        layeringRole: { anyOf: [{ type: 'string' }, { type: 'null' }], description: `Layer of an outfit the piece plays: ${AUDIT_LAYERING_ROLE_OPTIONS}. Null if not determinable or not applicable.` },
+        closure: { anyOf: [{ type: 'string' }, { type: 'null' }], description: `How the garment fastens: ${AUDIT_CLOSURE_OPTIONS}. Null if not determinable or not applicable.` },
+        collar: { anyOf: [{ type: 'string' }, { type: 'null' }], description: `Collar or lapel construction: ${AUDIT_COLLAR_OPTIONS}. Null if not determinable or not applicable.` },
+        confidence: { type: 'integer', description: '0–100 confidence in the suggestion as a whole.' },
+      },
+      required: ['length', 'structuredSubtype', 'layeringRole', 'closure', 'collar', 'confidence'],
+    },
+  };
+}
+
+export function buildAuditUserContent(
+  input: { title: string; category: string; subcategory?: string | null },
+  resolvedDataUrl: string,
+): AnalyzeContentBlock[] {
+  return [
+    { type: 'input_image', image_url: resolvedDataUrl, detail: 'high' },
+    {
+      type: 'input_text',
+      text:
+        `Audit this item — recorded title: "${input.title}", category: "${input.category}"` +
+        (input.subcategory ? `, subcategory: "${input.subcategory}"` : '') +
+        `. Length: ${AUDIT_LENGTH_OPTIONS}. Structured subtype: ${AUDIT_SUBTYPE_OPTIONS}. ` +
+        `Layering role: ${AUDIT_LAYERING_ROLE_OPTIONS}. Closure: ${AUDIT_CLOSURE_OPTIONS}. Collar: ${AUDIT_COLLAR_OPTIONS}. ` +
+        `Return null for any attribute that does not apply to this garment or cannot be determined from the photo.`,
+    },
+  ];
+}
