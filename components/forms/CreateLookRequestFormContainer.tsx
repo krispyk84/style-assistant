@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { HelpMePickModal } from '@/components/closet/HelpMePickModal';
@@ -48,6 +48,22 @@ export function CreateLookRequestForm({
   const startingPieces = useStartingPieces(initialValue.anchorItems);
   const lookForm = useCreateLookRequestForm(initialValue, { initialLookCount: lockedTier ? 3 : undefined, rememberDefaults });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // A successful submit navigates away without resetting isSubmitting (see
+  // the comment at the bottom of handleContinue) — but expo-router's stack
+  // keeps this screen instance mounted, so navigating back from results
+  // returns to that same stuck isSubmitting=true state instead of a fresh
+  // form ("Creating 2 looks", disabled). Resetting on focus (this codebase's
+  // established pattern — see StylistOutfitFormContainer.tsx, useHomeData.ts,
+  // useClosetData.ts) clears it every time this screen becomes active again,
+  // matching a genuinely fresh form on back-navigation without reintroducing
+  // the enabled-button flash the original comment was avoiding. Only the
+  // transient submit flag is reset — the brief itself (starting pieces,
+  // tiers, look count, preferences) is deliberately left untouched.
+  useFocusEffect(
+    useCallback(() => {
+      setIsSubmitting(false);
+    }, [])
+  );
   // Help Me Pick moved here from Closet in WP3: a stylist chooses a starting
   // piece from the closet, inside Style a piece. `stayOnCurrentScreen`
   // keeps the result on this form — no second navigation, no double
@@ -117,6 +133,10 @@ export function CreateLookRequestForm({
         ...(swapDayTitle ? { swapDayTitle, swapTripId, swapSavedTripId } : {}),
       },
     });
+    // Not resetting isSubmitting on success — the screen navigates away;
+    // resetting it here would only risk a flash of an enabled button an
+    // instant before the stack transition completes. The useFocusEffect
+    // above clears it when this screen regains focus instead.
   }
 
   const hasAnyInput = startingPieces.items.length > 0;
