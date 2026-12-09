@@ -521,6 +521,13 @@ export async function chooseFullClosetDay<TItem extends TripBuilderItem>(params:
   }
 
   const itemsById = new Map(params.closetItems.map((item) => [item.id, item]));
+  // C04: a pinned anchor may legitimately sit outside the scoped pool
+  // (explicit user pin, honoured as an exception) — it is forced into
+  // its slot above, so the resolution map must know it, or bySlot gets
+  // an undefined value and fillMissingRequiredSlots crashes reading .id.
+  if (params.pinnedItem && !itemsById.has(params.pinnedItem.id)) {
+    itemsById.set(params.pinnedItem.id, params.pinnedItem);
+  }
   const bySlot: Partial<Record<OutfitSlot, TItem>> = chosen
     ? (Object.fromEntries(
         Object.entries(chosen.chosenIds).filter(([, id]) => id !== null).map(([slot, id]) => [slot, itemsById.get(id!)!]),

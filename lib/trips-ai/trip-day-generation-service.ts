@@ -28,6 +28,8 @@ import {
   buildVariantCandidates,
   classifyItemsBySlot,
   applyHatBagToggles,
+  buildOutfitSlotShortlists,
+  type BuilderClosetItem,
 } from '@/domain/closet/closet-outfit-builder';
 import {
   FORMALITY_RANK,
@@ -36,7 +38,16 @@ import {
   TIER_FORMALITY_TARGET,
   TRIP_DAY_TYPE_FORMALITY_TARGET,
   tierForFormalityRank,
+  requiredSlotsForTier,
+  weatherGates,
+  type TierSlug,
 } from '@/domain/closet/closet-taxonomy';
+import { formatTierLabel } from '@/lib/outfit-utils';
+import {
+  scopeClosetItemsToWardrobe,
+  CollectionCannotSupportError,
+  tierCannotSupportDetail,
+} from '@/lib/wardrobes/wardrobe-scope';
 import type { ClosetOutfitSlotShortlists } from '@/domain/ai-prompts/closet-outfits.prompts';
 import {
   buildTripOutfitsPrompt,
@@ -117,12 +128,73 @@ async function buildTripAnchorImageUserContent(
   return content;
 }
 
+/** Human words for a required slot, for the cannot-support message. */
+const REQUIRED_SLOT_WORDS: Record<string, string> = {
+  footwear: 'shoes',
+  bottoms: 'bottoms',
+  primaryTop: 'a top',
+  secondaryTop: 'a second layer',
+  thermalLayer: 'a thermal layer',
+  outerwear: 'outerwear',
+  watch: 'a watch',
+  sunglasses: 'sunglasses',
+  hat: 'a hat',
+  bag: 'a bag',
+};
+
+/**
+ * C04: pre-generation check for one wardrobe-constrained tier — every
+ * required slot for the tier (requiredSlotsForTier, the same list
+ * chooseFullClosetDay enforces) must have at least one candidate in the
+ * scoped pool. Throws CollectionCannotSupportError before any per-day
+ * choice call. No-op when no wardrobe was requested. The weather layer
+ * is deliberately NOT checked here: chooseFullClosetDay treats it as
+ * optional-offered, never required, so a wardrobe without one still
+ * assembles valid days.
+ */
+function assertWardrobeSupportsTier<TItem extends BuilderClosetItem>(
+  scope: { collectionId: string | null; wardrobeName: string | null },
+  closetItems: TItem[],
+  tier: TierSlug,
+  avgTempC: number | null,
+): void {
+  if (!scope.collectionId) return;
+  const { includeThermalLayer, includeOuterwear } = weatherGates(avgTempC, tier);
+  const shortlists = buildOutfitSlotShortlists({
+    closetItems,
+    targetFormalityRank: TIER_FORMALITY_TARGET[tier] ?? FORMALITY_RANK['Smart Casual'],
+    tier,
+    includeThermalLayer,
+    includeOuterwear,
+  });
+  const missing = requiredSlotsForTier(tier)
+    .filter((slot) => !(shortlists[slot]?.length ?? 0))
+    .map((slot) => REQUIRED_SLOT_WORDS[slot] ?? slot);
+  if (missing.length > 0) {
+    throw new CollectionCannotSupportError(
+      scope.collectionId,
+      scope.wardrobeName!,
+      tierCannotSupportDetail(formatTierLabel(tier), missing),
+    );
+  }
+}
+
 async function generateFullClosetTripOutfits(
   request: GenerateTripOutfitsRequest,
   profile: ProfileRow,
   database: AnyVestureDb,
   onUsage?: OnUsage,
 ): Promise<GenerateTripOutfitsResponse> {
+  // C04: load + scope the pool BEFORE the shape call, so the per-tier
+  // check below can run before any per-day choice call. The shape call
+  // itself still runs first among the AI calls — the day tiers are only
+  // known from its result — but no day is ever chosen from a wardrobe
+  // that cannot support its tier.
+  const loadedClosetItems = await getClosetItems(database);
+  const scope = await scopeClosetItemsToWardrobe(loadedClosetItems, request.collectionId ?? null, database);
+  const closetItems = scope.scopedItems;
+  const fullItemsById = new Map(loadedClosetItems.map((item) => [item.id, item]));
+
   const { instructions, userContent, jsonSchema } = buildTripDayShapePrompt(request, profile, undefined);
   const modelConfig = await resolveModelConfig();
   const shapeResult = await openAiClient.createStructuredResponse({
@@ -135,7 +207,23 @@ async function generateFullClosetTripOutfits(
     onUsage,
   });
 
-  const closetItems = await getClosetItems(database);
+  // C04: pre-generation check — for every distinct tier the shape
+  // decided, each required slot must have at least one candidate in the
+  // scoped pool. Throws before any per-day choice call.
+  if (scope.collectionId) {
+    const avgTempC = request.avgHighC ?? request.avgLowC ?? null;
+    const distinctTiers = [
+      ...new Set(
+        shapeResult.days.map((shape) =>
+          request.formalityTier && request.generateOnlyDayIndex === shape.dayIndex ? request.formalityTier : shape.formalityTier,
+        ),
+      ),
+    ];
+    for (const tier of distinctTiers) {
+      assertWardrobeSupportsTier(scope, closetItems, tier, avgTempC);
+    }
+  }
+
   const itemsById = new Map(closetItems.map((item) => [item.id, item]));
 
   const jacketsCap = Number(request.jacketsCount ?? '1');
@@ -146,9 +234,14 @@ async function generateFullClosetTripOutfits(
   // Loaded once, scored once per day below.
   const ownedFragrances = await loadOwnedFragrancesLocally(database);
 
+  // C04: pinned closet anchors are explicit user pins — resolved
+  // against the FULL closet, so an anchor outside the wardrobe is still
+  // honoured (like the Style-a-piece exception); complements still come
+  // from the scoped pool only. chooseFullClosetDay forces the pinned
+  // item into its slot after cap narrowing.
   const closetAnchorItems = (request.anchors ?? [])
-    .filter((anchor) => anchor.source === 'closet' && anchor.closetItemId && itemsById.has(anchor.closetItemId))
-    .map((anchor) => itemsById.get(anchor.closetItemId!)!)
+    .filter((anchor) => anchor.source === 'closet' && anchor.closetItemId && fullItemsById.has(anchor.closetItemId))
+    .map((anchor) => fullItemsById.get(anchor.closetItemId!)!)
     .filter((item) => {
       const group = resolveGarmentGroup(item);
       return group !== 'hat' && group !== 'bag';
@@ -214,7 +307,16 @@ async function regenerateFullClosetDay(
   database: AnyVestureDb,
   onUsage?: OnUsage,
 ): Promise<TripOutfitDayDto> {
-  const closetItems = await getClosetItems(database);
+  const loadedClosetItems = await getClosetItems(database);
+  // C04: same scoping + pre-generation check as first generation, so
+  // membership changes since the original generation never silently
+  // widen a regenerate to All my closet.
+  const scope = await scopeClosetItemsToWardrobe(loadedClosetItems, request.collectionId ?? null, database);
+  const closetItems = scope.scopedItems;
+
+  const resolvedTier =
+    request.formalityTier ?? tierForFormalityRank(TRIP_DAY_TYPE_FORMALITY_TARGET[request.dayType] ?? FORMALITY_RANK['Smart Casual']);
+  assertWardrobeSupportsTier(scope, closetItems, resolvedTier, request.avgHighC ?? request.avgLowC ?? null);
 
   const previousTitles = new Set(
     [...request.previousPieces, ...(request.previousShoes ? [request.previousShoes] : [])].map((t) => t.toLowerCase()),
@@ -222,9 +324,6 @@ async function regenerateFullClosetDay(
   const excludeItemIds = new Set(
     closetItems.filter((item) => previousTitles.has(item.title.toLowerCase())).map((item) => item.id),
   );
-
-  const resolvedTier =
-    request.formalityTier ?? tierForFormalityRank(TRIP_DAY_TYPE_FORMALITY_TARGET[request.dayType] ?? FORMALITY_RANK['Smart Casual']);
 
   const chosen = await chooseFullClosetDay({
     index: 0,
@@ -364,11 +463,20 @@ export async function generateTripDayVariantsLocally(
   database: AnyVestureDb,
   onUsage?: OnUsage,
 ): Promise<GenerateTripDayVariantsResponse> {
-  const closetItems = await getClosetItems(database);
+  const loadedClosetItems = await getClosetItems(database);
+  // C04: swap candidates come from the wardrobe only. Kept/swapped ids
+  // are validated against the SCOPED pool: a day piece that left the
+  // wardrobe fails honestly ('no longer matches your closet') instead
+  // of being silently dropped or kept from outside the wardrobe.
+  const scope = await scopeClosetItemsToWardrobe(loadedClosetItems, request.collectionId ?? null, database);
+  const closetItems = scope.scopedItems;
   const itemsById = new Map(closetItems.map((item) => [item.id, item]));
 
   const validKeepIds = request.keepItemIds.filter((id) => itemsById.has(id));
   const validSwapIds = request.swapItemIds.filter((id) => itemsById.has(id));
+  if (scope.collectionId && (validKeepIds.length !== request.keepItemIds.length || validSwapIds.length !== request.swapItemIds.length)) {
+    throw new Error('This day no longer matches your closet.');
+  }
   if (validSwapIds.length === 0) {
     throw new Error('Select 1 or 2 items from this day to swap.');
   }

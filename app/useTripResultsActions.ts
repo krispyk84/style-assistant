@@ -183,6 +183,9 @@ export function useTripResultsActions({
         previousPieces: day.pieces,
         previousShoes: day.shoes,
         isFullCloset: !!day.closetItemIds?.length,
+        // C04: regenerate keeps the stored plan's wardrobe scope — a
+        // wardrobe day never silently widens to All my closet.
+        collectionId: plan.collectionId ?? null,
       });
 
       setDays((prev) => prev.map((current) => (current.id === day.id ? newDay : current)));
@@ -224,6 +227,8 @@ export function useTripResultsActions({
       keepItemIds,
       swapItemIds,
       swappedItems,
+      // C04: variants keep the stored plan's wardrobe scope.
+      collectionId: plan.collectionId ?? null,
     });
 
     tripDayVariantFlow.setListener(async (selectedDay) => {
