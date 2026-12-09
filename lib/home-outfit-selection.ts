@@ -26,6 +26,7 @@
 import type { Href } from 'expo-router';
 
 import { buildTierHref } from '@/lib/look-route';
+import { buildOutfitHeadline } from '@/lib/outfit-utils';
 import { loadSavedOutfits } from '@/lib/saved-outfits-storage';
 import { loadSavedClosetOutfits, loadClosetWeekPlan, type ClosetWeekPlanItem } from '@/lib/closet-outfit-storage';
 import { loadWeekPlan } from '@/lib/week-plan-storage';
@@ -82,7 +83,10 @@ export function dateLabelForDayKey(dayKey: string): string {
 function fromSavedOutfit(saved: SavedOutfit): HomeOutfitCandidate {
   return {
     id: saved.id,
-    title: saved.recommendation.title,
+    // The hero shows the editorial headline, not the raw AI title — the
+    // same builder Week/Results/Looks use, so one outfit shows one title
+    // everywhere (Item 3).
+    title: buildOutfitHeadline(saved.recommendation),
     subtitle: saved.recommendation.whyItWorks,
     tier: saved.recommendation.tier,
     sketchStatus: saved.recommendation.sketchStatus ?? 'ready',
@@ -118,7 +122,8 @@ function plannedWeekOutfitToCandidate(item: WeekPlannedOutfit, todayDayKey: stri
     // WeekPlannedOutfit carries no row id — one entry per dayKey, so the
     // dayKey is the stable key (prefixed by source for uniqueness).
     id: `create-a-look-${item.dayKey}`,
-    title: item.recommendation.title,
+    // Editorial headline, same builder as Week/Results/Looks (Item 3).
+    title: buildOutfitHeadline(item.recommendation),
     subtitle: item.recommendation.whyItWorks,
     tier: item.recommendation.tier,
     sketchStatus: item.recommendation.sketchStatus ?? 'ready',

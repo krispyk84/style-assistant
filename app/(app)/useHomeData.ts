@@ -9,6 +9,7 @@ import { primaryImageUrlForTile } from '@/lib/closet-item-images';
 import { recordError } from '@/lib/crashlytics';
 import { homeReadiness } from '@/lib/home-readiness';
 import { resolveTodaysHomeOutfit, type HomeOutfitSelection } from '@/lib/home-outfit-selection';
+import { loadNextSevenDayForecast, type WeekForecastDay } from '@/services/weather/current-weather-service';
 import { closetService } from '@/services/closet';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -23,6 +24,10 @@ export function useHomeData() {
 
   const [homeOutfit, setHomeOutfit] = useState<HomeOutfitSelection | null>(null);
   const [isHomeOutfitResolved, setIsHomeOutfitResolved] = useState(false);
+  // 7-day forecast by dayKey — the planned carousel's per-slide weather
+  // line ("Fri 11 · 6°/1°"). Loads once per mount; failure just leaves
+  // upcoming slides date-only (never blocks the hero).
+  const [forecastByDayKey, setForecastByDayKey] = useState<Record<string, WeekForecastDay>>({});
   const [closetReadiness, setClosetReadiness] = useState<ClosetReadiness | null>(null);
   const [closetCarouselImages, setClosetCarouselImages] = useState<string[]>([]);
   const [isClosetCarouselResolved, setIsClosetCarouselResolved] = useState(false);
@@ -54,17 +59,21 @@ export function useHomeData() {
     if (stillLoading) return;
     try {
       const selection = await resolveTodaysHomeOutfit(currentWeather);
-      const imageUrl = selection.state === 'planned' ? selection.outfit.sketchImageUrl : selection.state === 'carousel' ? selection.outfits[0]?.sketchImageUrl : null;
+      // Both hero states are now slide lists (planned: up to 7, curated:
+      // up to 5) — prefetch the first slide's image raced, the rest in the
+      // background, the same way for both.
+      const slides = selection.state === 'planned' || selection.state === 'carousel' ? selection.outfits : [];
+      const imageUrl = slides[0]?.sketchImageUrl ?? null;
       if (imageUrl) {
         await Promise.race([Image.prefetch(imageUrl), new Promise<void>((resolve) => setTimeout(resolve, 1500))]);
       }
-      // The carousel's own alternative-look images -- prefetched in the
-      // background (not raced/awaited, this shouldn't delay first paint) so
-      // swiping to "Another look" shows an already-decoded image instead of
-      // a visible pop-in (DESIGN.md's Motion & Interaction section: "Home's
-      // alternative looks transition through a smooth crossfade").
-      if (selection.state === 'carousel' && selection.outfits.length > 1) {
-        const remainingUrls = selection.outfits.slice(1).map((outfit) => outfit.sketchImageUrl).filter((url): url is string => Boolean(url));
+      // The remaining slides' images — prefetched in the background (not
+      // raced/awaited, this shouldn't delay first paint) so swiping shows
+      // an already-decoded image instead of a visible pop-in (DESIGN.md's
+      // Motion & Interaction section: "Home's alternative looks transition
+      // through a smooth crossfade").
+      if (slides.length > 1) {
+        const remainingUrls = slides.slice(1).map((outfit) => outfit.sketchImageUrl).filter((url): url is string => Boolean(url));
         if (remainingUrls.length > 0) {
           void Image.prefetch(remainingUrls).catch((error) => recordError(error, 'home_outfit_prefetch'));
         }
@@ -76,6 +85,24 @@ export function useHomeData() {
     } finally {
       setIsHomeOutfitResolved(true);
     }
+  }, []);
+
+  // 7-day forecast for the per-slide weather line — once per mount, in
+  // parallel with the outfit resolution; a failure (e.g. no location
+  // permission) leaves upcoming slides date-only.
+  useEffect(() => {
+    let isMounted = true;
+    void loadNextSevenDayForecast()
+      .then((days) => {
+        if (!isMounted) return;
+        setForecastByDayKey(Object.fromEntries(days.map((day) => [day.dayKey, day])));
+      })
+      .catch(() => {
+        // Forecast is a display bonus, never a blocker — leave the map empty.
+      });
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   // Initial resolution, once weather finishes its first load (or fails) --
@@ -171,6 +198,11 @@ export function useHomeData() {
     profile,
     homeOutfit,
     isHomeOutfitResolved,
+    forecastByDayKey,
+    // Re-resolve after an in-place change (e.g. adding a curated outfit
+    // to the week from the hero) so the hero flips to the planned
+    // carousel without waiting for the next tab focus.
+    refreshHomeOutfit: resolveHomeOutfit,
     closetReadiness,
     closetCurrentImageUrl,
     isClosetCarouselResolved,

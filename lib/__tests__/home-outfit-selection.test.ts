@@ -47,7 +47,7 @@ function lookInput(): WeekPlannedOutfit['input'] {
   } as unknown as WeekPlannedOutfit['input'];
 }
 
-function weekOutfit(dayKeyValue: string, title: string): WeekPlannedOutfit {
+function weekOutfit(dayKeyValue: string, title: string, anchorItem = ''): WeekPlannedOutfit {
   return {
     dayKey: dayKeyValue,
     dayLabel: dayKeyValue,
@@ -56,6 +56,7 @@ function weekOutfit(dayKeyValue: string, title: string): WeekPlannedOutfit {
     input: lookInput(),
     recommendation: {
       title,
+      anchorItem,
       whyItWorks: `Why ${title} works.`,
       tier: 'smart-casual',
       sketchStatus: 'ready',
@@ -107,14 +108,14 @@ describe('resolveTodaysHomeOutfit — planned carousel (Item 3)', () => {
   it('returns today first, then upcoming planned days, chronological, from both sources', async () => {
     loadWeekPlanMock.mockResolvedValue([
       weekOutfit(dayKey(2), 'Friday look'),
-      weekOutfit(dayKey(0), 'Today look'),
+      weekOutfit(dayKey(0), 'Today look', 'Navy long sleeve'),
     ]);
     loadClosetWeekPlanMock.mockResolvedValue([closetWeekOutfit(dayKey(1), 'Tomorrow closet look')]);
 
     const selection = await resolveTodaysHomeOutfit(null);
     expect(selection.state).toBe('planned');
     if (selection.state !== 'planned') return;
-    expect(selection.outfits.map((o) => o.title)).toEqual(['Today look', 'Tomorrow closet look', 'Friday look']);
+    expect(selection.outfits.map((o) => o.title)).toEqual(['Navy long sleeve', 'Tomorrow closet look', 'Friday look']);
     expect(selection.outfits[0]?.kind).toBe('today');
     expect(selection.outfits[1]?.kind).toBe('upcoming');
     expect(selection.outfits[2]?.kind).toBe('upcoming');
@@ -122,6 +123,10 @@ describe('resolveTodaysHomeOutfit — planned carousel (Item 3)', () => {
     expect(selection.outfits[0]?.dateLabel).toBe(dateLabelForDayKey(dayKey(0)));
     expect(selection.outfits[0]?.source).toBe('create-a-look');
     expect(selection.outfits[1]?.source).toBe('closet-only');
+    // The hero shows the editorial headline, not the raw AI title — the
+    // fixture anchor is "Navy long sleeve", so the slide titles as
+    // "Navy long sleeve", never "Navy long sleeve, styled." (Item 3).
+    expect(selection.outfits[0]?.title).toBe('Navy long sleeve');
   });
 
   it('excludes past days — a yesterday plan never appears in the carousel', async () => {

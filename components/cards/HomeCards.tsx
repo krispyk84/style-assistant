@@ -81,6 +81,7 @@ export function HomeOutfitHeroContent({
   subtitle,
   detailHref,
   onWearThis,
+  primaryActionLabel = 'Wear this',
   onSecondaryAction,
   secondaryActionLabel,
 }: {
@@ -95,6 +96,8 @@ export function HomeOutfitHeroContent({
   /** Link into the existing tier-detail screen for garments + the stylist's reasoning (progressive disclosure) -- null for closet-only outfits, which have no detail route. */
   detailHref?: Href | null;
   onWearThis: () => void;
+  /** Primary button label — "Wear this" for today/curated slides, "View outfit" for upcoming planned slides. */
+  primaryActionLabel?: string;
   onSecondaryAction: () => void;
   secondaryActionLabel: string;
 }) {
@@ -156,7 +159,7 @@ export function HomeOutfitHeroContent({
           containerStyle={{ flex: 1 }}
           style={{ height: 48, borderRadius: radius.sm, backgroundColor: theme.colors.onImageText, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md }}>
           <AppText numberOfLines={1} style={[typography.button, { color: theme.colors.onImageInk }]}>
-            Wear this
+            {primaryActionLabel}
           </AppText>
         </PressableScale>
         <PressableScale
