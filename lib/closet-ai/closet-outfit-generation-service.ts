@@ -61,12 +61,12 @@ import {
   type TierSlug,
 } from '@/domain/closet/closet-taxonomy';
 import { amendWhyItWorksForItemChange, resolveChoiceOutfits, ensureFootwearPresent, diagnoseChoiceOutfits } from '@/domain/closet/closet-outfit-resolution';
+import { toIndexItem } from '@/domain/trips/trips-closet-only';
 import { buildClosetOutfitsChoiceResponseSchema, buildClosetOutfitsChoiceJsonSchema, buildClosetOutfitVariationsChoiceJsonSchema } from '@/domain/closet/closet-outfit-schemas';
 import {
   buildClosetOutfitsChoiceSystemPrompt,
   buildClosetOutfitsChoiceUserPrompt,
   buildClosetOutfitVariationsChoiceUserPrompt,
-  type ClosetOutfitIndexItem,
   type ClosetOutfitSlotShortlists,
 } from '@/domain/ai-prompts/closet-outfits.prompts';
 import { generateClosetOutfitSketchLocally } from './closet-outfit-sketch-service';
@@ -86,20 +86,6 @@ const MIN_WARDROBE_SIZE = 10;
 const TARGET_OUTFIT_COUNT = 5;
 const RECENT_OUTFITS_FOR_VARIETY = 10;
 const SKETCH_CONCURRENCY_LIMIT = 3;
-
-function toIndexItem(item: ClosetItemRow): ClosetOutfitIndexItem {
-  return {
-    id: item.id,
-    name: item.title,
-    category: item.category,
-    color_family: item.colorFamily ?? null,
-    formality: item.formality ?? null,
-    silhouette: item.silhouette ?? null,
-    season: item.season ?? null,
-    material: item.material ?? null,
-    brand: item.brand || null,
-  };
-}
 
 async function loadVarietyContext(itemsById: Map<string, ClosetItemRow>, database: AnyVestureDb) {
   const [recentIds, preference] = await Promise.all([

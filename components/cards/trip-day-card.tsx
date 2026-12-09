@@ -433,7 +433,7 @@ export function TripDayCard({
           </PressableScale>
 
           <PressableScale
-            accessibilityLabel="Hate it"
+            accessibilityLabel="Not for me"
             accessibilityRole="button"
             accessibilityState={{ selected: isHated }}
             onPress={onHate}
@@ -458,7 +458,7 @@ export function TripDayCard({
                 color: isHated ? theme.colors.inverseText : theme.colors.subtleText,
                 fontFamily: theme.fonts.sansMedium,
               }}>
-              Hate it
+              Not for me
             </AppText>
           </PressableScale>
         </View>

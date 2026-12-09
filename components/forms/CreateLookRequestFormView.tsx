@@ -8,17 +8,12 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { evaluateClosetReadiness } from '@/lib/closet-readiness';
+import { formatTierLabel } from '@/lib/outfit-utils';
 import { LOOK_TIER_OPTIONS, type LookTierSlug } from '@/types/look-request';
 import { PreferencesSection } from './PreferencesSection';
 import { StartingPiecesSection } from './StartingPiecesSection';
 import type { useCreateLookRequestForm } from './useCreateLookRequestForm';
 import type { useStartingPieces } from './useStartingPieces';
-
-const TIER_LABEL: Record<LookTierSlug, string> = {
-  business: 'Business',
-  'smart-casual': 'Smart casual',
-  casual: 'Casual',
-};
 
 export type CreateLookRequestFormViewProps = {
   startingPieces: ReturnType<typeof useStartingPieces>;
@@ -62,7 +57,7 @@ export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.md,
             }}>
-            <AppText>{TIER_LABEL[lockedTier]}</AppText>
+            <AppText>{formatTierLabel(lockedTier)}</AppText>
             <AppText variant="metadata" tone="muted">Matches this day</AppText>
           </View>
         ) : (
@@ -72,7 +67,7 @@ export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier
               return (
                 <PressableScale
                   key={tier}
-                  accessibilityLabel={TIER_LABEL[tier]}
+                  accessibilityLabel={formatTierLabel(tier)}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: isSelected }}
                   onPress={() => toggleTier(tier)}
@@ -85,7 +80,7 @@ export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier
                     justifyContent: 'space-between',
                     paddingVertical: spacing.md,
                   }}>
-                  <AppText>{TIER_LABEL[tier]}</AppText>
+                  <AppText>{formatTierLabel(tier)}</AppText>
                   <AppIcon
                     color={isSelected ? theme.colors.accent : theme.colors.mutedText}
                     name={isSelected ? 'check-circle' : 'circle'}

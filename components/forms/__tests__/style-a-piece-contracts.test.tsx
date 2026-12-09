@@ -387,7 +387,7 @@ describe('CreateLookRequestFormView — formality rows', () => {
     render(
       <CreateLookRequestFormView startingPieces={fakeStartingPieces()} lookForm={fakeLookForm()} />,
     );
-    for (const label of ['Business', 'Smart casual', 'Casual']) {
+    for (const label of ['Business', 'Smart Casual', 'Casual']) {
       const row = captured.pressables.find((p) => p.accessibilityLabel === label);
       expect(row.accessibilityRole).toBe('checkbox');
       expect(row.scaleOnPress).toBe(false);
