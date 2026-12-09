@@ -117,6 +117,16 @@ export const closetItems = sqliteTable(
     uploadedImageMimeType: text('uploaded_image_mime_type'),
     sketchImagePath: text('sketch_image_path'),
     sketchImageMimeType: text('sketch_image_mime_type'),
+    // 400px thumbnails generated alongside each original by
+    // lib/images/local-image-store.ts (saveImage/finishSave) — the grid,
+    // search rows and Home carousel render these, never the full-resolution
+    // files, so first paint doesn't decode ~150-280MB transient. Null for
+    // rows saved before thumbnails were persisted (the mapper derives the
+    // companion key from the image path in that case) and for images that
+    // never went through the local image store (e.g. a picker temp URI).
+    // The full-resolution originals are never resized or replaced.
+    uploadedImageThumbnailPath: text('uploaded_image_thumbnail_path'),
+    sketchImageThumbnailPath: text('sketch_image_thumbnail_path'),
     sketchStatus: text('sketch_status').notNull().default('failed'),
     timesAnchored: integer('times_anchored').notNull().default(0),
     lastAnchoredAt: timestamp('last_anchored_at'),

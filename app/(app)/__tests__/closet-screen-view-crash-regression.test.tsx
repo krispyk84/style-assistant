@@ -240,6 +240,9 @@ describe('ClosetScreenView renders with representative inventory', () => {
     for (const n of [1, 15, 30]) expect(screen.getByText(`Item ${n}`)).toBeTruthy();
     expect(screen.getByText('30 pieces')).toBeTruthy();
     for (const cat of CATEGORIES) expect(screen.getByText(cat)).toBeTruthy();
+    // Tiles render thumbnails, never full-resolution files.
+    expect(captured.imageSources).toContain('file:///images/closet-item-sketch/i1.thumb.jpg');
+    expect(captured.imageSources).not.toContain('file:///images/closet-item-sketch/i1.jpg');
   });
 });
 
@@ -383,6 +386,8 @@ describe('ClosetScreenView navigation lifecycle + search', () => {
       />,
     );
     expect(screen.getByText('Item 1')).toBeTruthy();
+    // The search row renders the thumbnail, not the full-resolution image.
+    expect(captured.imageSources).toContain('file:///images/closet-item-sketch/i1.thumb.jpg');
 
     await act(async () => {
       unmount();

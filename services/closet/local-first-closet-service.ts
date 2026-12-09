@@ -25,6 +25,7 @@ import type { ClosetItemRow } from '@/lib/db/repositories/closet-items.repositor
 import { setOutfitFeedback as setOutfitFeedbackRow } from '@/lib/db/repositories/closet-outfit-feedback.repository';
 import { toFrontendClosetItem } from '@/lib/db/mappers/closet-item-mapper';
 import { pathFromUri, imageUriFor, deleteImage } from '@/lib/images/local-image-store';
+import { thumbnailPathForImagePath } from '@/lib/images/image-paths';
 import { analyzeClosetItemLocally, classifyItemKindLocally, localImageToDataUrl } from '@/lib/closet-ai/closet-ai-service';
 import { generateClosetItemSketchLocally, generateClosetItemPairSketchLocally, type ClosetItemPairSource } from '@/lib/closet-ai/closet-sketch-service';
 import { helpMePickLocally } from '@/lib/closet-ai/closet-help-me-pick-service';
@@ -118,7 +119,13 @@ export const localFirstClosetService: ClosetService = {
         lensShape: request.lensShape ?? null,
         frameColor: request.frameColor ?? null,
         uploadedImagePath: request.uploadedImageUrl ? pathFromUri(request.uploadedImageUrl) : null,
+        uploadedImageThumbnailPath: request.uploadedImageUrl
+          ? thumbnailPathForImagePath(pathFromUri(request.uploadedImageUrl))
+          : null,
         sketchImagePath: request.sketchImageUrl ? pathFromUri(request.sketchImageUrl) : null,
+        sketchImageThumbnailPath: request.sketchImageUrl
+          ? thumbnailPathForImagePath(pathFromUri(request.sketchImageUrl))
+          : null,
         sketchStatus: request.sketchImageUrl ? 'ready' : 'failed',
         savedAt: now,
         createdAt: now,
@@ -131,13 +138,22 @@ export const localFirstClosetService: ClosetService = {
 
   async updateItem(request) {
     const { id, ...patch } = request;
+    // A replaced image gets the replacement's thumbnail (derived from the
+    // new path — null when the new image has no companion thumbnail, e.g.
+    // a picker temp URI); an untouched image keeps its stored thumbnail.
+    const uploadedImagePath = patch.uploadedImageUrl !== undefined ? pathFromUri(patch.uploadedImageUrl) : undefined;
+    const sketchImagePath = patch.sketchImageUrl !== undefined ? pathFromUri(patch.sketchImageUrl) : undefined;
     const row = await updateClosetItemRow(
       id,
       {
         ...patch,
         subcategory: patch.subcategory ?? undefined,
-        uploadedImagePath: patch.uploadedImageUrl !== undefined ? pathFromUri(patch.uploadedImageUrl) : undefined,
-        sketchImagePath: patch.sketchImageUrl !== undefined ? pathFromUri(patch.sketchImageUrl) : undefined,
+        uploadedImagePath,
+        uploadedImageThumbnailPath:
+          uploadedImagePath !== undefined ? thumbnailPathForImagePath(uploadedImagePath) : undefined,
+        sketchImagePath,
+        sketchImageThumbnailPath:
+          sketchImagePath !== undefined ? thumbnailPathForImagePath(sketchImagePath) : undefined,
       },
       db,
     );
@@ -147,8 +163,8 @@ export const localFirstClosetService: ClosetService = {
 
   async deleteItem(id: string) {
     const row = await getClosetItemById(id, db);
-    if (row) deleteImage(row.uploadedImagePath, null);
-    if (row?.sketchImagePath) deleteImage(row.sketchImagePath, null);
+    if (row) deleteImage(row.uploadedImagePath, row.uploadedImageThumbnailPath);
+    if (row?.sketchImagePath) deleteImage(row.sketchImagePath, row.sketchImageThumbnailPath);
     await softDeleteClosetItem(id, db);
     return { success: true, data: { deleted: true }, error: null };
   },
@@ -249,7 +265,22 @@ export const localFirstClosetService: ClosetService = {
         recordAiUsage,
       );
       const row = await createClosetItem(
-        { id, title, brand: '', size: '', category, sketchImagePath: saved.imagePath, sketchStatus: 'ready', savedAt: now, createdAt: now, updatedAt: now },
+        {
+          id,
+          title,
+          brand: '',
+          size: '',
+          category,
+          sketchImagePath: saved.imagePath,
+          // The pair sketch was just generated via saveImageBase64, so its
+          // 400px thumbnail already exists — persist the path it returned
+          // rather than re-deriving it.
+          sketchImageThumbnailPath: saved.thumbnailPath,
+          sketchStatus: 'ready',
+          savedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        },
         db,
       );
       return { success: true, data: toFrontendClosetItem(row), error: null };

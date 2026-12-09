@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import React, { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, View, type ImageStyle, type StyleProp } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
@@ -10,6 +10,7 @@ import { ClosetItemActionsSheet, type ClosetItemAction } from './ClosetItemActio
 import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { ClosetItem } from '@/types/closet';
+import { sketchImageUrlForTile, uploadedImageUrlForTile } from '@/lib/closet-item-images';
 import { COLUMN_COUNT, pageIndexForOffset, type ClosetRow } from '@/app/(app)/closet-grid-utils';
 
 // ── Row separator ─────────────────────────────────────────────────────────────
@@ -68,6 +69,48 @@ export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth,
   );
 });
 
+// ── Resilient tile image ────────────────────────────────────────────────────
+// Renders the 400px thumbnail when one exists; if the thumbnail fails to
+// load (missing/corrupt file on disk), falls back to the full-resolution
+// image; if that fails too, reports exhaustion so the tile shows its
+// placeholder instead of a blank frame. Call sites key this by item id +
+// kind, so the fallback state resets when the tile is reused for another
+// item. A missing/corrupt garment image must never crash the Closet —
+// it degrades to the placeholder icon, exactly like an item with no image.
+
+function ResilientTileImage({
+  thumbnailUrl,
+  fullUrl,
+  style,
+  onExhausted,
+}: {
+  thumbnailUrl: string | null;
+  fullUrl: string | null;
+  style: StyleProp<ImageStyle>;
+  onExhausted: () => void;
+}) {
+  const [src, setSrc] = useState<string | null>(thumbnailUrl ?? fullUrl);
+  const [fellBackToFull, setFellBackToFull] = useState(false);
+  if (!src) return null;
+  return (
+    <Image
+      contentFit="cover"
+      source={{ uri: src }}
+      transition={motion.duration.crossfade}
+      style={style}
+      onError={() => {
+        if (!fellBackToFull && fullUrl && src !== fullUrl) {
+          setFellBackToFull(true);
+          setSrc(fullUrl);
+        } else {
+          setSrc(null);
+          onExhausted();
+        }
+      }}
+    />
+  );
+}
+
 // ── Grid item ─────────────────────────────────────────────────────────────────
 
 type ClosetGridItemProps = {
@@ -85,8 +128,20 @@ type ClosetGridItemProps = {
 
 const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onPress, onEditItem, onPairItem, isSelectMode, isSelected, onToggleSelect }: ClosetGridItemProps) {
   const { theme } = useTheme();
-  const hasBoth = Boolean(item.sketchImageUrl) && Boolean(item.uploadedImageUrl);
-  const primaryUri = item.sketchImageUrl ?? item.uploadedImageUrl ?? null;
+  // Thumbnail-first: the 400px thumbnail when one is stored, else the
+  // full-resolution image (lib/closet-item-images.ts). The paging strip
+  // below still shows sketch then uploaded — both as thumbnails.
+  const sketchUri = sketchImageUrlForTile(item);
+  const uploadedUri = uploadedImageUrlForTile(item);
+  // A page whose thumbnail AND full image both failed to load is treated
+  // as absent (placeholder icon / single surviving page), never a blank
+  // frame and never a throw.
+  const [sketchExhausted, setSketchExhausted] = useState(false);
+  const [uploadedExhausted, setUploadedExhausted] = useState(false);
+  const sketchAvailable = Boolean(sketchUri) && !sketchExhausted;
+  const uploadedAvailable = Boolean(uploadedUri) && !uploadedExhausted;
+  const hasBoth = sketchAvailable && uploadedAvailable;
+  const primaryUri = sketchAvailable ? sketchUri : uploadedAvailable ? uploadedUri : null;
   // The tile's inner width: the cell minus its 1pt border on each side.
   // The paging ScrollView and its pages are sized to this, not the full
   // cell, so the second page is never clipped by the border.
@@ -140,11 +195,29 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
               showsHorizontalScrollIndicator={false}
               onMomentumScrollEnd={(e) => setActivePage(pageIndexForOffset(e.nativeEvent.contentOffset.x, innerWidth))}
               style={{ width: innerWidth, flex: 1 }}>
-              <Image contentFit="cover" source={{ uri: item.sketchImageUrl! }} transition={motion.duration.crossfade} style={{ width: innerWidth, flex: 1 }} />
-              <Image contentFit="cover" source={{ uri: item.uploadedImageUrl! }} transition={motion.duration.crossfade} style={{ width: innerWidth, flex: 1 }} />
+              <ResilientTileImage
+                key={`${item.id}-sketch`}
+                thumbnailUrl={item.sketchImageThumbnailUrl ?? null}
+                fullUrl={item.sketchImageUrl}
+                style={{ width: innerWidth, flex: 1 }}
+                onExhausted={() => setSketchExhausted(true)}
+              />
+              <ResilientTileImage
+                key={`${item.id}-uploaded`}
+                thumbnailUrl={item.uploadedImageThumbnailUrl ?? null}
+                fullUrl={item.uploadedImageUrl}
+                style={{ width: innerWidth, flex: 1 }}
+                onExhausted={() => setUploadedExhausted(true)}
+              />
             </ScrollView>
           ) : primaryUri ? (
-            <Image contentFit="cover" source={{ uri: primaryUri }} transition={motion.duration.crossfade} style={{ height: '100%', width: '100%' }} />
+            <ResilientTileImage
+              key={`${item.id}-primary`}
+              thumbnailUrl={sketchAvailable ? item.sketchImageThumbnailUrl ?? null : item.uploadedImageThumbnailUrl ?? null}
+              fullUrl={sketchAvailable ? item.sketchImageUrl : item.uploadedImageUrl}
+              style={{ height: '100%', width: '100%' }}
+              onExhausted={() => (sketchAvailable ? setSketchExhausted(true) : setUploadedExhausted(true))}
+            />
           ) : item.sketchStatus === 'pending' ? (
             <VestureOrbit size="small" color={theme.colors.subtleText} />
           ) : (

@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useAppSession } from '@/hooks/use-app-session';
 import { useCurrentWeather } from '@/hooks/use-current-weather';
 import { evaluateClosetReadiness, type ClosetReadiness } from '@/lib/closet-readiness';
+import { primaryImageUrlForTile } from '@/lib/closet-item-images';
 import { recordError } from '@/lib/crashlytics';
 import { homeReadiness } from '@/lib/home-readiness';
 import { resolveTodaysHomeOutfit, type HomeOutfitSelection } from '@/lib/home-outfit-selection';
@@ -103,8 +104,12 @@ export function useHomeData() {
 
         setClosetReadiness(evaluateClosetReadiness(response.data.items));
 
+        // The carousel prefetches (and later displays) the 400px thumbnail
+        // when one exists, not the full-resolution file — prefetching every
+        // closet image at cold start was decoding the whole wardrobe at
+        // full resolution (see lib/closet-item-images.ts).
         const urls = response.data.items
-          .map((item) => item.sketchImageUrl ?? item.uploadedImageUrl)
+          .map((item) => primaryImageUrlForTile(item))
           .filter((url): url is string => Boolean(url));
         const shuffled = [...urls].sort(() => Math.random() - 0.5);
 

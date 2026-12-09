@@ -63,6 +63,35 @@ export function buildThumbnailStorageKey(category: ImageCategory, id: string, ex
 }
 
 /**
+ * Derives the companion 400px thumbnail's storage key from a stored image
+ * path — the inverse of buildThumbnailStorageKey. Only fires for relative
+ * keys under a known category (`closet-item-sketch/<id>.jpg` →
+ * `closet-item-sketch/<id>.thumb.jpg`): those keys are only ever written
+ * by saveImage/saveImageBase64, which always writes the thumbnail
+ * alongside the original, so the derived file exists by construction.
+ * Returns null for anything else — an absolute picker/cache URI, an
+ * https:// URL, or an unknown category — so callers fall back to the
+ * full-resolution image instead of pointing at a file that was never
+ * written. Never throws.
+ */
+export function thumbnailPathForImagePath(imagePath: string | null | undefined): string | null {
+  if (!imagePath || imagePath.startsWith('data:') || imagePath.startsWith('http://') || imagePath.startsWith('https://')) return null;
+  const key = imagePath.startsWith('file://') ? extractRelativeImageKey(imagePath) : imagePath;
+  if (!key) return null;
+  const slash = key.indexOf('/');
+  if (slash === -1) return null;
+  const category = key.slice(0, slash);
+  const filename = key.slice(slash + 1);
+  if (!IMAGE_CATEGORIES.includes(category)) return null;
+  const dot = filename.lastIndexOf('.');
+  if (dot <= 0) return null;
+  const id = filename.slice(0, dot);
+  const extension = filename.slice(dot + 1);
+  if (!id || id.endsWith('.thumb')) return null;
+  return buildThumbnailStorageKey(category as ImageCategory, id, extension);
+}
+
+/**
  * The categories a stored image key may start with — the same set as the
  * ImageCategory union, as runtime data, so a stored absolute URI can be
  * checked against it without importing expo-file-system.

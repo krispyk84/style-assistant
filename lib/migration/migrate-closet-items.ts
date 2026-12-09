@@ -73,12 +73,15 @@ async function migrateOneImage(
   id: string,
   downloadImage: DownloadImage,
   saveImage: SaveImage,
-): Promise<{ path: string | null; mimeType: string | null }> {
-  if (!url) return { path: null, mimeType: null };
+): Promise<{ path: string | null; thumbnailPath: string | null; mimeType: string | null }> {
+  if (!url) return { path: null, thumbnailPath: null, mimeType: null };
   const downloaded = await downloadImage(url);
-  if (!downloaded) return { path: null, mimeType: null };
+  if (!downloaded) return { path: null, thumbnailPath: null, mimeType: null };
   const saved = await saveImage(category, id, downloaded.bytes, downloaded.mimeType);
-  return { path: saved.imagePath, mimeType: downloaded.mimeType };
+  // The thumbnail was generated alongside the original by saveImage — keep
+  // its path on the row so the grid renders the 400px file, not the
+  // full-resolution download.
+  return { path: saved.imagePath, thumbnailPath: saved.thumbnailPath, mimeType: downloaded.mimeType };
 }
 
 /**
@@ -130,8 +133,10 @@ export async function migrateClosetItems(
         frameColor: item.frameColor ?? null,
         uploadedImagePath: uploaded.path,
         uploadedImageMimeType: uploaded.mimeType,
+        uploadedImageThumbnailPath: uploaded.thumbnailPath,
         sketchImagePath: sketched.path,
         sketchImageMimeType: sketched.mimeType,
+        sketchImageThumbnailPath: sketched.thumbnailPath,
         sketchStatus: item.sketchStatus,
         timesAnchored: item.anchorCount ?? item.anchorToOutfitCount ?? 0,
         matchCount: item.matchCount ?? item.matchedToRecommendationCount ?? 0,

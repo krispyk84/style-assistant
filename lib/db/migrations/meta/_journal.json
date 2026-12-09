@@ -22,6 +22,13 @@
       "when": 1796732633578,
       "tag": "0002_closet_analysis_fingerprints",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796790626465,
+      "tag": "0003_shocking_karma",
+      "breakpoints": true
     }
   ]
 }

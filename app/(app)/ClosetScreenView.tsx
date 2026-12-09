@@ -20,6 +20,7 @@ import { SkeletonGrid } from '@/components/ui/skeleton';
 import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { ClosetItem } from '@/types/closet';
+import { primaryImageUrlForTile } from '@/lib/closet-item-images';
 import {
   locateItemInRows, locateItemInSections, rowKeyForIndex,
   type CategoryEntry, type ClosetDensity, type ClosetRow, type ClosetSection,
@@ -652,7 +653,10 @@ const ClosetSearchResultRow = React.memo(function ClosetSearchResultRow({
   onPress: (item: ClosetItem) => void;
 }) {
   const { theme } = useTheme();
-  const imageUri = item.sketchImageUrl ?? item.uploadedImageUrl ?? null;
+  // Search rows render the 400px thumbnail when one exists, else the
+  // full-resolution image (lib/closet-item-images.ts) — same preference
+  // order as the grid tile's first page.
+  const imageUri = primaryImageUrlForTile(item);
   const accessibilityLabel = item.brand ? `${item.title}, ${item.brand}` : item.title;
   return (
     <PressableScale

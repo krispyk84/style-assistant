@@ -169,6 +169,15 @@ export type ClosetItem = {
   category: string;
   uploadedImageUrl: string | null;
   sketchImageUrl: string | null;
+  /**
+   * 400px thumbnail URLs for the grid/search/carousel — the companion file
+   * saveImage/finishSave generates alongside each original (see
+   * lib/db/schema.ts's *ImageThumbnailPath columns). Null when no thumbnail
+   * was persisted or derived for that image; renderers fall back to the
+   * full-resolution URL. The full-resolution originals are never replaced.
+   */
+  uploadedImageThumbnailUrl?: string | null;
+  sketchImageThumbnailUrl?: string | null;
   sketchStatus: ClosetItemSketchStatus;
   savedAt: string;
 

@@ -7,8 +7,21 @@
 // https:// URL.
 
 import { imageUriFor } from '@/lib/images/local-image-store';
+import { thumbnailPathForImagePath } from '@/lib/images/image-paths';
 import type { ClosetItem } from '@/types/closet';
 import type { ClosetItemRow } from '../repositories/closet-items.repository';
+
+/**
+ * Resolves one image's thumbnail URL: the persisted *ImageThumbnailPath
+ * column when set, else the companion key derived from the image path
+ * (rows saved before thumbnails were persisted — the file was already
+ * generated alongside the original by saveImage/finishSave). Null when
+ * neither exists, so renderers fall back to the full-resolution URL.
+ */
+function thumbnailUrlFor(storedThumbnailPath: string | null | undefined, imagePath: string | null | undefined): string | null {
+  const thumbnailPath = storedThumbnailPath ?? thumbnailPathForImagePath(imagePath);
+  return thumbnailPath ? imageUriFor(thumbnailPath) : null;
+}
 
 export function toFrontendClosetItem(row: ClosetItemRow): ClosetItem {
   return {
@@ -19,6 +32,8 @@ export function toFrontendClosetItem(row: ClosetItemRow): ClosetItem {
     category: row.category,
     uploadedImageUrl: row.uploadedImagePath ? imageUriFor(row.uploadedImagePath) : null,
     sketchImageUrl: row.sketchImagePath ? imageUriFor(row.sketchImagePath) : null,
+    uploadedImageThumbnailUrl: thumbnailUrlFor(row.uploadedImageThumbnailPath, row.uploadedImagePath),
+    sketchImageThumbnailUrl: thumbnailUrlFor(row.sketchImageThumbnailPath, row.sketchImagePath),
     sketchStatus: row.sketchStatus as ClosetItem['sketchStatus'],
     savedAt: row.savedAt.toISOString(),
     subcategory: row.subcategory,

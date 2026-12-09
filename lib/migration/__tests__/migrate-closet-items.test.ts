@@ -112,4 +112,26 @@ describe('migrateClosetItems', () => {
     expect(stored?.timesAnchored).toBe(5);
     expect(stored?.matchCount).toBe(3);
   });
+
+  it('persists the thumbnail paths saveImage generated alongside each image', async () => {
+    const db: TestDb = createTestDb();
+    const deps = fakeDeps();
+    const item = baseItem({ id: 'item-5' });
+
+    await migrateClosetItems([item], db, deps);
+    const stored = await getClosetItemById('item-5', db);
+    expect(stored?.uploadedImageThumbnailPath).toBe('closet-item-upload/item-5.thumb.jpg');
+    expect(stored?.sketchImageThumbnailPath).toBe('closet-item-sketch/item-5.thumb.jpg');
+  });
+
+  it('leaves thumbnail paths null when an item has no images', async () => {
+    const db: TestDb = createTestDb();
+    const deps = fakeDeps();
+    const item = baseItem({ id: 'item-6', uploadedImageUrl: null, sketchImageUrl: null });
+
+    await migrateClosetItems([item], db, deps);
+    const stored = await getClosetItemById('item-6', db);
+    expect(stored?.uploadedImageThumbnailPath).toBeNull();
+    expect(stored?.sketchImageThumbnailPath).toBeNull();
+  });
 });
