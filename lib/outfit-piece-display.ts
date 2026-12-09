@@ -270,17 +270,25 @@ export function resolveClosetConstrainedPieces<T extends { label: string; value:
     // describes it, fall back to a whole-closet search so it gets *some*
     // real match instead of none. findBestClosetMatch already gates on a
     // minimum confidence internally, so a poor fallback still returns null.
+    // The fallback uses the unified threshold (via sensitivity), and its
+    // tier is capped at Alternative: this is a best-effort whole-closet
+    // guess for a piece the generation never gave a real id, so it must
+    // never claim exactness or closeness.
+    let fromFallback = false;
     if (!item) {
       item = findBestClosetMatch(slot.value, allClosetItems, claimed, sensitivity);
+      fromFallback = Boolean(item);
     }
     if (item) claimed.add(item.id);
+    const tier = item && !directReference ? matchTierFor(normalizePiece(slot.value), item) : null;
     return {
       ...slot,
       matchedClosetItem: item,
       confidencePercent: item ? (directReference ? 100 : getMatchConfidencePercent(slot.value, item)) : 0,
       // A direct id is a certainty, not a scored guess — no tier. A fuzzy
-      // pool/fallback match gets its gate-based tier from the local scorer.
-      matchTier: item && !directReference ? matchTierFor(normalizePiece(slot.value), item) : null,
+      // pool match gets its gate-based tier from the local scorer. A
+      // whole-closet fallback match is capped at Alternative.
+      matchTier: fromFallback && (tier === 'exact' || tier === 'close') ? 'alternative' : tier,
     };
   });
 }

@@ -63,3 +63,41 @@ describe('resolveClosetConstrainedPieces — pool pairing vs whole-closet fallba
     expect(resolved[0]!.matchedClosetItem).toBeNull();
   });
 });
+
+describe('resolveClosetConstrainedPieces — whole-closet fallback tier cap (Item 2 P0)', () => {
+  it('a pool match keeps its exact tier — only the whole-closet fallback is capped', () => {
+    const pool = [
+      closetItem({ id: 'item-1', title: 'Grey wool overcoat', category: 'Coat', colorFamily: 'grey', material: 'wool', formality: 'Formal', subcategory: 'wool overcoat' }),
+    ];
+    const resolved = resolveClosetConstrainedPieces(
+      [{ label: 'Outerwear', value: 'Grey wool overcoat' }],
+      ['item-1'],
+      pool,
+    );
+    expect(resolved[0]!.matchedClosetItem?.id).toBe('item-1');
+    expect(resolved[0]!.matchTier).toBe('exact');
+  });
+
+  it('a whole-closet fallback match is capped at Alternative, never Exact — even when the local score would tier it Exact', () => {
+    // The slot names a piece the generation never gave a real id for, and
+    // the pool is empty, so only the whole-closet fallback can match it.
+    // The pair scores 129 and would tier Exact on its own merits — but a
+    // best-effort whole-closet guess must not claim exactness.
+    const outside = closetItem({
+      id: 'item-9',
+      title: 'Grey wool overcoat',
+      category: 'Coat',
+      colorFamily: 'grey',
+      material: 'wool',
+      formality: 'Formal',
+      subcategory: 'wool overcoat',
+    });
+    const resolved = resolveClosetConstrainedPieces(
+      [{ label: 'Outerwear', value: 'Grey wool overcoat' }],
+      [],
+      [outside],
+    );
+    expect(resolved[0]!.matchedClosetItem?.id).toBe('item-9');
+    expect(resolved[0]!.matchTier).toBe('alternative');
+  });
+});
