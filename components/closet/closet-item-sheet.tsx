@@ -10,6 +10,7 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { useTheme } from '@/contexts/theme-context';
 import { radius, spacing } from '@/constants/theme';
+import type { MatchTier } from '@/lib/closet-match';
 import type { ClosetItem } from '@/types/closet';
 
 type ClosetItemSheetProps = {
@@ -27,6 +28,8 @@ type ClosetItemSheetProps = {
   onThumbsDown?: () => void;
   /** 0–100 confidence score for this match. Shown above thumbs when provided. */
   confidencePercent?: number;
+  /** Gate-based tier of the fuzzy match ('exact' | 'close' | 'alternative') — drives the caption under "Matching for". Null for a direct reference or when the local scorer did not tier the pair. */
+  matchTier?: MatchTier | null;
   /** True when this is a direct wardrobe reference (not a fuzzy closet-match) — adds a short explanatory caption clarifying why a non-direct match was chosen. */
   isDirectReference?: boolean;
 };
@@ -53,6 +56,7 @@ export function ClosetItemSheet({
   onThumbsUp,
   onThumbsDown,
   confidencePercent,
+  matchTier = null,
   isDirectReference = true,
 }: ClosetItemSheetProps) {
   const { theme } = useTheme();
@@ -120,7 +124,13 @@ export function ClosetItemSheet({
           <AppText variant="secondaryBody">{suggestion}</AppText>
           {!isDirectReference && !isRematching && item !== null ? (
             <AppText variant="metadata" tone="subtle">
-              The highest-ranked match from your closet.
+              {matchTier === 'exact'
+                ? 'Exact match from your closet.'
+                : matchTier === 'close'
+                  ? 'Close match from your closet.'
+                  : matchTier === 'alternative'
+                    ? 'Alternative from your closet.'
+                    : 'The highest-ranked match from your closet.'}
             </AppText>
           ) : null}
         </View>

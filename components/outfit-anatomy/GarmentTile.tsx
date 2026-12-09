@@ -101,15 +101,21 @@ export function GarmentTile({ piece, onPress }: Props) {
 
 /**
  * The one short, honest line distinguishing how this piece relates to the
- * wardrobe — a direct reference, a fuzzy AI closet-match, or no match at
- * all. Deliberately a single textual indicator (never color alone), and
+ * wardrobe — a direct reference, a tiered fuzzy closet-match, or no match
+ * at all. Deliberately a single textual indicator (never color alone), and
  * deliberately not the anchor's own "Starting piece" eyebrow above it —
  * garment role and ownership are different dimensions and can co-occur
- * (see DESIGN.md's "Garment provenance" subsection).
+ * (see DESIGN.md's "Garment provenance" subsection). The tier is
+ * gate-based, never a score band: a high-scoring wrong garment (chukka →
+ * Chelsea) never earns "Exact match".
  */
 function provenanceCaption(piece: AnatomyPiece): string | null {
   if (piece.isOwned) {
-    return piece.isDirectReference ? 'In your closet' : 'Closet match';
+    if (piece.isDirectReference) return 'In your closet';
+    if (piece.matchTier === 'exact') return 'Exact match';
+    if (piece.matchTier === 'close') return 'Close match';
+    if (piece.matchTier === 'alternative') return 'Alternative';
+    return 'Closet match';
   }
   return 'No closet match';
 }

@@ -1,5 +1,6 @@
 import { shortenGarmentDisplayName } from './garment-display-name';
 import { resolveGarmentIllustrationKey, type GarmentIllustrationKey } from './garment-illustration';
+import type { MatchTier } from './closet-match';
 import type { LabeledPiece } from './outfit-piece-display';
 
 // ── The Anatomy of a Look — shared data shape ────────────────────────────────
@@ -41,6 +42,8 @@ export type AnatomyPiece = {
   isDirectReference: boolean;
   /** The matched ClosetItem's id, when owned — for navigating to its own existing detail sheet. */
   closetItemId: string | null;
+  /** Gate-based tier of the fuzzy closet match ('exact' | 'close' | 'alternative'), or null when the piece is unmatched or a direct wardrobe reference (whose caption is "In your closet"). */
+  matchTier?: MatchTier | null;
   /** Dominant color name (OutfitPiece.metadata.color), resolved to a swatch via lib/outfit-color-swatch.ts. */
   colorName?: string;
 };
@@ -95,6 +98,7 @@ export function buildAnatomyPieces(
       // look's pieces came from a closet-only generation.
       isDirectReference: Boolean(item) && (piece.isAnchor || isDirectWardrobeReference),
       closetItemId: item?.id ?? null,
+      matchTier: piece.matchTier ?? null,
       colorName: piece.colorName,
     };
   });

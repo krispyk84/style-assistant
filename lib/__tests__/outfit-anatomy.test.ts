@@ -98,3 +98,41 @@ describe('isEntirelyOwned', () => {
     expect(isEntirelyOwned(pieces)).toBe(true);
   });
 });
+
+describe('buildAnatomyPieces — matchTier flows through to the tile caption (Item 2 P0)', () => {
+  it('carries an exact tier from the LabeledPiece to the AnatomyPiece', () => {
+    const matched = closetItem({});
+    const [result] = buildAnatomyPieces([
+      piece({ matchedClosetItem: matched, confidencePercent: 92, matchTier: 'exact' }),
+    ]);
+    expect(result.matchTier).toBe('exact');
+    expect(result.isOwned).toBe(true);
+    expect(result.isDirectReference).toBe(false);
+  });
+
+  it('carries an alternative tier — the tile must not present it as an exact match', () => {
+    const matched = closetItem({});
+    const [result] = buildAnatomyPieces([
+      piece({ matchedClosetItem: matched, confidencePercent: 88, matchTier: 'alternative' }),
+    ]);
+    expect(result.matchTier).toBe('alternative');
+    expect(result.isOwned).toBe(true);
+  });
+
+  it('a direct wardrobe reference carries no tier (its caption is "In your closet", not a scored tier)', () => {
+    const matched = closetItem({});
+    const [result] = buildAnatomyPieces(
+      [piece({ matchedClosetItem: matched, confidencePercent: 100, matchTier: null })],
+      null,
+      true,
+    );
+    expect(result.matchTier).toBeNull();
+    expect(result.isDirectReference).toBe(true);
+  });
+
+  it('an unmatched piece carries no tier', () => {
+    const [result] = buildAnatomyPieces([piece({ matchedClosetItem: null, matchTier: null })]);
+    expect(result.matchTier).toBeNull();
+    expect(result.isOwned).toBe(false);
+  });
+});

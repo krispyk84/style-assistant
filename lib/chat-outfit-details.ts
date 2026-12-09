@@ -35,6 +35,7 @@ export function buildChatOutfitLabeledPieces(
         value: anchorText,
         matchedClosetItem: null,
         confidencePercent: 0,
+        matchTier: null,
         isAnchor: true,
       }
     : null;
@@ -69,8 +70,8 @@ export function buildChatOutfitLabeledPieces(
   ];
 
   const resolved = slots.map((slot) => {
-    const { item, confidencePercent } = resolveMatch(normalizePiece(slot.value), closetItems, undefined, sensitivity);
-    return { ...slot, matchedClosetItem: item, confidencePercent };
+    const { item, confidencePercent, matchTier } = resolveMatch(normalizePiece(slot.value), closetItems, undefined, sensitivity);
+    return { ...slot, matchedClosetItem: item, confidencePercent, matchTier };
   });
 
   return anchorPiece ? [anchorPiece, ...resolved] : resolved;

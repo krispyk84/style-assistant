@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { ClosetItemSheet } from '@/components/closet/closet-item-sheet';
 import { AppText } from '@/components/ui/app-text';
 import { spacing } from '@/constants/theme';
+import type { MatchTier } from '@/lib/closet-match';
 import { buildAnatomyPieces, type AnatomyPiece } from '@/lib/outfit-anatomy';
 import type { LabeledPiece } from '@/lib/outfit-piece-display';
 import { GarmentTile } from './GarmentTile';
@@ -49,7 +50,7 @@ export function PiecesGrid({
   onMatchThumbsDown,
   isDirectWardrobeReference = false,
 }: PiecesGridProps) {
-  const [selectedOwned, setSelectedOwned] = useState<{ suggestion: string; confidencePercent: number; isDirectReference: boolean } | null>(null);
+  const [selectedOwned, setSelectedOwned] = useState<{ suggestion: string; confidencePercent: number; isDirectReference: boolean; matchTier: MatchTier | null } | null>(null);
   const [selectedSuggested, setSelectedSuggested] = useState<AnatomyPiece | null>(null);
 
   const anatomyPieces = useMemo(
@@ -91,7 +92,7 @@ export function PiecesGrid({
 
   function openMatchPreview(piece: AnatomyPiece) {
     const original = pieces.find((p) => p.value === piece.name);
-    setSelectedOwned({ suggestion: piece.name, confidencePercent: original?.confidencePercent ?? 0, isDirectReference: piece.isDirectReference });
+    setSelectedOwned({ suggestion: piece.name, confidencePercent: original?.confidencePercent ?? 0, isDirectReference: piece.isDirectReference, matchTier: original?.matchTier ?? null });
   }
 
   // One tap target per tile: an owned piece (direct reference, closet
@@ -138,6 +139,7 @@ export function PiecesGrid({
           suggestion={selectedOwned.suggestion}
           isRematching={isRematching}
           isDirectReference={selectedOwned.isDirectReference}
+          matchTier={selectedOwned.matchTier}
           thumbsFeedback={matchFeedbackMap?.[selectedOwned.suggestion] ?? null}
           confidencePercent={selectedOwned.confidencePercent}
           onThumbsUp={onMatchThumbsUp && currentOwnedItem ? () => onMatchThumbsUp(selectedOwned.suggestion, currentOwnedItem.id) : undefined}

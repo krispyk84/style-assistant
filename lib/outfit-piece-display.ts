@@ -1,7 +1,7 @@
 import type { TripOutfitDay } from '@/services/trip-outfits';
 import type { ClosetItem } from '@/types/closet';
 import { normalizePiece, type OutfitPiece } from '@/types/look-request';
-import { findBestClosetMatch, getMatchConfidencePercent, scoreClosetMatch } from './closet-match';
+import { findBestClosetMatch, getMatchConfidencePercent, matchTierFor, scoreClosetMatch, type MatchTier } from './closet-match';
 import { THRESHOLD } from './closet-match-weights';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -35,6 +35,8 @@ export type LabeledPiece = {
   value: string;
   matchedClosetItem: ClosetItem | null;
   confidencePercent: number;
+  /** Gate-based tier of the fuzzy match ('exact' | 'close' | 'alternative'), or null when the piece is unmatched or a direct wardrobe reference (a direct id is a certainty, not a scored guess — its caption is "In your closet"). */
+  matchTier?: MatchTier | null;
   isAnchor?: boolean;
   category?: TripItemCategory;
   /** The piece's own dominant-color name (OutfitPiece.metadata.color), when structured metadata exists. Resolved to a display swatch via lib/outfit-color-swatch.ts. */
@@ -181,6 +183,7 @@ export function buildTripDayLabeledPieces(
       value: name,
       matchedClosetItem: item,
       confidencePercent: item ? getMatchConfidencePercent(name, item) : 0,
+      matchTier: item ? matchTierFor(normalizePiece(name), item) : null,
       category,
     };
   });
@@ -234,7 +237,7 @@ export function resolveClosetConstrainedPieces<T extends { label: string; value:
   closetItemIds: string[],
   allClosetItems: ClosetItem[],
   sensitivity?: number,
-): (T & { matchedClosetItem: ClosetItem | null; confidencePercent: number })[] {
+): (T & { matchedClosetItem: ClosetItem | null; confidencePercent: number; matchTier: MatchTier | null })[] {
   const idSet = new Set(closetItemIds);
   const resolvedPool = allClosetItems.filter((item) => idSet.has(item.id));
 
@@ -275,6 +278,9 @@ export function resolveClosetConstrainedPieces<T extends { label: string; value:
       ...slot,
       matchedClosetItem: item,
       confidencePercent: item ? (directReference ? 100 : getMatchConfidencePercent(slot.value, item)) : 0,
+      // A direct id is a certainty, not a scored guess — no tier. A fuzzy
+      // pool/fallback match gets its gate-based tier from the local scorer.
+      matchTier: item && !directReference ? matchTierFor(normalizePiece(slot.value), item) : null,
     };
   });
 }

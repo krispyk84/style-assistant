@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { findBestClosetMatch, scoreClosetMatch, thresholdForSensitivity } from '../closet-match';
+import { findBestClosetMatch, findBestClosetMatchWithTier, scoreClosetMatch, thresholdForSensitivity, tierForMatch } from '../closet-match';
 import type { ClosetItem } from '@/types/closet';
 import type { OutfitPiece } from '@/types/look-request';
 
@@ -229,5 +229,123 @@ describe('closet-match — threshold unification (Item 2 P0)', () => {
     expect(scoreClosetMatch(p, item).total).toBeGreaterThanOrEqual(85);
     expect(findBestClosetMatch(p, [item])).not.toBeNull();
     expect(findBestClosetMatch(p, [item], undefined, 50)).not.toBeNull();
+  });
+});
+
+describe('closet-match — gate-based tiers (Item 2 P0)', () => {
+  it('tierForMatch is gate-based, not a score band: a 96-scoring pair with a colour conflict is Alternative, never Exact', () => {
+    // Same category (70) + material 16 + formality 14 + title 11 = 111,
+    // minus a colour conflict (−15) = 96. A pure score band would call 96
+    // "Exact". The gates call it Alternative: the colour conflicts.
+    const tier = tierForMatch({
+      total: 96,
+      dimensions: { category: 70, subcategory: 0, color: -15, material: 16, formality: 14, silhouette: 0, fuzzyTitle: 11, fitPenalty: 0 },
+    });
+    expect(tier).toBe('alternative');
+  });
+
+  it('tierForMatch: category-exact + colour agreement + no conflicts is Exact', () => {
+    const tier = tierForMatch({
+      total: 158,
+      dimensions: { category: 70, subcategory: 25, color: 22, material: 16, formality: 14, silhouette: 0, fuzzyTitle: 11, fitPenalty: 0 },
+    });
+    expect(tier).toBe('exact');
+  });
+
+  it('tierForMatch: category-exact + no colour signal (0) + no conflicts is Close, not Exact', () => {
+    const tier = tierForMatch({
+      total: 97,
+      dimensions: { category: 70, subcategory: 0, color: 0, material: 16, formality: 0, silhouette: 0, fuzzyTitle: 11, fitPenalty: 0 },
+    });
+    expect(tier).toBe('close');
+  });
+
+  it('tierForMatch: a related-category pair is Alternative', () => {
+    const tier = tierForMatch({
+      total: 93,
+      dimensions: { category: 30, subcategory: 0, color: 22, material: 16, formality: 14, silhouette: 0, fuzzyTitle: 11, fitPenalty: 0 },
+    });
+    expect(tier).toBe('alternative');
+  });
+
+  it('tierForMatch: a guard-rejected pair (category 0) has no tier', () => {
+    const tier = tierForMatch({
+      total: 0,
+      dimensions: { category: 0, subcategory: 0, color: 0, material: 0, formality: 0, silhouette: 0, fuzzyTitle: 0, fitPenalty: 0 },
+    });
+    expect(tier).toBeNull();
+  });
+
+  it('findBestClosetMatchWithTier: a genuine overcoat match is Exact', () => {
+    const p = piece('Grey wool overcoat', { category: 'Coat', color: 'Grey', formality: 'Formal' });
+    const item = closetItem({
+      title: 'Grey wool overcoat',
+      category: 'Coat',
+      colorFamily: 'grey',
+      material: 'wool',
+      formality: 'Formal',
+      subcategory: 'wool overcoat',
+    });
+    const result = findBestClosetMatchWithTier(p, [item]);
+    expect(result?.item.id).toBe('item-1');
+    expect(result?.tier).toBe('exact');
+  });
+
+  it('findBestClosetMatchWithTier: a same-category pair with no colour signal is Close', () => {
+    const p = piece('Wool sweater', { category: 'Knitwear', color: '', formality: 'Casual' });
+    const item = closetItem({
+      title: 'Wool sweater',
+      category: 'Knitwear',
+      material: 'wool',
+      formality: 'Casual',
+    });
+    const result = findBestClosetMatchWithTier(p, [item]);
+    expect(result?.item.id).toBe('item-1');
+    expect(result?.tier).toBe('close');
+  });
+
+  it('findBestClosetMatchWithTier: a related-category pair that passes is Alternative, not Exact', () => {
+    const p = piece('Navy wool blazer', { category: 'Blazer', color: 'Navy', formality: 'Formal' });
+    const item = closetItem({
+      title: 'Navy wool jacket',
+      category: 'Jacket',
+      colorFamily: 'navy',
+      material: 'wool',
+      formality: 'Formal',
+      subcategory: 'wool jacket',
+    });
+    const result = findBestClosetMatchWithTier(p, [item]);
+    expect(result?.item.id).toBe('item-1');
+    expect(result?.tier).toBe('alternative');
+  });
+
+  it('findBestClosetMatchWithTier: a 121-scoring pair with a colour conflict is Alternative, not Exact', () => {
+    const p = piece('Charcoal wool blazer', { category: 'Blazer', color: 'Charcoal', formality: 'Formal' });
+    const item = closetItem({
+      title: 'Navy wool blazer',
+      category: 'Blazer',
+      colorFamily: 'navy',
+      material: 'wool',
+      formality: 'Formal',
+      subcategory: 'wool blazer',
+    });
+    const result = findBestClosetMatchWithTier(p, [item]);
+    expect(result?.item.id).toBe('item-1');
+    expect(result?.tier).toBe('alternative');
+  });
+
+  it('findBestClosetMatchWithTier: the chukka→Chelsea pair is not Exact — it is not a match at all (guard)', () => {
+    // The old scorer gave this pair 119/130 (~92%); a pure score band
+    // would have labelled it Exact. The subtype guard rejects it, so it
+    // returns null — no tier is claimed for a wrong garment.
+    const p = piece('Brown suede chukka boots', { category: 'Boots', color: 'Brown', formality: 'Smart Casual' });
+    const item = closetItem({
+      title: 'Brown suede Chelsea boots',
+      category: 'Boots',
+      colorFamily: 'brown',
+      material: 'suede',
+      formality: 'Smart Casual',
+    });
+    expect(findBestClosetMatchWithTier(p, [item])).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { findBestClosetMatch, getMatchConfidencePercent } from '@/lib/closet-match';
+import { findBestClosetMatch, getMatchConfidencePercent, matchTierFor, type MatchTier } from '@/lib/closet-match';
 import { resolveClosetConstrainedPieces, type LabeledPiece } from '@/lib/outfit-piece-display';
 import type { ClosetItem } from '@/types/closet';
 import type { UploadedImageAsset } from '@/types/media';
@@ -30,14 +30,14 @@ export function resolveMatch(
   matchMap?: Record<string, ClosetItem | null | false>,
   /** Live match sensitivity (0–100); undefined = the unified default (85 raw). */
   sensitivity?: number,
-): { item: ClosetItem | null; confidencePercent: number } {
+): { item: ClosetItem | null; confidencePercent: number; matchTier: MatchTier | null } {
   const suggestion = piece.display_name;
   let item: ClosetItem | null;
   if (matchMap && Object.prototype.hasOwnProperty.call(matchMap, suggestion)) {
     const entry = matchMap[suggestion];
     // false = rematch exhausted all candidates — do not fall back to local scoring
     if (entry === false) {
-      return { item: null, confidencePercent: 0 };
+      return { item: null, confidencePercent: 0, matchTier: null };
     }
     item = entry as ClosetItem | null;
   } else {
@@ -47,6 +47,11 @@ export function resolveMatch(
   return {
     item,
     confidencePercent: item ? getMatchConfidencePercent(piece, item) : 0,
+    // The tier is the local scorer's verdict on this pair — even for an
+    // LLM matchMap entry, so a match the local gates reject shows no tier
+    // (and falls back to the generic "Closet match" caption) rather than
+    // claiming an exactness it did not earn.
+    matchTier: item ? matchTierFor(piece, item) : null,
   };
 }
 
@@ -95,6 +100,7 @@ export function buildLabeledPieces(
         value: anchorText,
         matchedClosetItem: anchorClosetItem,
         confidencePercent: anchorClosetItem ? 100 : 0,
+        matchTier: null,
         isAnchor: true,
       }
     : null;
@@ -160,8 +166,8 @@ export function buildLabeledPieces(
   const resolvedNonAnchor = recommendation.closetItemIds?.length
     ? resolveClosetConstrainedPieces(nonAnchorSlots, recommendation.closetItemIds, closetItems, sensitivity)
     : nonAnchorSlots.map(({ piece, ...slot }) => {
-        const { item, confidencePercent } = resolveMatch(piece, closetItems, matchMap, sensitivity);
-        return { ...slot, matchedClosetItem: item, confidencePercent };
+        const { item, confidencePercent, matchTier } = resolveMatch(piece, closetItems, matchMap, sensitivity);
+        return { ...slot, matchedClosetItem: item, confidencePercent, matchTier };
       });
 
   return anchorPiece ? [anchorPiece, ...resolvedNonAnchor] : resolvedNonAnchor;
