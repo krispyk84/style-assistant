@@ -57,7 +57,7 @@ export type BuildInfo = {
 // no migrator state to read at runtime; the test pins this constant to the
 // journal entry count so it cannot drift silently. Bump together with a
 // new migration.
-export const DB_SCHEMA_VERSION = 4;
+export const DB_SCHEMA_VERSION = 5;
 
 export const BACKEND_STATUS_LABELS: Record<BackendConnectivityStatus, string> = {
   'not-checked': 'Not checked',

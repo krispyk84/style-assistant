@@ -140,12 +140,15 @@ export async function applyAuditResult(
     return { result, item: itemRows[0] ?? null };
   }
 
+  // Row columns are plain text; the values were validated against the
+  // closed vocabularies by sanitizeAuditSuggestion before insert, so
+  // re-narrowing them to the union types here is safe.
   const suggestion: AuditSuggestion = {
-    length: result.length,
-    structuredSubtype: result.structuredSubtype,
-    layeringRole: result.layeringRole,
-    closure: result.closure,
-    collar: result.collar,
+    length: result.length as AuditSuggestion['length'],
+    structuredSubtype: result.structuredSubtype as AuditSuggestion['structuredSubtype'],
+    layeringRole: result.layeringRole as AuditSuggestion['layeringRole'],
+    closure: result.closure as AuditSuggestion['closure'],
+    collar: result.collar as AuditSuggestion['collar'],
   };
   const patch: Record<string, string> = {};
   if (suggestion.length != null) patch.length = suggestion.length;

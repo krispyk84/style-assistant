@@ -151,12 +151,14 @@ export function isValidAuditValue(field: AuditField, value: string, category: st
 
 /**
  * Drops every invalid or inapplicable value from a vision suggestion,
- * returning only the fields safe to store. A suggestion with nothing left
- * is an empty (all-null) suggestion — the item keeps its previous values
- * and the result row records that nothing was applicable.
+ * returning only the fields safe to store. Takes RAW strings (the vision
+ * response is untrusted input — its values are plain strings, not the
+ * closed union types) and validates each one; a suggestion with nothing
+ * left is an empty (all-null) suggestion — the item keeps its previous
+ * values and the result row records that nothing was applicable.
  */
 export function sanitizeAuditSuggestion(
-  suggestion: Partial<AuditSuggestion>,
+  suggestion: Partial<Record<AuditField, string | null>>,
   category: string,
   subcategory: string,
 ): AuditSuggestion {
@@ -171,7 +173,9 @@ export function sanitizeAuditSuggestion(
     const value = suggestion[field];
     if (value == null) continue;
     if (isValidAuditValue(field, value, category, subcategory)) {
-      clean[field] = value;
+      // Safe: isValidAuditValue just proved this value is in the field's
+      // closed vocabulary, so it narrows to the field's union type.
+      (clean as Record<AuditField, string | null>)[field] = value;
     }
   }
   return clean;
