@@ -21,6 +21,7 @@ import { normalizePiece } from '@/types/look-request';
 export function buildChatOutfitLabeledPieces(
   context: OutfitChatContext,
   closetItems: ClosetItem[],
+  sensitivity?: number,
 ): LabeledPiece[] {
   const usedLabels = new Set<string>();
 
@@ -68,7 +69,7 @@ export function buildChatOutfitLabeledPieces(
   ];
 
   const resolved = slots.map((slot) => {
-    const { item, confidencePercent } = resolveMatch(normalizePiece(slot.value), closetItems);
+    const { item, confidencePercent } = resolveMatch(normalizePiece(slot.value), closetItems, undefined, sensitivity);
     return { ...slot, matchedClosetItem: item, confidencePercent };
   });
 

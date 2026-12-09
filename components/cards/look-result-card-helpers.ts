@@ -27,7 +27,9 @@ export function anchorClosetItemIdFrom(uploadedImage?: Pick<UploadedImageAsset, 
 export function resolveMatch(
   piece: OutfitPiece,
   closetItems: ClosetItem[],
-  matchMap?: Record<string, ClosetItem | null | false>
+  matchMap?: Record<string, ClosetItem | null | false>,
+  /** Live match sensitivity (0–100); undefined = the unified default (85 raw). */
+  sensitivity?: number,
 ): { item: ClosetItem | null; confidencePercent: number } {
   const suggestion = piece.display_name;
   let item: ClosetItem | null;
@@ -40,7 +42,7 @@ export function resolveMatch(
     item = entry as ClosetItem | null;
   } else {
     // matchMap not yet populated — fall back to local scoring while closet loads
-    item = findBestClosetMatch(piece, closetItems);
+    item = findBestClosetMatch(piece, closetItems, undefined, sensitivity);
   }
   return {
     item,
@@ -56,6 +58,7 @@ export function buildLabeledPieces(
   matchMap?: Record<string, ClosetItem | null | false>,
   anchorDescription?: string,
   anchorClosetItemId?: string | null,
+  sensitivity?: number,
 ): LabeledPiece[] {
   const usedLabels = new Set<string>();
 
@@ -155,9 +158,9 @@ export function buildLabeledPieces(
   // recommendations fall back to today's per-piece matchMap/fuzzy matching,
   // which uses the full structured piece (category/color/material) for scoring.
   const resolvedNonAnchor = recommendation.closetItemIds?.length
-    ? resolveClosetConstrainedPieces(nonAnchorSlots, recommendation.closetItemIds, closetItems)
+    ? resolveClosetConstrainedPieces(nonAnchorSlots, recommendation.closetItemIds, closetItems, sensitivity)
     : nonAnchorSlots.map(({ piece, ...slot }) => {
-        const { item, confidencePercent } = resolveMatch(piece, closetItems, matchMap);
+        const { item, confidencePercent } = resolveMatch(piece, closetItems, matchMap, sensitivity);
         return { ...slot, matchedClosetItem: item, confidencePercent };
       });
 

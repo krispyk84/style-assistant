@@ -23,7 +23,7 @@
 import type { ClosetItem } from '@/types/closet';
 import type { OutfitPiece } from '@/types/look-request';
 import { normalizePiece, OUTFIT_TO_CLOSET_CATEGORY_MAP } from '@/types/look-request';
-import { W, THRESHOLD, MATCH_SCORE_MAX } from './closet-match-weights';
+import { W, DEFAULT_SENSITIVITY, MATCH_SCORE_MAX } from './closet-match-weights';
 import {
   extractGarmentGroup,
   getItemGarmentGroup,
@@ -42,6 +42,19 @@ export { MATCH_SCORE_MAX };
 export type { MatchDimensions, MatchScore } from './closet-match-scoring';
 
 // ── Public API ─────────────────────────────────────────────────────────────────
+
+/**
+ * Maps a match-sensitivity setting (0–100) to the minimum raw score a match
+ * must reach: sensitivity 0 → 50% of max, sensitivity 100 → 80% (linear).
+ * When no sensitivity is given, the default (50) governs — so every screen
+ * that does not pass a live setting still agrees on one threshold (85),
+ * instead of some screens using the legacy raw floor (50) and others the
+ * sensitivity-50 value.
+ */
+export function thresholdForSensitivity(sensitivity?: number): number {
+  const s = sensitivity ?? DEFAULT_SENSITIVITY;
+  return Math.round((0.50 + (s / 100) * 0.30) * MATCH_SCORE_MAX);
+}
 
 /**
  * Scores a single OutfitPiece against a single ClosetItem.
@@ -88,7 +101,7 @@ export function scoreClosetMatch(piece: OutfitPiece, item: ClosetItem) {
   const total = Object.values(dimensions).reduce((sum, v) => sum + v, 0);
   const confidencePercent = Math.round(Math.min(100, Math.max(0, Math.max(0, total) / MATCH_SCORE_MAX * 100)));
 
-  return { total, passesThreshold: total >= THRESHOLD, confidencePercent, dimensions, reasons };
+  return { total, passesThreshold: total >= thresholdForSensitivity(), confidencePercent, dimensions, reasons };
 }
 
 /**
@@ -101,18 +114,14 @@ export function findBestClosetMatch(
   pieceOrString: OutfitPiece | string,
   items: ClosetItem[],
   excludeIds?: ReadonlySet<string>,
-  /** 0–100; maps to min-confidence threshold: 0=50%, 100=80% (linear). Default: 50 raw. */
+  /** 0–100; maps to min-confidence threshold: 0=50%, 100=80% (linear). Default: the sensitivity-50 value (85 raw). */
   sensitivity?: number,
 ): ClosetItem | null {
   const piece = typeof pieceOrString === 'string' ? normalizePiece(pieceOrString) : pieceOrString;
   const candidates = excludeIds?.size ? items.filter((i) => !excludeIds.has(i.id)) : items;
   if (!candidates.length || !piece.display_name.trim()) return null;
 
-  // sensitivity=0 → 50% min, sensitivity=100 → 80% min (linear)
-  const threshold =
-    sensitivity === undefined
-      ? THRESHOLD
-      : Math.round((0.50 + (sensitivity / 100) * 0.30) * MATCH_SCORE_MAX);
+  const threshold = thresholdForSensitivity(sensitivity);
 
   let bestItem: ClosetItem | null = null;
   let bestScore = -Infinity;

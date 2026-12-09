@@ -46,7 +46,16 @@ export const W = {
 // Minimum score for a match to be shown.
 // Category alone (70 structured / 55 inferred) always passes.
 // Related-category (30) requires at least one supporting signal.
+//
+// Legacy raw-score floor. No longer the default threshold: see
+// thresholdForSensitivity in lib/closet-match.ts — the default is the
+// sensitivity-50 value (85), so one sensitivity setting governs every
+// screen instead of some screens using 50 and others 85.
 export const THRESHOLD = 50;
+
+/** Default match sensitivity (0–100) when the user has not changed it in
+ * Settings. The default threshold is the sensitivity-50 value. */
+export const DEFAULT_SENSITIVITY = 50;
 
 /**
  * Practical maximum score for a well-matched item.

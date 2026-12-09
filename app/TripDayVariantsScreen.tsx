@@ -13,6 +13,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useMatchSensitivity } from '@/hooks/use-match-sensitivity';
 import { buildTripDayLabeledPieces } from '@/lib/outfit-piece-display';
 import type { TripOutfitDay } from '@/services/trip-outfits';
 import type { ClosetItem } from '@/types/closet';
@@ -67,6 +68,7 @@ function VariantCard({
   onSelect: () => void;
 }) {
   const { theme } = useTheme();
+  const sensitivity = useMatchSensitivity();
   // The same LabeledPiece[] the trip day card builds — no second piece
   // resolution. A variant generated from known closet-item ids resolves
   // every slot to a distinct real item (resolveClosetConstrainedPieces);
@@ -75,8 +77,8 @@ function VariantCard({
   // per-piece "Closet match" / "No closet match" instead of claiming the
   // whole outfit is "From your wardrobe".
   const labeledPieces = useMemo(
-    () => buildTripDayLabeledPieces(variant, closetItems),
-    [variant, closetItems],
+    () => buildTripDayLabeledPieces(variant, closetItems, sensitivity),
+    [variant, closetItems, sensitivity],
   );
   const isDirectWardrobeReference =
     Boolean(variant.closetItemIds?.length) &&

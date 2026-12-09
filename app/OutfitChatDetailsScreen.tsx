@@ -10,6 +10,7 @@ import { RemoteImagePanel } from '@/components/ui/remote-image-panel';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { radius, spacing } from '@/constants/theme';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
+import { useMatchSensitivity } from '@/hooks/use-match-sensitivity';
 import { buildChatOutfitLabeledPieces } from '@/lib/chat-outfit-details';
 import { outfitChatFlow, type OutfitChatContext } from '@/lib/outfit-chat-flow';
 import { formatTierLabel } from '@/lib/outfit-utils';
@@ -38,6 +39,7 @@ import type { LookTierSlug } from '@/types/look-request';
 
 export function OutfitChatDetailsScreen() {
   const viewer = useImmersiveViewer();
+  const sensitivity = useMatchSensitivity();
   // Tri-state: undefined = handoff not yet read; null = no context — this
   // route only exists inside the chat flow, so a stale deep link reads
   // nothing and renders the not-found state instead of a wrong outfit.
@@ -58,8 +60,8 @@ export function OutfitChatDetailsScreen() {
   }, [context]);
 
   const labeledPieces = useMemo(
-    () => (context ? buildChatOutfitLabeledPieces(context, closetItems) : []),
-    [context, closetItems],
+    () => (context ? buildChatOutfitLabeledPieces(context, closetItems, sensitivity) : []),
+    [context, closetItems, sensitivity],
   );
 
   const tierLabel = context?.tier ? formatTierLabel(context.tier as LookTierSlug) : null;

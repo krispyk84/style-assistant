@@ -12,6 +12,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useMatchSensitivity } from '@/hooks/use-match-sensitivity';
 import { buildMatchedItemNameSet } from '@/lib/outfit-piece-display';
 import { tripOutfitsStorage } from '@/lib/trip-outfits-storage';
 import { buildPackingList } from '@/lib/trip-packing';
@@ -72,6 +73,7 @@ type ExportState = 'idle' | 'exporting' | 'done' | 'error';
 export default function PackingList() {
   const { tripId, savedTripId } = useLocalSearchParams<{ tripId: string; savedTripId?: string }>();
   const { theme } = useTheme();
+  const sensitivity = useMatchSensitivity();
 
   const [groups,      setGroups]      = useState<PackingGroup[]>([]);
   const [destination, setDestination] = useState('');
@@ -120,8 +122,9 @@ export default function PackingList() {
     return buildMatchedItemNameSet(
       groups.flatMap((group) => group.items.map((item) => item.name)),
       closetItems,
+      sensitivity,
     );
-  }, [closetItems, groups]);
+  }, [closetItems, groups, sensitivity]);
 
   async function handleExportToReminders() {
     if (exportState === 'exporting' || groups.length === 0) return;

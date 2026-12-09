@@ -1,6 +1,8 @@
 import type { TripOutfitDay } from '@/services/trip-outfits';
 import type { ClosetItem } from '@/types/closet';
-import { findBestClosetMatch, getMatchConfidencePercent } from './closet-match';
+import { normalizePiece, type OutfitPiece } from '@/types/look-request';
+import { findBestClosetMatch, getMatchConfidencePercent, scoreClosetMatch } from './closet-match';
+import { THRESHOLD } from './closet-match-weights';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -121,13 +123,15 @@ export function collectTripOutfitItems(day: TripOutfitDay): TripOutfitItem[] {
 export function buildPieceMatchMap(
   itemNames: string[],
   closetItems: ClosetItem[] | undefined,
+  /** Live match sensitivity (0–100); undefined = the unified default (85 raw). */
+  sensitivity?: number,
 ): Map<string, { item: ClosetItem | null; confidencePercent: number }> {
   const map = new Map<string, { item: ClosetItem | null; confidencePercent: number }>();
   if (!closetItems?.length) return map;
 
   for (const name of itemNames) {
     if (!name || map.has(name)) continue;
-    const item = findBestClosetMatch(name, closetItems);
+    const item = findBestClosetMatch(name, closetItems, undefined, sensitivity);
     map.set(name, {
       item,
       confidencePercent: item ? getMatchConfidencePercent(name, item) : 0,
@@ -139,9 +143,10 @@ export function buildPieceMatchMap(
 export function buildMatchedItemNameSet(
   itemNames: string[],
   closetItems: ClosetItem[] | undefined,
+  sensitivity?: number,
 ): Set<string> {
   const matched = new Set<string>();
-  for (const [name, { item }] of buildPieceMatchMap(itemNames, closetItems)) {
+  for (const [name, { item }] of buildPieceMatchMap(itemNames, closetItems, sensitivity)) {
     if (item) matched.add(name);
   }
   return matched;
@@ -156,6 +161,7 @@ export function buildMatchedItemNameSet(
 export function buildTripDayLabeledPieces(
   day: TripOutfitDay,
   closetItems: ClosetItem[] | undefined,
+  sensitivity?: number,
 ): LabeledPiece[] {
   const items = collectTripOutfitItems(day);
 
@@ -164,11 +170,12 @@ export function buildTripDayLabeledPieces(
       items.map(({ name, category }) => ({ label: TRIP_OUTFIT_GROUP_LABELS[category], value: name, category })),
       day.closetItemIds,
       closetItems,
+      sensitivity,
     );
   }
 
   return items.map(({ name, category }) => {
-    const item = closetItems?.length ? findBestClosetMatch(name, closetItems) : null;
+    const item = closetItems?.length ? findBestClosetMatch(name, closetItems, undefined, sensitivity) : null;
     return {
       label: TRIP_OUTFIT_GROUP_LABELS[category],
       value: name,
@@ -180,6 +187,38 @@ export function buildTripDayLabeledPieces(
 }
 
 // ── Closet-constrained piece resolution ────────────────────────────────────────
+
+/**
+ * Pairs a piece to the best item in a small pre-validated pool (the items a
+ * generation already chose for this outfit/day), gated on the legacy raw
+ * floor (50) — NOT the unified threshold. The pool is the constraint, so
+ * the category gate is the real protection against a wrong pairing: a
+ * cross-category slot scores 0 and never pairs. Trip pieces are plain
+ * strings, so an exact title match only reaches 78 (inferred category 55
+ * + colour 12 + title 11); the unified 85 would unpair real items and
+ * strip the direct-reference captions. The whole-closet fallback (the
+ * unvalidated search) keeps the unified threshold via findBestClosetMatch.
+ */
+function findBestPoolMatch(
+  pieceOrString: OutfitPiece | string,
+  pool: ClosetItem[],
+  excludeIds?: ReadonlySet<string>,
+): ClosetItem | null {
+  const piece = typeof pieceOrString === 'string' ? normalizePiece(pieceOrString) : pieceOrString;
+  const candidates = excludeIds?.size ? pool.filter((i) => !excludeIds.has(i.id)) : pool;
+  if (!candidates.length || !piece.display_name.trim()) return null;
+
+  let bestItem: ClosetItem | null = null;
+  let bestScore = -Infinity;
+  for (const item of candidates) {
+    const result = scoreClosetMatch(piece, item);
+    if (result.total >= THRESHOLD && result.total > bestScore) {
+      bestScore = result.total;
+      bestItem = item;
+    }
+  }
+  return bestItem;
+}
 
 /**
  * Pairs text piece slots to real closet items when the generation was already
@@ -194,6 +233,7 @@ export function resolveClosetConstrainedPieces<T extends { label: string; value:
   slots: T[],
   closetItemIds: string[],
   allClosetItems: ClosetItem[],
+  sensitivity?: number,
 ): (T & { matchedClosetItem: ClosetItem | null; confidencePercent: number })[] {
   const idSet = new Set(closetItemIds);
   const resolvedPool = allClosetItems.filter((item) => idSet.has(item.id));
@@ -219,7 +259,7 @@ export function resolveClosetConstrainedPieces<T extends { label: string; value:
       }
     }
     if (!item) {
-      item = resolvedPool.length ? findBestClosetMatch(slot.value, resolvedPool, claimed) : null;
+      item = resolvedPool.length ? findBestPoolMatch(slot.value, resolvedPool, claimed) : null;
     }
     // The generation prompt sometimes narrates a piece it never actually
     // included a real id for (despite being told not to) — rather than let
@@ -228,7 +268,7 @@ export function resolveClosetConstrainedPieces<T extends { label: string; value:
     // real match instead of none. findBestClosetMatch already gates on a
     // minimum confidence internally, so a poor fallback still returns null.
     if (!item) {
-      item = findBestClosetMatch(slot.value, allClosetItems, claimed);
+      item = findBestClosetMatch(slot.value, allClosetItems, claimed, sensitivity);
     }
     if (item) claimed.add(item.id);
     return {

@@ -22,6 +22,7 @@ import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
 import { buildViewerDetailFromRecommendation } from '@/lib/immersive-viewer-helpers';
 import { useTrendiness } from '@/hooks/use-trendiness';
+import { useMatchSensitivity } from '@/hooks/use-match-sensitivity';
 import { closetService } from '@/services/closet';
 import { findBestClosetMatch } from '@/lib/closet-match';
 import { buildSavedOutfitId, loadSavedOutfits } from '@/lib/saved-outfits-storage';
@@ -115,6 +116,7 @@ export function MultiLookResults({
   const trendiness = useTrendiness();
   const { showToast } = useToast();
   const { theme: themeCtx } = useTheme();
+  const sensitivity = useMatchSensitivity();
 
   // Single tier — guaranteed by the form gate, but defensively fall back to the first selected tier.
   const tier: LookTierSlug = parsedInput.selectedTiers[0] ?? 'casual';
@@ -583,12 +585,12 @@ export function MultiLookResults({
       ].map((p) => normalizePiece(p));
       const map: Record<string, ClosetItem | null> = {};
       for (const piece of pieces) {
-        map[piece.display_name] = findBestClosetMatch(piece, closetItems, undefined);
+        map[piece.display_name] = findBestClosetMatch(piece, closetItems, undefined, sensitivity);
       }
       result[slot.requestId] = map;
     }
     return result;
-  }, [slots, closetItems, tier]);
+  }, [slots, closetItems, tier, sensitivity]);
 
   const viewer = useImmersiveViewer();
 

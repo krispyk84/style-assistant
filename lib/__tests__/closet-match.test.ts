@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { findBestClosetMatch, scoreClosetMatch } from '../closet-match';
+import { findBestClosetMatch, scoreClosetMatch, thresholdForSensitivity } from '../closet-match';
 import type { ClosetItem } from '@/types/closet';
 import type { OutfitPiece } from '@/types/look-request';
 
@@ -181,5 +181,53 @@ describe('closet-match — positive controls must keep matching', () => {
     // Order matters: the wrong item is listed first, so a naive argmax over
     // raw scores would have picked it before the guard existed.
     expect(findBestClosetMatch(p, [chelsea, chukka])?.id).toBe('chukka-1');
+  });
+});
+
+describe('closet-match — threshold unification (Item 2 P0)', () => {
+  it('thresholdForSensitivity maps the documented scale', () => {
+    // sensitivity 0 → 50% of max (65); 50 → 65% (85); 100 → 80% (104).
+    expect(thresholdForSensitivity(0)).toBe(65);
+    expect(thresholdForSensitivity(50)).toBe(85);
+    expect(thresholdForSensitivity(100)).toBe(104);
+    // The default (no sensitivity given) is the sensitivity-50 value.
+    expect(thresholdForSensitivity()).toBe(85);
+  });
+
+  it('a pair scoring 66 — between the old raw floor (50) and the unified default (85) — does NOT match by default', () => {
+    // Navy blazer → navy wool jacket: related category 30 + navy 22 +
+    // formality exact 14 = 66. It cleared the old raw-50 threshold on
+    // Compare/MultiLookResults while the sensitivity-aware screens (85)
+    // rejected it — the same pair was a match on one screen and a
+    // non-match on another. One sensitivity setting now governs all screens.
+    const p = piece('Navy blazer', { category: 'Blazer', color: 'Navy', formality: 'Formal' });
+    const item = closetItem({
+      title: 'Navy wool jacket',
+      category: 'Jacket',
+      colorFamily: 'navy',
+      material: 'wool',
+      formality: 'Formal',
+    });
+    expect(scoreClosetMatch(p, item).total).toBe(66);
+    expect(scoreClosetMatch(p, item).passesThreshold).toBe(false);
+    expect(findBestClosetMatch(p, [item])).toBeNull();
+    expect(findBestClosetMatch(p, [item], undefined, 50)).toBeNull();
+    // At the most lenient setting (sensitivity 0 → threshold 65) it still matches.
+    expect(findBestClosetMatch(p, [item], undefined, 0)).not.toBeNull();
+  });
+
+  it('a pair scoring at/above 85 matches at the default and at sensitivity 50', () => {
+    const p = piece('Grey wool overcoat', { category: 'Coat', color: 'Grey', formality: 'Formal' });
+    const item = closetItem({
+      title: 'Grey wool overcoat',
+      category: 'Coat',
+      colorFamily: 'grey',
+      material: 'wool',
+      formality: 'Formal',
+      subcategory: 'wool overcoat',
+    });
+    expect(scoreClosetMatch(p, item).total).toBeGreaterThanOrEqual(85);
+    expect(findBestClosetMatch(p, [item])).not.toBeNull();
+    expect(findBestClosetMatch(p, [item], undefined, 50)).not.toBeNull();
   });
 });

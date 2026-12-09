@@ -12,6 +12,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
+import { useMatchSensitivity } from '@/hooks/use-match-sensitivity';
 import { outfitChatFlow } from '@/lib/outfit-chat-flow';
 import { buildTripDayLabeledPieces } from '@/lib/outfit-piece-display';
 import type { TripOutfitDay } from '@/services/trip-outfits';
@@ -78,6 +79,7 @@ export function TripDayCard({
 }: Props) {
   const { theme } = useTheme();
   const viewer = useImmersiveViewer();
+  const sensitivity = useMatchSensitivity();
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
   const [detailsItemId, setDetailsItemId] = useState<string | null>(null);
   const [swapSheetVisible, setSwapSheetVisible] = useState(false);
@@ -102,8 +104,8 @@ export function TripDayCard({
   const isHated = day.feedback === 'hate';
 
   const labeledPieces = useMemo(
-    () => buildTripDayLabeledPieces(day, closetItems),
-    [day, closetItems],
+    () => buildTripDayLabeledPieces(day, closetItems, sensitivity),
+    [day, closetItems, sensitivity],
   );
 
   // fullCloset days are resolved to real owned items (see Phase 1's

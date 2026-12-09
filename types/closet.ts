@@ -42,7 +42,10 @@ export const CLOSET_SILHOUETTE_OPTIONS: { value: ClosetItemSilhouette; label: st
 export type ClosetItemColorFamily =
   | 'white'
   | 'stone'
+  | 'tan'
+  | 'beige'
   | 'grey'
+  | 'charcoal'
   | 'black'
   | 'navy'
   | 'blue'
@@ -60,8 +63,11 @@ export type ClosetItemColorFamily =
 export const CLOSET_COLOR_FAMILY_OPTIONS: { value: ClosetItemColorFamily; label: string }[] = [
   { value: 'white', label: 'White' },
   { value: 'stone', label: 'Stone' },
+  { value: 'tan', label: 'Tan' },
+  { value: 'beige', label: 'Beige' },
   { value: 'camel', label: 'Camel' },
   { value: 'grey', label: 'Grey' },
+  { value: 'charcoal', label: 'Charcoal' },
   { value: 'black', label: 'Black' },
   { value: 'navy', label: 'Navy' },
   { value: 'blue', label: 'Blue' },

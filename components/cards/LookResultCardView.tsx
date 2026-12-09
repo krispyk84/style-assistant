@@ -16,6 +16,7 @@ import type { ClosetItem } from '@/types/closet';
 import { AppText } from '@/components/ui/app-text';
 import { PiecesGrid } from '@/components/outfit-anatomy/PiecesGrid';
 import { StylistsNote } from '@/components/outfit-anatomy/StylistsNote';
+import { useMatchSensitivity } from '@/hooks/use-match-sensitivity';
 import { buildLabeledPieces } from './look-result-card-helpers';
 
 // ── The canonical Outfit Details presentation ────────────────────────────────
@@ -127,11 +128,12 @@ export function LookResultCardView({
   pendingMessage,
 }: LookResultCardViewProps) {
   const { theme } = useTheme();
+  const sensitivity = useMatchSensitivity();
   const editorialTitle = useMemo(() => buildEditorialOutfitTitle(recommendation), [recommendation]);
   const metadataLine = [formatTierLabel(recommendation.tier), ...(metadataTags ?? [])].join(' · ');
   const labeledPieces = useMemo(
-    () => buildLabeledPieces(recommendation, closetItems, matchMap, anchorDescription, anchorClosetItemId),
-    [recommendation, closetItems, matchMap, anchorDescription, anchorClosetItemId],
+    () => buildLabeledPieces(recommendation, closetItems, matchMap, anchorDescription, anchorClosetItemId, sensitivity),
+    [recommendation, closetItems, matchMap, anchorDescription, anchorClosetItemId, sensitivity],
   );
 
   // Borderless — used only inside the compact action row, where hairline

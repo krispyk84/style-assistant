@@ -25,6 +25,7 @@ import { findBestClosetMatch } from '@/lib/closet-match';
 import { buildCompareDiff } from '@/lib/compare-diff';
 import { buildEditorialOutfitTitle, formatTierLabel } from '@/lib/outfit-utils';
 import { useToast } from '@/components/ui/toast-provider';
+import { useMatchSensitivity } from '@/hooks/use-match-sensitivity';
 import { normalizePiece, LOOK_TIER_OPTIONS, type LookTierSlug } from '@/types/look-request';
 import type { ClosetItem } from '@/types/closet';
 import { performAssignToWeek, performSaveOutfit } from './result-actions';
@@ -80,6 +81,7 @@ export function CompareScreen() {
   const { theme } = useTheme();
   const { showToast } = useToast();
   const viewer = useImmersiveViewer();
+  const sensitivity = useMatchSensitivity();
 
   const tier = useMemo<LookTierSlug | null>(() => {
     const candidate = params.tier as LookTierSlug | undefined;
@@ -119,12 +121,12 @@ export function CompareScreen() {
       ].map((p) => normalizePiece(p));
       const map: Record<string, ClosetItem | null> = {};
       for (const piece of pieces) {
-        map[piece.display_name] = findBestClosetMatch(piece, closetItems, undefined);
+        map[piece.display_name] = findBestClosetMatch(piece, closetItems, undefined, sensitivity);
       }
       result[look.requestId] = map;
     }
     return result;
-  }, [looks, closetItems, tier]);
+  }, [looks, closetItems, tier, sensitivity]);
 
   function recommendationFor(look: CompareLookData) {
     return tier ? look.response.recommendations.find((r) => r.tier === tier) ?? null : null;
@@ -157,11 +159,12 @@ export function CompareScreen() {
           matchMaps[look.requestId],
           anchorInfo.description,
           anchorInfo.closetItemId,
+          sensitivity,
         ),
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [looks, tier, closetItems, matchMaps]);
+  }, [looks, tier, closetItems, matchMaps, sensitivity]);
 
   const diff = useMemo(() => {
     if (!lookSections || lookSections.length < 2) return null;
