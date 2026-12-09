@@ -456,6 +456,12 @@ export type ClosetGeneratedOutfit = {
 
 export type GenerateClosetOutfitsRequest = {
   formality: LookTierSlug;
+  /**
+   * Wardrobe (collection) the generation is constrained to (C04).
+   * Null/absent means All my closet. Threaded from the Build-from-closet
+   * "Use pieces from" selector via the /generate-outfits route params.
+   */
+  collectionId?: string | null;
   weatherContext?: WeatherContext | null;
   trendiness?: number;
   /** Fragrance best-fit ↔ variety 0–100 from app settings — see CreateLookInput.fragranceVariety. */

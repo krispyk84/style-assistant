@@ -69,6 +69,25 @@ export type GenerateOutfitsRequest = {
   additionalDetails?: string;
   /** When set, every recommendation is built entirely from the user's real closet items — mirrors trips' fullCloset mode. */
   closetOnly?: boolean;
+  /**
+   * Wardrobe (collection) the generation is constrained to (C04).
+   * Null/absent means All my closet. Implies closetOnly. Mapped from the
+   * API-facing request by toInternalRequest — the service filters its
+   * loaded pool to this wardrobe's memberships before building shortlists.
+   */
+  collectionId?: string | null;
+  /**
+   * Candidate closet item ids for the request's anchor items (C04) —
+   * each anchor's own id plus its uploadedImage id when that image is a
+   * closet reference (storageProvider 'closet-ref'). Draft ids are
+   * included harmlessly; the service intersects this list with the loaded
+   * closet to find the real closet anchors, so it can tell an
+   * out-of-collection starting piece (allowed as an explicit exception)
+   * from an external photo/described anchor (no closet identity at all).
+   * Set by toInternalRequest; the internal anchorItems themselves carry
+   * no ids (see getNormalizedAnchorItems).
+   */
+  anchorClosetItemIds?: string[];
   /** Variation context — set when generating multiple looks of the same tier from the same anchors. */
   variantContext?: {
     /** 1-based index of this variation within the batch. */

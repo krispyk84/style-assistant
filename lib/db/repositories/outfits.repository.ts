@@ -89,6 +89,18 @@ export type LocalOutfitResponse = {
     includeBag?: boolean;
     includeHat?: boolean;
     closetOnly?: boolean;
+    /**
+     * Wardrobe (collection) the generation was constrained to (C04).
+     * Persisted through the rawResponse snapshot so a reopened result
+     * still carries its provenance. Null/absent means All my closet.
+     */
+    collectionId?: string | null;
+    /**
+     * Response-only provenance (C04): true when the starting piece was a
+     * closet item outside the chosen wardrobe, allowed as an explicit
+     * exception. Persisted alongside collectionId.
+     */
+    anchorOutsideCollection?: boolean;
     additionalDetails?: string;
     trendiness?: number;
     fragranceVariety?: number;
@@ -158,6 +170,8 @@ function mapToOutfitResponse(request: OutfitRequestRow, result: OutfitResultRow,
       includeBag: rawResponse?.input?.includeBag,
       includeHat: rawResponse?.input?.includeHat,
       closetOnly: rawResponse?.input?.closetOnly,
+      collectionId: rawResponse?.input?.collectionId ?? null,
+      anchorOutsideCollection: rawResponse?.input?.anchorOutsideCollection ?? false,
       additionalDetails: rawResponse?.input?.additionalDetails,
       trendiness: rawResponse?.input?.trendiness,
       fragranceVariety: rawResponse?.input?.fragranceVariety,
@@ -210,6 +224,8 @@ export async function upsertGeneratedOutfit(response: LocalOutfitResponse, datab
       includeBag: response.input.includeBag,
       includeHat: response.input.includeHat,
       closetOnly: response.input.closetOnly,
+      collectionId: response.input.collectionId ?? null,
+      anchorOutsideCollection: response.input.anchorOutsideCollection ?? false,
       additionalDetails: response.input.additionalDetails,
       trendiness: response.input.trendiness,
       fragranceVariety: response.input.fragranceVariety,

@@ -18,6 +18,13 @@ export type StoredTripPlan = {
   purposes: string[];
   activities?: string;
   dressCode?: string;
+  /**
+   * Wardrobe (collection) this trip's fullCloset generation is constrained
+   * to (C04) — copied from the trip draft at generation time. Regenerate
+   * and variants read it from here (the draft is cleared once generation
+   * completes). Null/absent means All my closet.
+   */
+  collectionId?: string | null;
   days: TripOutfitDay[];
   generatedAt: string;
 };

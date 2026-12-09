@@ -58,6 +58,14 @@ export type TripAnchorInputDto = {
 export type GenerateTripOutfitsRequest = {
   tripId: string;
   profileId?: string;
+  /**
+   * Wardrobe (collection) the fullCloset generation is constrained to
+   * (C04). Null/absent means All my closet. Set from the trip draft
+   * (TripModeScreen's "Use pieces from" selector, fullCloset mode only)
+   * and carried on the stored trip plan so regenerate/variants keep the
+   * same scope. Only meaningful when anchorMode is 'fullCloset'.
+   */
+  collectionId?: string | null;
   anchors?: TripAnchorInputDto[];
   anchorMode?: 'guided' | 'auto' | 'manual' | 'fullCloset';
   destination: string;       // human-readable label
@@ -128,6 +136,11 @@ export type GenerateTripOutfitsResponse = {
 export type RegenerateTripDayRequest = {
   tripId: string;
   dayIndex: number;
+  /**
+   * Wardrobe the regenerated day is constrained to (C04) — carried from
+   * the stored trip plan. Null/absent means All my closet.
+   */
+  collectionId?: string | null;
   date: string;
   dayType: string;
   /** The day's originally-decided formality (from its own TripOutfitDayDto.formalityTier) — when set, takes priority over the dayType→formality default so a regenerated day preserves the same formality intent (e.g. a user-overridden "smart casual" travel day). */
@@ -150,6 +163,12 @@ export type RegenerateTripDayRequest = {
 export type GenerateTripDayVariantsRequest = {
   tripId: string;
   dayIndex: number;
+  /**
+   * Wardrobe the variants are constrained to (C04) — swap candidates come
+   * from inside this wardrobe only. Carried from the stored trip plan.
+   * Null/absent means All my closet.
+   */
+  collectionId?: string | null;
   date: string;
   dayType: string;
   /** The day's originally-decided formality — see RegenerateTripDayRequest's note. */

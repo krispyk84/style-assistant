@@ -67,6 +67,15 @@ function toInternalRequest(request: GenerateOutfitsRequest): InternalGenerateOut
       imageId: item.uploadedImage?.storageProvider === 'closet-ref' ? undefined : item.uploadedImage?.id,
       imageUrl: item.uploadedImage?.publicUrl,
     })),
+    // C04: the internal anchorItems carry no ids (see
+    // getNormalizedAnchorItems), so the anchor's closet identity is
+    // threaded separately — each anchor's own id plus its uploadedImage
+    // id when that image is a closet reference. Draft ids ride along
+    // harmlessly; the service intersects with the loaded closet.
+    anchorClosetItemIds: request.anchorItems.flatMap((item) => [
+      item.id,
+      item.uploadedImage?.storageProvider === 'closet-ref' ? item.uploadedImage.id : undefined,
+    ]).filter((id): id is string => Boolean(id)),
     anchorItemDescription: request.anchorItemDescription,
     vibeKeywords: request.vibeKeywords?.trim() || undefined,
     anchorImageId: request.uploadedAnchorImage?.storageProvider === 'closet-ref' ? undefined : request.uploadedAnchorImage?.id,
@@ -79,6 +88,7 @@ function toInternalRequest(request: GenerateOutfitsRequest): InternalGenerateOut
     includeBag: request.includeBag ?? false,
     includeHat: request.includeHat ?? false,
     closetOnly: request.closetOnly ?? false,
+    collectionId: request.collectionId ?? null,
     additionalDetails: request.additionalDetails?.trim() || undefined,
     variantContext: request.variantContext,
     trendiness: request.trendiness,
@@ -145,6 +155,11 @@ function toApiResponse(response: LocalOutfitResponse): GenerateOutfitsResponse {
       includeBag: response.input.includeBag,
       includeHat: response.input.includeHat,
       closetOnly: response.input.closetOnly,
+      // C04: generation provenance rides the wire shape so the results
+      // screen (and the saved/week-plan rows built from it) can render
+      // "From <wardrobe>" and the out-of-collection anchor note.
+      collectionId: response.input.collectionId ?? null,
+      anchorOutsideCollection: response.input.anchorOutsideCollection ?? false,
       additionalDetails: response.input.additionalDetails,
       trendiness: response.input.trendiness,
       fragranceVariety: response.input.fragranceVariety,

@@ -73,6 +73,7 @@ export function buildStoredTripPlanFromDraft(tripId: string, draft: TripDraft): 
     purposes: draft.purposes,
     activities: draft.activities,
     dressCode: draft.dressCode,
+    collectionId: draft.collectionId ?? null,
     days: [],
     generatedAt: new Date().toISOString(),
   };
@@ -213,6 +214,7 @@ export function buildTripDayGenerationParams({
     itineraryDays: draft.itineraryDays,
     anchors: draft.pendingAnchors,
     anchorMode: draft.pendingAnchorMode,
+    collectionId: draft.collectionId ?? null,
     generateOnlyDayIndex: dayIndex,
     previousDaysSummary,
     usedOuterwear,

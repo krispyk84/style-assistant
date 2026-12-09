@@ -48,6 +48,7 @@ export function parseLookInput(params: LookRouteParams): CreateLookInput | null 
     includeBag: params.includeBag === 'true',
     includeHat: params.includeHat === 'true',
     closetOnly: params.closetOnly === 'true',
+    collectionId: params.collectionId ?? null,
     additionalDetails: params.additionalDetails ?? '',
     stylistId: params.stylistId === 'vittorio' || params.stylistId === 'alessandra' ? params.stylistId : undefined,
   };
@@ -87,6 +88,7 @@ export function buildLookRouteParams(requestId: string, input: CreateLookInput) 
     includeBag: input.includeBag ? 'true' : undefined,
     includeHat: input.includeHat ? 'true' : undefined,
     closetOnly: input.closetOnly ? 'true' : undefined,
+    collectionId: input.collectionId ?? undefined,
     additionalDetails: input.additionalDetails?.trim() || undefined,
     stylistId: input.stylistId,
   };

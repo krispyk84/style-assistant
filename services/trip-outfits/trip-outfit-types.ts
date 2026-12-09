@@ -45,6 +45,8 @@ export type RegenerateTripDayParams = {
   dayIndex: number;
   date: string;
   dayType: TripDayType;
+  /** Wardrobe the regenerated day is constrained to (C04) — from the stored trip plan. */
+  collectionId?: string | null;
   /** The day's originally-decided formality (from its own TripOutfitDay.formalityTier) — pass this through so regeneration preserves it. */
   formalityTier?: 'casual' | 'smart-casual' | 'business';
   destination: string;
@@ -66,6 +68,8 @@ export type GenerateTripDayVariantsParams = {
   dayIndex: number;
   date: string;
   dayType: TripDayType;
+  /** Wardrobe the variants are constrained to (C04) — from the stored trip plan. */
+  collectionId?: string | null;
   /** The day's originally-decided formality — see RegenerateTripDayParams' note. */
   formalityTier?: 'casual' | 'smart-casual' | 'business';
   destination: string;
@@ -98,6 +102,8 @@ export type TripAnchorInput = {
 
 export type GenerateTripOutfitsParams = {
   tripId: string;
+  /** Wardrobe the fullCloset generation is constrained to (C04) — from the trip draft. */
+  collectionId?: string | null;
   /** Anchor pieces to build outfits around (optional). */
   anchors?: TripAnchorInput[];
   anchorMode?: 'guided' | 'auto' | 'manual' | 'fullCloset';

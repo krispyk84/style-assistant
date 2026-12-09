@@ -147,6 +147,21 @@ export type CreateLookInput = {
   fragranceVariety?: number;
   /** User opted to constrain every recommendation to real items already in their closet. */
   closetOnly?: boolean;
+  /**
+   * Wardrobe (collection) the generation is constrained to — "Use pieces
+   * from" (C04). Null/absent means All my closet. A collectionId implies
+   * closetOnly; the form turns closetOnly on when a wardrobe is picked.
+   * Recorded here so saved outfits and week-plan rows carry their
+   * generation provenance (SavedOutfit.input / WeekPlannedOutfit.input).
+   */
+  collectionId?: string | null;
+  /**
+   * Response-only provenance (C04): true when the starting piece was a
+   * closet item outside the chosen wardrobe and was allowed as an explicit
+   * exception — complements still came from inside the wardrobe. Set by
+   * the generation service on the stored response; never set by a form.
+   */
+  anchorOutsideCollection?: boolean;
   /** Set only by the "Ask a Stylist" conversational flow — absent for the original structured-form flow. */
   stylistId?: StylistId;
 };

@@ -49,6 +49,8 @@ export type LookRouteParams = {
   includeBag?: string;
   includeHat?: string;
   closetOnly?: string;
+  /** Wardrobe (collection) id the generation is constrained to (C04) — a wardrobe id, never a name. Absent means All my closet. */
+  collectionId?: string;
   additionalDetails?: string;
   /** Set only by the "Ask a Stylist" flow. */
   stylistId?: string;
