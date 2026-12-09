@@ -61,6 +61,7 @@ vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unkno
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
 vi.mock('@/components/ui/error-state', () => ({ ErrorState: () => null }));
 vi.mock('@/components/ui/loading-state', () => ({ LoadingState: () => null, extendedFashionLoadingMessages: [] }));
+vi.mock('@/components/ui/generation-loader', () => ({ GenerationLoader: () => null }));
 vi.mock('@/components/ui/primary-button', () => ({ PrimaryButton: () => null }));
 vi.mock('@/components/ui/screen-header', () => ({ ScreenHeader: () => null }));
 vi.mock('@/components/second-opinion/stylist-chooser-modal', () => ({ StylistChooserModal: () => null }));

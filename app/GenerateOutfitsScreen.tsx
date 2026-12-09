@@ -9,6 +9,7 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { ErrorState } from '@/components/ui/error-state';
+import { GenerationLoader } from '@/components/ui/generation-loader';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
@@ -76,11 +77,10 @@ export function GenerateOutfitsScreen() {
     return (
       <AppScreen avoidsKeyboard={false}>
         <View style={{ alignItems: 'center', flex: 1, gap: spacing.md, justifyContent: 'center' }}>
-          <VestureOrbit size="large" />
-          <AppText variant="itemTitle">{stage === 'variations-loading' ? 'Swapping in a few pieces.' : 'Curating your looks.'}</AppText>
-          {stage === 'loading' ? (
-            <AppText tone="muted">Creating look 1 of {requestedCount}</AppText>
-          ) : null}
+          <GenerationLoader
+            heading={stage === 'variations-loading' ? 'Swapping in a few pieces.' : 'Curating your looks.'}
+            status={stage === 'loading' ? `Creating look 1 of ${requestedCount}` : undefined}
+          />
           <PressableScale accessibilityLabel="Cancel" accessibilityRole="button" hitSlop={8} onPress={() => router.back()} scaleOnPress={false} style={{ marginTop: spacing.sm }}>
             <AppText tone="muted" variant="link">Cancel</AppText>
           </PressableScale>

@@ -9,6 +9,7 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { ErrorState } from '@/components/ui/error-state';
+import { GenerationLoader } from '@/components/ui/generation-loader';
 import { LoadingState } from '@/components/ui/loading-state';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -891,13 +892,13 @@ export function MultiLookResults({
     return (
       <AppScreen>
         <View style={{ flex: 1, justifyContent: 'center' }}>
-          <LoadingState
-            label={
+          <GenerationLoader
+            heading={totalLooks === 1 ? 'Creating your look.' : 'Creating your looks.'}
+            status={
               totalLooks === 1
-                ? 'Creating your look.'
+                ? undefined
                 : `Creating look ${firstLoadingIndex >= 0 ? firstLoadingIndex + 1 : 1} of ${totalLooks}.`
             }
-            progress={totalLooks > 1 ? { current: readyCount, total: totalLooks } : undefined}
           />
           <View style={{ alignItems: 'center', marginTop: spacing.md }}>
             <PrimaryButton variant="secondary" size="compact" label="Cancel generation" onPress={() => void handleCancelGeneration()} />

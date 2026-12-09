@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
@@ -7,6 +8,7 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { RemoteImagePanel, SKETCH_ASPECT_RATIO } from '@/components/ui/remote-image-panel';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { buildAuthenticatedImageSource } from '@/lib/api/authenticated-image-source';
+import { createShuffledDeck, nextEntry } from '@/lib/sartorial-wit';
 import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
@@ -92,6 +94,14 @@ export function GeneratedSketchPanel({
 }: GeneratedSketchPanelProps) {
   const { theme } = useTheme();
   const hasImage = status === 'ready' && Boolean(imageUrl);
+
+  // One STATIC Sartorial Wit quotation, drawn once per mount from the
+  // pure library — no hook, no timer, never changes while this panel
+  // is on screen. Rotation lives only in the full-screen
+  // GenerationLoader, so any number of pending panels can coexist with
+  // it without a second rotator (DESIGN.md's "Sartorial Wit"
+  // subsection: exactly one rotating instance in the app).
+  const staticWitEntry = useMemo(() => nextEntry(createShuffledDeck()).entry, []);
 
   if (mode === 'compact') {
     if (hasImage) {
@@ -251,6 +261,15 @@ export function GeneratedSketchPanel({
             {pendingMessage}
           </AppText>
         </View>
+        <AppText
+          accessible={false}
+          variant="quote"
+          tone="muted"
+          numberOfLines={2}
+          ellipsizeMode="tail"
+          style={{ textAlign: 'center' }}>
+          {staticWitEntry.text}
+        </AppText>
       </View>
     );
   }

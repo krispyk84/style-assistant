@@ -54,6 +54,10 @@ vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
 vi.mock('@/components/ui/error-state', () => ({ ErrorState: () => null }));
 const LoadingStateMock = vi.fn((_props: Record<string, unknown>) => null);
 vi.mock('@/components/ui/loading-state', () => ({ LoadingState: (props: unknown) => LoadingStateMock(props as Record<string, unknown>), extendedFashionLoadingMessages: [] }));
+// The full-screen gate renders the shared GenerationLoader (2.4
+// integration) — the per-slot loader below still uses LoadingState.
+const GenerationLoaderMock = vi.fn((_props: Record<string, unknown>) => null);
+vi.mock('@/components/ui/generation-loader', () => ({ GenerationLoader: (props: unknown) => GenerationLoaderMock(props as Record<string, unknown>) }));
 const PrimaryButtonMock = vi.fn((_props: Record<string, unknown>) => null);
 vi.mock('@/components/ui/primary-button', () => ({ PrimaryButton: (props: unknown) => PrimaryButtonMock(props as Record<string, unknown>) }));
 vi.mock('@/components/ui/screen-header', () => ({ ScreenHeader: () => null }));
@@ -225,8 +229,13 @@ describe('MultiLookResults — decoupling: first recommendation', () => {
     });
     renderScreen(['req-variant']);
 
-    // The full-screen gate shows real counts while slot 0 generates.
-    expect(LoadingStateMock.mock.calls[0]![0]).toMatchObject({ label: 'Creating look 1 of 2.' });
+    // The full-screen gate shows real counts while slot 0 generates —
+    // the shared GenerationLoader now carries the heading + status
+    // (2.4 integration); the per-slot LoadingState below is untouched.
+    expect(GenerationLoaderMock.mock.calls[0]![0]).toMatchObject({
+      heading: 'Creating your looks.',
+      status: 'Creating look 1 of 2.',
+    });
 
     const primaryProps = await waitFor(() => lastCallFor(LookResultCardMock, 'req-primary'));
     const primaryRec = primaryProps.recommendation as { sketchStatus?: string; sketchJobId?: string; title?: string };

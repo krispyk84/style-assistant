@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SARTORIAL_WIT } from '@/lib/sartorial-wit';
 
 // P1 decoupling (Corrective Pass Phase 2, item 2.3b) — GeneratedSketchPanel.
 //
@@ -140,5 +141,32 @@ describe('GeneratedSketchPanel — decoupling: pending and failed states', () =>
     render(<GeneratedSketchPanel mode="compact" status="ready" imageUrl="https://example.test/look.png" />);
     expect(ImageMock).toHaveBeenCalledTimes(1);
     expect(ImageMock.mock.calls[0]![0]).toMatchObject({ source: { uri: 'https://example.test/look.png' }, contentFit: 'contain' });
+  });
+});
+
+describe('GeneratedSketchPanel — 2.4 integration: static quotation only', () => {
+  it('large-mode pending shows exactly one static library quotation that never rotates', () => {
+    vi.useFakeTimers();
+    try {
+      render(<GeneratedSketchPanel status="pending" />);
+      const before = bodyText();
+      const shown = SARTORIAL_WIT.filter((entry) => before.includes(entry.text));
+      expect(shown).toHaveLength(1);
+      // Far past the 7 s rotation cadence: the quotation is drawn once
+      // per mount (useMemo, no timer), so it must not change — rotation
+      // lives only in the full-screen GenerationLoader.
+      act(() => {
+        vi.advanceTimersByTime(30000);
+      });
+      expect(bodyText()).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('compact-mode pending shows no quotation', () => {
+    render(<GeneratedSketchPanel mode="compact" status="pending" />);
+    const text = bodyText();
+    expect(SARTORIAL_WIT.some((entry) => text.includes(entry.text))).toBe(false);
   });
 });

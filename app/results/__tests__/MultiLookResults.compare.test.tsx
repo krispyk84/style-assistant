@@ -42,6 +42,7 @@ vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unkno
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
 vi.mock('@/components/ui/error-state', () => ({ ErrorState: () => null }));
 vi.mock('@/components/ui/loading-state', () => ({ LoadingState: () => null, extendedFashionLoadingMessages: [] }));
+vi.mock('@/components/ui/generation-loader', () => ({ GenerationLoader: () => null }));
 const ButtonMock = vi.fn((_props: Record<string, unknown>) => null);
 vi.mock('@/components/ui/primary-button', () => ({ PrimaryButton: (props: unknown) => ButtonMock(props as Record<string, unknown>) }));
 const PressableScaleMock = vi.fn((_props: Record<string, unknown>) => null);
