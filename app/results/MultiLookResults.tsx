@@ -31,6 +31,14 @@ import { buildTripResultsHref } from '@/lib/trip-route';
 import { outfitsService } from '@/services/outfits';
 import type { GenerateOutfitsResponse, VariationSummary } from '@/types/api';
 import type { ClosetItem } from '@/types/closet';
+import { record, persistTimings } from '@/lib/generation-timing';
+import {
+  applySketchStateToRecommendation,
+  initialSketchState,
+  isSketchTerminal,
+  ORPHANED_SKETCH_MESSAGE,
+  type SketchJobState,
+} from './sketch-state';
 import {
   normalizePiece,
   type CreateLookInput,
@@ -55,6 +63,21 @@ type SlotState = {
   /** Summary of this slot's recommendation — populated once generation completes. */
   summary: VariationSummary | null;
   tierGeneration: number;
+  // ── P1 decoupling: the illustration axis, independent of the
+  // recommendation axis above. A slot's recommendation can be Ready
+  // (response present) while its illustration is still queued /
+  // generating; a failed/cancelled illustration never invalidates the
+  // recommendation, and a failed recommendation never starts one.
+  // sketchState is the orchestration truth (poll targets, wording,
+  // terminal detection); the response's own sketchStatus is the display
+  // truth the card reads, kept in sync on every transition below.
+  /** The registry jobId for this slot's illustration (null until the recommendation lands). */
+  sketchJobId: string | null;
+  sketchState: SketchJobState;
+  /** A per-illustration retry is in flight — ref-guarded against double-tap (see handleRetrySketch). */
+  sketchRetrying: boolean;
+  /** True when the user cancelled this slot before its recommendation arrived — not a failure. */
+  cancelled: boolean;
 };
 
 type MultiLookResultsProps = {
@@ -107,6 +130,10 @@ export function MultiLookResults({
       errorFailure: null,
       summary: null,
       tierGeneration: 0,
+      sketchJobId: null,
+      sketchState: 'not-started',
+      sketchRetrying: false,
+      cancelled: false,
     })),
   );
 
@@ -243,6 +270,48 @@ export function MultiLookResults({
   // retried on its own — one paid call for exactly that look, with the
   // summaries of the looks that already succeeded carried forward so the
   // retry stays distinct from them.
+  // The tier's recommendation for a response (every slot here shares
+  // the one tier) — the single place the lookup lives, so the card,
+  // the compare gate, the viewer list, and the sketch-state transitions
+  // below all agree on which recommendation a slot owns.
+  function recommendationOf(response: GenerateOutfitsResponse | null) {
+    return response?.recommendations.find((r) => r.tier === tier);
+  }
+
+  // Applies a landed recommendation to its slot and records the
+  // first-recommendation-displayed "state set" timestamp (the setState
+  // that renders the card; first paint is recorded separately by the
+  // effect below — "state set" ≠ "pixels on screen"). Shared by the
+  // fresh-generation path and the persisted-result adoption path, so
+  // both land in exactly the same state shape.
+  function applyLandedResponse(index: number, response: GenerateOutfitsResponse, source: 'generated' | 'persisted'): VariationSummary | null {
+    const recommendation = recommendationOf(response);
+    const summary = recommendation ? buildSummary(recommendation) : null;
+    const sketchState = initialSketchState(recommendation?.sketchStatus);
+    record('recommendation-ready', {
+      requestId: response.requestId,
+      tier,
+      slotIndex: index,
+      detail: { point: 'ui-state-set', source },
+    });
+    setSlots((prev) =>
+      prev.map((slot, idx) =>
+        idx === index
+          ? {
+              ...slot,
+              isLoading: false,
+              response,
+              summary,
+              sketchJobId: recommendation?.sketchJobId ?? null,
+              sketchState,
+              cancelled: false,
+            }
+          : slot,
+      ),
+    );
+    return summary;
+  }
+
   async function generateSlot(
     index: number,
     requestId: string,
@@ -283,27 +352,49 @@ export function MultiLookResults({
     }
 
     const response = serviceResponse.data;
-    const recommendation = response.recommendations.find((r) => r.tier === tier);
-    const summary = recommendation ? buildSummary(recommendation) : null;
-    setSlots((prev) =>
-      prev.map((slot, idx) =>
-        idx === index ? { ...slot, isLoading: false, response, summary } : slot,
-      ),
-    );
-    return summary;
+    // P1 decoupling: the service call now returns as soon as the
+    // recommendation is Ready (text + persistence); the illustration
+    // runs concurrently through the registry and lands via the poll
+    // below. The card renders now, with the pending panel in the image
+    // canvas — it does not wait for the sketch.
+    return applyLandedResponse(index, response, 'generated');
   }
 
   const generationRunRef = useRef(false);
+  // Held so the Cancel affordance can abort the same sequential run
+  // the mount effect started (the text chain and, through the service,
+  // its sketch jobs).
+  const generationAbortRef = useRef<AbortController | null>(null);
   useEffect(() => {
     if (generationRunRef.current) return;
     generationRunRef.current = true;
     const abortController = new AbortController();
+    generationAbortRef.current = abortController;
 
     (async () => {
       const priorSummaries: VariationSummary[] = [];
       for (let i = 0; i < allRequestIds.length; i += 1) {
         if (abortController.signal.aborted) return;
         const requestId = allRequestIds[i]!;
+        // No auto-regeneration on revisit: a persisted recommendation
+        // for this slot is adopted as-is instead of re-spending a paid
+        // styling request. A fresh submit has no persisted row (the
+        // form mints a new requestId per submit), so this read is a
+        // fast local no-op on the normal path.
+        const persisted = await outfitsService.getOutfitResult(requestId).catch(() => null);
+        if (abortController.signal.aborted) return;
+        if (persisted?.success && persisted.data && recommendationOf(persisted.data)) {
+          const summary = applyLandedResponse(i, persisted.data, 'persisted');
+          if (summary) priorSummaries.push(summary);
+          continue;
+        }
+        // Fresh submit — the mount is the submit for timing purposes
+        // (the form tap itself is one navigation-push earlier; the
+        // results mount is the first place this screen can observe it
+        // exactly once per submit, guarded by generationRunRef above).
+        // Only the first slot records it: a partial resume (slot 0
+        // adopted, slot 1 fresh) is not a new submit.
+        if (i === 0) record('request-submitted', { requestId });
         const summary = await generateSlot(i, requestId, abortController.signal, priorSummaries);
         if (summary) priorSummaries.push(summary);
       }
@@ -318,19 +409,158 @@ export function MultiLookResults({
   // ── Sketch polling: poll each pending slot every 4s ────────────────────────
   // Shared with the single-response results screen (useResultsPolling.ts) —
   // this component's own key IS its requestId, one target per pending slot.
+  // Targets derive from the illustration axis (sketchState), not from the
+  // persisted row: a cancelled slot's row still reads 'pending' (cancel
+  // marks the registry only), so deriving from the row would poll a dead
+  // job forever. The poll picks sketches up via the per-sketch DB writes;
+  // the onResult merge below never overwrites a terminal illustration
+  // state (a tick that started before a cancel must not resurrect it).
   const pollTargets: ResultsPollTarget[] = useMemo(
     () =>
       slots
-        .filter((slot) => slot.response?.recommendations.some((r) => r.sketchStatus === 'pending'))
+        .filter((slot) => slot.response && !isSketchTerminal(slot.sketchState))
         .map((slot) => ({ key: slot.requestId, requestId: slot.requestId })),
     [slots],
   );
   useResultsPolling({
     targets: pollTargets,
     onResult: (key, data) => {
-      setSlots((prev) => prev.map((s) => (s.requestId === key ? { ...s, response: data } : s)));
+      setSlots((prev) =>
+        prev.map((s) => {
+          if (s.requestId !== key) return s;
+          // A tick that started before a cancel/retry must not clobber
+          // the newer terminal state this slot has since reached.
+          if (isSketchTerminal(s.sketchState)) return s;
+          const recommendation = recommendationOf(data);
+          const nextState = initialSketchState(recommendation?.sketchStatus);
+          return {
+            ...s,
+            response: data,
+            sketchJobId: recommendation?.sketchJobId ?? s.sketchJobId,
+            sketchState: nextState === 'ready' || nextState === 'failed' ? nextState : s.sketchState,
+          };
+        }),
+      );
     },
   });
+
+  // ── Illustration timing: one record per terminal transition ────────────
+  // The poll, the orphan check, and cancel all funnel through
+  // sketchState, so a single effect watching non-terminal → terminal
+  // transitions records 'illustration-complete' exactly once per slot
+  // (no records inside state updaters — those must stay pure).
+  const prevSketchStatesRef = useRef<Record<string, SketchJobState>>({});
+  useEffect(() => {
+    const prev = prevSketchStatesRef.current;
+    slots.forEach((slot, index) => {
+      const was = prev[slot.requestId] ?? 'not-started';
+      if (!isSketchTerminal(was) && isSketchTerminal(slot.sketchState)) {
+        record('illustration-complete', {
+          requestId: slot.requestId,
+          tier,
+          slotIndex: index,
+          outcome: slot.sketchState,
+        });
+      }
+      prev[slot.requestId] = slot.sketchState;
+    });
+  }, [slots, tier]);
+
+  // Applies one registry read for a slot's sketch job: terminal states
+  // land on the slot (response + sketchState together, so the card, the
+  // compare gate, and the poll targets all agree); a still-pending job
+  // changes nothing. Never overwrites a terminal state the slot has
+  // since reached (cancel/retry raced this read). The illustration
+  // timing effect above records the transition.
+  function applyRegistrySketchState(
+    requestId: string,
+    sketch: { sketchStatus: 'pending' | 'ready' | 'failed' | 'cancelled'; sketchImageUrl: string | null; sketchErrorMessage?: string },
+  ) {
+    if (sketch.sketchStatus === 'pending') return;
+    const nextState: SketchJobState = sketch.sketchStatus;
+    setSlots((prev) =>
+      prev.map((s) => {
+        if (s.requestId !== requestId || isSketchTerminal(s.sketchState) || !s.response) return s;
+        const rec = recommendationOf(s.response);
+        if (!rec) return s;
+        const updated = applySketchStateToRecommendation(
+          { ...rec, sketchImageUrl: sketch.sketchImageUrl ?? rec.sketchImageUrl, sketchErrorMessage: sketch.sketchErrorMessage ?? rec.sketchErrorMessage },
+          nextState,
+        );
+        return {
+          ...s,
+          sketchState: nextState,
+          response: { ...s.response, recommendations: s.response.recommendations.map((r) => (r.tier === tier ? updated : r)) },
+        };
+      }),
+    );
+  }
+
+  // ── Orphaned-sketch check (one shot per jobId) ───────────────────────────
+  // The registry is session-lived: after an app restart a persisted
+  // 'pending' sketch has no live job and will never complete. A single
+  // getOutfitSketch read per pending job detects that (NOT_FOUND) and
+  // surfaces the retry affordance instead of spinning forever. During
+  // a live generation the entry always exists, so this is a no-op there.
+  // Skipped silently when the service has no getOutfitSketch (backend
+  // fallback / mocks without the method).
+  const orphanCheckedJobIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    for (const slot of slots) {
+      const jobId = slot.sketchJobId;
+      if (!jobId || isSketchTerminal(slot.sketchState)) continue;
+      if (orphanCheckedJobIdsRef.current.has(jobId)) continue;
+      orphanCheckedJobIdsRef.current.add(jobId);
+      void outfitsService.getOutfitSketch?.(jobId).then((result) => {
+        if (!result) return;
+        if (!result.success) {
+          // No live registry entry — the persisted 'pending' sketch is
+          // orphaned and will never complete; retry is the recovery.
+          if (result.error?.code === 'NOT_FOUND') {
+            applyRegistrySketchState(slot.requestId, { sketchStatus: 'failed', sketchImageUrl: null, sketchErrorMessage: ORPHANED_SKETCH_MESSAGE });
+          }
+          return;
+        }
+        if (result.data) applyRegistrySketchState(slot.requestId, result.data);
+      });
+    }
+  }, [slots, tier]);
+
+  // ── First recommendation displayed, first paint ────────────────────────
+  // The "state set" timestamp is recorded in applyLandedResponse; this
+  // effect records the paint side — it runs after the commit that first
+  // renders slot 0's card (the full-screen loader has unmounted by
+  // then), once per screen instance. "State set" ≠ "pixels on screen":
+  // report both.
+  const firstPaintRecordedRef = useRef(false);
+  useEffect(() => {
+    if (firstPaintRecordedRef.current) return;
+    if (!slots[0]?.response || !closetModalResolved) return;
+    firstPaintRecordedRef.current = true;
+    record('recommendation-ready', {
+      requestId: primaryRequestId,
+      tier,
+      slotIndex: 0,
+      detail: { point: 'ui-first-paint' },
+    });
+  }, [slots, closetModalResolved, primaryRequestId, tier]);
+
+  // ── Final completion: every slot terminal on both axes ──────────────────
+  // (recommendation arrived, failed, or cancelled before arrival; the
+  // illustration ready, failed, or cancelled) and the poll targets
+  // empty. Records once per screen instance and persists the timing
+  // record for export from a real device.
+  const generationCompleteRecordedRef = useRef(false);
+  const allTerminal = slots.every(
+    (s) => !s.isLoading && (s.errorFailure !== null || s.cancelled || (s.response !== null && isSketchTerminal(s.sketchState))),
+  );
+  useEffect(() => {
+    if (generationCompleteRecordedRef.current || !allTerminal) return;
+    generationCompleteRecordedRef.current = true;
+    const allReady = slots.every((s) => s.response !== null && s.sketchState === 'ready');
+    record('generation-complete', { requestId: primaryRequestId, tier, outcome: allReady ? 'completed' : 'partial' });
+    for (const slot of slots) void persistTimings(slot.requestId);
+  }, [allTerminal, slots, primaryRequestId, tier]);
 
   // ── Per-slot match lookup (initial deterministic match; rematch via thumbs-down deferred) ──
   const matchMaps = useMemo(() => {
@@ -511,7 +741,7 @@ export function MultiLookResults({
     slotRetryInFlightRef.current.add(index);
     try {
       setSlots((prev) =>
-        prev.map((s, idx) => (idx === index ? { ...s, isLoading: true, errorFailure: null } : s)),
+        prev.map((s, idx) => (idx === index ? { ...s, isLoading: true, errorFailure: null, cancelled: false } : s)),
       );
       await generateSlot(index, slot.requestId, undefined, successfulSummaries(index));
     } finally {
@@ -529,7 +759,7 @@ export function MultiLookResults({
       slotRetryInFlightRef.current.add(idx);
       try {
         setSlots((prev) =>
-          prev.map((s, i) => (i === idx ? { ...s, isLoading: true, errorFailure: null } : s)),
+          prev.map((s, i) => (i === idx ? { ...s, isLoading: true, errorFailure: null, cancelled: false } : s)),
         );
         const summary = await generateSlot(idx, slot.requestId, undefined, priorSummaries);
         if (summary) priorSummaries.push(summary);
@@ -539,13 +769,139 @@ export function MultiLookResults({
     }
   }
 
+  // ── Cancellation + per-illustration retry (P1 decoupling) ──────────────
+  // Cancellation aborts outstanding work while preserving completed
+  // results: the sequential text chain stops, outstanding sketch jobs
+  // are cancelled via the service, and completed looks stay on screen
+  // with their illustrations. Only when nothing has completed at all
+  // does Cancel leave the screen (there is nothing to preserve).
+  const cancelInFlightRef = useRef(false);
+
+  async function handleCancelGeneration() {
+    if (cancelInFlightRef.current) return;
+    cancelInFlightRef.current = true;
+    try {
+      // Stops the sequential text chain; the in-flight generateOutfits
+      // call's abort also cancels that request's sketch jobs in the
+      // service. Slots whose recommendations already landed keep their
+      // own sketch jobs running unless cancelled below.
+      generationAbortRef.current?.abort();
+      let anyResponse = false;
+      for (const slot of slots) {
+        if (slot.response) anyResponse = true;
+        if (!slot.response) {
+          // Still waiting on its text call — the abort above stopped it.
+          // It renders as cancelled (not failed) with its own Try again.
+          if (slot.isLoading) {
+            setSlots((prev) =>
+              prev.map((s) => (s.requestId === slot.requestId ? { ...s, isLoading: false, cancelled: true } : s)),
+            );
+          }
+          continue;
+        }
+        if (isSketchTerminal(slot.sketchState) || !slot.sketchJobId) continue;
+        const jobId = slot.sketchJobId;
+        const cancelledResult = await outfitsService.cancelOutfitSketches?.(slot.requestId).catch(() => null);
+        const cancelledByService =
+          cancelledResult?.success && cancelledResult.data ? cancelledResult.data.cancelledJobIds.includes(jobId) : false;
+        if (cancelledByService) {
+          applyRegistrySketchState(slot.requestId, { sketchStatus: 'cancelled', sketchImageUrl: null });
+          continue;
+        }
+        // The abort above may itself have cancelled this slot's job
+        // (in-flight request) — re-read the registry so the UI marks
+        // exactly what actually stopped, and still picks up a job that
+        // finished in the meantime. A job that is still running keeps
+        // polling: the service could not (or does not) cancel it.
+        const sketch = await outfitsService.getOutfitSketch?.(jobId).catch(() => null);
+        if (sketch?.success && sketch.data) applyRegistrySketchState(slot.requestId, sketch.data);      }
+      if (!anyResponse) {
+        router.back();
+        return;
+      }
+      showToast('Stopped generating the remaining looks.');
+    } finally {
+      cancelInFlightRef.current = false;
+    }
+  }
+
+  // Retries ONLY one failed/cancelled illustration — a single
+  // generateTierSketchLocally re-run for that recommendation (cached
+  // anchor description / subject brief / headshot are reused, no new
+  // styling request, no new vision call). The guard is a per-slot
+  // state flag, not just the ref: a double-tap must not start a second
+  // sketch for the same slot before the first one's pending state has
+  // re-rendered the retry away.
+  const sketchRetryInFlightRef = useRef<Set<string>>(new Set());
+
+  async function handleRetrySketch(index: number) {
+    const slot = slots[index];
+    if (!slot || !slot.response || sketchRetryInFlightRef.current.has(slot.requestId)) return;
+    if (slot.sketchState !== 'failed' && slot.sketchState !== 'cancelled') return;
+    sketchRetryInFlightRef.current.add(slot.requestId);
+    try {
+      setSlots((prev) =>
+        prev.map((s, idx) => (idx === index ? { ...s, sketchRetrying: true } : s)),
+      );
+      const result = await outfitsService.retryOutfitSketch?.(slot.requestId, tier);
+      if (!result?.success || !result.data) {
+        showToast('Could not retry this illustration.', 'error');
+        return;
+      }
+      record('illustration-initiated', { requestId: slot.requestId, tier, slotIndex: index });
+      const jobId = result.data.jobId;
+      setSlots((prev) =>
+        prev.map((s, idx) => {
+          if (idx !== index || !s.response) return s;
+          const rec = recommendationOf(s.response);
+          if (!rec) return s;
+          return {
+            ...s,
+            sketchRetrying: false,
+            sketchJobId: jobId,
+            sketchState: 'queued',
+            response: {
+              ...s.response,
+              recommendations: s.response.recommendations.map((r) =>
+                r.tier === tier ? { ...r, sketchStatus: 'pending' as const, sketchImageUrl: null, sketchErrorMessage: null } : r,
+              ),
+            },
+          };
+        }),
+      );
+    } finally {
+      sketchRetryInFlightRef.current.delete(slot.requestId);
+      setSlots((prev) => prev.map((s, idx) => (idx === index ? { ...s, sketchRetrying: false } : s)));
+    }
+  }
+
   // ── Initial loading gate (closet modal + at least one slot in flight) ──────
+  // The gate leaves the moment the FIRST slot's recommendation is Ready
+  // (its service call now returns after text + persistence, illustration
+  // pending) — the loader never waits for an illustration, and there is
+  // no minimum display duration. Progress wording is real counts only:
+  // which look's text is generating, and how many recommendations are
+  // already in.
   const allLoading = slots.every((s) => s.isLoading);
+  const readyCount = slots.filter((s) => s.response !== null).length;
+  const pendingSketchCount = slots.filter((s) => !isSketchTerminal(s.sketchState) && s.response !== null).length;
+  const generationInProgress = slots.some((s) => s.isLoading || (s.response !== null && !isSketchTerminal(s.sketchState)));
+  const firstLoadingIndex = slots.findIndex((s) => s.isLoading);
   if ((allLoading && !slots[0]?.response) || !closetModalResolved) {
     return (
       <AppScreen>
         <View style={{ flex: 1, justifyContent: 'center' }}>
-          <LoadingState label={totalLooks === 1 ? 'Creating your look.' : 'Creating your looks.'} />
+          <LoadingState
+            label={
+              totalLooks === 1
+                ? 'Creating your look.'
+                : `Creating look ${firstLoadingIndex >= 0 ? firstLoadingIndex + 1 : 1} of ${totalLooks}.`
+            }
+            progress={totalLooks > 1 ? { current: readyCount, total: totalLooks } : undefined}
+          />
+          <View style={{ alignItems: 'center', marginTop: spacing.md }}>
+            <PrimaryButton variant="secondary" size="compact" label="Cancel generation" onPress={() => void handleCancelGeneration()} />
+          </View>
         </View>
         <SaveToClosetModal
           visible={closetModalVisible}
@@ -610,6 +966,19 @@ export function MultiLookResults({
             below — but nothing repeats the generation inputs here. */}
         <ScreenHeader showBack />
 
+        {/* While any look is still generating (text or illustration),
+            one truthful status line — real counts only — with the Stop
+            affordance beside it. It disappears the moment everything is
+            terminal; it never claims progress the state does not show. */}
+        {generationInProgress ? (
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.md }}>
+            <AppText variant="metadata" tone="muted" style={{ flex: 1 }}>
+              {`${readyCount} of ${totalLooks} looks ready${pendingSketchCount > 0 ? ` · ${pendingSketchCount} illustration${pendingSketchCount === 1 ? '' : 's'} remaining` : ''}`}
+            </AppText>
+            <PrimaryButton variant="secondary" size="compact" label="Stop generating" onPress={() => void handleCancelGeneration()} />
+          </View>
+        ) : null}
+
         {/* Compare entry (CP06) — only when there is more than one look
             and this isn't a trip-day swap. Disabled until at least 2 looks
             are ready; the caption says why. */}
@@ -624,7 +993,7 @@ export function MultiLookResults({
             />
             <AppText variant="metadata" tone="muted">
               {comparableCount < 2
-                ? 'Waiting for looks to finish…'
+                ? `${comparableCount} of ${totalLooks} illustrations ready.`
                 : 'Pick any 2 ready looks to compare side by side.'}
             </AppText>
           </View>
@@ -640,13 +1009,19 @@ export function MultiLookResults({
                     Look {index + 1} of {totalLooks}
                   </AppText>
                 ) : null}
-                <LoadingState label="Creating your look." progress={{ current: index, total: totalLooks }} />
+                <LoadingState
+                  label={totalLooks === 1 ? 'Creating your look.' : `Creating look ${index + 1} of ${totalLooks}.`}
+                  progress={{ current: readyCount, total: totalLooks }}
+                />
               </View>
             );
           }
           if (!slot.response || slot.errorFailure) {
             // WP5: no bordered error card, no raw service text — plain
-            // copy and a per-slot Try again for exactly this look.
+            // copy and a per-slot Try again for exactly this look. A
+            // slot cancelled before its recommendation arrived is not a
+            // failure — it says so, and the same Try again is the
+            // explicit re-run (one paid call for exactly this look).
             return (
               <View key={slot.requestId} style={{ gap: spacing.sm }}>
                 {totalLooks > 1 ? (
@@ -655,7 +1030,9 @@ export function MultiLookResults({
                   </AppText>
                 ) : null}
                 <AppText variant="secondaryBody" tone="muted">
-                  {slot.errorFailure?.message ?? 'This look could not be generated.'}
+                  {slot.cancelled
+                    ? 'This look was cancelled.'
+                    : (slot.errorFailure?.message ?? 'This look could not be generated.')}
                 </AppText>
                 <PrimaryButton label="Try again" variant="secondary" onPress={() => void handleRetrySlot(index)} />
               </View>
@@ -686,6 +1063,12 @@ export function MultiLookResults({
                 onSave={() => void handleSave(slot)}
                 onAddToWeek={() => setWeekPickerRequestId(slot.requestId)}
                 onSecondOpinion={() => setSecondOpinionRequestId(slot.requestId)}
+                pendingTitle="Illustrating your look."
+                onRetrySketch={
+                  slot.sketchState === 'failed' || slot.sketchState === 'cancelled'
+                    ? () => void handleRetrySketch(index)
+                    : undefined
+                }
                 outfitFeedback={feedbackMap[slot.requestId] ?? null}
                 onOutfitFeedback={(thumb) => void handleOutfitFeedback(slot, thumb)}
                 closetItems={closetItems}

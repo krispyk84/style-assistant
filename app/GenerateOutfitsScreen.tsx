@@ -16,6 +16,7 @@ import { WeekPickerModal } from '@/components/week/week-picker-modal';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { buildSecondOpinionSubjectFromClosetOutfit } from '@/lib/outfit-utils';
+import { record } from '@/lib/generation-timing';
 import { useGenerateOutfitsResults } from './useGenerateOutfitsResults';
 
 // ── Build from closet — editorial lookbook ───────────────────────────────────
@@ -29,7 +30,7 @@ import { useGenerateOutfitsResults } from './useGenerateOutfitsResults';
 export function GenerateOutfitsScreen() {
   const { theme } = useTheme();
   const {
-    formality, requestedCount, stage, outfits, variations, error,
+    formality, requestedCount, runId, stage, outfits, variations, error,
     savedOutfitIds, savingOutfitId, updatingAccessoryOutfitId, weekPickerOutfit, setWeekPickerOutfit,
     secondOpinionOutfit, setSecondOpinionOutfit, readyCount, isGeneratingMore, cancelRemainingGeneration,
     loadOutfits, selectOutfit, backToOutfits, handleSaveOutfit, handleAssignToWeek, handleFeedback, handleToggleAccessory, handleRetrySketch,
@@ -52,6 +53,19 @@ export function GenerateOutfitsScreen() {
     setPageIndex(0);
     pagerRef.current?.scrollTo({ x: 0, animated: false });
   }, [isVariations]);
+
+  // First recommendation displayed, first paint — the "state set"
+  // timestamp is recorded by the hook when it sets the outfits; this
+  // effect records the paint side, after the commit that first renders
+  // the lookbook, once per screen instance. "State set" ≠ "pixels on
+  // screen": report both.
+  const firstPaintRecordedRef = useRef(false);
+  useEffect(() => {
+    if (firstPaintRecordedRef.current) return;
+    if (stage !== 'outfits' && stage !== 'variations') return;
+    firstPaintRecordedRef.current = true;
+    record('recommendation-ready', { requestId: runId, detail: { point: 'ui-first-paint' } });
+  }, [stage, runId]);
 
   function jumpToPage(index: number) {
     setPageIndex(index);

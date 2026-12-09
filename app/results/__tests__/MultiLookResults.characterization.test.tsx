@@ -592,12 +592,17 @@ describe('MultiLookResults — sketch polling data behavior', () => {
     renderScreen();
     await waitFor(() => lastCallFor(LookResultCardMock, 'req-primary'));
 
+    // The mount's single persisted-result read (the no-regeneration
+    // short-circuit) is not a poll request — it happens exactly once.
+    expect(getOutfitResult).toHaveBeenCalledTimes(1);
+    expect(getOutfitResult).toHaveBeenCalledWith('req-primary');
+
     vi.useFakeTimers();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(20000);
     });
 
-    expect(getOutfitResult).not.toHaveBeenCalled();
+    expect(getOutfitResult).toHaveBeenCalledTimes(1);
   });
 
   it('E: polling stops after unmount — no further poll requests after the component is gone', async () => {

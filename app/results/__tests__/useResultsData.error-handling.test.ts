@@ -52,7 +52,11 @@ beforeEach(() => {
     success: true,
     data: makeResponse(req.requestId),
   }));
-  getOutfitResult.mockResolvedValue({ success: true, data: makeResponse('req-1') });
+  // Fresh request — no persisted result exists yet, so the fetch
+  // short-circuit does not trigger and generation runs. (The
+  // persisted-result adoption path has its own coverage in
+  // useResultsData.decoupling.test.ts.)
+  getOutfitResult.mockResolvedValue({ success: false, data: null });
 });
 
 describe('useResultsData (WP5)', () => {

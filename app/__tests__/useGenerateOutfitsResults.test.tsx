@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // WP5: Build from closet — the generation hook classifies failures (never
 // renders raw service text), never fires a second paid request from a
@@ -41,6 +41,13 @@ vi.mock('@/services/closet', () => ({
     setOutfitFeedback: (...args: unknown[]) => setOutfitFeedback(...args),
     updateOutfitAccessories: (...args: unknown[]) => updateOutfitAccessories(...args),
   },
+}));
+
+const recordTiming = vi.fn();
+const persistTimings = vi.fn();
+vi.mock('@/lib/generation-timing', () => ({
+  record: (...args: unknown[]) => recordTiming(...args),
+  persistTimings: (...args: unknown[]) => persistTimings(...args),
 }));
 
 const { useGenerateOutfitsResults } = await import('../useGenerateOutfitsResults');
@@ -159,5 +166,191 @@ describe('useGenerateOutfitsResults (WP5)', () => {
     await waitFor(() => expect(result.current.stage).toBe('variations'));
     expect(generateOutfitVariations).toHaveBeenCalledTimes(2);
     expect(result.current.variations).toHaveLength(1);
+  });
+});
+
+// ── P1 decoupling (Corrective Pass Phase 2, item 2.3b) ───────────────────────
+//
+// Build from closet against the decoupled service layer: the single
+// structured call already returns as soon as the batch text is ready
+// (that behaviour is NOT split here); the N illustrations resolve
+// independently through the 4s getItemSketch poll. These tests pin the
+// per-outfit illustration axis, truthful progress wording, cancel
+// preserving completed outfits, and retry-after-cancel resuming the
+// poll — all with fake timers, so this describe owns its own timer
+// setup and leaves the real-timer tests above undisturbed.
+
+describe('useGenerateOutfitsResults — decoupling: progressive illustrations', () => {
+  const sketchStates = new Map<string, { sketchStatus: 'pending' | 'ready' | 'failed'; sketchImageUrl: string | null }>();
+
+  function pendingBatch() {
+    return {
+      success: true as const,
+      data: {
+        outfits: [
+          { ...makeOutfit('outfit-1'), sketchStatus: 'pending' as const },
+          { ...makeOutfit('outfit-2'), sketchStatus: 'pending' as const },
+        ],
+      },
+      error: null,
+    };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sketchStates.set('job-outfit-1', { sketchStatus: 'pending', sketchImageUrl: null });
+    sketchStates.set('job-outfit-2', { sketchStatus: 'pending', sketchImageUrl: null });
+    generateOutfits.mockResolvedValue(pendingBatch());
+    getItemSketch.mockImplementation(async (jobId: string) => ({
+      success: true,
+      data: sketchStates.get(jobId) ?? { sketchStatus: 'pending', sketchImageUrl: null },
+    }));
+    updateOutfitAccessories.mockResolvedValue({
+      success: true,
+      data: {
+        outfit: { ...makeOutfit('outfit-2'), sketchStatus: 'pending' as const, sketchJobId: 'job-outfit-2-retry' },
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('the batch text returns with pending sketches — stage leaves loading immediately, with truthful progress wording', async () => {
+    const { result } = renderHook(() => useGenerateOutfitsResults());
+    await vi.waitFor(() => expect(result.current.stage).toBe('outfits'));
+
+    expect(result.current.outfits).toHaveLength(2);
+    expect(result.current.outfits.map((o) => o.sketchStatus)).toEqual(['pending', 'pending']);
+    expect(result.current.readyCount).toBe(0);
+    expect(result.current.isGeneratingMore).toBe(true);
+    const runId = result.current.runId;
+    expect(recordTiming).toHaveBeenCalledWith('request-submitted', { requestId: runId });
+    expect(recordTiming).toHaveBeenCalledWith(
+      'recommendation-ready',
+      expect.objectContaining({ requestId: runId, detail: { point: 'ui-state-set', count: 2 } }),
+    );
+  });
+
+  it('illustrations complete out of order by jobId; each swaps into its own outfit without disturbing the other', async () => {
+    const { result } = renderHook(() => useGenerateOutfitsResults());
+    await vi.waitFor(() => expect(result.current.stage).toBe('outfits'));
+
+    // Outfit 2's illustration lands first.
+    sketchStates.set('job-outfit-2', { sketchStatus: 'ready', sketchImageUrl: 'https://example.test/outfit-2.png' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    expect(result.current.outfits[0]?.sketchStatus).toBe('pending');
+    expect(result.current.outfits[1]?.sketchStatus).toBe('ready');
+    expect(result.current.outfits[1]?.sketchImageUrl).toBe('https://example.test/outfit-2.png');
+    expect(result.current.readyCount).toBe(1);
+    expect(result.current.isGeneratingMore).toBe(true);
+    expect(recordTiming).toHaveBeenCalledWith(
+      'illustration-complete',
+      expect.objectContaining({ requestId: result.current.runId, detail: { outfitId: 'outfit-2' }, outcome: 'ready' }),
+    );
+
+    // Then outfit 1's lands; the poll stops and completion records.
+    sketchStates.set('job-outfit-1', { sketchStatus: 'ready', sketchImageUrl: 'https://example.test/outfit-1.png' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    expect(result.current.outfits.map((o) => o.sketchStatus)).toEqual(['ready', 'ready']);
+    expect(result.current.readyCount).toBe(2);
+    expect(result.current.isGeneratingMore).toBe(false);
+    expect(recordTiming).toHaveBeenCalledWith(
+      'generation-complete',
+      expect.objectContaining({ requestId: result.current.runId, outcome: 'completed' }),
+    );
+    expect(persistTimings).toHaveBeenCalledWith(result.current.runId);
+
+    const callsAfterDone = getItemSketch.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12000);
+    });
+    expect(getItemSketch.mock.calls.length).toBe(callsAfterDone);
+  });
+
+  it('cancel preserves completed outfits, marks pending ones failed with retry available, and stops the poll', async () => {
+    generateOutfits.mockResolvedValue({
+      success: true,
+      data: {
+        outfits: [
+          { ...makeOutfit('outfit-1'), sketchStatus: 'ready' as const, sketchImageUrl: 'https://example.test/outfit-1.png' },
+          { ...makeOutfit('outfit-2'), sketchStatus: 'pending' as const },
+        ],
+      },
+      error: null,
+    });
+    const { result } = renderHook(() => useGenerateOutfitsResults());
+    await vi.waitFor(() => expect(result.current.stage).toBe('outfits'));
+    expect(result.current.readyCount).toBe(1);
+
+    act(() => {
+      result.current.cancelRemainingGeneration();
+    });
+    expect(result.current.isCancelled).toBe(true);
+    expect(result.current.outfits[0]?.sketchStatus).toBe('ready');
+    expect(result.current.outfits[0]?.sketchImageUrl).toBe('https://example.test/outfit-1.png');
+    expect(result.current.outfits[1]?.sketchStatus).toBe('failed');
+    expect(result.current.readyCount).toBe(1);
+    expect(result.current.isGeneratingMore).toBe(false);
+    expect(showToast).toHaveBeenCalledWith('Stopped generating the remaining looks.');
+    // The completed outfit is untouched; the failed one surfaces the
+    // existing per-outfit retry (handleRetrySketch) instead of spinning.
+    expect(typeof result.current.handleRetrySketch).toBe('function');
+    expect(recordTiming).toHaveBeenCalledWith(
+      'generation-complete',
+      expect.objectContaining({ requestId: result.current.runId, outcome: 'partial' }),
+    );
+
+    const callsAtCancel = getItemSketch.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12000);
+    });
+    expect(getItemSketch.mock.calls.length).toBe(callsAtCancel);
+  });
+
+  it('retry after cancel re-runs only that outfit’s illustration, makes it pending again, and the poll picks its ready sketch up', async () => {
+    generateOutfits.mockResolvedValue({
+      success: true,
+      data: {
+        outfits: [
+          { ...makeOutfit('outfit-1'), sketchStatus: 'ready' as const, sketchImageUrl: 'https://example.test/outfit-1.png' },
+          { ...makeOutfit('outfit-2'), sketchStatus: 'pending' as const },
+        ],
+      },
+      error: null,
+    });
+    sketchStates.set('job-outfit-2-retry', { sketchStatus: 'ready', sketchImageUrl: 'https://example.test/outfit-2-retry.png' });
+    const { result } = renderHook(() => useGenerateOutfitsResults());
+    await vi.waitFor(() => expect(result.current.stage).toBe('outfits'));
+
+    act(() => {
+      result.current.cancelRemainingGeneration();
+    });
+    expect(result.current.outfits[1]?.sketchStatus).toBe('failed');
+
+    await act(async () => {
+      result.current.handleRetrySketch(result.current.outfits[1]!);
+    });
+    await vi.waitFor(() => expect(result.current.outfits[1]?.sketchStatus).toBe('pending'));
+    expect(updateOutfitAccessories).toHaveBeenCalledTimes(1);
+    // No new styling request — the retry only regenerates the sketch.
+    expect(generateOutfits).toHaveBeenCalledTimes(1);
+    expect(generateOutfitVariations).not.toHaveBeenCalled();
+    expect(result.current.outfits[1]?.sketchJobId).toBe('job-outfit-2-retry');
+    expect(result.current.readyCount).toBe(1);
+    expect(result.current.isGeneratingMore).toBe(true);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    expect(result.current.outfits[1]?.sketchStatus).toBe('ready');
+    expect(result.current.outfits[1]?.sketchImageUrl).toBe('https://example.test/outfit-2-retry.png');
+    expect(result.current.readyCount).toBe(2);
+    expect(result.current.isGeneratingMore).toBe(false);
   });
 });

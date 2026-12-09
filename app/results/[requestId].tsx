@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { AppIcon } from '@/components/ui/app-icon';
 import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
@@ -28,6 +28,8 @@ import { useResultsData } from './useResultsData';
 import { useResultsPolling, type ResultsPollTarget } from './useResultsPolling';
 import { useResultsMatchFeedback } from './useResultsMatchFeedback';
 import { useResultsActions } from './useResultsActions';
+import { record } from '@/lib/generation-timing';
+import { useToast } from '@/components/ui/toast-provider';
 
 export default function ResultDetailsScreen() {
   const { theme } = useTheme();
@@ -62,46 +64,33 @@ export default function ResultDetailsScreen() {
     response,
     setResponse,
     isLoading,
-    loadingTiers,
     setErrorMessage,
     errorFailure,
-    regeneratingTiersRef,
     tierGenerations,
     parsedInput,
     handleCancelGeneration,
     handleRetry,
+    tierSketchStates,
+    pendingSketchTiers,
+    applyPollResult,
+    handleRetrySketch,
   } = useResultsData(stableParams);
+  const { showToast } = useToast();
 
-  // Poll while any tier's sketch is still pending — gated the same way the
-  // single-response poller always was (don't start until every tier has
-  // finished its initial progressive fetch). One entry, key is a fixed
-  // sentinel since there is only ever one response here.
+  // Poll while any tier's sketch is still pending — P1 decoupling: the
+  // gate is the illustration axis (pendingSketchTiers), NOT "every tier
+  // has finished its initial fetch". A tier's illustration may complete
+  // while a later tier's text is still generating, and the poll must
+  // pick it up then — not after the whole batch. One entry, key is a
+  // fixed sentinel since there is only ever one response here.
   const pollTargets: ResultsPollTarget[] = useMemo(() => {
-    if (loadingTiers.length > 0 || !response?.requestId) return [];
-    if (!response.recommendations.some((r) => r.sketchStatus === 'pending')) return [];
+    if (pendingSketchTiers.length === 0 || !response?.requestId) return [];
     return [{ key: 'main', requestId: response.requestId }];
-  }, [response, loadingTiers.length]);
+  }, [response, pendingSketchTiers]);
 
   useResultsPolling({
     targets: pollTargets,
-    onResult: (_key, data) => {
-      setResponse((current) => {
-        if (!current) return data;
-        const protecting = regeneratingTiersRef.current;
-        // If no tiers are mid-regeneration, apply the full server response as-is.
-        if (protecting.length === 0) return data;
-        // Otherwise preserve the in-flight state for any tier currently being
-        // regenerated so stale server data doesn't overwrite a pending regeneration.
-        return {
-          ...data,
-          recommendations: data.recommendations.map((newRec) =>
-            protecting.includes(newRec.tier)
-              ? (current.recommendations.find((r) => r.tier === newRec.tier) ?? newRec)
-              : newRec,
-          ),
-        };
-      });
-    },
+    onResult: (_key, data) => applyPollResult(data),
   });
 
   const {
@@ -194,6 +183,23 @@ export default function ResultDetailsScreen() {
   }
 
   const [addToClosetModalVisible, setAddToClosetModalVisible] = useState(false);
+
+  // First recommendation displayed, first paint — the "state set"
+  // timestamp is recorded by the hook when it sets the response; this
+  // effect records the paint side, after the commit that first renders
+  // a card (the loader has unmounted by then), once per screen
+  // instance. "State set" ≠ "pixels on screen": report both.
+  const firstPaintRecordedRef = useRef(false);
+  useEffect(() => {
+    if (firstPaintRecordedRef.current) return;
+    if (!response || !closetModalResolved) return;
+    firstPaintRecordedRef.current = true;
+    record('recommendation-ready', {
+      requestId: response.requestId,
+      tier: response.recommendations[0]?.tier ?? 'casual',
+      detail: { point: 'ui-first-paint' },
+    });
+  }, [response, closetModalResolved]);
 
   if (isLoading || !closetModalResolved) {
     return (
@@ -307,6 +313,15 @@ export default function ResultDetailsScreen() {
               onSave={() => void handleSave(recommendation.tier)}
               onAddToWeek={() => setWeekPickerTier(recommendation.tier)}
               onSecondOpinion={() => setSecondOpinionTier(recommendation.tier)}
+              pendingTitle="Illustrating your look."
+              onRetrySketch={
+                tierSketchStates[recommendation.tier] === 'failed' || tierSketchStates[recommendation.tier] === 'cancelled'
+                  ? async () => {
+                      const ok = await handleRetrySketch(recommendation.tier);
+                      if (!ok) showToast('Could not retry this illustration.', 'error');
+                    }
+                  : undefined
+              }
               onViewImage={() => {
                 const index = viewerLooks.findIndex((look) => look.id === recommendation.tier);
                 // Every ready tier on THIS screen already renders its own

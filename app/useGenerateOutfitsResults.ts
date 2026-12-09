@@ -5,6 +5,8 @@ import { useToast } from '@/components/ui/toast-provider';
 import { loadAppSettings } from '@/lib/app-settings-storage';
 import { classifyGenerationError, type GenerationFailure } from '@/lib/generation-errors';
 import { assignClosetOutfitToWeekDay, loadSavedClosetOutfits, saveClosetOutfitToFavourites } from '@/lib/closet-outfit-storage';
+import { record, persistTimings } from '@/lib/generation-timing';
+import { randomUuid } from '@/lib/uuid';
 import { loadWeatherContext } from '@/lib/weather-storage';
 import { closetService } from '@/services/closet';
 import type { ClosetGeneratedOutfit } from '@/types/api';
@@ -48,6 +50,17 @@ export function useGenerateOutfitsResults() {
   const [isCancelled, setIsCancelled] = useState(false);
   const { showToast } = useToast();
 
+  // P1 decoupling — timing key for this batch. The closet generation
+  // has no requestId of its own, so the run mints one; it keys the
+  // generation-timing record (submit → first recommendation displayed
+  // → per-outfit illustrations → completion) for a real-device run.
+  const [runId] = useState(() => `closet-${randomUuid()}`);
+  const timingStartedRef = useRef(false);
+  // One record per illustration terminal transition (poll, cancel, and
+  // retry all funnel through sketchStatus — see the effect below).
+  const prevOutfitSketchRef = useRef<Record<string, string>>({});
+  const generationCompleteRecordedRef = useRef(false);
+
   useEffect(() => {
     void loadSavedClosetOutfits().then((saved) => setSavedOutfitIds(saved.map((item) => item.id)));
   }, []);
@@ -56,6 +69,12 @@ export function useGenerateOutfitsResults() {
     if (generationInFlightRef.current) return;
     generationInFlightRef.current = true;
     try {
+      // The submit for timing purposes is the first load of this run —
+      // a retry from the error screen is the same run, not a new submit.
+      if (!timingStartedRef.current) {
+        timingStartedRef.current = true;
+        record('request-submitted', { requestId: runId });
+      }
       setStage('loading');
       setError(null);
       setIsCancelled(false);
@@ -80,16 +99,43 @@ export function useGenerateOutfitsResults() {
       }
       setOutfits(response.data.outfits);
       setStage('outfits');
+      // First recommendation displayed, "state set" — the batch text
+      // already returned (the single structured call is the progressive
+      // unit here; it is never split). First paint is recorded by the
+      // screen's own effect; the per-outfit illustrations land via the
+      // poll below.
+      record('recommendation-ready', {
+        requestId: runId,
+        detail: { point: 'ui-state-set', count: response.data.outfits.length },
+      });
     } finally {
       generationInFlightRef.current = false;
     }
   }
 
-  const readyCount = outfits.filter((o) => o.sketchStatus !== 'pending').length;
-  const isGeneratingMore = stage === 'outfits' && !isCancelled && readyCount < outfits.length;
+  // Truthful progress counts: 'ready' means the illustration is
+  // actually ready — a failed illustration is not ready, it is
+  // retryable. (Counting non-pending here overstated the chip's
+  // "N of M ready" while a sibling was still pending.)
+  const readyCount = outfits.filter((o) => o.sketchStatus === 'ready').length;
+  // Generating while any outfit's illustration is still pending — a
+  // failed illustration alone does not keep the stop chip up (nothing
+  // is in flight for it), and a retry after cancel re-arms it via
+  // handleToggleAccessory clearing isCancelled below.
+  const isGeneratingMore = stage === 'outfits' && !isCancelled && outfits.some((o) => o.sketchStatus === 'pending');
 
   function cancelRemainingGeneration() {
     setIsCancelled(true);
+    // Pending illustrations stop spinning: they are marked failed
+    // locally (the illustration is not coming — the user stopped it),
+    // which surfaces the existing per-outfit retry instead of a
+    // permanent pending panel. Completed illustrations and
+    // recommendations are untouched, and the poll below stops on its
+    // own once nothing is pending anymore.
+    const markCancelled = (list: ClosetGeneratedOutfit[]) =>
+      list.map((outfit) => (outfit.sketchStatus === 'pending' ? { ...outfit, sketchStatus: 'failed' as const } : outfit));
+    setOutfits(markCancelled);
+    setVariations(markCancelled);
     showToast('Stopped generating the remaining looks.');
   }
 
@@ -139,6 +185,10 @@ export function useGenerateOutfitsResults() {
       }
       setVariations(response.data.outfits);
       setStage('variations');
+      record('recommendation-ready', {
+        requestId: runId,
+        detail: { point: 'ui-state-set', count: response.data.outfits.length, variations: true },
+      });
     } finally {
       variationsInFlightRef.current = false;
     }
@@ -153,10 +203,13 @@ export function useGenerateOutfitsResults() {
 
   // Poll pending outfit sketch jobs (both base outfits and variations can have
   // in-flight sketches at once) — mirrors the sketch-status polling used for
-  // tier/trip/closet-item sketches elsewhere in the app.
+  // tier/trip/closet-item sketches elsewhere in the app. The poll follows
+  // pending state only: after a cancel the pending outfits are marked
+  // failed (see cancelRemainingGeneration), so there is nothing left to
+  // poll — and a retry after a cancel makes exactly that outfit pending
+  // again, so it IS polled. The old isCancelled early-return blocked
+  // that retry from ever resolving; the pending state is the truth now.
   useEffect(() => {
-    if (isCancelled) return;
-
     const pendingIds = [...outfits, ...variations]
       .filter((outfit) => outfit.sketchStatus === 'pending')
       .map((outfit) => outfit.sketchJobId);
@@ -185,7 +238,42 @@ export function useGenerateOutfitsResults() {
     }, 4000);
 
     return () => clearInterval(interval);
-  }, [outfits, variations, isCancelled]);
+  }, [outfits, variations]);
+
+  // ── Illustration timing: one record per terminal transition ────────────
+  // The poll, cancel, and retry all funnel through sketchStatus, so a
+  // single effect watching pending → ready/failed records
+  // 'illustration-complete' exactly once per outfit (no records inside
+  // state updaters — those must stay pure).
+  useEffect(() => {
+    const prev = prevOutfitSketchRef.current;
+    for (const outfit of [...outfits, ...variations]) {
+      const was = prev[outfit.id] ?? 'pending';
+      if (was === 'pending' && (outfit.sketchStatus === 'ready' || outfit.sketchStatus === 'failed')) {
+        record('illustration-complete', {
+          requestId: runId,
+          detail: { outfitId: outfit.id },
+          outcome: outfit.sketchStatus,
+        });
+      }
+      prev[outfit.id] = outfit.sketchStatus;
+    }
+  }, [outfits, variations, runId]);
+
+  // ── Final completion: no pending illustrations left ─────────────────────
+  // (the poll stops on the same condition). Records once per run and
+  // persists the timing record for export from a real device.
+  useEffect(() => {
+    if (generationCompleteRecordedRef.current) return;
+    if (stage !== 'outfits' && stage !== 'variations') return;
+    const list = stage === 'variations' ? variations : outfits;
+    if (list.length === 0) return;
+    if (!list.every((o) => o.sketchStatus !== 'pending')) return;
+    generationCompleteRecordedRef.current = true;
+    const allReady = list.every((o) => o.sketchStatus === 'ready');
+    record('generation-complete', { requestId: runId, outcome: allReady ? 'completed' : 'partial' });
+    void persistTimings(runId);
+  }, [stage, outfits, variations, runId]);
 
   async function handleSaveOutfit(outfit: ClosetGeneratedOutfit) {
     if (savedOutfitIds.includes(outfit.id) || savingOutfitId) return;
@@ -227,6 +315,11 @@ export function useGenerateOutfitsResults() {
     const currentHasBag = outfit.items.some((item) => item.category === 'Bag');
 
     setUpdatingAccessoryOutfitId(outfit.id);
+    // An accessory toggle (and the sketch retry that funnels through
+    // it) restarts generation for this outfit — a cancel that stopped
+    // the batch no longer describes the state, so the stop chip
+    // (isGeneratingMore) re-arms while the new sketch is pending.
+    setIsCancelled(false);
     const response = await closetService.updateOutfitAccessories({
       itemIds: outfit.items.map((item) => item.id),
       title: outfit.title,
@@ -275,6 +368,7 @@ export function useGenerateOutfitsResults() {
   return {
     formality,
     requestedCount,
+    runId,
     stage,
     outfits,
     selectedOutfit,

@@ -76,6 +76,23 @@ export type LookResultCardViewProps = {
   metadataTags?: string[];
   /** Opens a caller-owned customization sheet (swap/add/remove pieces) — only Build from closet wires this today, since only it has a real wardrobe-constrained swap mechanism to offer. */
   onCustomize?: () => void;
+  /**
+   * Retries ONLY this recommendation's illustration (per failed
+   * illustration, via the service's retryOutfitSketch — no new styling
+   * request). Passed through to GeneratedSketchPanel's existing onAction,
+   * which renders the "Retry sketch" button in the failed state. Only
+   * pass it when the illustration is failed/cancelled; a pending or
+   * ready illustration has nothing to retry.
+   */
+  onRetrySketch?: () => void;
+  /**
+   * In-canvas pending copy — the generation screens pass "Illustrating
+   * your look." (P1 decoupling: the card renders the moment its
+   * recommendation is Ready, illustration pending). Omit everywhere
+   * else to keep the panel's own default.
+   */
+  pendingTitle?: string;
+  pendingMessage?: string;
 };
 
 // ── View ───────────────────────────────────────────────────────────────────────
@@ -105,6 +122,9 @@ export function LookResultCardView({
   stylistName,
   metadataTags,
   onCustomize,
+  onRetrySketch,
+  pendingTitle,
+  pendingMessage,
 }: LookResultCardViewProps) {
   const { theme } = useTheme();
   const editorialTitle = useMemo(() => buildEditorialOutfitTitle(recommendation), [recommendation]);
@@ -146,6 +166,9 @@ export function LookResultCardView({
         imageUrl={recommendation.sketchImageUrl}
         borderRadius={radius.md}
         failedDetail={recommendation.sketchErrorMessage}
+        onAction={onRetrySketch}
+        {...(pendingTitle !== undefined ? { pendingTitle } : {})}
+        {...(pendingMessage !== undefined ? { pendingMessage } : {})}
         onPressImage={onViewImage}
         imageAccessibilityLabel={recommendation.title}
       />

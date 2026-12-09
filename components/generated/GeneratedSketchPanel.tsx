@@ -266,6 +266,7 @@ export function GeneratedSketchPanel({
         justifyContent: 'center',
         minHeight: unavailableMinHeight,
         padding: spacing.lg,
+        gap: spacing.sm,
       }}>
       <View style={{ gap: spacing.xs }}>
         <AppText variant="itemTitle" style={{ textAlign: 'center' }}>
@@ -280,6 +281,31 @@ export function GeneratedSketchPanel({
           </AppText>
         ) : null}
       </View>
+      {/* Large-mode failed state, opt-in retry — the same button compact
+          mode already renders for a failed sketch, so a failed
+          illustration on a results screen offers "Retry sketch" without
+          a second affordance elsewhere. Only renders when the caller
+          passes onAction (today: the tiered results screens); every
+          other large-mode caller is unaffected. */}
+      {status === 'failed' && onAction ? (
+        <PressableScale
+          scaleOnPress={false}
+          onPress={onAction}
+          accessibilityRole="button"
+          style={{
+            alignItems: 'center',
+            backgroundColor: theme.colors.text,
+            borderRadius: radius.sm,
+            justifyContent: 'center',
+            minHeight: 44,
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.xs,
+          }}>
+          <AppText variant="label" style={{ color: theme.colors.inverseText }}>
+            {failedActionLabel}
+          </AppText>
+        </PressableScale>
+      ) : null}
     </View>
   );
 }
