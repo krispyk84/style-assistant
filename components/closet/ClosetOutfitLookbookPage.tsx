@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 
 import { LookResultCardView } from '@/components/cards/LookResultCardView';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
-import { buildEditorialOutfitTitle, buildSecondOpinionSubjectFromClosetOutfit } from '@/lib/outfit-utils';
+import { buildOutfitHeadline, buildSecondOpinionSubjectFromClosetOutfit } from '@/lib/outfit-utils';
 import { buildLookRecommendationFromClosetOutfit } from '@/lib/closet-outfit-to-recommendation';
 import type { ClosetGeneratedOutfit } from '@/types/api';
 import type { LookTierSlug } from '@/types/look-request';
@@ -51,7 +51,7 @@ export function ClosetOutfitLookbookPage({
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
 
   const recommendation = useMemo(() => buildLookRecommendationFromClosetOutfit(outfit, formality), [outfit, formality]);
-  const editorialTitle = useMemo(() => buildEditorialOutfitTitle(recommendation), [recommendation]);
+  const editorialTitle = useMemo(() => buildOutfitHeadline(recommendation), [recommendation]);
 
   return (
     <>

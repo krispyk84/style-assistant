@@ -10,7 +10,7 @@ import { SkeletonOutfitCards } from '@/components/ui/skeleton';
 import { spacing } from '@/constants/theme';
 import { applyLooksFilters, formatSeasonLabel, type LooksFilterState } from '@/lib/looks-filters';
 import { buildTierHref } from '@/lib/look-route';
-import { buildEditorialOutfitTitle, formatTierLabel } from '@/lib/outfit-utils';
+import { buildOutfitHeadline, formatTierLabel } from '@/lib/outfit-utils';
 import type { SavedOutfit } from '@/types/style';
 import type { useHistoryData } from './useHistoryData';
 
@@ -94,7 +94,7 @@ export function LooksHistoryTab({ data, filters, onAddToWeek, onNavigateToDetail
           .join(' · ');
         return {
           id: card.id,
-          title: buildEditorialOutfitTitle(card.recommendation),
+          title: buildOutfitHeadline(card.recommendation),
           metadata,
           image: { kind: 'remote', uri: card.recommendation.sketchImageUrl ?? null },
           onPress: () => {

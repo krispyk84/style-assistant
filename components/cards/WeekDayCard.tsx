@@ -10,7 +10,7 @@ import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { buildTierHref } from '@/lib/look-route';
-import { buildEditorialOutfitTitle, formatTierLabel } from '@/lib/outfit-utils';
+import { buildOutfitHeadline, formatTierLabel } from '@/lib/outfit-utils';
 import type { WeekForecastDay } from '@/services/weather/current-weather-service';
 import type { TemperatureUnit } from '@/types/profile';
 import type { WeekPlannedOutfit } from '@/types/style';
@@ -98,7 +98,7 @@ export function WeekDayCard({
     assignment.input,
     assignment.recommendation,
   );
-  const editorialTitle = buildEditorialOutfitTitle(assignment.recommendation);
+  const editorialTitle = buildOutfitHeadline(assignment.recommendation);
   const hasSketch = Boolean(assignment.recommendation.sketchImageUrl);
 
   const actions: WeekDayAction[] = [

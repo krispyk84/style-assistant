@@ -23,7 +23,7 @@ import { buildViewerDetailFromRecommendation } from '@/lib/immersive-viewer-help
 import { buildSavedOutfitId } from '@/lib/saved-outfits-storage';
 import { findBestClosetMatch } from '@/lib/closet-match';
 import { buildCompareDiff } from '@/lib/compare-diff';
-import { buildEditorialOutfitTitle, formatTierLabel } from '@/lib/outfit-utils';
+import { buildOutfitHeadline, formatTierLabel } from '@/lib/outfit-utils';
 import { useToast } from '@/components/ui/toast-provider';
 import { useMatchSensitivity } from '@/hooks/use-match-sensitivity';
 import { normalizePiece, LOOK_TIER_OPTIONS, type LookTierSlug } from '@/types/look-request';
@@ -151,7 +151,7 @@ export function CompareScreen() {
       return {
         look,
         recommendation,
-        editorialTitle: buildEditorialOutfitTitle(recommendation),
+        editorialTitle: buildOutfitHeadline(recommendation),
         anchorInfo,
         labeledPieces: buildLabeledPieces(
           recommendation,

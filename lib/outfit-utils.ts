@@ -25,33 +25,56 @@ export function formatTierLabel(tier: LookTierSlug): string {
 }
 
 /**
- * A short editorial headline for the outfit-detail screen — DESIGN.md's
- * "Editorial Copywriting" section. Never an AI rewrite: derived
- * deterministically from the anchor item (when one exists), or, failing
- * that, from the recommendation's own full title. The full original title
- * is always preserved on `recommendation.title` and shown elsewhere
- * (piece list, saved/history cards) — this is a presentation-layer
- * shortening, not a data change.
+ * A short editorial headline for an outfit — DESIGN.md's "Editorial
+ * Copywriting" section. Never an AI rewrite: derived deterministically
+ * from the anchor item (when one exists), or, failing that, from the
+ * recommendation's own full title. The full original title is always
+ * preserved on `recommendation.title` and shown elsewhere (piece list,
+ * saved/history cards) — this is a presentation-layer shortening, not a
+ * data change.
+ *
+ * Item 3: this REPLACES buildEditorialOutfitTitle ("<piece>, styled.").
+ * Karim flagged the ", styled." pattern on Home (Dec 9) — the suffix
+ * reads as generated filler on a hero — so the headline is now just the
+ * shortened anchor ("Navy long sleeve"), and the same builder is used on
+ * Home, Week, Results and Looks so one outfit shows one title everywhere.
+ * Unanchored outfits keep their own title: the closet adapter's
+ * no-fabricated-anchor rule (lib/closet-outfit-to-recommendation.ts)
+ * applies here too — deriving a headline from the first key piece would
+ * invent a starting piece the outfit doesn't have.
  */
-export function buildEditorialOutfitTitle(recommendation: LookRecommendation): string {
+export function buildOutfitHeadline(recommendation: LookRecommendation): string {
   const anchorSource = recommendation.anchorItem?.trim();
   if (anchorSource) {
-    const short = shortenGarmentDisplayName(anchorSource);
-    const words = short.split(' ');
-    // Drop the trailing generic garment noun when there's enough left
-    // without it ("Stone bomber jacket" -> "Stone bomber") — the full name
-    // (with "jacket") still appears on the piece's own tile/detail sheet.
-    const core = words.length > 2 ? words.slice(0, -1).join(' ') : short;
-    return `${core}, styled.`;
+    return shortenAnchorHeadline(anchorSource);
   }
 
-  // No anchor — return the recommendation's own title untouched. The old
-  // regex fallback ("<mood> <tier> with a/an/the <item>" -> "<item>,
-  // styled.") fabricated an anchor-based title for unanchored outfits
-  // (03.6 #4): an outfit composed from scratch has no starting piece to
-  // name, and its own title is the outfit's title.
   return recommendation.title;
 }
+
+/**
+ * Shortens an anchor to its headline core. Drops a trailing GENERIC
+ * garment noun when there's enough left without it ("Stone bomber
+ * jacket" -> "Stone bomber") — the full name (with "jacket") still
+ * appears on the piece's own tile/detail sheet. The noun must be in the
+ * generic set: "sleeve" is NOT droppable ("Navy long sleeve" stays whole
+ * — "long sleeve" is the garment's name, not a generic suffix).
+ */
+function shortenAnchorHeadline(anchor: string): string {
+  const short = shortenGarmentDisplayName(anchor);
+  const words = short.split(' ');
+  const last = words[words.length - 1]?.toLowerCase();
+  if (words.length > 2 && last && GENERIC_GARMENT_NOUNS.has(last)) {
+    return words.slice(0, -1).join(' ');
+  }
+  return short;
+}
+
+const GENERIC_GARMENT_NOUNS = new Set([
+  'jacket', 'coat', 'shirt', 'sweater', 'jumper', 'cardigan', 'blazer',
+  'trousers', 'pants', 'jeans', 'skirt', 'dress', 'top', 'hoodie', 'vest',
+  'suit', 'shorts', 'overcoat', 'trench',
+]);
 
 export function buildSecondOpinionSubject(recommendation: LookRecommendation): SecondOpinionSubject {
   return {

@@ -10,7 +10,7 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { outfitChatFlow } from '@/lib/outfit-chat-flow';
-import { buildEditorialOutfitTitle, buildSecondOpinionSubject, formatTierLabel } from '@/lib/outfit-utils';
+import { buildOutfitHeadline, buildSecondOpinionSubject, formatTierLabel } from '@/lib/outfit-utils';
 import type { LookRecommendation } from '@/types/look-request';
 import type { ClosetItem } from '@/types/closet';
 import { AppText } from '@/components/ui/app-text';
@@ -129,7 +129,7 @@ export function LookResultCardView({
 }: LookResultCardViewProps) {
   const { theme } = useTheme();
   const sensitivity = useMatchSensitivity();
-  const editorialTitle = useMemo(() => buildEditorialOutfitTitle(recommendation), [recommendation]);
+  const editorialTitle = useMemo(() => buildOutfitHeadline(recommendation), [recommendation]);
   const metadataLine = [formatTierLabel(recommendation.tier), ...(metadataTags ?? [])].join(' · ');
   const labeledPieces = useMemo(
     () => buildLabeledPieces(recommendation, closetItems, matchMap, anchorDescription, anchorClosetItemId, sensitivity),

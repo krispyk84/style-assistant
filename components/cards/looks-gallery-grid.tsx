@@ -26,7 +26,7 @@ import { LooksGalleryItemMenu, type LooksGalleryAction } from './looks-gallery-i
 // portrait canvas with the complete outfit visible (`contain`, never
 // cover-cropped); the concise editorial title sits beneath it with one
 // restrained metadata line. Titles are deterministic
-// (`buildEditorialOutfitTitle` / `shortenGarmentDisplayName` — built by
+// (`buildOutfitHeadline` / `shortenGarmentDisplayName` — built by
 // the caller, never an AI call here).
 //
 // Tap goes to the caller's `onPress` — for AI outfits that is the

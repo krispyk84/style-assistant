@@ -1,5 +1,5 @@
 import type { ImmersiveViewerDetail } from '@/components/ui/immersive-viewer-detail-sheet';
-import { buildEditorialOutfitTitle, formatTierLabel } from '@/lib/outfit-utils';
+import { buildOutfitHeadline, formatTierLabel } from '@/lib/outfit-utils';
 import type { LookRecommendation } from '@/types/look-request';
 
 // ── Shared outfit → Immersive Outfit Viewer mapping ──────────────────────────
@@ -9,7 +9,7 @@ import type { LookRecommendation } from '@/types/look-request';
 // already has — DESIGN.md's "do not invent information that is not
 // available from the underlying outfit data." The sheet's own title reuses
 // the same deterministic editorial-title formatting the canonical Outfit
-// Details screen uses (`buildEditorialOutfitTitle`, lib/outfit-utils.ts) —
+// Details screen uses (`buildOutfitHeadline`, lib/outfit-utils.ts) —
 // never the full, sometimes-sentence-length AI-generated title repeated a
 // second time. The full garment breakdown (pieces grid) no longer renders
 // inline here — that's what "Outfit details" (the sheet's own prominent
@@ -24,7 +24,7 @@ export function buildViewerDetailFromRecommendation(
   },
 ): ImmersiveViewerDetail {
   return {
-    title: buildEditorialOutfitTitle(recommendation),
+    title: buildOutfitHeadline(recommendation),
     subtitle: formatTierLabel(recommendation.tier),
     whyItWorks: recommendation.whyItWorks,
     stylingDirection: recommendation.stylingDirection,

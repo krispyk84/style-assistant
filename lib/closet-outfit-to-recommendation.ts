@@ -59,7 +59,7 @@ export function buildLookRecommendationFromClosetOutfit(
   // anchor tile with no image, while the real first piece is de-duped out
   // of the grid so its photo appears nowhere. An empty anchorItem means
   // "unanchored" — buildLabeledPieces emits no anchor row and
-  // buildEditorialOutfitTitle returns the outfit's own title as-is.
+  // buildOutfitHeadline returns the outfit's own title as-is.
   const anchorItem = '';
 
   return {

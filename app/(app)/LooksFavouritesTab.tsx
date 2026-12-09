@@ -12,7 +12,7 @@ import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { buildLookRecommendationFromClosetOutfit } from '@/lib/closet-outfit-to-recommendation';
 import { applyLooksFilters, formatSeasonLabel, type LooksFilterState } from '@/lib/looks-filters';
 import { buildTierHref } from '@/lib/look-route';
-import { buildEditorialOutfitTitle, formatTierLabel } from '@/lib/outfit-utils';
+import { buildOutfitHeadline, formatTierLabel } from '@/lib/outfit-utils';
 import type { SavedOutfit } from '@/types/style';
 import type { useFavouritesData } from './useFavouritesData';
 
@@ -67,7 +67,7 @@ export function LooksFavouritesTab({ data, filters, onAddToWeek, onNavigateToDet
         const season = result.input.weatherContext?.season;
         return {
           id: result.id,
-          title: buildEditorialOutfitTitle(result.recommendation),
+          title: buildOutfitHeadline(result.recommendation),
           metadata: [
             formatTierLabel(result.recommendation.tier),
             season ? formatSeasonLabel(season) : null,
@@ -99,7 +99,7 @@ export function LooksFavouritesTab({ data, filters, onAddToWeek, onNavigateToDet
   const closetTiles: LooksGalleryTile[] = useMemo(
     () =>
       filteredClosetOutfits.map((item) => {
-        const editorialTitle = buildEditorialOutfitTitle(
+        const editorialTitle = buildOutfitHeadline(
           buildLookRecommendationFromClosetOutfit(item.outfit, item.formality),
         );
         return {

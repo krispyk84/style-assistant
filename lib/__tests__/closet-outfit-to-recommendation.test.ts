@@ -65,7 +65,7 @@ describe('buildLookRecommendationFromClosetOutfit', () => {
   // and an anchor tile with no image while the real first piece was
   // de-duped out of the grid. The adapter now reports the outfit as
   // unanchored; buildLabeledPieces emits no anchor row and
-  // buildEditorialOutfitTitle returns the outfit's own title.
+  // buildOutfitHeadline returns the outfit's own title.
   it('leaves anchorItem empty — a from-scratch closet outfit has no starting piece', () => {
     const items = [
       fakeItem({ id: 'a', category: 'Blazer', title: 'Olive blazer' }),
