@@ -22,12 +22,15 @@ const captured = vi.hoisted(() => ({
     keyExtractor?: (item: unknown, index: number) => string;
     onViewableItemsChanged?: (info: { viewableItems: { item?: unknown }[] }) => void;
     onScrollToIndexFailed?: (info: unknown) => void;
+    contentContainerStyle?: { paddingTop?: number };
   } | null,
   sectionList: null as {
     keyExtractor?: (item: unknown, index: number) => string;
     onViewableItemsChanged?: (info: { viewableItems: { item?: unknown }[] }) => void;
+    contentContainerStyle?: { paddingTop?: number };
   } | null,
   imageSources: [] as (string | undefined)[],
+  safeAreaEdges: null as string[] | null,
 }));
 
 vi.mock('react-native', () => ({
@@ -41,6 +44,7 @@ vi.mock('react-native', () => ({
     renderItem?: (info: { item: unknown; index: number }) => unknown;
     ListHeaderComponent?: unknown;
     ListEmptyComponent?: unknown;
+    contentContainerStyle?: { paddingTop?: number };
     onViewableItemsChanged?: (info: { viewableItems: { item?: unknown }[] }) => void;
     onScrollToIndexFailed?: (info: unknown) => void;
   }) => {
@@ -64,6 +68,7 @@ vi.mock('react-native', () => ({
     renderItem?: (info: { item: unknown; index: number; section: unknown }) => unknown;
     renderSectionHeader?: (info: { section: { title: string } }) => unknown;
     ListHeaderComponent?: unknown;
+    contentContainerStyle?: { paddingTop?: number };
     onViewableItemsChanged?: (info: { viewableItems: { item?: unknown }[] }) => void;
   }) => {
     captured.sectionList = props;
@@ -83,7 +88,10 @@ vi.mock('react-native', () => ({
   },
 }));
 vi.mock('react-native-safe-area-context', () => ({
-  SafeAreaView: (props: { children?: unknown }) => <div>{props.children as never}</div>,
+  SafeAreaView: (props: { children?: unknown; edges?: string[] }) => {
+    captured.safeAreaEdges = props.edges ?? null;
+    return <div>{props.children as never}</div>;
+  },
 }));
 vi.mock('expo-image', () => ({
   Image: (props: { source?: { uri?: string } }) => {
@@ -143,6 +151,7 @@ beforeEach(() => {
   captured.flatList = null;
   captured.sectionList = null;
   captured.imageSources = [];
+  captured.safeAreaEdges = null;
 });
 
 const CATEGORIES = ['Shirts', 'Trousers', 'Knitwear'];
@@ -392,5 +401,41 @@ describe('ClosetScreenView navigation lifecycle + search', () => {
     await act(async () => {
       unmount();
     });
+  });
+});
+
+describe('ClosetScreenView safe area (Item 1a)', () => {
+  it('restores the top safe-area edge so the header clears the Dynamic Island', () => {
+    const items = inventory(12);
+    render(<ClosetScreenView {...baseProps(items, 3)} />);
+    // WP3 moved the "Closet." header inside this view while edges was
+    // ['left', 'right'] — the Sept 20 fix's exclusion, left in place after
+    // the parent's top-inset wrapper was deleted. The heading then sat ~26pt
+    // below the screen top, under the Dynamic Island.
+    expect(captured.safeAreaEdges).toContain('top');
+    expect(captured.safeAreaEdges).toContain('left');
+    expect(captured.safeAreaEdges).toContain('right');
+  });
+
+  it('applies the top inset exactly once: SafeAreaView supplies it, the list adds only spacing.md', () => {
+    const items = inventory(12);
+    render(<ClosetScreenView {...baseProps(items, 3)} />);
+    expect(captured.safeAreaEdges).toContain('top');
+    // The section list's own top padding is spacing.md (16) — breathing room
+    // below the safe area, not a second inset. If the parent in closet.tsx
+    // re-added paddingTop: insets.top, the header would sit a full inset too
+    // low; that parent inset must stay deleted for the Clothing branch.
+    expect(captured.sectionList?.contentContainerStyle?.paddingTop).toBe(16);
+  });
+
+  it('keeps the top edge in search mode too', () => {
+    const items = inventory(12);
+    render(
+      <ClosetScreenView
+        {...baseProps(items, 3, { searchOpen: true, searchQuery: 'Item 1', searchResults: [items[0]!] })}
+      />,
+    );
+    expect(captured.safeAreaEdges).toContain('top');
+    expect(captured.flatList?.contentContainerStyle?.paddingTop).toBe(16);
   });
 });

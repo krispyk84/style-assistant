@@ -469,7 +469,7 @@ export function ClosetScreenView({
   const rowKeyExtractor = useCallback((row: ClosetRow, index: number) => rowKeyForIndex(row, index), []);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['left', 'right']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top', 'left', 'right']}>
       {searchOpen && !isPairSelectMode ? (
         <FlatList<ClosetItem>
           data={trimmedQuery ? searchResults : []}
