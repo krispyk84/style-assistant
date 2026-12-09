@@ -19,7 +19,8 @@ import {
   removeWeekPlanItemByDayKey,
 } from '@/lib/db/repositories/week-plan-items.repository';
 import type { WeekPlanItemRow } from '@/lib/db/repositories/week-plan-items.repository';
-import { appConfig } from '@/constants/config';
+import { imageUriFor } from '@/lib/images/local-image-store';
+import { resolveSavedSketchImageUrl } from '@/lib/outfit-sketch-url';
 import { randomUuid } from '@/lib/uuid';
 import { stripLegacySketchImageData } from '@/lib/outfit-utils';
 import { getLocalDayKey, getNextSevenDays } from '@/lib/week-days';
@@ -39,23 +40,36 @@ export function isFutureWeekDay(dayKey: string) {
   return validDayKeys.has(dayKey);
 }
 
-function buildStableSketchUri(requestId: string, tier: LookRecommendation['tier']) {
-  if (appConfig.useMockServices || !appConfig.apiBaseUrl) {
-    return null;
+function normalizeWeekPlannedOutfit(item: WeekPlannedOutfit): WeekPlannedOutfit {
+  // A sketch that is not ready yet has no stable URL to build — keep
+  // whatever the row already had, exactly as before.
+  if (item.recommendation.sketchStatus !== 'ready') {
+    return {
+      ...item,
+      recommendation: {
+        ...stripLegacySketchImageData(item.recommendation),
+        sketchImageUrl: item.recommendation.sketchImageUrl ?? null,
+      },
+    };
   }
 
-  return `${appConfig.apiBaseUrl}/outfits/${requestId}/sketch/${tier}`;
-}
+  // R4-D: resolveSavedSketchImageUrl prefers a stored local sketch over the
+  // backend tier-sketch URL, so a read heals a row whose stored JSON still
+  // carries a local pointer (sketchImagePath, or a file:// sketchImageUrl)
+  // that an earlier assign overwrote with the backend URL.
+  const resolved = resolveSavedSketchImageUrl(
+    item.recommendation,
+    item.requestId,
+    item.recommendation.tier,
+    imageUriFor,
+  );
 
-function normalizeWeekPlannedOutfit(item: WeekPlannedOutfit): WeekPlannedOutfit {
   return {
     ...item,
     recommendation: {
       ...stripLegacySketchImageData(item.recommendation),
-      sketchImageUrl:
-        item.recommendation.sketchStatus === 'ready'
-          ? buildStableSketchUri(item.requestId, item.recommendation.tier)
-          : item.recommendation.sketchImageUrl ?? null,
+      sketchImageUrl: resolved.sketchImageUrl,
+      sketchImagePath: resolved.sketchImagePath,
     },
   };
 }

@@ -99,6 +99,11 @@ function toWireRecommendation(recommendation: LocalTierRecommendation) {
     detailNotes: recommendation.detailNotes,
     sketchStatus: recommendation.sketchStatus,
     sketchImageUrl: recommendation.sketchImagePath ? imageUriFor(recommendation.sketchImagePath) : null,
+    // R4-D: the relative key rides along with the resolved URL so saved /
+    // week-plan hydration can adopt (and persist) the local pointer instead
+    // of re-deriving it — without this, the wire shape drops the key and
+    // the storage layer cannot tell a local sketch from a cloud one.
+    sketchImagePath: recommendation.sketchImagePath ?? null,
     sketchStorageKey: null,
     sketchMimeType: null,
     sketchErrorMessage: recommendation.sketchErrorMessage ?? null,

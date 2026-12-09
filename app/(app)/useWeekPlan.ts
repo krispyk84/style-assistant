@@ -82,10 +82,31 @@ export function useWeekPlan() {
                 return item;
               }
 
+              // R4-D: adopt the live recommendation's sketch only when it is
+              // actually local (file:// URL or sketchImagePath) — this is
+              // what heals a row saved before the fix (its file:// pointer
+              // was discarded at save time, but the local outfits table
+              // still holds the sketch). When the live sketch is not local
+              // (still pending, or a legacy cloud pointer), keep the
+              // stored sketch fields untouched instead of downgrading a
+              // ready local sketch to pending/null. The rest of the refresh
+              // (input, pieces, titles) still applies either way.
+              const liveHasLocalSketch =
+                !!latestRecommendation.sketchImagePath ||
+                !!latestRecommendation.sketchImageUrl?.startsWith('file://');
+
               return {
                 ...item,
                 input: response.data.input,
-                recommendation: latestRecommendation,
+                recommendation: liveHasLocalSketch
+                  ? latestRecommendation
+                  : {
+                      ...latestRecommendation,
+                      sketchStatus: item.recommendation.sketchStatus,
+                      sketchImageUrl: item.recommendation.sketchImageUrl,
+                      sketchImagePath: item.recommendation.sketchImagePath,
+                      sketchErrorMessage: item.recommendation.sketchErrorMessage,
+                    },
               };
             } catch {
               return item;

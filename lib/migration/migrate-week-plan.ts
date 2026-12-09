@@ -1,7 +1,10 @@
 // One-time migration of existing "Create a Look" week-planned outfits from
 // the direct-Supabase source (lib/supabase-data.ts's fetchWeekPlanFromSupabase)
-// into the local weekPlanItems table (source='create-a-look'). No image
-// download -- same reasoning as migrate-saved-outfits.ts.
+// into the local weekPlanItems table (source='create-a-look'). Pure data
+// copy, no image download here — the sketch download is the separate R4-D
+// pass in lib/migration/migrate-saved-outfit-sketches.ts, which runs after
+// this migration (see useMigrateFavouritesAndWeekPlan.ts); same split as
+// migrate-saved-outfits.ts.
 //
 // Idempotent, but keyed by dayKey rather than id (weekPlanItems' own unique
 // constraint): a day already occupied locally -- by EITHER source, since a

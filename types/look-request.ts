@@ -173,6 +173,14 @@ export type LookRecommendation = {
   detailNotes: string[];
   sketchStatus?: 'pending' | 'ready' | 'failed';
   sketchImageUrl?: string | null;
+  /**
+   * Relative local-image-store key (e.g. `tier-sketch/<requestId>-<tier>-<variantIndex>.jpg`)
+   * when the sketch was generated on-device — resolved to a file:// URI at read time
+   * (lib/outfit-sketch-url.ts). Absent/null for legacy cloud sketches, which only ever
+   * had sketchImageUrl. Saved/week-plan rows persist this so a local sketch is never
+   * overwritten with the backend tier-sketch route (R4-D).
+   */
+  sketchImagePath?: string | null;
   sketchStorageKey?: string | null;
   sketchMimeType?: string | null;
   /** Set only when sketchStatus is 'failed' -- the real underlying failure reason, surfaced in the UI instead of a generic message. */

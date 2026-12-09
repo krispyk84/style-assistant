@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 
+import { appConfig } from '@/constants/config';
 import { useUndoableRemove } from '@/hooks/use-undoable-remove';
 import { deleteSavedClosetOutfit, loadSavedClosetOutfits, type SavedClosetOutfit } from '@/lib/closet-outfit-storage';
 import {
@@ -42,20 +43,39 @@ export function useFavouritesData() {
         setFavouritesLoading(false);
         hasLoadedOnceRef.current = true;
 
-        // Hydrate any outfits whose sketch was still pending at save time
+        // Hydrate any outfits whose sketch was still pending at save time,
+        // plus (R4-D) any ready outfit whose stored sketchImageUrl is still
+        // the backend tier-sketch route: a row saved before the fix had its
+        // local file:// pointer discarded at save time, but the local
+        // outfits table still holds sketchImagePath, so the live result can
+        // restore it. Self-terminating: once healed the URL is file:// and
+        // the outfit no longer qualifies. Only adopt when the live result
+        // actually has a local sketch; otherwise leave the row untouched.
         const hydrated = await Promise.all(
           saved.map(async (savedOutfit) => {
-            if (savedOutfit.recommendation.sketchStatus !== 'pending') return savedOutfit;
+            const stored = savedOutfit.recommendation;
+            const storedSketchIsBackendUrl =
+              !!appConfig.apiBaseUrl &&
+              !!stored.sketchImageUrl &&
+              stored.sketchImageUrl.startsWith(appConfig.apiBaseUrl);
+            const needsHydration =
+              stored.sketchStatus === 'pending' ||
+              (stored.sketchStatus === 'ready' && storedSketchIsBackendUrl);
+            if (!needsHydration) return savedOutfit;
             const res = await outfitsService.getOutfitResult(savedOutfit.requestId);
             if (!res.success || !res.data) return savedOutfit;
-            const live = res.data.recommendations.find((r) => r.tier === savedOutfit.recommendation.tier);
+            const live = res.data.recommendations.find((r) => r.tier === stored.tier);
             if (!live || live.sketchStatus !== 'ready') return savedOutfit;
+            const liveHasLocalSketch =
+              !!live.sketchImagePath || !!live.sketchImageUrl?.startsWith('file://');
+            if (stored.sketchStatus === 'ready' && !liveHasLocalSketch) return savedOutfit;
             return {
               ...savedOutfit,
               recommendation: {
-                ...savedOutfit.recommendation,
+                ...stored,
                 sketchStatus: live.sketchStatus,
                 sketchImageUrl: live.sketchImageUrl,
+                sketchImagePath: live.sketchImagePath ?? stored.sketchImagePath,
               },
             };
           })

@@ -33,6 +33,21 @@ import type { ImageCategory } from '../images/image-paths';
 
 export type ImageDownloadResult = { bytes: Uint8Array; mimeType: string };
 export type DownloadImage = (url: string) => Promise<ImageDownloadResult | null>;
+
+/**
+ * Authenticated download for a URL on our own backend (the tier-sketch
+ * route requires the sketch owner's session Bearer token). The result
+ * discriminates the cases the caller must treat differently, which a
+ * plain null cannot express: 'not-found' means the backend has no sketch
+ * for that request/tier (unrecoverable — the row is honestly marked
+ * failed), while 'failed' means a transient/auth problem (leave the row
+ * untouched so a later run can retry).
+ */
+export type AuthenticatedImageDownloadResult =
+  | { status: 'ok'; bytes: Uint8Array; mimeType: string }
+  | { status: 'not-found' }
+  | { status: 'failed'; reason: string };
+export type DownloadAuthenticatedImage = (url: string, token: string) => Promise<AuthenticatedImageDownloadResult>;
 export type SaveImage = (
   category: ImageCategory,
   id: string,

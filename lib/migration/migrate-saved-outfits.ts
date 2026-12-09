@@ -1,12 +1,18 @@
 // One-time migration of existing "Create a Look" favourited outfits from
 // the direct-Supabase source (lib/supabase-data.ts's fetchSavedOutfitsFromSupabase)
 // into the local savedOutfits table (source='create-a-look') -- same role
-// migrate-closet-items.ts played for closet items. No image download here:
-// a saved outfit's sketchImageUrl is always reconstructed live from the
-// (still backend-dependent) tier-sketch route at read time
-// (lib/saved-outfits-storage.ts's buildStableSavedSketchUri), never a
-// locally-downloaded file, so there is nothing to fetch -- this migration
-// is a pure data copy.
+// migrate-closet-items.ts played for closet items. This migration is a pure
+// data copy and does NO image download here: a saved outfit's sketchImageUrl
+// is reconstructed live at read time (lib/outfit-sketch-url.ts) when it is
+// a local sketch, and left as the backend tier-sketch route when it is a
+// legacy cloud sketch.
+//
+// That "no image download" decision was REVERSED for sketches by R4-D, in
+// a SEPARATE pass — not here: lib/migration/migrate-saved-outfit-sketches.ts
+// runs after this migration (see useMigrateFavouritesAndWeekPlan.ts) and
+// downloads + localizes any sketch still pointing at the backend route.
+// This function stays image-free so the data copy itself never depends on
+// the backend still serving images.
 
 import { eq } from 'drizzle-orm';
 import type { AnyVestureDb } from '../db/repositories/closet-items.repository';
