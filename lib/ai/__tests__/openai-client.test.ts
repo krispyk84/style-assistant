@@ -74,3 +74,104 @@ describe('openAiClient.generateImage — D11 dropped reference images are logged
     expect(String(fetchMock.mock.calls[0]![0])).toContain('/v1/responses');
   });
 });
+
+// R4-B: createStructuredResponse routes file content (input_file) to
+// /v1/responses with the Responses-shaped body, and keeps text-only
+// calls on /v1/chat/completions — the routing decision is the content,
+// not the caller.
+describe('openAiClient.createStructuredResponse — input_file routes to /v1/responses (R4-B)', () => {
+  const fetchMock = vi.fn();
+  const onUsageMock = vi.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    onUsageMock.mockClear();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('posts file content to /v1/responses with the input_file part verbatim', async () => {
+    const { z } = await import('zod');
+    const extractionSchema = z.object({
+      days: z.array(z.object({ date: z.string(), location: z.string(), summary: z.string() })),
+    });
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        output: [
+          {
+            type: 'message',
+            content: [
+              {
+                type: 'output_text',
+                text: '{"days":[{"date":"2026-09-24","location":"Paris","summary":"Conference all day"}]}',
+              },
+            ],
+          },
+        ],
+        usage: { input_tokens: 7, output_tokens: 3 },
+      }),
+    } as unknown as Response);
+
+    const result = await openAiClient.createStructuredResponse({
+      schema: extractionSchema,
+      jsonSchema: {
+        name: 'itinerary_extraction',
+        description: 'Day-by-day breakdown',
+        schema: { type: 'object', properties: { days: { type: 'array' } }, required: ['days'], additionalProperties: false },
+      },
+      instructions: 'Extract the days.',
+      userContent: [
+        { type: 'input_text', text: 'Itinerary document (PDF file attached).' },
+        { type: 'input_file', filename: 'itinerary.pdf', file_data: 'JVBERi0xLjQK' },
+      ],
+      feature: 'trip-itinerary-extraction',
+      onUsage: onUsageMock,
+    });
+
+    expect(result.days).toEqual([{ date: '2026-09-24', location: 'Paris', summary: 'Conference all day' }]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('https://api.openai.com/v1/responses');
+    const body = JSON.parse(String(fetchMock.mock.calls[0]![1].body)) as {
+      model: string;
+      instructions: string;
+      input: { content: unknown[] }[];
+      text: { format: { name: string } };
+    };
+    expect(body.model).toBe('gpt-4o-mini');
+    expect(body.instructions).toBe('Extract the days.');
+    expect(body.input[0]!.content).toContainEqual({ type: 'input_file', filename: 'itinerary.pdf', file_data: 'JVBERi0xLjQK' });
+    expect(body.text.format.name).toBe('itinerary_extraction');
+    expect(onUsageMock).toHaveBeenCalledWith({ feature: 'trip-itinerary-extraction', model: 'gpt-4o-mini', inputTokens: 7, outputTokens: 3 });
+  });
+
+  it('keeps text-only calls on /v1/chat/completions', async () => {
+    const { z } = await import('zod');
+    const textSchema = z.object({ title: z.string() });
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{ message: { content: '{"title":"Navy blazer"}' } }],
+        usage: { prompt_tokens: 10, completion_tokens: 5 },
+      }),
+    } as unknown as Response);
+
+    const result = await openAiClient.createStructuredResponse({
+      schema: textSchema,
+      jsonSchema: { name: 'test', schema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'], additionalProperties: false } },
+      instructions: 'Answer.',
+      userContent: [{ type: 'input_text', text: 'What is this?' }],
+    });
+
+    expect(result).toEqual({ title: 'Navy blazer' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('https://api.openai.com/v1/chat/completions');
+    const body = JSON.parse(String(fetchMock.mock.calls[0]![1].body)) as { messages: unknown[] };
+    expect(body.messages).toHaveLength(2);
+  });
+});

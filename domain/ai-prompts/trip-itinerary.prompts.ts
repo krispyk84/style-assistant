@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { JsonSchemaConfig } from './openai-request-builder.js';
+import type { InputContent, JsonSchemaConfig } from './openai-request-builder.js';
 
 // ── Itinerary PDF extraction ─────────────────────────────────────────────────
 //
@@ -47,10 +47,34 @@ export function buildItineraryExtractionPrompt(itineraryText: string): {
   instructions: string;
   userContent: { type: 'input_text'; text: string }[];
   jsonSchema: JsonSchemaConfig;
+};
+export function buildItineraryExtractionPrompt(file: { filename: string; fileData: string }): {
+  instructions: string;
+  userContent: InputContent[];
+  jsonSchema: JsonSchemaConfig;
+};
+export function buildItineraryExtractionPrompt(input: string | { filename: string; fileData: string }): {
+  instructions: string;
+  userContent: InputContent[];
+  jsonSchema: JsonSchemaConfig;
 } {
+  // Instructions and schema are identical for both inputs — only the user
+  // content differs. The text form pastes the extracted text (the backend
+  // path, via pdf-parse); the file form attaches the PDF itself as a
+  // Responses API input_file so the model reads the pages directly —
+  // including scanned/image-only pages, which the text form could never
+  // see. fileData is the raw base64 of the file bytes (no data: prefix);
+  // the Responses API expects exactly that in file_data.
+  const userContent: InputContent[] =
+    typeof input === 'string'
+      ? [{ type: 'input_text', text: `Itinerary document text:\n\n${input}` }]
+      : [
+          { type: 'input_text', text: 'Itinerary document (PDF file attached). Extract the day-by-day breakdown from it.' },
+          { type: 'input_file', filename: input.filename, file_data: input.fileData },
+        ];
   return {
     instructions: INSTRUCTIONS,
-    userContent: [{ type: 'input_text', text: `Itinerary document text:\n\n${itineraryText}` }],
+    userContent,
     jsonSchema: {
       name: 'itinerary_extraction',
       description: 'Day-by-day breakdown extracted from a travel itinerary document',

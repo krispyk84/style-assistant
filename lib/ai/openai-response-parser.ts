@@ -23,6 +23,21 @@ export function extractOutputText(payload: unknown): string | null {
   if (typeof content === 'string' && content.trim()) {
     return content;
   }
+  // Responses API shape (/v1/responses, used when the request carries an
+  // input_file): output[].message.content[].output_text.text — search
+  // rather than assume position, same as parseImageWithRefResponse does
+  // for image_generation_call items.
+  const output = (payload as any)?.output;
+  if (Array.isArray(output)) {
+    for (const item of output) {
+      if (item?.type !== 'message' || !Array.isArray(item?.content)) continue;
+      for (const part of item.content) {
+        if (part?.type === 'output_text' && typeof part?.text === 'string' && part.text.trim()) {
+          return part.text;
+        }
+      }
+    }
+  }
   return null;
 }
 
@@ -52,8 +67,12 @@ export function parseStructuredResponse<TSchema extends z.ZodTypeAny>(
     throw new AiRequestError('OPENAI_SCHEMA_MISMATCH', 'The AI provider returned an unexpected response shape.');
   }
 
-  const inputTokens: number = payload?.usage?.prompt_tokens ?? 0;
-  const outputTokens: number = payload?.usage?.completion_tokens ?? 0;
+  // Usage keys differ by endpoint: Chat Completions reports
+  // prompt_tokens/completion_tokens, the Responses API input_tokens/
+  // output_tokens. Accept either so usage tracking stays correct on
+  // both paths.
+  const inputTokens: number = payload?.usage?.input_tokens ?? payload?.usage?.prompt_tokens ?? 0;
+  const outputTokens: number = payload?.usage?.output_tokens ?? payload?.usage?.completion_tokens ?? 0;
 
   return { data: validated.data, inputTokens, outputTokens };
 }

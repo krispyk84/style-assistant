@@ -115,3 +115,45 @@ describe('parseImageWithRefResponse', () => {
     expect(() => parseImageWithRefResponse(raw)).toThrow(/invalid sketch response/);
   });
 });
+
+// R4-B: structured calls carrying an input_file go to /v1/responses,
+// whose output shape is output[].message.content[].output_text.text —
+// not choices[0].message.content. The parser accepts both, and reads
+// the Responses usage keys (input_tokens/output_tokens) as well as the
+// Chat Completions ones (prompt_tokens/completion_tokens).
+describe('parseStructuredResponse — Responses API shape (R4-B)', () => {
+  it('parses output_text from the Responses API output array', () => {
+    const raw = {
+      ok: true,
+      status: 200,
+      payload: {
+        output: [{ type: 'message', content: [{ type: 'output_text', text: '{"title":"Navy blazer"}' }] }],
+        usage: { input_tokens: 12, output_tokens: 4 },
+      },
+    };
+    const result = parseStructuredResponse(raw, schema);
+    expect(result.data).toEqual({ title: 'Navy blazer' });
+    expect(result.inputTokens).toBe(12);
+    expect(result.outputTokens).toBe(4);
+  });
+
+  it('skips non-message output items instead of assuming index 0', () => {
+    const raw = {
+      ok: true,
+      status: 200,
+      payload: {
+        output: [
+          { type: 'reasoning', content: [] },
+          { type: 'message', content: [{ type: 'output_text', text: '{"title":"Navy blazer"}' }] },
+        ],
+        usage: { input_tokens: 1, output_tokens: 1 },
+      },
+    };
+    expect(parseStructuredResponse(raw, schema).data).toEqual({ title: 'Navy blazer' });
+  });
+
+  it('throws on a Responses payload with no output text', () => {
+    const raw = { ok: true, status: 200, payload: { output: [{ type: 'message', content: [] }] } };
+    expect(() => parseStructuredResponse(raw, schema)).toThrow(/empty response/);
+  });
+});

@@ -14,6 +14,8 @@
 import { z } from 'zod';
 import {
   buildStructuredRequestBody,
+  buildStructuredResponsesRequestBody,
+  contentRequiresResponsesApi,
   buildImageRequestBody,
   buildImageWithRefRequestBody,
   type InputContent,
@@ -149,6 +151,11 @@ export const openAiClient = {
   ): Promise<z.infer<TSchema>> {
     const apiKey = await requireApiKey();
     const model = input.model ?? (await resolveModelConfig()).textModel;
+    // File content (input_file) has no Chat Completions equivalent — the
+    // Responses API is the only structured-output path that accepts it
+    // (used by itinerary PDF extraction, which sends the PDF itself).
+    // Text/image-only calls keep the existing Chat Completions path.
+    const useResponsesApi = contentRequiresResponsesApi(input.userContent);
 
     const result = await withRetry(
       {
@@ -161,12 +168,19 @@ export const openAiClient = {
         unavailableMessage: 'The AI provider is currently unavailable.',
       },
       (signal) =>
-        dispatch(
-          `${OPENAI_BASE_URL}/v1/chat/completions`,
-          buildStructuredRequestBody({ model, instructions: input.instructions, userContent: input.userContent, jsonSchema: input.jsonSchema }),
-          signal,
-          apiKey,
-        ).then((raw) => parseStructuredResponse(raw, input.schema)),
+        useResponsesApi
+          ? dispatch(
+              `${OPENAI_BASE_URL}/v1/responses`,
+              buildStructuredResponsesRequestBody({ model, instructions: input.instructions, userContent: input.userContent, jsonSchema: input.jsonSchema }),
+              signal,
+              apiKey,
+            ).then((raw) => parseStructuredResponse(raw, input.schema))
+          : dispatch(
+              `${OPENAI_BASE_URL}/v1/chat/completions`,
+              buildStructuredRequestBody({ model, instructions: input.instructions, userContent: input.userContent, jsonSchema: input.jsonSchema }),
+              signal,
+              apiKey,
+            ).then((raw) => parseStructuredResponse(raw, input.schema)),
     );
 
     if (input.feature) {
