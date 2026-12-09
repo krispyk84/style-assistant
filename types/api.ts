@@ -486,6 +486,12 @@ export type GenerateClosetOutfitVariationsRequest = {
   baseItemIds: string[];
   /** Item ids to actually swap (1-2) — every other base item is kept unchanged across all 5 variations. */
   swapItemIds: string[];
+  /**
+   * Wardrobe (collection) the variation swaps are constrained to (C04).
+   * Carried from the outfit's own generation scope; swap candidates come
+   * from inside this wardrobe only. Null/absent means All my closet.
+   */
+  collectionId?: string | null;
 };
 
 /** Partial update: current full item list + desired hat/bag state — the server adds/removes just those slots, leaving everything else (and the title/rationale) untouched. */

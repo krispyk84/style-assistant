@@ -75,6 +75,12 @@ import { record as recordTiming, persistTimings as persistGenerationTimings } fr
 import { toFrontendClosetItem } from '@/lib/db/mappers/closet-item-mapper';
 import { getClosetItems } from '@/lib/db/repositories/closet-items.repository';
 import type { AnyVestureDb, ClosetItemRow } from '@/lib/db/repositories/closet-items.repository';
+import { formatTierLabel } from '@/lib/outfit-utils';
+import {
+  scopeClosetItemsToWardrobe,
+  CollectionCannotSupportError,
+  tierCannotSupportDetail,
+} from '@/lib/wardrobes/wardrobe-scope';
 import { createOutfitFeedbackRows, getRecentlyUsedItemIds, getPreferenceItemIds } from '@/lib/db/repositories/closet-outfit-feedback.repository';
 import type {
   ClosetGeneratedOutfit,
@@ -204,8 +210,23 @@ export async function generateOutfitsLocally(
   // wardrobe/profile content (WP1: structured diagnostics only, never raw
   // model output or item ids in ordinary production logs).
   const correlationId = randomUuid();
-  const allItems = await getClosetItems(database);
+  const loadedItems = await getClosetItems(database);
+  // C04: collection scoping — filter the pool right after loading; every
+  // downstream step (shortlists, the schema enum, resolveChoiceOutfits)
+  // draws from the scoped pool only, so an outfit can never contain an
+  // out-of-wardrobe garment. The size and required-slot checks below are
+  // against the SCOPED pool and throw the collection-aware error before
+  // any paid AI call — never silently widen to All my closet.
+  const scope = await scopeClosetItemsToWardrobe(loadedItems, request.collectionId ?? null, database);
+  const allItems = scope.scopedItems;
   if (allItems.length < MIN_WARDROBE_SIZE) {
+    if (scope.collectionId) {
+      throw new CollectionCannotSupportError(
+        scope.collectionId,
+        scope.wardrobeName!,
+        `That wardrobe holds only ${allItems.length} ${allItems.length === 1 ? 'piece' : 'pieces'} — Build from closet needs at least ${MIN_WARDROBE_SIZE} pieces to work with.`,
+      );
+    }
     throw new Error(`Add at least ${MIN_WARDROBE_SIZE} closet items before generating full outfits.`);
   }
   const itemsById = new Map(allItems.map((item) => [item.id, item]));
@@ -229,6 +250,16 @@ export async function generateOutfitsLocally(
 
   const slots = Object.keys(shortlists).filter((slot) => (shortlists[slot as keyof typeof shortlists]?.length ?? 0) > 0);
   if (!slots.includes('footwear') || !slots.includes('bottoms') || !slots.includes('primaryTop')) {
+    if (scope.collectionId) {
+      const missing = (['footwear', 'bottoms', 'primaryTop'] as const)
+        .filter((slot) => !slots.includes(slot))
+        .map((slot) => (slot === 'footwear' ? 'shoes' : slot === 'bottoms' ? 'bottoms' : 'a top'));
+      throw new CollectionCannotSupportError(
+        scope.collectionId,
+        scope.wardrobeName!,
+        tierCannotSupportDetail(formatTierLabel(tier), missing),
+      );
+    }
     throw new Error('Your closet needs footwear, bottoms, and a top to build a complete outfit.');
   }
 
@@ -364,8 +395,23 @@ export async function generateOutfitVariationsLocally(
   database: AnyVestureDb,
   onUsage?: OnUsage,
 ): Promise<{ outfits: ClosetGeneratedOutfit[] }> {
-  const allItems = await getClosetItems(database);
+  const loadedItems = await getClosetItems(database);
+  // C04: variations swap from the same wardrobe the outfit came from —
+  // the pool is scoped before the swap candidates are built, so a
+  // variation can never reintroduce an out-of-wardrobe garment. Kept
+  // items are validated against the scoped pool below (validBaseIds);
+  // a base item that left the wardrobe fails honestly instead of being
+  // silently kept from outside it.
+  const scope = await scopeClosetItemsToWardrobe(loadedItems, request.collectionId ?? null, database);
+  const allItems = scope.scopedItems;
   if (allItems.length < MIN_WARDROBE_SIZE) {
+    if (scope.collectionId) {
+      throw new CollectionCannotSupportError(
+        scope.collectionId,
+        scope.wardrobeName!,
+        `That wardrobe holds only ${allItems.length} ${allItems.length === 1 ? 'piece' : 'pieces'} — Build from closet needs at least ${MIN_WARDROBE_SIZE} pieces to work with.`,
+      );
+    }
     throw new Error(`Add at least ${MIN_WARDROBE_SIZE} closet items before generating full outfits.`);
   }
   const itemsById = new Map(allItems.map((item) => [item.id, item]));
