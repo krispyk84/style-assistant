@@ -1,16 +1,15 @@
 import { Image } from 'expo-image';
 import { useState, type PropsWithChildren } from 'react';
-import { Modal, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { FullscreenNavArrows } from '@/components/ui/fullscreen-nav-arrows';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import type { HaircutAngleShots, HaircutGuideResponse, HaircutOption } from '@/types/api';
 
 type HaircutGuideViewProps = {
@@ -101,18 +100,38 @@ export function HaircutGuideView({ option, guide, angleShots, isLoadingAngleShot
     { key: 'back', label: 'Back', option: angleShots?.back ?? null },
   ];
   const [selectedKey, setSelectedKey] = useState('front');
-  const [fullscreenOpen, setFullscreenOpen] = useState(false);
-  const insets = useSafeAreaInsets();
+  const { open: openImmersiveViewer } = useImmersiveViewer();
   const selectedPhoto = photos.find((photo) => photo.key === selectedKey) ?? photos[0]!;
   const mainReady = selectedPhoto.option?.status === 'ready' && !!selectedPhoto.option.imageUrl;
 
-  // Prev/next in the fullscreen viewer cycles through whichever angles are
-  // actually ready — skipping over any still-pending or failed shots.
-  const readyPhotos = photos.filter((photo) => photo.option?.status === 'ready' && !!photo.option.imageUrl);
-  const readyIndex = readyPhotos.findIndex((photo) => photo.key === selectedKey);
-  function goToReadyOffset(offset: number) {
-    const next = readyPhotos[readyIndex + offset];
-    if (next) setSelectedKey(next.key);
+  // Fullscreen viewing goes through the shared Immersive Outfit Viewer
+  // (R5 dedup — no second fullscreen viewer). The viewer pages through
+  // everything it is given, so only ready angles become looks (the old
+  // modal's ready-only skip logic lives here, at the call site). Swiping
+  // updates the selected angle, same as the old modal's arrows did, so
+  // closing the viewer leaves the swiped-to angle selected.
+  // Note the viewer's chrome is outfit-shaped: its footer "Outfit details"
+  // has no destination for a haircut angle, so tapping it just dismisses
+  // (resolveOutfitDetailsDestination degrades to dismiss with no
+  // detailHref); the detail title/subtitle below at least make the chrome
+  // read as this haircut, not an outfit.
+  function openFullscreen() {
+    const readyPhotos = photos.filter((photo) => photo.option?.status === 'ready' && !!photo.option.imageUrl);
+    if (!readyPhotos.length) return;
+    const initialIndex = Math.max(0, readyPhotos.findIndex((photo) => photo.key === selectedKey));
+    openImmersiveViewer({
+      looks: readyPhotos.map((photo) => ({
+        id: photo.key,
+        imageUrl: photo.option!.imageUrl!,
+        accessibilityLabel: `${photo.label} angle`,
+        detail: { title: option.styleLabel, subtitle: `${photo.label} angle` },
+      })),
+      initialIndex,
+      onIndexChange: (index) => {
+        const photo = readyPhotos[index];
+        if (photo) setSelectedKey(photo.key);
+      },
+    });
   }
 
   return (
@@ -123,7 +142,7 @@ export function HaircutGuideView({ option, guide, angleShots, isLoadingAngleShot
       </View>
 
       {mainReady ? (
-        <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="View photo fullscreen" onPress={() => setFullscreenOpen(true)}>
+        <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="View photo fullscreen" onPress={openFullscreen}>
           <View style={{ aspectRatio: 1, backgroundColor: theme.colors.card, borderRadius: radius.lg, overflow: 'hidden', width: '100%' }}>
             <Image contentFit="contain" source={{ uri: selectedPhoto.option!.imageUrl! }} style={{ height: '100%', width: '100%' }} />
           </View>
@@ -154,47 +173,6 @@ export function HaircutGuideView({ option, guide, angleShots, isLoadingAngleShot
           disabled={isSaving}
         />
       )}
-
-      {/* Deliberate full-screen Modal (the Immersive Outfit Viewer pattern):
-          a fullscreen image viewer, not a sheet. The Math.max(insets.top, 50)
-          safe-area fallback is kept as-is — the nested-SafeAreaProvider fix
-          needs a device check (Phase 05 first-batch note). */}
-      <Modal visible={fullscreenOpen} animationType="fade" transparent onRequestClose={() => setFullscreenOpen(false)}>
-        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.95)' }}>
-          <PressableScale
-            scaleOnPress={false}
-            hitSlop={12}
-            accessibilityRole="button"
-            accessibilityLabel="Close fullscreen photo"
-            onPress={() => setFullscreenOpen(false)}
-            style={{
-              alignSelf: 'flex-end',
-              // Modal content renders outside the normal safe-area tree on iOS, so
-              // insets.top can read as 0 here even though the modal draws under the
-              // status bar — fall back to a fixed clearance if insets look unset.
-              paddingTop: Math.max(insets.top, 50) + spacing.sm,
-              paddingHorizontal: spacing.lg,
-              paddingBottom: spacing.sm,
-            }}>
-            <AppIcon color={theme.colors.onImageText} name="close" size={28} />
-          </PressableScale>
-          {mainReady ? (
-            <View style={{ flex: 1 }}>
-              <Image
-                contentFit="contain"
-                source={{ uri: selectedPhoto.option!.imageUrl! }}
-                style={{ flex: 1, width: '100%' }}
-              />
-              <FullscreenNavArrows
-                canGoPrev={readyIndex > 0}
-                canGoNext={readyIndex >= 0 && readyIndex < readyPhotos.length - 1}
-                onPrev={() => goToReadyOffset(-1)}
-                onNext={() => goToReadyOffset(1)}
-              />
-            </View>
-          ) : null}
-        </View>
-      </Modal>
 
       <Section title="THE LOOK">
         <AppText variant="secondaryBody">{guide.theLook}</AppText>
