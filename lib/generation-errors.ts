@@ -78,6 +78,13 @@ const INSUFFICIENT_WARDROBE_PREFIXES = [
   'Your closet needs footwear, bottoms, and a top to build a complete outfit.',
 ];
 const ZERO_RESOLVABLE_PREFIX = "Couldn't assemble an outfit from your closet.";
+/**
+ * Collections (C04): thrown by lib/wardrobes/wardrobe-scope.ts's
+ * CollectionCannotSupportError when a chosen wardrobe cannot support the
+ * requested generation. The literal is pinned here and in that file —
+ * if either changes, change both, plus the classifier test.
+ */
+const WARDROBE_CANNOT_SUPPORT_PREFIX = "This wardrobe can't support that outfit.";
 const VARIATIONS_MESSAGES = [
   'Could not generate variations for that outfit. Please try again.',
   'The selected outfit no longer matches your closet.',
@@ -159,6 +166,9 @@ function classifyByMessage(message: string): GenerationFailure | null {
   }
   if (message.startsWith(ZERO_RESOLVABLE_PREFIX)) {
     return { kind: 'zero-resolvable', title: "Couldn't assemble an outfit", message };
+  }
+  if (message.startsWith(WARDROBE_CANNOT_SUPPORT_PREFIX)) {
+    return { kind: 'insufficient-wardrobe', title: "This wardrobe can't support that outfit", message };
   }
   if (VARIATIONS_MESSAGES.some((known) => message.startsWith(known))) {
     return { kind: 'zero-resolvable', title: "Couldn't generate variations", message };

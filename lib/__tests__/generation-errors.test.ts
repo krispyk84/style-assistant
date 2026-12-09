@@ -79,6 +79,15 @@ describe('classifyGenerationError (WP5)', () => {
     }
   });
 
+  it('a wardrobe that cannot support the outfit maps to insufficient-wardrobe with the wardrobe title', () => {
+    const message =
+      "This wardrobe can't support that outfit. It has no shoes for a Business outfit. Add pieces to Business wardrobe, choose a different formality, or use your entire closet.";
+    const failure = classifyGenerationError({ code: 'LOCAL_GENERATION_FAILED', message });
+    expect(failure.kind).toBe('insufficient-wardrobe');
+    expect(failure.title).toBe("This wardrobe can't support that outfit");
+    expect(failure.message).toBe(message);
+  });
+
   it('the ≥10 gate message maps to below-gate', () => {
     const failure = classifyGenerationError({
       code: 'CLOSET_ANALYSE_FAILED',
