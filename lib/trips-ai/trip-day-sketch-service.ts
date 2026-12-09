@@ -22,6 +22,7 @@
 import { openAiClient } from '@/lib/ai/openai-client';
 import type { OnUsage } from '@/lib/ai/openai-client';
 import { resolveModelConfig } from '@/lib/ai/model-config';
+import { checkVisualizationRequest } from '@/lib/ai/visualization-contract-check';
 import { saveImageBase64, imageUriFor } from '@/lib/images/local-image-store';
 import { buildTripDaySketchPrompt } from '@/domain/ai-prompts/trips.prompts';
 
@@ -67,6 +68,34 @@ export async function startDaySketchLocally(params: StartDaySketchParams, onUsag
       subjectBrief: params.subjectBrief,
       hasIdentityReference: Boolean(params.headshotDataUrl),
     });
+
+    // R4-W: visualization-contract wiring — validate the built request
+    // (shape + prompt text) before the image call. Warn-and-continue only:
+    // a validator false positive must never fail a user's sketch, so any
+    // violation is logged and generation proceeds. Covers trip-day
+    // regeneration and day variants (their sketches funnel through here).
+    // Trip slots carry no closet ids, so closetItemId stays null.
+    checkVisualizationRequest(
+      {
+        identity: {
+          referenceImageUrl: params.headshotDataUrl ?? null,
+          hasIdentityReference: Boolean(params.headshotDataUrl),
+          subjectBrief: params.subjectBrief,
+        },
+        garments: {
+          pieces: [
+            ...params.pieces.map((description) => ({ description, closetItemId: null })),
+            { description: params.shoes, closetItemId: null },
+            ...params.accessories.map((description) => ({ description, closetItemId: null })),
+            ...(params.bag ? [{ description: params.bag, closetItemId: null }] : []),
+          ],
+        },
+        composition: { singleSubject: true, style: 'vesture-editorial-realism' },
+        feature: 'trip-sketch',
+      },
+      prompt,
+      { service: 'trip-day-sketch', jobId },
+    );
 
     const modelConfig = await resolveModelConfig();
     const generatedImage = await openAiClient.generateImage({

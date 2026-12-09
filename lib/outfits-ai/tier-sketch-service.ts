@@ -21,8 +21,10 @@
 import { openAiClient } from '@/lib/ai/openai-client';
 import type { OnUsage } from '@/lib/ai/openai-client';
 import { resolveModelConfig } from '@/lib/ai/model-config';
+import { checkVisualizationRequest } from '@/lib/ai/visualization-contract-check';
 import { saveImageBase64 } from '@/lib/images/local-image-store';
 import { buildTierSketchPrompt } from '@/domain/ai-prompts/tier-sketch.prompts';
+import { pieceLabel } from '@/domain/ai-prompts/sketch-piece-helpers';
 import type { AnchorColorMetadata } from '@/domain/ai-prompts/sketch-anchor-color';
 import type { OutfitTierSlug } from '@/domain/contracts/outfits.contracts';
 import type { LocalTierRecommendation } from '@/lib/db/repositories/outfits.repository';
@@ -78,6 +80,47 @@ export async function generateTierSketchLocally(
       variantIndex: recommendation.variantIndex,
     },
   });
+
+  // R4-W: visualization-contract wiring — validate the built request
+  // (shape + prompt text) before the image call. Warn-and-continue only:
+  // a validator false positive must never fail a user's sketch, so any
+  // violation is logged and generation proceeds. Covers Style a piece, Ask
+  // a stylist, tier variants, and regeneration (all funnel through here).
+  checkVisualizationRequest(
+    {
+      identity: {
+        referenceImageUrl: headshotDataUrl ?? null,
+        hasIdentityReference,
+        subjectBrief,
+      },
+      garments: {
+        pieces: [
+          { description: anchorItemDescription, closetItemId: null },
+          ...recommendation.keyPieces.map((piece) => ({
+            description: pieceLabel(piece),
+            closetItemId: piece.metadata?.closetItemId ?? null,
+          })),
+          ...recommendation.shoes.map((piece) => ({
+            description: pieceLabel(piece),
+            closetItemId: piece.metadata?.closetItemId ?? null,
+          })),
+          ...recommendation.accessories.map((piece) => ({
+            description: pieceLabel(piece),
+            closetItemId: piece.metadata?.closetItemId ?? null,
+          })),
+        ],
+        anchorDescription: anchorItemDescription,
+        // The contract carries anti-drift terms as a list; the service holds
+        // a single (possibly null) string, so wrap it.
+        anchorAntiDrift: anchorAntiDrift ? [anchorAntiDrift] : null,
+        anchorColor: anchorColorMetadata?.dominantColorName ?? null,
+      },
+      composition: { singleSubject: true, style: 'vesture-editorial-realism' },
+      feature: 'outfit-sketch',
+    },
+    prompt,
+    { service: 'tier-sketch', requestId, tier: recommendation.tier },
+  );
 
   const modelConfig = await resolveModelConfig();
 

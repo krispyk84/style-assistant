@@ -22,6 +22,15 @@
  * prove a request satisfies it before it reaches the model. Request
  * correctness is not visual fidelity — a contract-valid request can still
  * produce a poor likeness, which only Karim can judge on his iPhone.
+ *
+ * KNOWN GAP (R4-W, Dec 2026 — recorded, not fixed here):
+ * duplicate-garment assignment is NOT covered. VisualizationGarmentInput
+ * carries closetItemId, but no validator rule inspects it — a request
+ * listing the same closetItemId twice, or inventing pieces with no id,
+ * passes validation. Covering it needs a new rule (uniqueness of
+ * closetItemId + id-presence for closet-sourced outfits), not just wiring.
+ * The actual duplicate-assignment protection lives elsewhere (per-tier
+ * closetItemIds persistence, direct-id-first display resolution).
  */
 
 // ── Request shape ────────────────────────────────────────────────────────────
@@ -117,6 +126,56 @@ export function validateVisualizationRequest(request: VisualizationRequest): str
   }
   if (garments.pieces.some((p) => !p.description.trim())) {
     violations.push('a garment piece has an empty description');
+  }
+  return violations;
+}
+
+// ── Garment-reference consistency (closet-item pair sketches) ───────────────
+
+export type GarmentReferenceConsistencyInput = {
+  /** How many garment photos were available as references (pieces with an image). */
+  expectedReferenceCount: number;
+  /** The reference image URLs actually attached to this image call. */
+  attachedReferenceImageUrls: (string | null)[];
+  /** The flag the prompt builder was given — true when at least one reference is attached. */
+  hasReferenceImages: boolean;
+};
+
+/**
+ * Flag↔attachment consistency for GARMENT references — the same D11-class
+ * check validateVisualizationRequest runs for the identity reference,
+ * generalized to a pair sketch's two garment refs (R4-W). The pair prompt's
+ * reference rule is order-sensitive ("image 1 = piece 1, image 2 =
+ * piece 2"), so a silently dropped ref doesn't just lose detail — it
+ * mislabels the surviving image. Pure; returns the violations found.
+ * The full VisualizationRequest shape is deliberately NOT forced onto pair
+ * sketches (isolated product shot, no subject exists); this check is the
+ * one piece of it that transfers.
+ */
+export function validateGarmentReferenceConsistency(input: GarmentReferenceConsistencyInput): string[] {
+  const violations: string[] = [];
+  const attached = input.attachedReferenceImageUrls.filter((url): url is string => Boolean(url));
+  if (input.hasReferenceImages && attached.length === 0) {
+    violations.push(
+      'hasReferenceImages is true but no garment reference image is attached — the reference rule would point at nothing',
+    );
+  }
+  if (!input.hasReferenceImages && attached.length > 0) {
+    violations.push(
+      'garment reference images are attached but hasReferenceImages is false — the prompt would not tell the model what the images govern',
+    );
+  }
+  if (attached.length < input.expectedReferenceCount) {
+    violations.push(
+      `only ${attached.length} of ${input.expectedReferenceCount} available garment references are attached — a dropped reference mislabels the surviving image (the pair prompt maps images to pieces by order)`,
+    );
+  }
+  for (const url of attached) {
+    if (!url.startsWith('data:') && !url.startsWith('https://')) {
+      violations.push(
+        'garment reference image must be a data: URI or an https: URL — the client only attaches those schemes and silently drops the rest (D11)',
+      );
+    }
   }
   return violations;
 }

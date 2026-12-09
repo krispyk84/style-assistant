@@ -52,7 +52,15 @@ export function ensureSketchesForFreshPaletteLocally(fashionGender: string, colo
       try {
         const existing = await findColorSwatchSketchByKey(fashionGender, color.name, database);
         if (existing) {
-          if (existing.status === 'ready') await touchColorSwatchSketchLastSeen(existing.id, database);
+          if (existing.status === 'ready') {
+            await touchColorSwatchSketchLastSeen(existing.id, database);
+            continue;
+          }
+          // R4-W: same stuck-row fix as trend-sketch-service.ts — a row
+          // stuck at 'pending' (app killed mid-generation) or 'failed' is
+          // regenerated instead of skipped. generateSketch overwrites the
+          // row's status on completion, so reusing the existing id is safe.
+          toGenerate.push({ id: existing.id, color });
           continue;
         }
         const id = randomUuid();

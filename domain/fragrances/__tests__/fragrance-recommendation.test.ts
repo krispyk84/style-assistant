@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
-import { isEligible, recommendFragrances } from '../fragrance-recommendation.service.js';
-import type { OwnedFragrance, RecommendationContext, ScorableFragrance } from '../fragrance-recommendation.service.js';
+import { isEligible, recommendFragrances } from '../fragrance-recommendation';
+import type { OwnedFragrance, RecommendationContext, ScorableFragrance } from '../fragrance-recommendation';
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 

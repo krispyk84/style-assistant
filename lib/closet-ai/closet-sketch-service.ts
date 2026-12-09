@@ -40,6 +40,8 @@ import { buildClosetItemSketchPrompt, type ClosetItemSketchInput } from '@/domai
 import { buildClosetItemPairSketchPrompt, type ClosetItemPairPiece } from '@/domain/ai-prompts/closet-item-pair-sketch.prompts';
 import { footwearDescriptionSchema, enhancedGarmentDescriptionSchema } from '@/domain/closet/closet-analyze-match.schemas';
 import { resolveModelConfig } from '@/lib/ai/model-config';
+import { checkClosetItemPairSketch, warnOnVisualizationViolations } from '@/lib/ai/visualization-contract-check';
+import { validateSketchPromptText } from '@/domain/ai-prompts/visualization-contract';
 import { localImageToDataUrl } from './closet-ai-service';
 
 const FOOTWEAR_CATEGORY_KEYWORDS = [
@@ -210,6 +212,16 @@ export async function generateClosetItemSketchLocally(
   }
 
   const prompt = buildClosetItemSketchPrompt(sketchInput);
+
+  // R4-W thin adapter: prompt-text check only. The full VisualizationRequest
+  // shape does not apply here (isolated product shot, no figure, no subject
+  // brief, no identity reference) — see review-c §a rows #10-11. Warn-and-
+  // continue: a violation is logged and generation proceeds.
+  warnOnVisualizationViolations(validateSketchPromptText(prompt, false), {
+    service: 'closet-item-sketch',
+    itemId,
+  });
+
   const modelConfig = await resolveModelConfig();
 
   const generatedImage = await openAiClient.generateImage({
@@ -260,6 +272,25 @@ export async function generateClosetItemPairSketchLocally(
     hasReferenceImages: styleRefImageUrls.length > 0,
     matchColor,
   });
+
+  // R4-W thin adapter: prompt-text check plus the garment-reference
+  // flag↔attachment consistency check (validateGarmentReferenceConsistency
+  // — the D11-class rule generalized from the identity reference to the
+  // pair sketch's garment refs). The full VisualizationRequest shape is
+  // still NOT forced here (no subject exists). Warn-and-continue: a
+  // violation is logged and generation proceeds. A dropped ref matters
+  // beyond lost detail — the pair prompt maps images to pieces by order
+  // ("image 1 = piece 1, image 2 = piece 2"), so a missing first ref
+  // mislabels the surviving image.
+  checkClosetItemPairSketch(
+    prompt,
+    {
+      expectedReferenceCount: pieces.filter((piece) => piece.imageUri).length,
+      attachedReferenceImageUrls: styleRefImageUrls,
+      hasReferenceImages: styleRefImageUrls.length > 0,
+    },
+    { service: 'closet-item-pair-sketch', itemId },
+  );
 
   const modelConfig = await resolveModelConfig();
 

@@ -53,6 +53,12 @@ describe('computeClosetHash (inventory fingerprint, backend-compatible)', () => 
     expect(computeClosetHash(ITEMS)).toMatch(/^[0-9a-f]{24}$/);
   });
 
+  it('is case/whitespace-insensitive on title (R4-W re-pin of the backend characterization case — no frontend counterpart existed)', () => {
+    const a = { title: 'Chinos', category: 'Trousers' };
+    const b = { title: '  CHINOS  ', category: 'Trousers' };
+    expect(computeClosetHash([a])).toBe(computeClosetHash([b]));
+  });
+
   it('matches the backend algorithm (node:crypto over the same projection)', () => {
     const projection = ITEMS.map((item) => ({
       t: item.title.trim().toLowerCase(),
@@ -78,6 +84,10 @@ describe('buildItemSignatures', () => {
       'Knitwear|Navy Crewneck Sweater',
       'Shirt|White Oxford Shirt',
     ]);
+  });
+
+  it('trims the title but does not lowercase it (distinct from computeClosetHash) — R4-W re-pin of the backend characterization case', () => {
+    expect(buildItemSignatures([{ title: '  Chinos  ', category: 'Trousers' }])).toEqual(['Trousers|Chinos']);
   });
 });
 
@@ -112,6 +122,63 @@ describe('buildDelta', () => {
     expect(delta.points).toBe(4);
     expect(delta.previous_score).toBe(70);
     expect(delta.summary).toContain('Black Blazer');
+  });
+
+  // R4-W re-pins of the remaining backend characterization cases for
+  // buildDelta (the frontend file previously covered only first/cached/
+  // added). The backend cases pass full snapshots as `previous`; the domain
+  // function only reads totalScore + itemSignatures off it, so the slim
+  // shape below carries the same inputs.
+  it('score dropped with items removed: direction "down", mentions the removed item by name', () => {
+    const delta = buildDelta({
+      previous: { totalScore: 90, itemSignatures: ['Trousers|Chinos', 'T-Shirt|Tee'] },
+      currentTotalScore: 75,
+      currentItemSignatures: ['Trousers|Chinos'],
+      currentItemCount: 1,
+      usedCache: false,
+    });
+    expect(delta.direction).toBe('down');
+    expect(delta.points).toBe(15);
+    expect(delta.summary).toContain('dropped');
+    expect(delta.summary).toContain('Tee');
+  });
+
+  it('both additions and removals: reason mentions counts of each, not names', () => {
+    const delta = buildDelta({
+      previous: { totalScore: 80, itemSignatures: ['Trousers|Chinos'] },
+      currentTotalScore: 82,
+      currentItemSignatures: ['T-Shirt|Tee'],
+      currentItemCount: 1,
+      usedCache: false,
+    });
+    expect(delta.summary).toContain('1 addition');
+    expect(delta.summary).toContain('1 removal');
+  });
+
+  it('score changed with no item-level diff: falls back to "updates to existing items"', () => {
+    const delta = buildDelta({
+      previous: { totalScore: 80, itemSignatures: ['Trousers|Chinos'] },
+      currentTotalScore: 85,
+      currentItemSignatures: ['Trousers|Chinos'],
+      currentItemCount: 1,
+      usedCache: false,
+    });
+    expect(delta.summary).toContain('updates to existing items');
+  });
+
+  it('more than 3 added items: names the first 3 and counts the rest', () => {
+    const delta = buildDelta({
+      previous: { totalScore: 70, itemSignatures: [] },
+      currentTotalScore: 90,
+      currentItemSignatures: ['A|One', 'B|Two', 'C|Three', 'D|Four'],
+      currentItemCount: 4,
+      usedCache: false,
+    });
+    expect(delta.summary).toContain('One');
+    expect(delta.summary).toContain('Two');
+    expect(delta.summary).toContain('Three');
+    expect(delta.summary).toContain('and 1 more');
+    expect(delta.summary).not.toContain('Four');
   });
 });
 

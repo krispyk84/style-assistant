@@ -1,23 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildTripTemperatureRuleLines } from '../trip-shared-rules.js';
-import { weatherGates } from '../../../modules/closet/closet-taxonomy.js';
+import { buildTripTemperatureRuleLines } from '../trip-shared-rules';
+import { weatherGates } from '../../closet/closet-taxonomy';
 
 // ── What this file is ───────────────────────────────────────────────────────
 //
-// Phase R4: pins down the exact temperature-threshold boundaries of
-// buildTripTemperatureRuleLines — the PROSE weather rule fed into the trip
-// choice-step prompt (chooseFullClosetDay, trips.service.ts) — and documents
-// its relationship to weatherGates, the CODE-side weather gate used by every
-// closet-only generation path (this file, this engine, all three services).
-//
-// closet-outfits.prompts.ts has its own near-identical, separately-maintained
-// prose function (buildTemperatureRule, private/unexported) using the exact
-// same 24/18/10 boundaries and near-identical wording — verified directly
-// against current HEAD. It is NOT exported, so it can't be differential-
-// tested here without a production seam (out of scope for R4 — see the R4
-// final report). This file only characterizes the one prose function that
-// IS already exported and testable without any production change.
+// R4-W re-pin of backend/src/ai/prompts/__tests__/trip-shared-rules.
+// characterization.test.ts (7 tests): pins down the exact temperature-
+// threshold boundaries of buildTripTemperatureRuleLines — the PROSE weather
+// rule fed into the trip choice-step prompt — and documents its
+// relationship to weatherGates, the CODE-side weather gate used by every
+// closet-only generation path. Same inputs, same assertions, run against
+// the local-first implementation in domain/ (the backend file was a
+// re-export shim of this module). The backend characterization file is
+// deleted once this file is green.
 //
 // This is characterization only: it documents what the prompt text says
 // today, not what it should say. No production behavior was changed.
@@ -52,7 +48,7 @@ describe('buildTripTemperatureRuleLines vs. weatherGates — same 18/24 boundari
   it('the 18°C and 24°C boundaries agree with weatherGates\' base gate for every tier', () => {
     // weatherGates: includeOuterwear flips false->true crossing below 24, and
     // the base gate (before any business override) flips again at 18. The
-    // prose rule\'s HOT/WARM (24) and WARM/MILD-COOL (18) bands land on the
+    // prose rule's HOT/WARM (24) and WARM/MILD-COOL (18) bands land on the
     // same two numbers.
     expect(weatherGates(24, 'casual').includeOuterwear).toBe(false); // HOT — matches prose "no coats"
     expect(weatherGates(23, 'casual').includeOuterwear).toBe(true); // WARM — matches prose "light jacket ok"

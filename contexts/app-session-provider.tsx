@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { resetSubjectBriefCache } from '@/lib/closet-ai/closet-outfit-sketch-service';
 import { defaultProfile } from '@/lib/default-profile';
 import { ensureSeasonalTrends } from '@/lib/seasonal-trends-ensure';
+import { ensureClosetSketchReconciliation } from '@/lib/closet-sketch-reconcile';
 import type { Profile } from '@/types/profile';
 import { profileService } from '@/services/profile';
 import { AppSessionContext } from '@/contexts/app-session-context';
@@ -157,9 +158,13 @@ export function AppSessionProvider({ children }: PropsWithChildren) {
   // seasonal-trends spec's "check on launch, and on fashion-gender change"
   // requirement in a single effect. Never blocks the UI; failures are swallowed
   // inside ensureSeasonalTrends so this can never surface an error to the user.
+  // The stuck-closet-sketch reconciliation rides the same effect (same
+  // cold-start hook, no second startup path): it is idempotent, so re-running
+  // it on a gender change is a harmless no-op.
   useEffect(() => {
     if (!isHydrated) return;
     ensureSeasonalTrends(profile.gender);
+    ensureClosetSketchReconciliation();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHydrated, profile.gender]);
 

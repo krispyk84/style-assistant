@@ -80,3 +80,24 @@ export async function incrementClosetItemAnchorCount(id: string, database: AnyVe
     .set({ timesAnchored: current.timesAnchored + 1, lastAnchoredAt: new Date(), updatedAt: new Date() })
     .where(eq(closetItems.id, id));
 }
+
+/**
+ * Startup reconciliation (R4-W): an item saved with a `pending` sketch
+ * stays pending forever — the in-memory sketch-job registry is gone on
+ * restart, so nothing ever resolves it (review-b §d). Flip any non-deleted
+ * closetItems row still `pending` to retryable `failed`, so the UI offers
+ * retry instead of a spinner that never resolves. Runs once per cold start
+ * from AppSessionProvider's startup effect, alongside
+ * ensureSeasonalTrends. Safe: no live generation writes 'pending' to this
+ * row — generateItemSketch resolves the in-memory job first and the row is
+ * only created afterwards with ready/failed — so this cannot clobber an
+ * in-flight generation. Returns the number of rows flipped.
+ */
+export async function reconcileStaleClosetSketches(database: AnyVestureDb): Promise<number> {
+  const rows = await database
+    .update(closetItems)
+    .set({ sketchStatus: 'failed', updatedAt: new Date() })
+    .where(and(eq(closetItems.sketchStatus, 'pending'), isNull(closetItems.deletedAt)))
+    .returning({ id: closetItems.id });
+  return rows.length;
+}

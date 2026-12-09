@@ -62,7 +62,18 @@ export function ensureSketchesForFreshProfileLocally(fashionGender: string, tren
       try {
         const existing = await findTrendSketchByKey(fashionGender, trend.name, database);
         if (existing) {
-          if (existing.status === 'ready') await touchTrendSketchLastSeen(existing.id, database);
+          if (existing.status === 'ready') {
+            await touchTrendSketchLastSeen(existing.id, database);
+            continue;
+          }
+          // R4-W: a row stuck at 'pending' (app killed mid-generation) or
+          // 'failed' is regenerated instead of skipped — the old
+          // skip-any-existing-row logic left it stuck forever, despite the
+          // header comment claiming force-refresh regenerates failures
+          // (force-refresh goes through this same path). generateSketch
+          // overwrites the row's status on completion, so reusing the
+          // existing id is safe.
+          toGenerate.push({ id: existing.id, trend });
           continue;
         }
         const id = randomUuid();

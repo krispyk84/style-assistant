@@ -12,23 +12,24 @@ import { describe, it, expect } from 'vitest';
 // alone: it greps the pure module's own import statements and fails if any
 // of them reach into the AI layer.
 //
-// Phase 1 of the local-first migration moved the real implementation to
-// domain/fragrances/fragrance-recommendation.ts (backend/src/modules/
-// fragrances/fragrance-recommendation.service.ts is now just a one-line
-// re-export shim, `export * from '@vesture/domain/...'`, which is itself
-// a non-relative specifier) — this test now checks the real domain file
-// directly, which is where the invariant actually needs to hold.
+// R4-W: moved from backend/src/modules/fragrances/__tests__/no-runtime-llm-
+// invariant.test.ts to the domain side (the backend copy was testing this
+// domain file through a re-export shim; the backend copy is deleted once
+// this file is green). The integration check now targets the on-device glue
+// (lib/fragrances-ai/load-owned-fragrances.ts) instead of the backend's
+// fragrance-recommendation-integration.ts — same rule, same check: the glue
+// may call the pure scorer + repository, but never ai/ directly.
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const PURE_MODULE_PATH = join(__dirname, '../../../../../domain/fragrances/fragrance-recommendation.ts');
-const INTEGRATION_MODULE_PATH = join(__dirname, '../fragrance-recommendation-integration.ts');
+const PURE_MODULE_PATH = join(__dirname, '../fragrance-recommendation.ts');
+const INTEGRATION_MODULE_PATH = join(__dirname, '../../../lib/fragrances-ai/load-owned-fragrances.ts');
 
 function importSpecifiers(source: string): string[] {
   const matches = [...source.matchAll(/^import\s+.*?from\s+['"](.+?)['"];?\s*$/gm)];
   return matches.map((m) => m[1]!);
 }
 
-describe('fragrance-recommendation.service.ts — no-runtime-LLM invariant', () => {
+describe('fragrance-recommendation.ts — no-runtime-LLM invariant', () => {
   const source = readFileSync(PURE_MODULE_PATH, 'utf8');
   const specifiers = importSpecifiers(source);
 
@@ -58,7 +59,7 @@ describe('fragrance-recommendation.service.ts — no-runtime-LLM invariant', () 
   });
 });
 
-describe('fragrance-recommendation-integration.ts — calls only the pure scorer + repository', () => {
+describe('load-owned-fragrances.ts — calls only the pure scorer + repository', () => {
   const source = readFileSync(INTEGRATION_MODULE_PATH, 'utf8');
   const specifiers = importSpecifiers(source);
 

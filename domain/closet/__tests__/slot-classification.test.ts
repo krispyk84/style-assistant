@@ -1,20 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { classifyItemsBySlot, type BuilderClosetItem } from '../closet-outfit-builder.js';
-import type { OutfitSlot } from '../closet-taxonomy.js';
+import { classifyItemsBySlot, type BuilderClosetItem } from '../closet-outfit-builder';
+import type { OutfitSlot } from '../closet-taxonomy';
 
 // ── What this file is ───────────────────────────────────────────────────────
 //
-// Phase R5C: characterizes the now-consolidated classifyItemsBySlot —
-// previously duplicated verbatim as classifyItemsBySlot (closet-outfits.
-// service.ts) and buildBySlotFromItemIds (trips.service.ts). Before
-// consolidating, R5C empirically proved both prior implementations produced
-// identical output across every fixture below (8/8 differential assertions,
-// including the ordering-sensitive same-slot-collision case) by temporarily
-// exporting both and running them side by side — see the R5C final report
-// for that proof. Once confirmed GREEN, both local copies were deleted in
-// favor of this one shared function, and this file now protects its
-// behavior directly instead of via differential comparison.
+// R4-W re-pin of backend/src/modules/closet/__tests__/slot-classification.
+// characterization.test.ts (8 tests): characterizes the now-consolidated
+// classifyItemsBySlot — previously duplicated verbatim as classifyItemsBySlot
+// (closet-outfits.service.ts) and buildBySlotFromItemIds (trips.service.ts).
+// Same inputs, same assertions, run against the local-first implementation
+// in domain/ (the backend file was a re-export shim of this module). The
+// backend characterization file is deleted once this file is green.
 //
 // This function is a DISPLAY-reconstruction step only — every current caller
 // (resolveChoiceOutfits, generateDayVariants, and both hat/bag accessory-
@@ -22,7 +19,7 @@ import type { OutfitSlot } from '../closet-taxonomy.js';
 // BEFORE calling this; it does not itself decide which item wins a slot. The
 // "two items compete for the same slot" test below documents the function's
 // own (currently unreachable via any real caller) last-wins fallback
-// behavior — not a policy this function or R5C endorses.
+// behavior — not a policy this function endorses.
 
 function makeItem(overrides: { id: string; title: string; category: string; formality?: string | null }): BuilderClosetItem {
   return { formality: null, ...overrides };

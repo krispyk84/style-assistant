@@ -14,6 +14,7 @@ import { getProfile } from '@/lib/db/repositories/profiles.repository';
 import { openAiClient } from '@/lib/ai/openai-client';
 import type { OnUsage } from '@/lib/ai/openai-client';
 import { resolveModelConfig } from '@/lib/ai/model-config';
+import { checkVisualizationRequest } from '@/lib/ai/visualization-contract-check';
 import { imageUriFor, saveImageBase64 } from '@/lib/images/local-image-store';
 import { localImageToDataUrl } from '@/lib/closet-ai/closet-ai-service';
 import { buildClosetOutfitSketchPrompt, type ClosetOutfitSketchItem } from '@/domain/ai-prompts/closet-outfit-sketch.prompts';
@@ -68,6 +69,16 @@ export function resetSubjectBriefCache(): void {
   cachedHeadshotDataUrl = undefined;
 }
 
+// Mirrors the prompt builder's own describeItem (closet-outfit-sketch.
+// prompts.ts, module-private) — the same title + stored-metadata wording
+// the prompt itself renders — so the contract request carries the real
+// piece descriptions rather than bare titles.
+function describeClosetOutfitItem(item: ClosetOutfitSketchItem): string {
+  const color = item.primaryColor || item.colorFamily;
+  const details = [color, item.pattern, item.material, item.silhouette].filter(Boolean).join(', ');
+  return details ? `${item.title} (${details})` : item.title;
+}
+
 export async function generateClosetOutfitSketchLocally(
   outfitId: string,
   outfit: { title: string; items: ClosetOutfitSketchItem[] },
@@ -81,6 +92,30 @@ export async function generateClosetOutfitSketchLocally(
     subjectBrief,
     hasIdentityReference: Boolean(headshotDataUrl),
   });
+
+  // R4-W: visualization-contract wiring — validate the built request
+  // (shape + prompt text) before the image call. Warn-and-continue only:
+  // a validator false positive must never fail a user's sketch, so any
+  // violation is logged and generation proceeds. Covers closet-outfit
+  // variations and accessory toggles (all funnel through here).
+  // ClosetOutfitSketchItem carries no closetItemId yet — pass null rather
+  // than threading the id through in this package.
+  checkVisualizationRequest(
+    {
+      identity: {
+        referenceImageUrl: headshotDataUrl,
+        hasIdentityReference: Boolean(headshotDataUrl),
+        subjectBrief,
+      },
+      garments: {
+        pieces: outfit.items.map((item) => ({ description: describeClosetOutfitItem(item), closetItemId: null })),
+      },
+      composition: { singleSubject: true, style: 'vesture-editorial-realism' },
+      feature: 'outfit-sketch',
+    },
+    prompt,
+    { service: 'closet-outfit-sketch', outfitId, outfitTitle: outfit.title },
+  );
 
   const modelConfig = await resolveModelConfig();
 

@@ -3,49 +3,42 @@ import { describe, expect, it } from 'vitest';
 import {
   buildTierRoleShortlists,
   resolveClosetOnlyRecommendation,
-  type BuilderItem,
+  type ClosetOnlyItem,
   type TierRoleIdSets,
-} from '../outfits.service.js';
-import type { ClosetOnlyOutfitRecommendation } from '../outfits.schemas.js';
-import { weatherGates, type TierSlug } from '../../closet/closet-taxonomy.js';
+} from '../closet-only-resolution';
+import type { ClosetOnlyOutfitRecommendation } from '../outfits.schemas';
+import { weatherGates, type TierSlug } from '../../closet/closet-taxonomy';
 
 // ── What this file is ───────────────────────────────────────────────────────
 //
-// closet-taxonomy.ts's TIER_SLOT_RULES marks BOTH watch and sunglasses as
-// `required: true` for every tier (casual/smart-casual/business — see
-// closet-taxonomy.test.ts), and requiredSlotsForTier() surfaces that.
+// R4-W re-pin of two backend characterization files, run against the
+// local-first implementation in domain/outfits/closet-only-resolution.ts
+// (the backend's outfits.service.ts re-exports these exact functions from
+// @vesture/domain — the backend tests were testing this module through the
+// re-export, so the port is exact, same inputs, same assertions):
 //
-// Originally (characterized here before any fix), outfits.service.ts's
-// closet-only resolution path (resolveClosetOnlyRecommendation) did NOT
-// independently enforce watch/sunglasses the way it enforces footwear
-// (required: true) and keyPieces (via fillMissingRequiredSlots). Watch +
-// sunglasses + hat + bag + belt/scarf/tie/socks were all merged into one
-// `accessories` bucket (idSets.accessories) and resolved with a single
-// resolveRole(..., required: false) call — meaning whichever ids the model
-// happened to return in accessoryIds (0 to 4 of them, per the schema)
-// determined what showed up, with no fallback guarantee for watch/sunglasses
-// specifically, even when the tier said they were required AND the closet
-// had an eligible item.
+//  - backend/src/modules/outfits/__tests__/closet-only-accessories.
+//    characterization.test.ts (13 tests): watch/sunglasses required-accessory
+//    backfill in resolveClosetOnlyRecommendation, hat/bag shortlist
+//    exclusion, weatherGates output shape.
+//  - backend/src/modules/outfits/__tests__/closet-only-suit-duplicate.
+//    characterization.test.ts (4 tests): first-wins for competing items,
+//    suit beats non-suit competitor + dual-role promotion.
 //
-// That gap is now closed by fillRequiredAccessorySlots (outfits.service.ts),
-// which reuses the SAME canonical primitives already guaranteeing keyPieces
-// (requiredSlotsForTier + fillMissingRequiredSlots) for watch/sunglasses too
-// — not a new special-cased rule, just applying the existing shared
-// "required slot, only if an eligible item exists, never fail generation
-// otherwise" contract to the two slots that were incorrectly left out of it.
-//
-// Each test below is labeled (A) correct behavior that survived the fix
-// unchanged, or (B) behavior the fix intentionally changed — updated in
-// place to assert the new, correct behavior once the fix landed, with a
-// comment noting what it asserted before.
-//
-// resolveClosetOnlyRecommendation/buildTierRoleShortlists were exported from
-// outfits.service.ts (no behavior change on their own) so this file can
-// unit-test the real resolution logic directly, without mocking the OpenAI
-// call, DB, or profile/style-guide lookups this module also depends on.
-// weatherGates itself now lives in closet-taxonomy.ts (hoisted — it was
-// byte-identical across outfits.service.ts/trips.service.ts/
-// closet-outfits.service.ts) and is imported from there below.
+// Both backend files are deleted once this file is green. Each test below
+// is labeled (A) correct behavior that survived the accessory-backfill fix
+// unchanged, or (B) behavior the fix intentionally changed — see the
+// backend files' own header comments for the before/after.
+
+// The backend fixtures carry silhouette/season/brand fields the resolver
+// never reads (resolveGarmentGroup uses category + title; synthesizePiece
+// uses title/category/colorFamily/material/formality/id). They are kept
+// here so the ported inputs stay identical to the characterized ones.
+type TestItem = ClosetOnlyItem & {
+  silhouette?: string | null;
+  season?: string | null;
+  brand?: string | null;
+};
 
 function makeItem(overrides: {
   id: string;
@@ -57,7 +50,7 @@ function makeItem(overrides: {
   season?: string | null;
   material?: string | null;
   brand?: string | null;
-}): BuilderItem {
+}): TestItem {
   return {
     colorFamily: null,
     formality: null,
@@ -66,7 +59,7 @@ function makeItem(overrides: {
     material: null,
     brand: null,
     ...overrides,
-  } as unknown as BuilderItem;
+  };
 }
 
 const WATCH = makeItem({ id: 'watch-1', title: 'Steel Watch', category: 'Watch', formality: 'Casual' });
@@ -75,6 +68,10 @@ const FOOTWEAR = makeItem({ id: 'shoes-1', title: 'White Sneakers', category: 'S
 const BOTTOMS = makeItem({ id: 'bottoms-1', title: 'Chinos', category: 'Trousers', formality: 'Casual' });
 const TOP = makeItem({ id: 'top-1', title: 'Tee', category: 'T-Shirt', formality: 'Casual' });
 const BELT = makeItem({ id: 'belt-1', title: 'Brown Belt', category: 'Belt', formality: 'Casual' });
+
+const TROUSERS_A = makeItem({ id: 'trousers-a', title: 'Chinos', category: 'Trousers', formality: 'Casual' });
+const TROUSERS_B = makeItem({ id: 'trousers-b', title: 'Wool Trousers', category: 'Trousers', formality: 'Casual' });
+const SUIT = makeItem({ id: 'suit-1', title: 'Navy Suit', category: 'Suit', formality: 'Formal' });
 
 function baseRecommendation(overrides: Partial<ClosetOnlyOutfitRecommendation>): ClosetOnlyOutfitRecommendation {
   return {
@@ -255,5 +252,87 @@ describe('weatherGates — what weather actually governs today', () => {
 
   it('(A, correct) null temperature (unknown weather) defaults to including both thermal layer and outerwear', () => {
     expect(weatherGates(null, 'casual')).toEqual({ includeThermalLayer: true, includeOuterwear: true });
+  });
+});
+
+// ── Suit-duplicate handling (re-pin of closet-only-suit-duplicate) ──────────
+//
+// This engine's schema is structurally different from the other two: model
+// output is a flat keyPieceIds ARRAY (no per-slot key), so "two items compete
+// for one slot" is the only way a collision can even arise here — there is no
+// slot-keyed chosenIds map to duplicate an id across the way closet-outfits'
+// resolveChoiceOutfits or trips' chooseFullClosetDay / generateDayVariants
+// work. normalizeKeyPieceRoles resolves a collision by FIRST-WINS, with one
+// exception: a suit item beats an already-placed non-suit item for the same
+// slot. There is NO outfit-level rejection here — unlike
+// resolveChoiceOutfits, which rejects the WHOLE outfit if a non-suit id ends
+// up duplicated across two slots. This is a real, verified difference.
+
+const SUIT_ALL_ITEMS = [TROUSERS_A, TROUSERS_B, SUIT, TOP, FOOTWEAR];
+const suitItemsById = new Map(SUIT_ALL_ITEMS.map((item) => [item.id, item]));
+
+function suitBaseRecommendation(overrides: Partial<ClosetOnlyOutfitRecommendation>): ClosetOnlyOutfitRecommendation {
+  return {
+    tier: 'smart-casual',
+    title: 'Look',
+    anchorItem: 'Chinos',
+    keyPieceIds: [],
+    shoeIds: [FOOTWEAR.id],
+    accessoryIds: [],
+    fitNotes: [],
+    whyItWorks: '',
+    stylingDirection: '',
+    detailNotes: [],
+    primaryVibe: 'FRESH_CLEAN',
+    ...overrides,
+  };
+}
+
+function suitIdSetsWith(keyPieces: string[]): TierRoleIdSets {
+  return {
+    keyPieces: new Set(keyPieces),
+    shoes: new Set([FOOTWEAR.id]),
+    accessories: new Set(),
+  };
+}
+
+describe('resolveClosetOnlyRecommendation — two different (non-suit) items competing for the same slot', () => {
+  it('the FIRST item the model listed for a slot wins; a later competing pick for the same slot is silently dropped entirely — no error, no fallback, no partial substitution', () => {
+    // Both TROUSERS_A and TROUSERS_B resolve to the same 'bottoms' slot.
+    const recommendation = suitBaseRecommendation({ keyPieceIds: [TROUSERS_A.id, TROUSERS_B.id, TOP.id] });
+    const idSets = suitIdSetsWith([TROUSERS_A.id, TROUSERS_B.id, TOP.id]);
+    const result = resolveClosetOnlyRecommendation(recommendation, idSets, suitItemsById, SUIT_ALL_ITEMS);
+    const ids = result.closetItemIds;
+    expect(ids).toContain(TROUSERS_A.id);
+    expect(ids).not.toContain(TROUSERS_B.id); // silently dropped — never appears anywhere in the resolved outfit
+  });
+
+  it('listing them in the opposite order flips which one wins — confirms the rule is "first in keyPieceIds", not any deeper preference', () => {
+    const recommendation = suitBaseRecommendation({ keyPieceIds: [TROUSERS_B.id, TROUSERS_A.id, TOP.id] });
+    const idSets = suitIdSetsWith([TROUSERS_A.id, TROUSERS_B.id, TOP.id]);
+    const result = resolveClosetOnlyRecommendation(recommendation, idSets, suitItemsById, SUIT_ALL_ITEMS);
+    expect(result.closetItemIds).toContain(TROUSERS_B.id);
+    expect(result.closetItemIds).not.toContain(TROUSERS_A.id);
+  });
+});
+
+describe('resolveClosetOnlyRecommendation — a suit beats an already-placed non-suit competitor for the same slot', () => {
+  it('a suit listed AFTER a plain pair of trousers overrides it for bottoms, and is also promoted into secondaryTop (suit dual-role) — the plain trousers are dropped entirely, even though nothing else was ever offered for secondaryTop', () => {
+    const recommendation = suitBaseRecommendation({ keyPieceIds: [TROUSERS_A.id, SUIT.id, TOP.id] });
+    const idSets = suitIdSetsWith([TROUSERS_A.id, SUIT.id, TOP.id]);
+    const result = resolveClosetOnlyRecommendation(recommendation, idSets, suitItemsById, SUIT_ALL_ITEMS);
+    const ids = result.closetItemIds ?? [];
+    expect(ids).toContain(SUIT.id);
+    expect(ids).not.toContain(TROUSERS_A.id);
+    // The suit shows up once (deduped) despite structurally filling two slots.
+    expect(ids.filter((id) => id === SUIT.id)).toHaveLength(1);
+  });
+
+  it('a suit listed BEFORE a plain pair of trousers still wins for bottoms — suit priority is not just "whoever is first"', () => {
+    const recommendation = suitBaseRecommendation({ keyPieceIds: [SUIT.id, TROUSERS_A.id, TOP.id] });
+    const idSets = suitIdSetsWith([TROUSERS_A.id, SUIT.id, TOP.id]);
+    const result = resolveClosetOnlyRecommendation(recommendation, idSets, suitItemsById, SUIT_ALL_ITEMS);
+    expect(result.closetItemIds).toContain(SUIT.id);
+    expect(result.closetItemIds).not.toContain(TROUSERS_A.id);
   });
 });

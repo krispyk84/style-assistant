@@ -7,6 +7,7 @@ import {
   updateClosetItem,
   softDeleteClosetItem,
   incrementClosetItemAnchorCount,
+  reconcileStaleClosetSketches,
 } from '../repositories/closet-items.repository';
 
 function freshItem(overrides: Partial<Parameters<typeof createClosetItem>[0]> = {}) {
@@ -78,5 +79,31 @@ describe('closet-items.repository (against a real migrated SQLite engine)', () =
     const created = await createClosetItem(freshItem({ notes: 'fits true to size' }), db);
     const fetched = await getClosetItemById(created.id, db);
     expect(fetched?.notes).toBe('fits true to size');
+  });
+
+  it('reconcileStaleClosetSketches flips pending rows to failed and leaves ready/failed rows untouched', async () => {
+    const db: TestDb = createTestDb();
+    await createClosetItem(freshItem({ id: 'pending-1', sketchStatus: 'pending' }), db);
+    await createClosetItem(freshItem({ id: 'pending-2', sketchStatus: 'pending' }), db);
+    await createClosetItem(freshItem({ id: 'ready-1', sketchStatus: 'ready' }), db);
+    await createClosetItem(freshItem({ id: 'failed-1', sketchStatus: 'failed' }), db);
+
+    const flipped = await reconcileStaleClosetSketches(db);
+    expect(flipped).toBe(2);
+
+    expect((await getClosetItemById('pending-1', db))?.sketchStatus).toBe('failed');
+    expect((await getClosetItemById('pending-2', db))?.sketchStatus).toBe('failed');
+    expect((await getClosetItemById('ready-1', db))?.sketchStatus).toBe('ready');
+    expect((await getClosetItemById('failed-1', db))?.sketchStatus).toBe('failed');
+  });
+
+  it('reconcileStaleClosetSketches is a no-op when nothing is pending, and ignores soft-deleted rows', async () => {
+    const db: TestDb = createTestDb();
+    await createClosetItem(freshItem({ id: 'ready-1', sketchStatus: 'ready' }), db);
+    await createClosetItem(freshItem({ id: 'deleted-pending', sketchStatus: 'pending' }), db);
+    await softDeleteClosetItem('deleted-pending', db);
+
+    expect(await reconcileStaleClosetSketches(db)).toBe(0);
+    expect((await getClosetItemById('ready-1', db))?.sketchStatus).toBe('ready');
   });
 });

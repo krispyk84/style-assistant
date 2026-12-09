@@ -1,21 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import { applyHatBagToggles, type BuilderClosetItem } from '../closet-outfit-builder.js';
+import { applyHatBagToggles, type BuilderClosetItem } from '../closet-outfit-builder';
 
 // ── What this file is ───────────────────────────────────────────────────────
 //
-// Phase R5B: characterizes applyHatBagToggles — the hat/bag ON/OFF toggle
-// orchestration previously duplicated verbatim in closet-outfits.service.ts's
-// updateOutfitAccessories and trips.service.ts's updateDayAccessories (R4
-// flagged this pair as GREEN — near-byte-identical). This file protects the
-// exact behavior of the extracted shared function; the surrounding
-// engine-specific wrappers (tier/targetFormalityRank derivation, DB loading,
-// feedback-row/sketch-job vs. DTO-mapping output shape) are untouched and
-// remain each engine's own responsibility, not part of this shared function.
+// R4-W re-pin of backend/src/modules/closet/__tests__/apply-hat-bag-toggles.
+// characterization.test.ts (9 tests): characterizes applyHatBagToggles —
+// the hat/bag ON/OFF toggle orchestration previously duplicated verbatim in
+// closet-outfits.service.ts's updateOutfitAccessories and trips.service.ts's
+// updateDayAccessories. Same inputs, same assertions, run against the
+// local-first implementation in domain/ (the backend file was a re-export
+// shim of this module). The backend characterization file is deleted once
+// this file is green.
 //
 // This is characterization only — the extraction was a verified line-by-line
-// identical move (see R5B's final report), not a rewrite. No production
-// behavior changed.
+// identical move, not a rewrite. No production behavior changed.
 
 function makeItem(overrides: { id: string; title: string; category: string; formality?: string | null }): BuilderClosetItem {
   return { formality: null, ...overrides };

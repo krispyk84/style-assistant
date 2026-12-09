@@ -8,23 +8,23 @@ import {
   pickAccessory,
   buildVariantCandidates,
   type BuilderClosetItem,
-} from '../closet-outfit-builder.js';
-import { weatherGates, SLOT_GROUPS, type TierSlug } from '../closet-taxonomy.js';
+} from '../closet-outfit-builder';
+import { weatherGates, SLOT_GROUPS, type OutfitSlot, type TierSlug } from '../closet-taxonomy';
 
 // ── What this file is ───────────────────────────────────────────────────────
 //
-// Phase R4: characterizes the SHARED closet-only outfit-building primitives
-// (closet-outfit-builder.ts / closet-taxonomy.ts) that Generate 5 Outfits,
-// Trip Planner "From My Closet", and Create a Look's closet-only path all
-// call identically — these were already hoisted in R1 (weatherGates,
-// requiredSlotsForTier, pickAccessory) or always lived here (the rest). This
-// file pins down PRIMITIVE behavior once, so engine-specific test files
-// don't need to re-prove the same shared logic three times (see closet-only-
-// suit-duplicate.characterization.test.ts for the ENGINE-SPECIFIC
-// orchestration built on top of these primitives, which does differ).
+// R4-W re-pin of backend/src/modules/closet/__tests__/closet-outfit-builder.
+// characterization.test.ts (30 tests): characterizes the SHARED closet-only
+// outfit-building primitives (closet-outfit-builder.ts / closet-taxonomy.ts)
+// that Generate 5 Outfits, Trip Planner "From My Closet", and Create a
+// Look's closet-only path all call identically. Same inputs, same
+// assertions, run against the local-first implementation in domain/ (the
+// backend file was a re-export shim of this module). The backend
+// characterization file is deleted once this file is green.
 //
 // requiredSlotsForTier's per-tier output is already fully pinned by
-// __tests__/closet-taxonomy.test.ts — not repeated here.
+// domain/closet/__tests__/closet-outfit-resolution.test.ts's taxonomy
+// coverage — not repeated here.
 //
 // This is characterization only: no production behavior was changed to
 // write these tests. Every fixture below uses at most one eligible candidate
@@ -134,7 +134,7 @@ describe('fillMissingRequiredSlots — last-resort safety net', () => {
 
   it('fills an empty required slot from the tier-restricted candidate pool when one exists', () => {
     const shoe = makeItem({ id: 'shoe-1', title: 'Sneaker', category: 'Sneakers', formality: 'Casual' });
-    const bySlot: Record<string, BuilderClosetItem> = {};
+    const bySlot: Partial<Record<OutfitSlot, BuilderClosetItem>> = {};
     fillMissingRequiredSlots({ bySlot, closetItems: [shoe], requiredSlots: ['footwear'], tier, targetFormalityRank });
     expect(bySlot.footwear?.id).toBe('shoe-1');
   });
@@ -142,7 +142,7 @@ describe('fillMissingRequiredSlots — last-resort safety net', () => {
   it('avoids an item already used in another slot when a fresh alternative exists', () => {
     const usedShoe = makeItem({ id: 'used-shoe', title: 'Used Sneaker', category: 'Sneakers', formality: 'Casual' });
     const freshShoe = makeItem({ id: 'fresh-shoe', title: 'Fresh Sneaker', category: 'Sneakers', formality: 'Casual' });
-    const bySlot: Record<string, BuilderClosetItem> = { bottoms: usedShoe }; // pretend it's "used" elsewhere for this test
+    const bySlot: Partial<Record<OutfitSlot, BuilderClosetItem>> = { bottoms: usedShoe }; // pretend it's "used" elsewhere for this test
     fillMissingRequiredSlots({
       bySlot,
       closetItems: [usedShoe, freshShoe],
@@ -155,7 +155,7 @@ describe('fillMissingRequiredSlots — last-resort safety net', () => {
 
   it('reuses an already-used item as a last resort when no fresh alternative exists at all — never leaves the slot empty', () => {
     const onlyShoe = makeItem({ id: 'only-shoe', title: 'Only Sneaker', category: 'Sneakers', formality: 'Casual' });
-    const bySlot: Record<string, BuilderClosetItem> = { bottoms: onlyShoe };
+    const bySlot: Partial<Record<OutfitSlot, BuilderClosetItem>> = { bottoms: onlyShoe };
     fillMissingRequiredSlots({
       bySlot,
       closetItems: [onlyShoe],
@@ -168,7 +168,7 @@ describe('fillMissingRequiredSlots — last-resort safety net', () => {
 
   it('never fills business footwear with sneakers even as a fallback — widens to the FULL SLOT_GROUPS pool only if the restricted pool is completely empty, and formality band still applies', () => {
     const sneaker = makeItem({ id: 'sneaker', title: 'Sneaker', category: 'Sneakers', formality: 'Casual' });
-    const bySlot: Record<string, BuilderClosetItem> = {};
+    const bySlot: Partial<Record<OutfitSlot, BuilderClosetItem>> = {};
     // Business footwear restricted pool (formal_shoes/loafers) is empty; only a sneaker exists.
     fillMissingRequiredSlots({
       bySlot,
@@ -182,7 +182,7 @@ describe('fillMissingRequiredSlots — last-resort safety net', () => {
   });
 
   it('leaves a required slot empty when the closet has no candidate for it at all', () => {
-    const bySlot: Record<string, BuilderClosetItem> = {};
+    const bySlot: Partial<Record<OutfitSlot, BuilderClosetItem>> = {};
     fillMissingRequiredSlots({ bySlot, closetItems: [], requiredSlots: ['footwear'], tier, targetFormalityRank });
     expect(bySlot.footwear).toBeUndefined();
   });
@@ -206,7 +206,7 @@ describe('buildVariantCandidates — same-garment-group-only swap constraint', (
     expect(candidates.map((c) => c.id)).toEqual(['shoe-alt-2']);
   });
 
-  it('returns an empty list when the original item\'s category has no resolvable garment group', () => {
+  it("returns an empty list when the original item's category has no resolvable garment group", () => {
     const unknownCategoryItem = makeItem({ id: 'unknown-1', title: 'Mystery Item', category: 'NotARealCategory', formality: 'Casual' });
     expect(buildVariantCandidates(unknownCategoryItem, closetItems, 0, new Set())).toEqual([]);
   });
@@ -218,26 +218,26 @@ describe('normalizeSuitDualRole — one physical suit fills both bottoms and sec
   const blazer = makeItem({ id: 'blazer-1', title: 'Blazer', category: 'Blazer', formality: 'Formal' });
 
   it('bottoms=suit, secondaryTop unset → secondaryTop is promoted to the same suit', () => {
-    const bySlot: Record<string, BuilderClosetItem> = { bottoms: suit };
+    const bySlot: Partial<Record<OutfitSlot, BuilderClosetItem>> = { bottoms: suit };
     normalizeSuitDualRole(bySlot);
     expect(bySlot.secondaryTop?.id).toBe('suit-1');
   });
 
   it('secondaryTop=suit, bottoms unset → bottoms is promoted to the same suit', () => {
-    const bySlot: Record<string, BuilderClosetItem> = { secondaryTop: suit };
+    const bySlot: Partial<Record<OutfitSlot, BuilderClosetItem>> = { secondaryTop: suit };
     normalizeSuitDualRole(bySlot);
     expect(bySlot.bottoms?.id).toBe('suit-1');
   });
 
   it('two DIFFERENT suits picked for the two slots collapse to one (bottoms wins)', () => {
-    const bySlot: Record<string, BuilderClosetItem> = { bottoms: suit, secondaryTop: otherSuit };
+    const bySlot: Partial<Record<OutfitSlot, BuilderClosetItem>> = { bottoms: suit, secondaryTop: otherSuit };
     normalizeSuitDualRole(bySlot);
     expect(bySlot.bottoms?.id).toBe('suit-1');
     expect(bySlot.secondaryTop?.id).toBe('suit-1');
   });
 
   it('the same suit already in both slots is left unchanged (idempotent)', () => {
-    const bySlot: Record<string, BuilderClosetItem> = { bottoms: suit, secondaryTop: suit };
+    const bySlot: Partial<Record<OutfitSlot, BuilderClosetItem>> = { bottoms: suit, secondaryTop: suit };
     normalizeSuitDualRole(bySlot);
     expect(bySlot.bottoms?.id).toBe('suit-1');
     expect(bySlot.secondaryTop?.id).toBe('suit-1');
@@ -245,7 +245,7 @@ describe('normalizeSuitDualRole — one physical suit fills both bottoms and sec
 
   it('neither slot is a suit — both left untouched', () => {
     const trousers = makeItem({ id: 'trousers-1', title: 'Trousers', category: 'Trousers', formality: 'Formal' });
-    const bySlot: Record<string, BuilderClosetItem> = { bottoms: trousers, secondaryTop: blazer };
+    const bySlot: Partial<Record<OutfitSlot, BuilderClosetItem>> = { bottoms: trousers, secondaryTop: blazer };
     normalizeSuitDualRole(bySlot);
     expect(bySlot.bottoms?.id).toBe('trousers-1');
     expect(bySlot.secondaryTop?.id).toBe('blazer-1');
