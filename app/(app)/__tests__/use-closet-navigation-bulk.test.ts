@@ -116,4 +116,72 @@ describe('useClosetNavigation bulk assignment (C02/C03)', () => {
     act(() => result.current.togglePairItemSelected(ITEMS[2]!));
     expect(result.current.pairSelectedIds).toEqual(['a', 'b']);
   });
+
+  it('F1: in bulk mode the gallery derives from bulkItems, not the browsing scope', () => {
+    // The F1 defect in test form: bulk mode used to receive only the
+    // scoped items (the destination wardrobe's members), so entering
+    // bulk mode on an empty wardrobe showed an empty grid. The caller
+    // now passes the full inventory as bulkItems; the hook switches to
+    // it the moment bulk mode is on.
+    const scoped = [ITEMS[0]!]; // a 1-member wardrobe
+    const bulkSections = [
+      { title: 'Shirts', data: chunkIntoRows([ITEMS[0]!, ITEMS[1]!], 3) },
+      { title: 'Trousers', data: chunkIntoRows([ITEMS[2]!, ITEMS[3]!], 3) },
+    ];
+    const { result } = renderHook(() =>
+      useClosetNavigation({ items: scoped, sections: SECTIONS, bulkItems: ITEMS, bulkSections }),
+    );
+    // Browsing: only the scoped member is visible.
+    expect(result.current.displayItems).toEqual(scoped);
+    act(() => result.current.startBulkSelectMode(undefined, 'w-business'));
+    // Bulk mode: the full inventory is the source.
+    expect(result.current.displayItems).toEqual(ITEMS);
+    expect(result.current.filteredRows.flat()).toEqual(ITEMS);
+  });
+
+  it('F1: search in bulk mode searches the full inventory, not the scope', () => {
+    const scoped = [ITEMS[0]!];
+    const { result } = renderHook(() =>
+      useClosetNavigation({ items: scoped, sections: SECTIONS, bulkItems: ITEMS, bulkSections: SECTIONS }),
+    );
+    act(() => result.current.setSearchQuery('Item c'));
+    // Browsing: 'c' is outside the scope, so no match.
+    expect(result.current.searchResults).toEqual([]);
+    act(() => result.current.startBulkSelectMode(undefined, 'w-business'));
+    // Bulk mode: the same query finds it in the full inventory.
+    expect(result.current.searchResults.map((i) => i.id)).toEqual(['c']);
+  });
+
+  it('F1: exiting bulk mode restores the browsing scope', () => {
+    const scoped = [ITEMS[0]!];
+    const { result } = renderHook(() =>
+      useClosetNavigation({ items: scoped, sections: SECTIONS, bulkItems: ITEMS, bulkSections: SECTIONS }),
+    );
+    act(() => result.current.startBulkSelectMode(undefined, 'w-business'));
+    expect(result.current.displayItems).toEqual(ITEMS);
+    act(() => result.current.exitBulkSelectMode());
+    expect(result.current.displayItems).toEqual(scoped);
+  });
+
+  it('F3: addBulkItems merges ids without disturbing the existing selection', () => {
+    const { result } = renderHook(() => useClosetNavigation({ items: ITEMS, sections: SECTIONS }));
+    act(() => result.current.startBulkSelectMode(undefined, 'w-business'));
+    act(() => result.current.toggleBulkItemSelected(ITEMS[0]!));
+    act(() => result.current.addBulkItems(['b', 'c']));
+    expect(result.current.bulkSelectedIds).toEqual(['a', 'b', 'c']);
+    // Re-adding an already-selected id is a no-op, not a duplicate.
+    act(() => result.current.addBulkItems(['a', 'd']));
+    expect(result.current.bulkSelectedIds).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('F3: clearBulkSelection empties the selection and stays in bulk mode', () => {
+    const { result } = renderHook(() => useClosetNavigation({ items: ITEMS, sections: SECTIONS }));
+    act(() => result.current.startBulkSelectMode(undefined, 'w-business'));
+    act(() => result.current.toggleBulkItemSelected(ITEMS[0]!));
+    act(() => result.current.toggleBulkItemSelected(ITEMS[1]!));
+    act(() => result.current.clearBulkSelection());
+    expect(result.current.bulkSelectedIds).toEqual([]);
+    expect(result.current.isBulkSelectMode).toBe(true);
+    expect(result.current.bulkTargetWardrobeId).toBe('w-business');
+  });
 });

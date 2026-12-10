@@ -11,11 +11,19 @@ export type ClosetSortMode = 'category' | 'recent';
 type UseClosetNavigationParams = {
   items: ClosetItem[];
   sections: ClosetSection[];
+  /**
+   * Full eligible inventory for bulk-assignment mode (F1). When bulk mode
+   * is on, the gallery / search / categories / sections derive from these
+   * — the destination wardrobe's (possibly empty) member list must never
+   * be the selection source. When omitted, bulk mode falls back to `items`.
+   */
+  bulkItems?: ClosetItem[];
+  bulkSections?: ClosetSection[];
   /** Columns in the grid — drives chunking and the scroll-to-item row math. */
   columnCount?: number;
 };
 
-export function useClosetNavigation({ items, sections, columnCount = COLUMN_COUNT }: UseClosetNavigationParams) {
+export function useClosetNavigation({ items, sections, bulkItems, bulkSections, columnCount = COLUMN_COUNT }: UseClosetNavigationParams) {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [filterModalVisible, setFilterModalVisible] = useState(false);
   const [editingItem, setEditingItem] = useState<ClosetItem | null>(null);
@@ -94,6 +102,35 @@ export function useClosetNavigation({ items, sections, columnCount = COLUMN_COUN
     setBulkTargetWardrobeId(null);
   }
 
+  /** Add ids to the bulk selection without disturbing the existing ones —
+   * the select-all primitive (F3): the caller computes the visible,
+   * non-member ids for the current view and hands them here. */
+  function addBulkItems(ids: string[]) {
+    if (ids.length === 0) return;
+    setBulkSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) next.add(id);
+      return [...next];
+    });
+  }
+
+  /** Clear the pending bulk selection, staying in bulk mode. */
+  function clearBulkSelection() {
+    setBulkSelectedIds([]);
+  }
+
+  // ── Active source (F1) ──────────────────────────────────────────────────
+  // Browsing scope and membership-editing source are different concepts
+  // and must never be implicitly interchangeable: in bulk mode the
+  // gallery/search/categories/sections derive from the FULL eligible
+  // inventory (`bulkItems`), never from the browsing scope (`items`,
+  // which is the destination wardrobe's member list when one is active).
+  // The destination stays `bulkTargetWardrobeId` for the whole operation.
+  // Everything below reads `activeItems` / `activeSections`, so the
+  // switch happens in exactly one place.
+  const activeItems = isBulkSelectMode && bulkItems ? bulkItems : items;
+  const activeSections = isBulkSelectMode && bulkSections ? bulkSections : sections;
+
   // Refs created here — returned to the screen for forwarding to ClosetScreenView,
   // which wires them to the list components. The scroll effect calls them directly.
   const flatListRef = useRef<FlatList<ClosetRow>>(null);
@@ -103,16 +140,16 @@ export function useClosetNavigation({ items, sections, columnCount = COLUMN_COUN
   // SectionList only renders for the default category-grouped, unfiltered view.
   const useFlatList = sortMode === 'recent' || selectedCategory !== null;
 
-  // Live search results — recomputed on every items/query change.
-  const searchResults = useMemo(() => searchClosetItems(items, searchQuery), [items, searchQuery]);
+  // Live search results — recomputed on every active-source/query change.
+  const searchResults = useMemo(() => searchClosetItems(activeItems, searchQuery), [activeItems, searchQuery]);
 
-  // Memoised derived state — computed once per items/sort/filter change
+  // Memoised derived state — computed once per active-source/sort/filter change
   const sortedItems = useMemo(
     () =>
       sortMode === 'recent'
-        ? [...items].sort((a, b) => b.savedAt.localeCompare(a.savedAt))
-        : items,
-    [items, sortMode],
+        ? [...activeItems].sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+        : activeItems,
+    [activeItems, sortMode],
   );
   const displayItems = useMemo(
     () => (selectedCategory ? sortedItems.filter((item) => item.category === selectedCategory) : sortedItems),
@@ -136,13 +173,13 @@ export function useClosetNavigation({ items, sections, columnCount = COLUMN_COUN
       return () => clearTimeout(timeout);
     } else {
       // SectionList — find section + row within that section
-      const newItem = items.find((i) => i.id === pendingScrollItemId);
+      const newItem = activeItems.find((i) => i.id === pendingScrollItemId);
       if (!newItem) return;
       const cat = newItem.category || 'Other';
-      const sectionIndex = sections.findIndex((s) => s.title === cat);
+      const sectionIndex = activeSections.findIndex((s) => s.title === cat);
       if (sectionIndex < 0) return;
       const rowIndex =
-        sections[sectionIndex]?.data.findIndex((row) =>
+        activeSections[sectionIndex]?.data.findIndex((row) =>
           row.some((i) => i.id === pendingScrollItemId),
         ) ?? -1;
       if (rowIndex < 0) return;
@@ -161,7 +198,7 @@ export function useClosetNavigation({ items, sections, columnCount = COLUMN_COUN
       }, 150);
       return () => clearTimeout(timeout);
     }
-  }, [displayItems, items, pendingScrollItemId, sections, useFlatList, columnCount]);
+  }, [displayItems, activeItems, pendingScrollItemId, activeSections, useFlatList, columnCount]);
 
   return {
     selectedCategory,
@@ -197,6 +234,8 @@ export function useClosetNavigation({ items, sections, columnCount = COLUMN_COUN
     bulkTargetWardrobeId,
     startBulkSelectMode,
     toggleBulkItemSelected,
+    addBulkItems,
+    clearBulkSelection,
     exitBulkSelectMode,
   };
 }

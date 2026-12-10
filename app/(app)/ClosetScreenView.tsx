@@ -431,8 +431,21 @@ export function ClosetScreenView({
 
       {/* Wardrobe — which slice of the closet this grid shows. One hairline
           row, not a card or pill row (C03). This view IS the Clothing tab —
-          Fragrances returns early in closet.tsx — so the row is clothing-only. */}
-      <WardrobeSelector value={activeWardrobeId} wardrobes={wardrobes} isLoading={wardrobesLoading} onPress={onWardrobePress} />
+          Fragrances returns early in closet.tsx — so the row is clothing-only.
+          In bulk mode the browsing scope is replaced by the mode banner:
+          the grid is the full inventory and the destination is fixed, so
+          the banner states both (F1) instead of showing a scope that no
+          longer describes what is on screen. */}
+      {isBulkSelectMode ? (
+        <View style={{ gap: 2, paddingVertical: spacing.sm }}>
+          <AppText variant="itemTitle">Choose pieces.</AppText>
+          <AppText variant="secondaryBody" tone="muted">
+            {bulkTargetWardrobeName ? `Adding to ${bulkTargetWardrobeName}.` : 'Adding to a wardrobe.'}
+          </AppText>
+        </View>
+      ) : (
+        <WardrobeSelector value={activeWardrobeId} wardrobes={wardrobes} isLoading={wardrobesLoading} onPress={onWardrobePress} />
+      )}
 
       {/* Search input — appears when search is toggled, autoFocuses to open the keyboard */}
       {searchOpen && !isPairSelectMode ? (

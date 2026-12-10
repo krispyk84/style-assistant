@@ -102,6 +102,22 @@ export default function ClosetScreen() {
       .map((cat) => ({ title: cat, data: chunkIntoRows(grouped[cat]!, effectiveDensity) }));
   }, [scopedItems, effectiveDensity]);
 
+  // ── Bulk source (F1) — the full eligible inventory, derived from the
+  // same pure helpers. Bulk-assignment mode reads from THIS, never from
+  // the browsing scope above: the destination wardrobe's member list
+  // must never be the selection source (an empty wardrobe would show an
+  // empty grid with nothing to add). The destination stays
+  // `bulkTargetWardrobeId` for the whole operation; changing the source
+  // never changes the destination.
+  const bulkItems = items;
+  const bulkCategories = useMemo(() => buildCategories(bulkItems), [bulkItems]);
+  const bulkSections = useMemo((): ClosetSection[] => {
+    const grouped = groupByCategory(bulkItems);
+    return Object.keys(grouped)
+      .sort((a, b) => a.localeCompare(b))
+      .map((cat) => ({ title: cat, data: chunkIntoRows(grouped[cat]!, effectiveDensity) }));
+  }, [bulkItems, effectiveDensity]);
+
   // A wardrobe deleted elsewhere (e.g. from the manager sheet) drops out
   // of the list — fall back to All my closet rather than scoping to a
   // wardrobe that no longer exists. The guard requires a confirmed fresh
@@ -136,7 +152,7 @@ export default function ClosetScreen() {
     startPairSelectMode,
     isBulkSelectMode, bulkSelectedIds, bulkTargetWardrobeId,
     startBulkSelectMode, toggleBulkItemSelected, exitBulkSelectMode,
-  } = useClosetNavigation({ items: scopedItems, sections: scopedSections, columnCount: effectiveDensity });
+  } = useClosetNavigation({ items: scopedItems, sections: scopedSections, bulkItems, bulkSections, columnCount: effectiveDensity });
   const [isCreatingPair, setIsCreatingPair] = useState(false);
   const [pairError, setPairError] = useState<string | null>(null);
   // Only the sheet opened right after creating a pair should start in edit
@@ -261,6 +277,13 @@ export default function ClosetScreen() {
   const bulkTargetWardrobeName = bulkTargetWardrobeId
     ? (wardrobeList.find((w) => w.id === bulkTargetWardrobeId)?.name ?? null)
     : null;
+
+  // The view's categories / sections / count follow the active source:
+  // in bulk mode the full inventory (F1), otherwise the browsing scope.
+  // The hook's filteredRows/searchResults already switch the same way.
+  const activeCategories = isBulkSelectMode ? bulkCategories : scopedCategories;
+  const activeSections = isBulkSelectMode ? bulkSections : scopedSections;
+  const activeItemCount = isBulkSelectMode ? items.length : scopedItems.length;
   // itemIds is exactly 2 by construction — togglePairItemSelected caps selection at 2,
   // and the "Create Pair" action is only reachable once pairSelectedIds.length === 2.
   async function handleCreatePair() {
@@ -295,11 +318,11 @@ export default function ClosetScreen() {
     <View style={{ flex: 1 }}>
       <ClosetScreenView
         isLoading={isLoading}
-        itemCount={scopedItems.length}
+        itemCount={activeItemCount}
         fullItemCount={items.length}
         eligibleItemCount={eligibleItemCount}
-        categories={scopedCategories}
-        sections={scopedSections}
+        categories={activeCategories}
+        sections={activeSections}
         closetSection={closetSection}
         onSectionChange={setClosetSection}
         density={density}
