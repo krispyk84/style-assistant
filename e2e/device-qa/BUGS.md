@@ -1,6 +1,6 @@
 # Vesture Device QA — Bug Log
 
-Bugs found via the e2e/device-qa Appium/XCUITest harness, tracked here so findings don't just live in chat scrollback. FIXED entries name the commit; AI-FLAGGED entries are a vision-model's opinion from review-screenshots.js and are NOT confirmed bugs until a human checks the referenced screenshot.
+Bugs found via the e2e/device-qa Appium/XCUITest harness, tracked here so findings don't just live in chat scrollback. FIXED entries name the commit; NEEDS-TRIAGE entries are auto-logged on a step failure and are NOT confirmed bugs until the referenced screenshot/page-source is actually reviewed (in chat, not by a separate API call).
 
 <!-- ENTRIES BELOW — newest first -->
 
