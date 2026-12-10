@@ -58,6 +58,14 @@ export function useGenerateOutfitsResults() {
   // presenting any still-pending outfit as "on its way" — any of those that
   // happen to finish in the background are simply never surfaced.
   const [isCancelled, setIsCancelled] = useState(false);
+  // GEN_CONSOLIDATION: real cancel for the in-flight generation. The
+  // controller is threaded through closetService.generateOutfits /
+  // generateOutfitVariations into generateOutfitsLocally, where it stops
+  // new sketch jobs from starting and cancels in-flight ones (mirroring
+  // Style a piece's useResultsData.generateAbortRef). An already-submitted
+  // styling call still completes, but its result is discarded here and no
+  // further paid image call is started.
+  const generationAbortRef = useRef<AbortController | null>(null);
   const { showToast } = useToast();
 
   // P1 decoupling — timing key for this batch. The closet generation
@@ -89,17 +97,25 @@ export function useGenerateOutfitsResults() {
       setError(null);
       setIsCancelled(false);
       const [weatherContext, settings] = await Promise.all([loadWeatherContext(), loadAppSettings()]);
-      const response = await closetService.generateOutfits({
-        formality,
-        weatherContext,
-        trendiness: settings.trendiness,
-        fragranceVariety: settings.fragranceVariety,
-        hemisphere: weatherContext?.hemisphere ?? undefined,
-        region: weatherContext?.countryCode ?? undefined,
-        additionalDetails,
-        count: requestedCount,
-        collectionId,
-      });
+      const controller = new AbortController();
+      generationAbortRef.current = controller;
+      const response = await closetService.generateOutfits(
+        {
+          formality,
+          weatherContext,
+          trendiness: settings.trendiness,
+          fragranceVariety: settings.fragranceVariety,
+          hemisphere: weatherContext?.hemisphere ?? undefined,
+          region: weatherContext?.countryCode ?? undefined,
+          additionalDetails,
+          count: requestedCount,
+          collectionId,
+        },
+        { signal: controller.signal },
+      );
+      // Cancelled while the call was in flight: discard the result — the
+      // screen is leaving (or has left) and must not surface a late outfit.
+      if (controller.signal.aborted) return;
       if (!response.success || !response.data) {
         // WP5: classify — never render the raw service message (it can
         // carry raw provider text). The screen renders the canonical
@@ -150,6 +166,19 @@ export function useGenerateOutfitsResults() {
     showToast('Stopped generating the remaining looks.');
   }
 
+  /**
+   * Real cancel for the in-flight generation (GEN_CONSOLIDATION): aborts
+   * the controller threaded into the service — so no new sketch job starts
+   * and in-flight sketch jobs are cancelled rather than resolved — then
+   * marks any pending illustrations failed locally. Mirrors Style a
+   * piece's handleCancelGeneration. The screen calls this and then
+   * navigates back; the hook itself never navigates.
+   */
+  function handleCancelGeneration() {
+    generationAbortRef.current?.abort();
+    cancelRemainingGeneration();
+  }
+
   useEffect(() => {
     void loadOutfits();
     // Initial load only — formality is fixed for the lifetime of this screen.
@@ -165,18 +194,26 @@ export function useGenerateOutfitsResults() {
       setStage('variations-loading');
       setError(null);
       const [weatherContext, settings] = await Promise.all([loadWeatherContext(), loadAppSettings()]);
-      const response = await closetService.generateOutfitVariations({
-        formality,
-        weatherContext,
-        trendiness: settings.trendiness,
-        fragranceVariety: settings.fragranceVariety,
-        hemisphere: weatherContext?.hemisphere ?? undefined,
-        region: weatherContext?.countryCode ?? undefined,
-        additionalDetails,
-        baseItemIds: outfit.items.map((item) => item.id),
-        swapItemIds,
-        collectionId,
-      });
+      const controller = new AbortController();
+      generationAbortRef.current = controller;
+      const response = await closetService.generateOutfitVariations(
+        {
+          formality,
+          weatherContext,
+          trendiness: settings.trendiness,
+          fragranceVariety: settings.fragranceVariety,
+          hemisphere: weatherContext?.hemisphere ?? undefined,
+          region: weatherContext?.countryCode ?? undefined,
+          additionalDetails,
+          baseItemIds: outfit.items.map((item) => item.id),
+          swapItemIds,
+          collectionId,
+        },
+        { signal: controller.signal },
+      );
+      // Cancelled while the variations call was in flight: discard the
+      // result and stay on the outfits stage.
+      if (controller.signal.aborted) return;
       if (!response.success || !response.data) {
         // WP5: the failure used to be swallowed — the hook set `error`
         // and returned to the outfits stage, but the screen never renders
@@ -398,6 +435,7 @@ export function useGenerateOutfitsResults() {
     isGeneratingMore,
     isCancelled,
     cancelRemainingGeneration,
+    handleCancelGeneration,
     loadOutfits,
     selectOutfit,
     backToOutfits,

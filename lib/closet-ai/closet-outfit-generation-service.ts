@@ -70,7 +70,7 @@ import {
   type ClosetOutfitSlotShortlists,
 } from '@/domain/ai-prompts/closet-outfits.prompts';
 import { generateClosetOutfitSketchLocally } from './closet-outfit-sketch-service';
-import { registerPendingSketchJob, resolveSketchJob } from './closet-sketch-job-registry';
+import { registerPendingSketchJob, resolveSketchJob, cancelSketchJob } from './closet-sketch-job-registry';
 import { record as recordTiming, persistTimings as persistGenerationTimings } from '@/lib/generation-timing';
 import { toFrontendClosetItem } from '@/lib/db/mappers/closet-item-mapper';
 import { getClosetItems } from '@/lib/db/repositories/closet-items.repository';
@@ -147,11 +147,20 @@ async function attachSketch(
  * time-to-first-usable-outfit priority as the backend's own
  * attachSketchJobs, and total concurrent generations still never exceeds
  * SKETCH_CONCURRENCY_LIMIT.
+ *
+ * GEN_CONSOLIDATION: `signal` is the caller's AbortController (threaded
+ * from the hook through the service). When it fires, no new sketch job
+ * starts, and a sketch that finishes after the abort is cancelled in the
+ * registry rather than resolved — so a late result is never surfaced on a
+ * cancelled batch. An already-submitted image call still completes (the
+ * provider client takes no external signal), mirroring Style a piece's
+ * tier-sketch cancellation.
  */
 function attachSketchesProgressive(
   resolvedOutfits: Parameters<typeof attachSketch>[0][],
   onUsage?: OnUsage,
   timingRequestId?: string,
+  signal?: AbortSignal,
 ): ClosetGeneratedOutfit[] {
   const pending = resolvedOutfits.map((outfit) => {
     const sketchJobId = randomUuid();
@@ -172,8 +181,22 @@ function attachSketchesProgressive(
   }
 
   async function generateOne({ outfit, sketchJobId }: (typeof pending)[number]) {
+    if (signal?.aborted) {
+      cancelSketchJob(sketchJobId);
+      noteSketchTerminal(sketchJobId);
+      return;
+    }
     if (timingRequestId) recordTiming('illustration-initiated', { requestId: timingRequestId });
     const resolved = await attachSketch(outfit, onUsage, sketchJobId);
+    if (signal?.aborted) {
+      // The sketch finished after the user cancelled — do not apply it.
+      cancelSketchJob(sketchJobId);
+      if (timingRequestId) {
+        recordTiming('illustration-complete', { requestId: timingRequestId, outcome: 'cancelled' });
+      }
+      noteSketchTerminal(sketchJobId);
+      return;
+    }
     resolveSketchJob(sketchJobId, { sketchStatus: resolved.sketchStatus, sketchImageUrl: resolved.sketchImageUrl });
     if (timingRequestId) {
       recordTiming('illustration-complete', { requestId: timingRequestId, outcome: resolved.sketchStatus });
@@ -204,6 +227,7 @@ export async function generateOutfitsLocally(
   request: GenerateClosetOutfitsRequest,
   database: AnyVestureDb,
   onUsage?: OnUsage,
+  options?: { signal?: AbortSignal },
 ): Promise<{ outfits: ClosetGeneratedOutfit[] }> {
   // Correlation id for the structured diagnostics below — one per
   // generation request, so a failure can be traced without logging any
@@ -385,6 +409,7 @@ export async function generateOutfitsLocally(
     resolved.map((outfit, i) => ({ ...outfit, feedbackId: feedbackRows[i]!.id })),
     onUsage,
     `closet-${correlationId}`,
+    options?.signal,
   );
 
   return { outfits };
@@ -394,6 +419,7 @@ export async function generateOutfitVariationsLocally(
   request: GenerateClosetOutfitVariationsRequest,
   database: AnyVestureDb,
   onUsage?: OnUsage,
+  options?: { signal?: AbortSignal },
 ): Promise<{ outfits: ClosetGeneratedOutfit[] }> {
   const loadedItems = await getClosetItems(database);
   // C04: variations swap from the same wardrobe the outfit came from —
@@ -524,6 +550,7 @@ export async function generateOutfitVariationsLocally(
     resolved.map((outfit, i) => ({ ...outfit, feedbackId: feedbackRows[i]!.id })),
     onUsage,
     variationsTimingId,
+    options?.signal,
   );
 
   return { outfits };

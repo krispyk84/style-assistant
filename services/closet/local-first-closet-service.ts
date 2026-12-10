@@ -303,18 +303,18 @@ export const localFirstClosetService: ClosetService = {
     }
   },
 
-  async generateOutfits(request) {
+  async generateOutfits(request, options?: { signal?: AbortSignal }) {
     try {
-      const result = await generateOutfitsLocally(request, db, recordAiUsage);
+      const result = await generateOutfitsLocally(request, db, recordAiUsage, options);
       return { success: true, data: result, error: null };
     } catch (error) {
       return toErrorResponse('CLOSET_OUTFITS_INVALID', error);
     }
   },
 
-  async generateOutfitVariations(request) {
+  async generateOutfitVariations(request, options?: { signal?: AbortSignal }) {
     try {
-      const result = await generateOutfitVariationsLocally(request, db, recordAiUsage);
+      const result = await generateOutfitVariationsLocally(request, db, recordAiUsage, options);
       return { success: true, data: result, error: null };
     } catch (error) {
       return toErrorResponse('CLOSET_OUTFITS_INVALID', error);

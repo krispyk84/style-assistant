@@ -35,7 +35,7 @@ export function GenerateOutfitsScreen() {
     formality, requestedCount, runId, resultMetadataTags, stage, outfits, variations, error,
     savedOutfitIds, savingOutfitId, updatingAccessoryOutfitId, weekPickerOutfit, setWeekPickerOutfit,
     secondOpinionOutfit, setSecondOpinionOutfit, readyCount, isGeneratingMore, cancelRemainingGeneration,
-    loadOutfits, selectOutfit, backToOutfits, handleSaveOutfit, handleAssignToWeek, handleFeedback, handleToggleAccessory, handleRetrySketch,
+    handleCancelGeneration, loadOutfits, selectOutfit, backToOutfits, handleSaveOutfit, handleAssignToWeek, handleFeedback, handleToggleAccessory, handleRetrySketch,
   } = useGenerateOutfitsResults();
 
   const isVariations = stage === 'variations' || stage === 'variations-loading';
@@ -84,7 +84,7 @@ export function GenerateOutfitsScreen() {
               variationsLoading: stage === 'variations-loading',
             })}
           />
-          <PressableScale accessibilityLabel="Cancel" accessibilityRole="button" hitSlop={8} onPress={() => router.back()} scaleOnPress={false} style={{ marginTop: spacing.sm }}>
+          <PressableScale accessibilityLabel="Cancel" accessibilityRole="button" hitSlop={8} onPress={() => { handleCancelGeneration(); router.back(); }} scaleOnPress={false} style={{ marginTop: spacing.sm }}>
             <AppText tone="muted" variant="link">Cancel</AppText>
           </PressableScale>
         </View>

@@ -7,6 +7,7 @@ import { TripDayCard } from '@/components/cards/trip-day-card';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { FloatingBackButton } from '@/components/ui/floating-back-button';
+import { GenerationLoader } from '@/components/ui/generation-loader';
 import { LoadingState } from '@/components/ui/loading-state';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -41,6 +42,7 @@ export function TripResultsScreen() {
     progressDay,
     totalProgressDays,
     closetItems,
+    stopGeneration,
   } = useTripResultsData({ tripId, savedTripId, isProgressive });
   // Bridges useTripResultsActions' persistDay into useTripSketchPolling
   // without either hook importing the other (useTripSketchPolling is
@@ -98,6 +100,38 @@ export function TripResultsScreen() {
   const showContent = !isLoading && !errorMessage;
   const isSaved = savedDbId !== null;
   const isStillGenerating = isProgressive && totalProgressDays > 0 && !isLoading;
+
+  if (isLoading) {
+    // Canonical generation presentation (GEN_CONSOLIDATION): the initial
+    // trip-plan wait renders the shared GenerationLoader, not the generic
+    // LoadingState — the same Orbit, typography, positioning, and wit as
+    // every other full-screen generation gate. The day progress is real
+    // (current day of the total) and rides in the status line; the
+    // refinement will collapse heading + status into a single line when it
+    // lands. Cancel stops the progressive loop (days already generated are
+    // kept and the trip stays resumable) and returns to the planner.
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top', 'bottom']}>
+        <View style={{ flex: 1, justifyContent: 'center', padding: spacing.lg }}>
+          <GenerationLoader
+            heading="Building your travel wardrobe."
+            status={isProgressive && totalProgressDays > 0 ? `Day ${progressDay + 1} of ${totalProgressDays}.` : undefined}
+          />
+          <View style={{ alignItems: 'center', marginTop: spacing.md }}>
+            <PrimaryButton
+              variant="secondary"
+              size="compact"
+              label="Cancel generation"
+              onPress={() => {
+                stopGeneration();
+                router.back();
+              }}
+            />
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top', 'bottom']}>
@@ -157,14 +191,7 @@ export function TripResultsScreen() {
           )}
         </View>
 
-        {isLoading ? (
-          <View style={{ paddingVertical: spacing.md }}>
-            <LoadingState
-              label="Building your travel wardrobe…"
-              progress={isProgressive && totalProgressDays > 0 ? { current: progressDay, total: totalProgressDays } : undefined}
-            />
-          </View>
-        ) : errorMessage ? (
+        {errorMessage ? (
           <AppText tone="muted" style={{ textAlign: 'center', paddingVertical: spacing.xl }}>
             {errorMessage}
           </AppText>

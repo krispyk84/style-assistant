@@ -8,8 +8,10 @@ import { anchorClosetItemIdFrom } from '@/components/cards/look-result-card-help
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { ErrorState } from '@/components/ui/error-state';
+import { GenerationLoader } from '@/components/ui/generation-loader';
 import { LoadingState } from '@/components/ui/loading-state';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser-modal';
 import { WeekPickerModal } from '@/components/week/week-picker-modal';
@@ -221,21 +223,23 @@ export default function ResultDetailsScreen() {
   }, [response, closetModalResolved]);
 
   if (isLoading || !closetModalResolved) {
+    // Canonical generation presentation (GEN_CONSOLIDATION): the single-tier
+    // gate renders the shared GenerationLoader, not the generic LoadingState
+    // — the same Orbit, typography, positioning, wit, and Cancel placement
+    // as MultiLookResults' gate. The status is a single line (the
+    // refinement's buildGenerationStatusLine helper, once it lands, is the
+    // canonical builder for this wording — inline here until then).
+    const totalTiers = parsedInput?.selectedTiers.length ?? 1;
+    const loaderStatus = totalTiers <= 1 ? 'Curating your look.' : `Curating look 1 of ${totalTiers}.`;
     return (
       <AppScreen>
-        {parsedInput ? (
-          <PressableScale
-            scaleOnPress={false}
-            accessibilityRole="button"
-            accessibilityLabel="Cancel generation"
-            hitSlop={12}
-            onPress={handleCancelGeneration}
-            style={{ alignSelf: 'flex-start', paddingVertical: spacing.xs }}>
-            <AppText tone="muted">Cancel</AppText>
-          </PressableScale>
-        ) : null}
         <View style={{ flex: 1, justifyContent: 'center' }}>
-          <LoadingState label="Creating your look." />
+          <GenerationLoader heading={loaderStatus} />
+          {parsedInput ? (
+            <View style={{ alignItems: 'center', marginTop: spacing.md }}>
+              <PrimaryButton variant="secondary" size="compact" label="Cancel generation" onPress={() => void handleCancelGeneration()} />
+            </View>
+          ) : null}
         </View>
         <SaveToClosetModal
           visible={closetModalVisible}

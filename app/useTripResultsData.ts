@@ -38,6 +38,8 @@ export type TripResultsData = {
   progressDay: number;
   totalProgressDays: number;
   closetItems: ClosetItem[];
+  /** Stops the progressive day loop after the in-flight day finishes. Days already generated are kept; the draft is preserved so the trip can be resumed. No-op when no generation is running. */
+  stopGeneration: () => void;
 };
 
 export function useTripResultsData({
@@ -54,6 +56,17 @@ export function useTripResultsData({
   const [totalProgressDays, setTotalProgressDays] = useState(0);
   const [closetItems, setClosetItems] = useState<ClosetItem[]>([]);
   const progressiveRunning = useRef(false);
+  // GEN_CONSOLIDATION: user-requested stop for the progressive day loop.
+  // Set by stopGeneration; the loop checks it before starting each new
+  // day and breaks out, keeping the days already generated. The in-flight
+  // day (if any) finishes — an already-submitted styling call cannot be
+  // un-submitted — but no further day is started and no further paid call
+  // is made. The draft is preserved on stop so the trip can be resumed.
+  const stopRequestedRef = useRef(false);
+
+  const stopGeneration = useCallback(() => {
+    stopRequestedRef.current = true;
+  }, []);
 
   useEffect(() => {
     closetService.getItems().then((res) => {
@@ -70,6 +83,7 @@ export function useTripResultsData({
   const runProgressiveGeneration = useCallback(async (activeTripId: string) => {
     if (progressiveRunning.current) return;
     progressiveRunning.current = true;
+    stopRequestedRef.current = false;
 
     try {
       const draft = await tripDraftStorage.load().catch(() => null);
@@ -129,6 +143,9 @@ export function useTripResultsData({
       }
 
       for (let index = startIndex; index < totalDays; index++) {
+        // GEN_CONSOLIDATION: stop after the in-flight day finishes. Break
+        // before starting a new day so no further paid call is made.
+        if (stopRequestedRef.current) break;
         // A gap-filling resume can already hold later days (e.g. day 2
         // exists while day 1 is missing) — never re-generate (and re-bill)
         // a day that already exists.
@@ -154,6 +171,7 @@ export function useTripResultsData({
         // on the next run.
         let newDay: TripOutfitDay | undefined;
         for (let attempt = 0; attempt < 2 && !newDay; attempt++) {
+          if (stopRequestedRef.current) break;
           let result;
           try {
             result = await tripOutfitsService.generateTripOutfits(params);
@@ -165,6 +183,7 @@ export function useTripResultsData({
           }
           newDay = (result.days ?? []).find((d) => d.dayIndex === index);
         }
+        if (stopRequestedRef.current) break;
         if (!newDay) {
           recordError(
             new Error(`Trip generation returned no day for dayIndex ${index}`),
@@ -196,7 +215,14 @@ export function useTripResultsData({
 
       setPlan((prev) => prev ? { ...prev, days: generatedDays } : null);
       setTotalProgressDays(0);
-      void tripDraftStorage.clear();
+      if (stopRequestedRef.current) {
+        // Stopped early: leave the loading gate (the user is taken back to
+        // the partial plan) and keep the draft so the trip can be resumed
+        // from the next ungenerated day.
+        setIsLoading(false);
+      } else {
+        void tripDraftStorage.clear();
+      }
     } catch (err) {
       recordError(err, 'trip_progressive_generation_failed');
       setErrorMessage(err instanceof Error ? err.message : 'Something went wrong generating your trip. Please go back and try again.');
@@ -256,5 +282,6 @@ export function useTripResultsData({
     progressDay,
     totalProgressDays,
     closetItems,
+    stopGeneration,
   };
 }

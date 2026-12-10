@@ -7,7 +7,7 @@ import { StylistsNote } from '@/components/outfit-anatomy/StylistsNote';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { ErrorState } from '@/components/ui/error-state';
-import { LoadingState } from '@/components/ui/loading-state';
+import { GenerationLoader } from '@/components/ui/generation-loader';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
@@ -22,6 +22,20 @@ import { useTripDayVariants } from './useTripDayVariants';
 export function TripDayVariantsScreen() {
   const { isLoading, errorMessage, variants, closetItems, swappedItems, selectVariant } = useTripDayVariants();
 
+  if (isLoading) {
+    // Canonical generation presentation (GEN_CONSOLIDATION): the variants
+    // wait renders the shared GenerationLoader, not the generic
+    // LoadingState — the same Orbit, typography, positioning, and wit as
+    // every other full-screen generation gate.
+    return (
+      <AppScreen>
+        <View style={{ flex: 1, justifyContent: 'center' }}>
+          <GenerationLoader heading="Styling alternatives." />
+        </View>
+      </AppScreen>
+    );
+  }
+
   return (
     <AppScreen scrollable avoidsKeyboard={false}>
       <View style={{ gap: spacing.lg, paddingBottom: spacing.xl }}>
@@ -34,11 +48,7 @@ export function TripDayVariantsScreen() {
           </View>
         ) : null}
 
-        {isLoading ? (
-          <View style={{ paddingVertical: spacing.md }}>
-            <LoadingState label="Styling alternatives." />
-          </View>
-        ) : errorMessage ? (
+        {errorMessage ? (
           <ErrorState title="Couldn't generate variants" message={errorMessage} />
         ) : (
           <View style={{ gap: spacing.lg }}>
