@@ -11,6 +11,8 @@ import { CategoryFilterModal } from '@/components/closet/CategoryFilterModal';
 import { ClosetGridRow, ClosetGridRowSeparator } from '@/components/closet/ClosetGrid';
 import { ClosetToolsMenu } from '@/components/closet/ClosetToolsMenu';
 import { ClosetViewOptions } from '@/components/closet/ClosetViewOptions';
+import { WardrobeSelector } from '@/components/closet/WardrobeSelector';
+import type { WardrobeCollection } from '@/hooks/use-wardrobes';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -44,10 +46,29 @@ const SEARCH_TEXT = textRoleStyle('body');
 export type ClosetScreenViewProps = {
   // Data
   isLoading: boolean;
+  /** Pieces in the current view — the active wardrobe's members when one is selected, else the whole closet. */
   itemCount: number;
+  /** Whole-closet size — the tools menu gates on the full closet, not the scoped view. */
+  fullItemCount: number;
   eligibleItemCount: number;
   categories: CategoryEntry[];
   sections: ClosetSection[];
+  // Wardrobes (C02/C03) — scoped browsing + bulk assignment
+  activeWardrobeId: string | null;
+  wardrobes: WardrobeCollection[];
+  onWardrobePress: () => void;
+  /** Tools-menu entry: bulk-add into the active wardrobe, or pick a target first. */
+  onAddToWardrobePress: () => void;
+  /** Scoped-empty state action: enter bulk mode targeting the active wardrobe. */
+  onAddItemsToWardrobe: () => void;
+  isBulkSelectMode: boolean;
+  bulkSelectedIds: string[];
+  onToggleBulkItemSelected: (item: ClosetItem) => void;
+  bulkTargetWardrobeName: string | null;
+  onCommitBulk: () => void;
+  onExitBulkSelectMode: () => void;
+  isCommittingBulk: boolean;
+  bulkError: string | null;
   // Collection (Clothing / Fragrances)
   closetSection: ClosetCollection;
   onSectionChange: (section: ClosetCollection) => void;
@@ -111,9 +132,23 @@ export type ClosetScreenViewProps = {
 export function ClosetScreenView({
   isLoading,
   itemCount,
+  fullItemCount,
   eligibleItemCount,
   categories,
   sections,
+  activeWardrobeId,
+  wardrobes,
+  onWardrobePress,
+  onAddToWardrobePress,
+  onAddItemsToWardrobe,
+  isBulkSelectMode,
+  bulkSelectedIds,
+  onToggleBulkItemSelected,
+  bulkTargetWardrobeName,
+  onCommitBulk,
+  onExitBulkSelectMode,
+  isCommittingBulk,
+  bulkError,
   closetSection,
   onSectionChange,
   density,
@@ -159,6 +194,7 @@ export function ClosetScreenView({
   const { theme } = useTheme();
   const activeLabel = selectedCategory ?? 'All items';
   const pairSelectedIdSet = React.useMemo(() => new Set(pairSelectedIds), [pairSelectedIds]);
+  const bulkSelectedIdSet = React.useMemo(() => new Set(bulkSelectedIds), [bulkSelectedIds]);
   // The pairing action bar's real height, measured on layout -- the list's
   // bottom padding follows it, so the last grid row is never covered by the
   // bar (a hardcoded estimate was wrong whenever the error line appeared).
@@ -166,6 +202,11 @@ export function ClosetScreenView({
   // is added here: the bar already ends above the tab bar.
   const [pairBarHeight, setPairBarHeight] = useState(0);
   const pairBarSpace = isPairSelectMode ? pairBarHeight : 0;
+  // The bulk-assignment bar measures the same way — only one bar is ever
+  // visible (pair and bulk modes are mutually exclusive), so the list's
+  // bottom padding is the sum of the two spaces.
+  const [bulkBarHeight, setBulkBarHeight] = useState(0);
+  const bulkBarSpace = isBulkSelectMode ? bulkBarHeight : 0;
 
   // ── Tools + View menus ────────────────────────────────────────────────────
   const [toolsMenuVisible, setToolsMenuVisible] = useState(false);
@@ -192,7 +233,7 @@ export function ClosetScreenView({
   useEffect(() => {
     if (prevDensityRef.current === effectiveDensity) return;
     prevDensityRef.current = effectiveDensity;
-    if (searchOpen || isPairSelectMode) return;
+    if (searchOpen || isPairSelectMode || isBulkSelectMode) return;
     const fallbackId =
       filteredRows[0]?.[0]?.id ?? sections[0]?.data[0]?.[0]?.id ?? null;
     const anchorId = firstVisibleItemIdRef.current ?? fallbackId;
@@ -237,12 +278,18 @@ export function ClosetScreenView({
       }
     }, 100);
     return () => clearTimeout(timeout);
-  }, [effectiveDensity, searchOpen, isPairSelectMode, useFlatList, filteredRows, sections, flatListRef, sectionListRef]);
+  }, [effectiveDensity, searchOpen, isPairSelectMode, isBulkSelectMode, useFlatList, filteredRows, sections, flatListRef, sectionListRef]);
 
-  // renderItem is stable unless cellWidth, onPressItem, or pair-select state changes.
+  // renderItem is stable unless cellWidth, onPressItem, or select state changes.
   // A non-array row (e.g. a stale viewability token after a density
   // re-chunk) renders nothing instead of throwing inside ClosetGridRow's
   // row.map — the same undefined-row shape that crashed the keyExtractor.
+  // Pair and bulk selection share the tile-level selection props
+  // (ClosetGridRow's generic isSelectMode / selectedItemIds /
+  // onToggleSelect); the modes are mutually exclusive, so exactly one
+  // id set and one toggle are live at a time. This threads the props
+  // through renderRow only — the rowKeyExtractor/viewability wiring
+  // below is untouched.
   const renderRow = useCallback(
     ({ item: row }: { item: ClosetRow }) => {
       if (!Array.isArray(row)) return null;
@@ -254,13 +301,13 @@ export function ClosetScreenView({
           onPressItem={onPressItem}
           onEditItem={onEditItem}
           onPairItem={onStartPairWithItem}
-          isSelectMode={isPairSelectMode}
-          selectedItemIds={pairSelectedIdSet}
-          onToggleSelect={onTogglePairItemSelected}
+          isSelectMode={isPairSelectMode || isBulkSelectMode}
+          selectedItemIds={isBulkSelectMode ? bulkSelectedIdSet : pairSelectedIdSet}
+          onToggleSelect={isBulkSelectMode ? onToggleBulkItemSelected : onTogglePairItemSelected}
         />
       );
     },
-    [cellWidth, effectiveDensity, onPressItem, onEditItem, onStartPairWithItem, isPairSelectMode, pairSelectedIdSet, onTogglePairItemSelected],
+    [cellWidth, effectiveDensity, onPressItem, onEditItem, onStartPairWithItem, isPairSelectMode, isBulkSelectMode, pairSelectedIdSet, bulkSelectedIdSet, onTogglePairItemSelected, onToggleBulkItemSelected],
   );
 
   // Concise count line under the heading: the total, or the filtered count
@@ -377,6 +424,11 @@ export function ClosetScreenView({
         onChange={onSectionChange}
       />
 
+      {/* Wardrobe — which slice of the closet this grid shows. One hairline
+          row, not a card or pill row (C03). This view IS the Clothing tab —
+          Fragrances returns early in closet.tsx — so the row is clothing-only. */}
+      <WardrobeSelector value={activeWardrobeId} wardrobes={wardrobes} onPress={onWardrobePress} />
+
       {/* Search input — appears when search is toggled, autoFocuses to open the keyboard */}
       {searchOpen && !isPairSelectMode ? (
         <View
@@ -431,24 +483,44 @@ export function ClosetScreenView({
         <SkeletonGrid columns={effectiveDensity} rows={2} cellWidth={cellWidth} />
       ) : null}
 
-      {/* Empty state */}
+      {/* Empty state — a scoped wardrobe with no members gets an actionable
+          variant that enters bulk mode targeting it; the full-closet empty
+          state is unchanged. */}
       {!isLoading && itemCount === 0 ? (
-        <EmptyState
-          title="Your closet is empty"
-          message="Add your first pieces to start cataloguing your wardrobe."
-          actionLabel="Add a piece"
-          onAction={onAddPress}
-        />
+        activeWardrobeId ? (
+          <EmptyState
+            title="This wardrobe is empty"
+            message="Add pieces from your closet to start building it."
+            actionLabel="Add items"
+            onAction={onAddItemsToWardrobe}
+          />
+        ) : (
+          <EmptyState
+            title="Your closet is empty"
+            message="Add your first pieces to start cataloguing your wardrobe."
+            actionLabel="Add a piece"
+            onAction={onAddPress}
+          />
+        )
       ) : null}
     </View>
   );
 
   // Search results renderer — single column list, thumbnail + brand + title.
+  // Search stays available in bulk mode (unlike pair mode, which suppresses
+  // it): in bulk mode a tap toggles the row's selection instead of opening
+  // the item, so pieces found by search can be added to a wardrobe too.
   const renderSearchResult = useCallback(
     ({ item }: { item: ClosetItem }) => (
-      <ClosetSearchResultRow item={item} onPress={onPressItem} />
+      <ClosetSearchResultRow
+        item={item}
+        onPress={onPressItem}
+        isSelectMode={isBulkSelectMode}
+        isSelected={bulkSelectedIdSet.has(item.id)}
+        onToggleSelect={onToggleBulkItemSelected}
+      />
     ),
-    [onPressItem],
+    [onPressItem, isBulkSelectMode, bulkSelectedIdSet, onToggleBulkItemSelected],
   );
 
   // While the search bar is open, render a single-column search-results FlatList
@@ -511,7 +583,7 @@ export function ClosetScreenView({
               </View>
             ) : null
           }
-          contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl + pairBarSpace }}
+          contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl + pairBarSpace + bulkBarSpace }}
           windowSize={5}
           maxToRenderPerBatch={5}
           initialNumToRender={6}
@@ -544,7 +616,7 @@ export function ClosetScreenView({
           ListHeaderComponent={listHeaderContent}
           ItemSeparatorComponent={ClosetGridRowSeparator}
           stickySectionHeadersEnabled={false}
-          contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl + pairBarSpace }}
+          contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl + pairBarSpace + bulkBarSpace }}
           windowSize={5}
           maxToRenderPerBatch={5}
           initialNumToRender={6}
@@ -594,6 +666,54 @@ export function ClosetScreenView({
         </View>
       ) : null}
 
+      {/* Bulk-assignment action bar — fixed at the bottom while bulk select
+          mode is active. Mirrors the pairing bar: measured height, count,
+          commit action, and a Done exit. The commit label names the target
+          wardrobe; the button stays disabled until at least one piece is
+          selected. */}
+      {isBulkSelectMode ? (
+        <View
+          onLayout={(e) => setBulkBarHeight(e.nativeEvent.layout.height)}
+          style={{
+            backgroundColor: theme.colors.surface,
+            borderTopColor: theme.colors.border,
+            borderTopWidth: 1,
+            bottom: 0,
+            left: 0,
+            paddingBottom: spacing.md,
+            paddingHorizontal: spacing.lg,
+            paddingTop: spacing.md,
+            position: 'absolute',
+            right: 0,
+          }}>
+          {bulkError ? (
+            <AppText variant="secondaryBody" style={{ color: theme.colors.danger, paddingBottom: spacing.sm }}>{bulkError}</AppText>
+          ) : null}
+          <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, justifyContent: 'space-between' }}>
+            <AppText variant="metadata" tone="muted">
+              {bulkSelectedIds.length} selected
+            </AppText>
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              <PrimaryButton
+                label="Done"
+                size="compact"
+                variant="secondary"
+                onPress={onExitBulkSelectMode}
+              />
+              <PrimaryButton
+                label={isCommittingBulk ? 'Adding…' : bulkTargetWardrobeName ? `Add ${bulkSelectedIds.length} to ${bulkTargetWardrobeName}` : 'Add to wardrobe'}
+                icon="add-circle"
+                size="compact"
+                variant="primary"
+                loading={isCommittingBulk}
+                disabled={bulkSelectedIds.length === 0}
+                onPress={onCommitBulk}
+              />
+            </View>
+          </View>
+        </View>
+      ) : null}
+
       <SaveToClosetModal
         visible={addModalVisible}
         onClose={onAddModalClose}
@@ -612,13 +732,16 @@ export function ClosetScreenView({
         visible={toolsMenuVisible}
         onClose={() => setToolsMenuVisible(false)}
         eligibleItemCount={eligibleItemCount}
-        itemCount={itemCount}
+        itemCount={fullItemCount}
         isPairSelectMode={isPairSelectMode}
+        isBulkSelectMode={isBulkSelectMode}
         onStyleAPiece={onStyleAPiecePress}
         onBuildFromCloset={onGenerateOutfitsPress}
         onWardrobeIntelligence={onAnalysePress}
         onFitCheck={onFitCheckPress}
         onTogglePairSelectMode={onTogglePairSelectMode}
+        onAddToWardrobe={onAddToWardrobePress}
+        onExitBulkSelectMode={onExitBulkSelectMode}
       />
 
       <ClosetViewOptions
@@ -648,9 +771,16 @@ const ClosetSearchSeparator = () => <View style={{ height: spacing.sm }} />;
 const ClosetSearchResultRow = React.memo(function ClosetSearchResultRow({
   item,
   onPress,
+  isSelectMode = false,
+  isSelected = false,
+  onToggleSelect,
 }: {
   item: ClosetItem;
   onPress: (item: ClosetItem) => void;
+  /** Bulk mode: a tap toggles selection instead of opening the item. */
+  isSelectMode?: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (item: ClosetItem) => void;
 }) {
   const { theme } = useTheme();
   // Search rows render the 400px thumbnail when one exists, else the
@@ -661,7 +791,7 @@ const ClosetSearchResultRow = React.memo(function ClosetSearchResultRow({
   return (
     <PressableScale
       scaleOnPress={false}
-      onPress={() => onPress(item)}
+      onPress={() => (isSelectMode ? onToggleSelect?.(item) : onPress(item))}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       style={{
@@ -696,6 +826,21 @@ const ClosetSearchResultRow = React.memo(function ClosetSearchResultRow({
           </AppText>
         ) : null}
       </View>
+      {isSelectMode ? (
+        <View
+          style={{
+            alignItems: 'center',
+            backgroundColor: isSelected ? theme.colors.text : 'transparent',
+            borderColor: isSelected ? theme.colors.text : theme.colors.border,
+            borderRadius: radius.pill,
+            borderWidth: 1,
+            height: 24,
+            justifyContent: 'center',
+            width: 24,
+          }}>
+          {isSelected ? <AppIcon color={theme.colors.inverseText} name="check" size={14} /> : null}
+        </View>
+      ) : null}
     </PressableScale>
   );
 });

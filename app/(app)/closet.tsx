@@ -8,12 +8,16 @@ import { spacing } from '@/constants/theme';
 import { ClosetItemSheetView } from '@/components/closet/ClosetItemSheetView';
 import { GenerateOutfitsModal } from '@/components/closet/GenerateOutfitsModal';
 import { useGenerateOutfits } from '@/components/closet/useGenerateOutfits';
+import { WardrobeManagerSheet } from '@/components/closet/WardrobeManagerSheet';
+import { WardrobePickerSheet } from '@/components/closet/WardrobePickerSheet';
 import { closetService } from '@/services/closet';
+import { useWardrobes } from '@/hooks/use-wardrobes';
 import { loadAppSettings, saveAppSettings } from '@/lib/app-settings-storage';
 import type { ClosetItem } from '@/types/closet';
 import {
-  cellWidthForDensity, coerceClosetDensity, DEFAULT_CLOSET_DENSITY, resolveEffectiveDensity,
-  type ClosetDensity,
+  buildCategories, cellWidthForDensity, chunkIntoRows, coerceClosetDensity,
+  DEFAULT_CLOSET_DENSITY, groupByCategory, resolveEffectiveDensity,
+  type ClosetDensity, type ClosetSection,
 } from './closet-grid-utils';
 import { FragranceClosetSection } from './FragranceClosetSection';
 import { useClosetData } from './useClosetData';
@@ -55,9 +59,59 @@ export default function ClosetScreen() {
   }
 
   // ── Step 1: Data — items, loading, polling, categories, sections ──────────
-  const { items, setItems, isLoading, loadItems, categories, sections } = useClosetData(effectiveDensity);
+  const { items, setItems, isLoading, loadItems } = useClosetData(effectiveDensity);
 
-  // ── Step 2: Navigation — consumes items and sections from step 1 ──────────
+  // ── Wardrobes (C03) — collection-scoped browsing ─────────────────────────
+  // The scope filter lives here, between useClosetData and
+  // useClosetNavigation: the scoped items array flows through the same
+  // pure helpers (buildCategories / groupByCategory / chunkIntoRows) that
+  // useClosetData uses, so category grouping, search, sorting and density
+  // all operate on the scoped set with no changes to the gallery internals.
+  // `eligibleItemCount` below stays on the FULL closet — the tools gating
+  // is about whole-closet capability, not the current view.
+  const {
+    wardrobes: wardrobeList, getMemberIds, addMembers: addWardrobeMembers,
+  } = useWardrobes();
+  const [activeWardrobeId, setActiveWardrobeId] = useState<string | null>(null);
+  const [activeWardrobeMemberIds, setActiveWardrobeMemberIds] = useState<Set<string> | null>(null);
+
+  useEffect(() => {
+    if (!activeWardrobeId) {
+      setActiveWardrobeMemberIds(null);
+      return;
+    }
+    let cancelled = false;
+    void getMemberIds(activeWardrobeId).then((ids) => {
+      if (!cancelled) setActiveWardrobeMemberIds(ids);
+    });
+    return () => { cancelled = true; };
+  }, [activeWardrobeId, getMemberIds]);
+
+  const scopedItems = useMemo(
+    () =>
+      activeWardrobeId && activeWardrobeMemberIds
+        ? items.filter((i) => activeWardrobeMemberIds.has(i.id))
+        : items,
+    [items, activeWardrobeId, activeWardrobeMemberIds],
+  );
+  const scopedCategories = useMemo(() => buildCategories(scopedItems), [scopedItems]);
+  const scopedSections = useMemo((): ClosetSection[] => {
+    const grouped = groupByCategory(scopedItems);
+    return Object.keys(grouped)
+      .sort((a, b) => a.localeCompare(b))
+      .map((cat) => ({ title: cat, data: chunkIntoRows(grouped[cat]!, effectiveDensity) }));
+  }, [scopedItems, effectiveDensity]);
+
+  // A wardrobe deleted elsewhere (e.g. from the manager sheet) drops out
+  // of the list — fall back to All my closet rather than scoping to a
+  // wardrobe that no longer exists.
+  useEffect(() => {
+    if (activeWardrobeId && wardrobeList.length > 0 && !wardrobeList.some((w) => w.id === activeWardrobeId)) {
+      setActiveWardrobeId(null);
+    }
+  }, [activeWardrobeId, wardrobeList]);
+
+  // ── Step 2: Navigation — consumes scoped items and sections ──────────────
   const {
     selectedCategory, setSelectedCategory,
     setPendingScrollItemId,
@@ -74,7 +128,9 @@ export default function ClosetScreen() {
     isPairSelectMode, togglePairSelectMode,
     pairSelectedIds, togglePairItemSelected, exitPairSelectMode,
     startPairSelectMode,
-  } = useClosetNavigation({ items, sections, columnCount: effectiveDensity });
+    isBulkSelectMode, bulkSelectedIds, bulkTargetWardrobeId,
+    startBulkSelectMode, toggleBulkItemSelected, exitBulkSelectMode,
+  } = useClosetNavigation({ items: scopedItems, sections: scopedSections, columnCount: effectiveDensity });
   const [isCreatingPair, setIsCreatingPair] = useState(false);
   const [pairError, setPairError] = useState<string | null>(null);
   // Only the sheet opened right after creating a pair should start in edit
@@ -142,6 +198,63 @@ export default function ClosetScreen() {
     void loadItems();
   }
 
+  // ── Wardrobes (C02/C03) — picker/manager sheets + bulk assignment ──────
+  // The picker closes itself after a selection (its onDismissed fires the
+  // parent's onClose), so these handlers never hide it directly.
+  const [pickerVisible, setPickerVisible] = useState(false);
+  const [pickerMode, setPickerMode] = useState<'browse' | 'bulk-target'>('browse');
+  const [managerVisible, setManagerVisible] = useState(false);
+  const [isCommittingBulk, setIsCommittingBulk] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+
+  function handleWardrobeSelect(collectionId: string | null) {
+    setActiveWardrobeId(collectionId);
+    // Selection is per-view: switching wardrobes exits pair/bulk modes.
+    exitPairSelectMode();
+    exitBulkSelectMode();
+  }
+
+  function handleAddToWardrobePress() {
+    // Tools-menu entry: if a wardrobe is already active, bulk-add into it;
+    // otherwise pick the target wardrobe first.
+    if (activeWardrobeId) {
+      startBulkSelectMode(undefined, activeWardrobeId);
+    } else {
+      setPickerMode('bulk-target');
+      setPickerVisible(true);
+    }
+  }
+
+  function handleBulkTargetSelect(collectionId: string | null) {
+    // bulk-target mode hides All my closet, so this is always a wardrobe —
+    // but guard anyway: no target means no bulk mode.
+    if (collectionId) startBulkSelectMode(undefined, collectionId);
+  }
+
+  async function handleCommitBulk() {
+    if (!bulkTargetWardrobeId || bulkSelectedIds.length === 0 || isCommittingBulk) return;
+    setIsCommittingBulk(true);
+    setBulkError(null);
+    try {
+      // addWardrobeMembers is idempotent — re-adding a member is a no-op.
+      await addWardrobeMembers(bulkTargetWardrobeId, bulkSelectedIds);
+      // Newly-added items join the scoped view immediately when the target
+      // is the active wardrobe.
+      if (bulkTargetWardrobeId === activeWardrobeId) {
+        const ids = await getMemberIds(bulkTargetWardrobeId);
+        setActiveWardrobeMemberIds(ids);
+      }
+      exitBulkSelectMode();
+    } catch (e) {
+      setBulkError(e instanceof Error ? e.message : 'Could not add those pieces.');
+    } finally {
+      setIsCommittingBulk(false);
+    }
+  }
+
+  const bulkTargetWardrobeName = bulkTargetWardrobeId
+    ? (wardrobeList.find((w) => w.id === bulkTargetWardrobeId)?.name ?? null)
+    : null;
   // itemIds is exactly 2 by construction — togglePairItemSelected caps selection at 2,
   // and the "Create Pair" action is only reachable once pairSelectedIds.length === 2.
   async function handleCreatePair() {
@@ -176,10 +289,11 @@ export default function ClosetScreen() {
     <View style={{ flex: 1 }}>
       <ClosetScreenView
         isLoading={isLoading}
-        itemCount={items.length}
+        itemCount={scopedItems.length}
+        fullItemCount={items.length}
         eligibleItemCount={eligibleItemCount}
-        categories={categories}
-        sections={sections}
+        categories={scopedCategories}
+        sections={scopedSections}
         closetSection={closetSection}
         onSectionChange={setClosetSection}
         density={density}
@@ -232,7 +346,32 @@ export default function ClosetScreen() {
         onCreatePair={() => void handleCreatePair()}
         isCreatingPair={isCreatingPair}
         pairError={pairError}
+        activeWardrobeId={activeWardrobeId}
+        wardrobes={wardrobeList}
+        onWardrobePress={() => { setPickerMode('browse'); setPickerVisible(true); }}
+        onAddToWardrobePress={handleAddToWardrobePress}
+        onAddItemsToWardrobe={() => startBulkSelectMode(undefined, activeWardrobeId)}
+        isBulkSelectMode={isBulkSelectMode}
+        bulkSelectedIds={bulkSelectedIds}
+        onToggleBulkItemSelected={toggleBulkItemSelected}
+        bulkTargetWardrobeName={bulkTargetWardrobeName}
+        onCommitBulk={() => void handleCommitBulk()}
+        onExitBulkSelectMode={exitBulkSelectMode}
+        isCommittingBulk={isCommittingBulk}
+        bulkError={bulkError}
       />
+      {pickerVisible ? (
+        <WardrobePickerSheet
+          mode={pickerMode}
+          value={activeWardrobeId}
+          onSelect={pickerMode === 'bulk-target' ? handleBulkTargetSelect : handleWardrobeSelect}
+          onClose={() => setPickerVisible(false)}
+          onManageWardrobes={() => { setPickerVisible(false); setManagerVisible(true); }}
+        />
+      ) : null}
+      {managerVisible ? (
+        <WardrobeManagerSheet onClose={() => setManagerVisible(false)} />
+      ) : null}
       {editingItem !== null ? (
         <ClosetItemSheetView
           item={editingItem}

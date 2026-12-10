@@ -31,11 +31,16 @@ export type ClosetToolsMenuProps = {
   eligibleItemCount: number;
   itemCount: number;
   isPairSelectMode: boolean;
+  isBulkSelectMode: boolean;
   onStyleAPiece: () => void;
   onBuildFromCloset: () => void;
   onWardrobeIntelligence: () => void;
   onFitCheck: () => void;
   onTogglePairSelectMode: () => void;
+  /** Enters bulk assignment (or picks the target wardrobe first). */
+  onAddToWardrobe: () => void;
+  /** Exits bulk assignment — the tools row flips to this while bulk is active. */
+  onExitBulkSelectMode: () => void;
 };
 
 export function ClosetToolsMenu({
@@ -44,11 +49,14 @@ export function ClosetToolsMenu({
   eligibleItemCount,
   itemCount,
   isPairSelectMode,
+  isBulkSelectMode,
   onStyleAPiece,
   onBuildFromCloset,
   onWardrobeIntelligence,
   onFitCheck,
   onTogglePairSelectMode,
+  onAddToWardrobe,
+  onExitBulkSelectMode,
 }: ClosetToolsMenuProps) {
   const { theme } = useTheme();
   const pendingActionRef = useRef<(() => void) | null>(null);
@@ -141,9 +149,16 @@ export function ClosetToolsMenu({
                   description={isPairSelectMode ? 'Tap two items below, or cancel' : 'Combine e.g. a blazer + trousers into a suit'}
                   onPress={() => runAfterDismiss(onTogglePairSelectMode)}
                   showChevron={!isPairSelectMode}
-                  showDivider={false}
                 />
               ) : null}
+              <ToolRow
+                icon={isBulkSelectMode ? 'close' : 'archive'}
+                title={isBulkSelectMode ? 'Cancel adding to wardrobe' : 'Add to wardrobe…'}
+                description={isBulkSelectMode ? 'Tap Done, or cancel' : 'Select pieces to add to a wardrobe'}
+                onPress={() => runAfterDismiss(isBulkSelectMode ? onExitBulkSelectMode : onAddToWardrobe)}
+                showChevron={!isBulkSelectMode}
+                showDivider={false}
+              />
             </View>
           </View>
         ) : null}

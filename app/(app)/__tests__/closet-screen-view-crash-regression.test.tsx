@@ -120,6 +120,7 @@ vi.mock('@/components/ui/bottom-sheet-modal', () => ({ BottomSheetModal: () => n
 vi.mock('@/components/closet/CategoryFilterModal', () => ({ CategoryFilterModal: () => null }));
 vi.mock('@/components/closet/ClosetToolsMenu', () => ({ ClosetToolsMenu: () => null }));
 vi.mock('@/components/closet/ClosetViewOptions', () => ({ ClosetViewOptions: () => null }));
+vi.mock('@/components/closet/WardrobeSelector', () => ({ WardrobeSelector: () => null }));
 vi.mock('@/components/closet/save-to-closet-modal', () => ({ SaveToClosetModal: () => null }));
 vi.mock('@/contexts/theme-context', () => ({
   useTheme: () => ({
@@ -187,6 +188,7 @@ function baseProps(items: ClosetItem[], density: 2 | 3 | 4, overrides: Record<st
   return {
     isLoading: false,
     itemCount: items.length,
+    fullItemCount: items.length,
     eligibleItemCount: items.length,
     categories: [
       { label: 'Knitwear', count: 10 },
@@ -235,6 +237,19 @@ function baseProps(items: ClosetItem[], density: 2 | 3 | 4, overrides: Record<st
     onCreatePair: vi.fn(),
     isCreatingPair: false,
     pairError: null,
+    activeWardrobeId: null,
+    wardrobes: [],
+    onWardrobePress: vi.fn(),
+    onAddToWardrobePress: vi.fn(),
+    onAddItemsToWardrobe: vi.fn(),
+    isBulkSelectMode: false,
+    bulkSelectedIds: [],
+    onToggleBulkItemSelected: vi.fn(),
+    bulkTargetWardrobeName: null,
+    onCommitBulk: vi.fn(),
+    onExitBulkSelectMode: vi.fn(),
+    isCommittingBulk: false,
+    bulkError: null,
     ...overrides,
   };
 }

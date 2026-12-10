@@ -33,6 +33,11 @@ export function useClosetNavigation({ items, sections, columnCount = COLUMN_COUN
   function togglePairSelectMode() {
     setIsPairSelectMode((prev) => !prev);
     setPairSelectedIds([]);
+    // Pair and bulk selection are mutually exclusive — entering one exits
+    // the other, so only one action bar is ever visible.
+    setIsBulkSelectMode(false);
+    setBulkSelectedIds([]);
+    setBulkTargetWardrobeId(null);
   }
 
   function togglePairItemSelected(item: ClosetItem) {
@@ -48,13 +53,45 @@ export function useClosetNavigation({ items, sections, columnCount = COLUMN_COUN
     setPairSelectedIds([]);
   }
 
+  // Entering pair mode from a tile exits bulk mode first — the two
+  // selection modes are mutually exclusive.
+
   // Enter pair-select mode from a tile's long-press menu with that item
   // already selected, so the user only has to pick the second item (CP04).
   // Distinct from togglePairSelectMode, which flips the mode and clears
   // any selection.
   function startPairSelectMode(item: ClosetItem) {
+    exitBulkSelectMode();
     setIsPairSelectMode(true);
     setPairSelectedIds([item.id]);
+  }
+
+  // Bulk assignment (C02/C03): select any number of items to add to one
+  // wardrobe. Id-based like pairing, so the selection survives category /
+  // sort changes — but with NO cap. Pairing's exactly-2 invariant is
+  // load-bearing and stays untouched; bulk mode is a separate state with
+  // its own action bar, and the two modes are mutually exclusive.
+  const [isBulkSelectMode, setIsBulkSelectMode] = useState(false);
+  const [bulkSelectedIds, setBulkSelectedIds] = useState<string[]>([]);
+  const [bulkTargetWardrobeId, setBulkTargetWardrobeId] = useState<string | null>(null);
+
+  function startBulkSelectMode(item?: ClosetItem, wardrobeId?: string | null) {
+    exitPairSelectMode();
+    setIsBulkSelectMode(true);
+    setBulkSelectedIds(item ? [item.id] : []);
+    setBulkTargetWardrobeId(wardrobeId ?? null);
+  }
+
+  function toggleBulkItemSelected(item: ClosetItem) {
+    setBulkSelectedIds((prev) =>
+      prev.includes(item.id) ? prev.filter((id) => id !== item.id) : [...prev, item.id],
+    );
+  }
+
+  function exitBulkSelectMode() {
+    setIsBulkSelectMode(false);
+    setBulkSelectedIds([]);
+    setBulkTargetWardrobeId(null);
   }
 
   // Refs created here — returned to the screen for forwarding to ClosetScreenView,
@@ -155,5 +192,11 @@ export function useClosetNavigation({ items, sections, columnCount = COLUMN_COUN
     togglePairItemSelected,
     startPairSelectMode,
     exitPairSelectMode,
+    isBulkSelectMode,
+    bulkSelectedIds,
+    bulkTargetWardrobeId,
+    startBulkSelectMode,
+    toggleBulkItemSelected,
+    exitBulkSelectMode,
   };
 }
