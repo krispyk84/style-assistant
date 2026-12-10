@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { shortenGarmentDisplayName } from '../garment-display-name';
+import { shortenGarmentDisplayName, toSentenceCase } from '../garment-display-name';
 
 // DESIGN.md's "Editorial Copywriting" section gives these exact before/after
 // pairs as the desired style — a deterministic heuristic, never a second AI
@@ -45,5 +45,28 @@ describe('shortenGarmentDisplayName', () => {
 
   it('normalizes American "gray" to "grey" and drops a redundant trailing "sweater" after "turtleneck"', () => {
     expect(shortenGarmentDisplayName('Gray cashmere turtleneck sweater')).toBe('Grey cashmere turtleneck');
+  });
+});
+
+describe('toSentenceCase', () => {
+  it('uppercases only the first letter and lowercases the rest', () => {
+    expect(toSentenceCase('TUMI Alpha Bravo Leather Backpack')).toBe('Tumi alpha bravo leather backpack');
+  });
+
+  it('leaves an already sentence-cased name unchanged', () => {
+    expect(toSentenceCase('Navy chinos')).toBe('Navy chinos');
+  });
+
+  it('trims surrounding whitespace', () => {
+    expect(toSentenceCase('  Black leather tote  ')).toBe('Black leather tote');
+  });
+
+  it('returns an empty string unchanged', () => {
+    expect(toSentenceCase('')).toBe('');
+    expect(toSentenceCase('   ')).toBe('');
+  });
+
+  it('does not shorten or drop words — it only fixes casing', () => {
+    expect(toSentenceCase('Textured off-white knit polo shirt')).toBe('Textured off-white knit polo shirt');
   });
 });

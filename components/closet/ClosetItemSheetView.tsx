@@ -10,7 +10,9 @@ import { AppText } from '@/components/ui/app-text';
 import { LoadingState } from '@/components/ui/loading-state';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { SCREEN_HEADER_SLOT_WIDTH } from '@/components/ui/screen-header';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
+import { ClosetItemActionsSheet } from '@/components/closet/ClosetItemActionsSheet';
 import { WardrobePropertyList } from '@/components/closet/wardrobe/WardrobePropertyList';
 import { ClosetItemImmersiveViewer } from '@/components/closet/wardrobe/ClosetItemImmersiveViewer';
 import { ItemWardrobesSheet } from '@/components/closet/ItemWardrobesSheet';
@@ -19,6 +21,7 @@ import { useTheme } from '@/contexts/theme-context';
 import { useImagePicker } from '@/hooks/use-image-picker';
 import { useWardrobes, type WardrobeCollection } from '@/hooks/use-wardrobes';
 import { incrementClosetItemCounter } from '@/lib/closet-storage';
+import { toSentenceCase } from '@/lib/garment-display-name';
 import { closetService } from '@/services/closet';
 import { uploadsService } from '@/services/uploads';
 import type { ClosetItem } from '@/types/closet';
@@ -69,6 +72,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
   const [isReplacingPhoto, setIsReplacingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [zoomViewerOpen, setZoomViewerOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // Wardrobes (C02) — which wardrobes this piece belongs to, for the
   // view-mode row below. Reloaded when the item changes and when the
@@ -174,21 +178,38 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl }}>
 
-              {/* Header */}
-              <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingBottom: spacing.lg }}>
-                <AppText variant="subheading">{editor.isEditing ? 'Edit item' : item?.title || 'Item'}</AppText>
+              {/* Navigation row — fixed slots only, and no title in this row:
+                  the garment title lives in its own heading below, so its
+                  length can never move a control. Previously title and
+                  controls shared one `space-between` row and the title's
+                  intrinsic width pushed edit/delete/close toward the edge
+                  on long names. Left slot is the modal's Close control
+                  (this is a full-screen Modal, not a stack push, so Close
+                  — not Back — is the right dismissal); right slots are
+                  Edit + the contextual menu. Slot widths reuse
+                  ScreenHeader's 44pt geometry; the 44pt touch targets
+                  come from hitSlop, not from growing the row. */}
+              <View testID="item-detail-nav-row" style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingBottom: spacing.md }}>
+                <View testID="item-detail-nav-close-slot" style={{ alignItems: 'center', justifyContent: 'center', width: SCREEN_HEADER_SLOT_WIDTH }}>
+                  {!editor.isEditing ? (
+                    <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Close" hitSlop={11} onPress={dismissAndClose}>
+                      <AppIcon color={theme.colors.mutedText} name="close" size={22} />
+                    </PressableScale>
+                  ) : null}
+                </View>
                 <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.md }}>
                   {!editor.isEditing ? (
                     <>
-                      <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Edit item" hitSlop={12} onPress={() => editor.setIsEditing(true)}>
-                        <AppIcon color={theme.colors.mutedText} name="pencil" size={20} />
-                      </PressableScale>
-                      <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Remove from closet" hitSlop={12} onPress={() => editor.setConfirmDelete(true)}>
-                        <AppIcon color={theme.colors.danger} name="trash" size={20} />
-                      </PressableScale>
-                      <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Close" hitSlop={11} onPress={dismissAndClose}>
-                        <AppIcon color={theme.colors.mutedText} name="close" size={22} />
-                      </PressableScale>
+                      <View testID="item-detail-nav-edit-slot" style={{ alignItems: 'center', justifyContent: 'center', width: SCREEN_HEADER_SLOT_WIDTH }}>
+                        <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Edit item" hitSlop={12} onPress={() => editor.setIsEditing(true)}>
+                          <AppIcon color={theme.colors.mutedText} name="pencil" size={20} />
+                        </PressableScale>
+                      </View>
+                      <View testID="item-detail-nav-menu-slot" style={{ alignItems: 'center', justifyContent: 'center', width: SCREEN_HEADER_SLOT_WIDTH }}>
+                        <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="More actions" hitSlop={12} onPress={() => setMenuOpen(true)}>
+                          <AppIcon color={theme.colors.mutedText} name="more-horizontal" size={18} />
+                        </PressableScale>
+                      </View>
                     </>
                   ) : (
                     <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={12} onPress={() => { editor.setIsEditing(false); editor.setError(null); submit.clearSketchError(); }}>
@@ -196,6 +217,24 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                     </PressableScale>
                   )}
                 </View>
+              </View>
+
+              {/* Editorial heading — the garment's own title, beneath the
+                  nav row so it wraps naturally at any length instead of
+                  competing with the controls for horizontal space.
+                  Sentence-cased for display only; the stored item title
+                  is never modified. Brand · category is concise supporting
+                  metadata (the same values are therefore not repeated as
+                  rows in the read-only Essentials section). */}
+              <View style={{ gap: spacing.xs, paddingBottom: spacing.lg }}>
+                <AppText variant="subheading" testID="item-detail-title">
+                  {editor.isEditing ? 'Edit item' : toSentenceCase(item?.title || 'Item')}
+                </AppText>
+                {!editor.isEditing && (item?.brand || item?.category) ? (
+                  <AppText variant="metadata" tone="muted" testID="item-detail-metadata">
+                    {[item?.brand, item?.category].filter(Boolean).join(' · ')}
+                  </AppText>
+                ) : null}
               </View>
 
               {/* Item image -- `contain`, not `cover`: a generated sketch's real
@@ -437,6 +476,22 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
           itemId={item.id}
           itemTitle={item.title}
           onClose={() => setWardrobesSheetOpen(false)}
+        />
+      ) : null}
+
+      {/* Contextual menu — Delete lives here, not as a bare trash icon in
+          the header (Week's ellipsis-menu precedent: a destructive action
+          one deliberate tap away, not visually dominant). Choosing it
+          opens the same inline delete confirmation below; the action
+          itself runs deferred from the sheet's onDismissed, so no second
+          presentation opens over a leaving sheet. */}
+      {menuOpen && item ? (
+        <ClosetItemActionsSheet
+          title={toSentenceCase(item.title)}
+          actions={[
+            { key: 'delete', label: 'Remove from closet', icon: 'trash', destructive: true, onPress: () => editor.setConfirmDelete(true) },
+          ]}
+          onClose={() => setMenuOpen(false)}
         />
       ) : null}
     </Modal>

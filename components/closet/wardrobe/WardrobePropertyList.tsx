@@ -168,9 +168,14 @@ export function WardrobePropertyList({ fields, setters }: Props) {
         </>
       ) : (
         <>
-          <PropertyRow label="Title" value={fields.title} />
-          <PropertyRow label="Category" value={fields.subcategory ? `${fields.category} · ${fields.subcategory}` : fields.category} />
-          <PropertyRow label="Brand" value={fields.brand} />
+          {/* No Title / Brand / Category rows in read-only view: the
+              detail heading already carries the sentence-cased title and
+              the brand · category metadata line, so repeating them here
+              would restate the same values. The Subcategory row stays —
+              it is the only surface for the subcategory in read-only view
+              (edit mode keeps Title / Category / Subcategory / Brand as
+              inputs). */}
+          {fields.subcategory ? <PropertyRow label="Subcategory" value={fields.subcategory} /> : null}
           <PropertyRow label="Size" value={fields.size} />
           <PropertyRow label="Color" value={fields.primaryColor} />
           <PropertyRow label="Material" value={fields.material} last />

@@ -71,6 +71,19 @@ function isColorToken(word: string): boolean {
   return COLOR_WORDS.has(lastPart);
 }
 
+/**
+ * Vesture's editorial sentence case — first letter upper, the rest lower.
+ * Display-only: the stored name is never modified. This is the same pass
+ * `shortenGarmentDisplayName` applies as its final step, extracted so a
+ * surface that shows the FULL name — the item's own detail heading — can
+ * use the same formatting without the shortening.
+ */
+export function toSentenceCase(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return trimmed;
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
+}
+
 export function shortenGarmentDisplayName(original: string): string {
   const trimmed = original.trim();
   if (!trimmed) return trimmed;
@@ -125,5 +138,5 @@ export function shortenGarmentDisplayName(original: string): string {
 
   const joined = words.join(' ').replace(/\s+/g, ' ').trim();
   if (!joined) return trimmed;
-  return joined.charAt(0).toUpperCase() + joined.slice(1).toLowerCase();
+  return toSentenceCase(joined);
 }

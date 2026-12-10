@@ -876,7 +876,7 @@ AI autofill fires automatically the moment a photo finishes uploading (`SaveToCl
 ### The shared Essentials / Styling details / Personal details grouping
 
 `components/closet/wardrobe/WardrobePropertyList.tsx` is the one shared metadata presentation for Add to Closet's review step, Closet Item Detail's view mode, and its edit mode — not three separate layouts. Three sections, always in this order:
-- **Essentials** — title, category, subcategory, brand, size, primary color, material. Always shown.
+- **Essentials** — title, category, subcategory, brand, size, primary color, material. Always shown in edit mode and in Add to Closet's review step. In Closet Item Detail's *read-only* view the heading already carries the sentence-cased title and the brand · category metadata, so those three rows are omitted there (the Subcategory row stays — it is the only surface for the subcategory in read-only view); size, primary color and material still show.
 - **Styling details** — color family (the one deliberate visual exception: restrained circular swatches via `lib/outfit-color-swatch.ts`'s existing color-word → hex table, not a text row — functionally meaningful and visually clearer than a text label here), formality, weight, pattern, season, silhouette, plus lens shape/frame color for sunglasses only.
 - **Personal details** — personal fit, notes.
 
