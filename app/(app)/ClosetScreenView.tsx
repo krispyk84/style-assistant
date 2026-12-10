@@ -46,6 +46,11 @@ const SEARCH_TEXT = textRoleStyle('body');
 export type ClosetScreenViewProps = {
   // Data
   isLoading: boolean;
+  /** F4 — the closet load failed (useClosetData surfaces it, no longer
+   * swallowed). Shown as a distinct failed state with a retry, only
+   * when there is nothing on screen to show. */
+  loadError: string | null;
+  onRetryLoad: () => void;
   /** Pieces in the current view — the active wardrobe's members when one is selected, else the whole closet. */
   itemCount: number;
   /** Whole-closet size — the tools menu gates on the full closet, not the scoped view. */
@@ -143,6 +148,8 @@ export type ClosetScreenViewProps = {
 
 export function ClosetScreenView({
   isLoading,
+  loadError,
+  onRetryLoad,
   itemCount,
   fullItemCount,
   eligibleItemCount,
@@ -215,6 +222,9 @@ export function ClosetScreenView({
   // still loading, so the marking never flickers on a null.
   const bulkMemberIdSet = React.useMemo(() => bulkMemberItemIds ?? new Set<string>(), [bulkMemberItemIds]);
   const memberLabel = bulkTargetWardrobeName ? `Already in ${bulkTargetWardrobeName}` : 'Already in this wardrobe';
+  // F4 — the browsing scope's name, for the wardrobe-empty state. Null
+  // while the store is still loading and the id hasn't resolved yet.
+  const activeWardrobeName = activeWardrobeId ? (wardrobes.find((w) => w.id === activeWardrobeId)?.name ?? null) : null;
   // The pairing action bar's real height, measured on layout -- the list's
   // bottom padding follows it, so the last grid row is never covered by the
   // bar (a hardcoded estimate was wrong whenever the error line appeared).
@@ -520,25 +530,37 @@ export function ClosetScreenView({
         <SkeletonGrid columns={effectiveDensity} rows={2} cellWidth={cellWidth} />
       ) : null}
 
-      {/* Empty state — a scoped wardrobe with no members gets an actionable
-          variant that enters bulk mode targeting it; the full-closet empty
-          state is unchanged. */}
-      {!isLoading && itemCount === 0 ? (
-        activeWardrobeId ? (
-          <EmptyState
-            title="This wardrobe is empty"
-            message="Add pieces from your closet to start building it."
-            actionLabel="Add items"
-            onAction={onAddItemsToWardrobe}
-          />
-        ) : (
-          <EmptyState
-            title="Your closet is empty"
-            message="Add your first pieces to start cataloguing your wardrobe."
-            actionLabel="Add a piece"
-            onAction={onAddPress}
-          />
-        )
+      {/* F4 — five distinct empty states; never collapsed into one
+          "This wardrobe is empty." Loading is the skeleton above. The
+          failed state needs a retry (and only renders when there is
+          nothing on screen — a background refresh failing with items
+          visible is not an empty state). The wardrobe-empty state names
+          the wardrobe and its 0-piece count. The filtered no-match lives
+          in the list's ListEmptyComponent below, gated on itemCount > 0.
+          In bulk mode the browsing empty state is suppressed entirely —
+          the grid shows the full inventory there, so an empty grid means
+          the whole closet is empty. */}
+      {!isLoading && loadError !== null && fullItemCount === 0 ? (
+        <EmptyState
+          title="Couldn't load your closet"
+          message="Check your connection and try again."
+          actionLabel="Try again"
+          onAction={onRetryLoad}
+        />
+      ) : !isLoading && loadError === null && fullItemCount === 0 ? (
+        <EmptyState
+          title="Your closet is empty"
+          message="Add your first pieces to start cataloguing your wardrobe."
+          actionLabel="Add a piece"
+          onAction={onAddPress}
+        />
+      ) : !isLoading && !isBulkSelectMode && activeWardrobeId !== null && activeWardrobeName !== null && itemCount === 0 && fullItemCount > 0 ? (
+        <EmptyState
+          title={`${activeWardrobeName} wardrobe`}
+          message="0 pieces. Choose from my closet."
+          actionLabel="Add items"
+          onAction={onAddItemsToWardrobe}
+        />
       ) : null}
     </View>
   );
@@ -628,7 +650,11 @@ export function ClosetScreenView({
           ListHeaderComponent={listHeaderContent}
           ItemSeparatorComponent={ClosetGridRowSeparator}
           ListEmptyComponent={
-            !isLoading ? (
+            // F4 — filtered no-matches only: the list is empty because the
+            // current category/filter matches nothing, while the scope
+            // itself has pieces. When the scope is empty the header's
+            // empty state (above) speaks instead — never both.
+            !isLoading && itemCount > 0 ? (
               <View style={{ paddingVertical: spacing.lg }}>
                 <AppText variant="secondaryBody" tone="muted">
                   No items in this category.
@@ -668,6 +694,18 @@ export function ClosetScreenView({
           )}
           ListHeaderComponent={listHeaderContent}
           ItemSeparatorComponent={ClosetGridRowSeparator}
+          ListEmptyComponent={
+            // F4 — same filtered no-match as the FlatList branch: the
+            // SectionList previously had no empty component at all, so a
+            // filtered-to-nothing category rendered a bare header.
+            !isLoading && itemCount > 0 ? (
+              <View style={{ paddingVertical: spacing.lg }}>
+                <AppText variant="secondaryBody" tone="muted">
+                  No items in this category.
+                </AppText>
+              </View>
+            ) : null
+          }
           stickySectionHeadersEnabled={false}
           contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl + pairBarSpace + bulkBarSpace }}
           windowSize={5}

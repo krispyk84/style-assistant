@@ -187,6 +187,8 @@ function flatRowsFor(items: ClosetItem[], density: 2 | 3 | 4): ClosetRow[] {
 function baseProps(items: ClosetItem[], density: 2 | 3 | 4, overrides: Record<string, unknown> = {}) {
   return {
     isLoading: false,
+    loadError: null,
+    onRetryLoad: vi.fn(),
     itemCount: items.length,
     fullItemCount: items.length,
     eligibleItemCount: items.length,

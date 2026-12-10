@@ -61,7 +61,7 @@ export default function ClosetScreen() {
   }
 
   // ── Step 1: Data — items, loading, polling, categories, sections ──────────
-  const { items, setItems, isLoading, loadItems } = useClosetData(effectiveDensity);
+  const { items, setItems, isLoading, loadError, loadItems } = useClosetData(effectiveDensity);
 
   // ── Wardrobes (C03) — collection-scoped browsing ─────────────────────────
   // The scope filter lives here, between useClosetData and
@@ -354,6 +354,8 @@ export default function ClosetScreen() {
     <View style={{ flex: 1 }}>
       <ClosetScreenView
         isLoading={isLoading}
+        loadError={loadError}
+        onRetryLoad={() => void loadItems()}
         itemCount={activeItemCount}
         fullItemCount={items.length}
         eligibleItemCount={eligibleItemCount}
