@@ -13,9 +13,11 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { WardrobePropertyList } from '@/components/closet/wardrobe/WardrobePropertyList';
 import { ClosetItemImmersiveViewer } from '@/components/closet/wardrobe/ClosetItemImmersiveViewer';
+import { ItemWardrobesSheet } from '@/components/closet/ItemWardrobesSheet';
 import { motion, radius, spacing, typography } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useImagePicker } from '@/hooks/use-image-picker';
+import { useWardrobes, type WardrobeCollection } from '@/hooks/use-wardrobes';
 import { incrementClosetItemCounter } from '@/lib/closet-storage';
 import { closetService } from '@/services/closet';
 import { uploadsService } from '@/services/uploads';
@@ -67,6 +69,25 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
   const [isReplacingPhoto, setIsReplacingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [zoomViewerOpen, setZoomViewerOpen] = useState(false);
+
+  // Wardrobes (C02) — which wardrobes this piece belongs to, for the
+  // view-mode row below. Reloaded when the item changes and when the
+  // membership sheet closes, since membership may have changed there.
+  const { getWardrobesForItem } = useWardrobes();
+  const [itemWardrobes, setItemWardrobes] = useState<WardrobeCollection[]>([]);
+  const [wardrobesSheetOpen, setWardrobesSheetOpen] = useState(false);
+  const itemId = item?.id;
+  useEffect(() => {
+    if (!itemId) {
+      setItemWardrobes([]);
+      return;
+    }
+    let cancelled = false;
+    void getWardrobesForItem(itemId)
+      .then((found) => { if (!cancelled) setItemWardrobes(found); })
+      .catch(() => { if (!cancelled) setItemWardrobes([]); });
+    return () => { cancelled = true; };
+  }, [itemId, wardrobesSheetOpen, getWardrobesForItem]);
 
   async function handleReplacePhoto() {
     const picked = await picker.pickFromLibrary();
@@ -375,6 +396,31 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                       lensShape: item?.lensShape ?? undefined, frameColor: item?.frameColor ?? undefined,
                     }}
                   />
+                  {/* Wardrobes (C02) — which wardrobes this piece belongs to.
+                      View mode only; membership is not part of the edit form.
+                      Opens the per-item membership sheet. */}
+                  <PressableScale
+                    scaleOnPress={false}
+                    onPress={() => setWardrobesSheetOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Wardrobes"
+                    style={{
+                      alignItems: 'center',
+                      borderTopColor: theme.colors.border,
+                      borderTopWidth: 1,
+                      flexDirection: 'row',
+                      gap: spacing.sm,
+                      marginTop: spacing.md,
+                      paddingVertical: spacing.sm,
+                    }}>
+                    <AppText variant="label" tone="muted">Wardrobes</AppText>
+                    <AppText variant="secondaryBody" style={{ flex: 1 }} numberOfLines={2}>
+                      {itemWardrobes.length > 0
+                        ? itemWardrobes.map((w) => w.name).join(', ')
+                        : 'Not in any wardrobe'}
+                    </AppText>
+                    <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
+                  </PressableScale>
                 </View>
               )}
             </ScrollView>
@@ -384,6 +430,14 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
 
       {zoomViewerOpen && images[activeIndex] ? (
         <ClosetItemImmersiveViewer imageUrl={images[activeIndex]!} title={item?.title} onClose={() => setZoomViewerOpen(false)} />
+      ) : null}
+
+      {wardrobesSheetOpen && item ? (
+        <ItemWardrobesSheet
+          itemId={item.id}
+          itemTitle={item.title}
+          onClose={() => setWardrobesSheetOpen(false)}
+        />
       ) : null}
     </Modal>
   );
