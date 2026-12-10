@@ -76,17 +76,25 @@ describe('Home — outfit hero (planned / carousel state shows the real selected
     weatherLabel: '3°C · Partly cloudy',
     onWeatherPress: vi.fn(),
     title: 'Olive Knit & Wide-Leg Trouser',
-    subtitle: 'Soft texture for a cool, overcast morning.',
     onWearThis: vi.fn(),
     onSecondaryAction: vi.fn(),
     secondaryActionLabel: "Change today's plan",
   };
 
-  it("renders the outfit's actual title and reasoning, not generic marketing copy", () => {
+  it("renders the outfit's actual title, not generic marketing copy", () => {
     const { container } = render(<HomeOutfitHeroContent {...outfitProps} />);
     expect(textOf(container)).toContain('Olive Knit & Wide-Leg Trouser');
-    expect(textOf(container)).toContain('Soft texture for a cool, overcast morning.');
     expect(textOf(container)).toContain('3°C · Partly cloudy');
+  });
+
+  // Project Swiss, Phase 02B physical-device follow-up (Dec 2026): the
+  // styling-reasoning paragraph used to render inline here and read as an
+  // "excessively long... styling paragraph" on a real device. It still
+  // exists (whyItWorks), just one tap away in canonical Outfit Details —
+  // this component no longer accepts or renders it at all.
+  it('does not render styling reasoning inline — that lives in Outfit Details, one tap away', () => {
+    const { container } = render(<HomeOutfitHeroContent {...outfitProps} />);
+    expect(textOf(container)).not.toContain('Soft texture for a cool, overcast morning.');
   });
 
   it('"Wear this" and the secondary action fire their own distinct handlers', () => {

@@ -12,15 +12,18 @@ import { spacing } from '@/constants/theme';
 // fontSize + vertical center position rather than a width/height image
 // rect, which is both simpler and has no aspect-ratio/letterboxing concern.
 export const HOME_HEADER_WORDMARK_CONSTANTS = {
-  // ~26% larger than the original 19pt -- within the "confident, contemporary
-  // European fashion brand" brief's 25-35% range, an on-device-reported
-  // follow-up to the original size (the wordmark read as too small relative
-  // to the available header space).
-  fontSize: 24,
-  /** Height of the header row the wordmark is vertically centered within -- tightened from 56 (excessive vertical whitespace, also reported) now that the larger wordmark fills the row better on its own. */
-  rowHeight: 48,
-  /** Matches AppScreen's default topInset content padding (paddingTop: spacing.md). */
+  // Project Swiss, Phase 02B Home pilot — physical-device follow-up
+  // (Dec 7/8, 2026): the previous 24pt size (itself a +26% bump from the
+  // original 19pt) still read as too small for the header's available
+  // space. +25% again from 24pt, landing in the same "confident,
+  // contemporary European fashion brand" 25-35% range as the prior pass.
+  fontSize: 30,
+  /** Height of the header row the wordmark is vertically centered within -- tightened from 48 (still more than a 30pt wordmark + 34pt avatar need) in the same physical-device follow-up. */
+  rowHeight: 44,
+  /** Matches AppScreen's default topInset content padding (paddingTop: spacing.md) -- already the top of the requested 12-16pt range, so left unchanged. */
   topPadding: spacing.md,
+  /** The header's own bottom padding, replacing the generic spacing.xl (28pt) gap that used to separate it from the hero -- the bulk of the reported "header consumes too much vertical space" complaint. Top of the requested 16-20pt range. */
+  bottomPadding: spacing.lg,
 } as const;
 
 /** BrandSplash's own large wordmark size — the shrink transition's starting point. */

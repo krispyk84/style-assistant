@@ -55,6 +55,20 @@ describe('buildOutfitHeadline', () => {
     expect(buildOutfitHeadline(rec({ anchorItem: '   ', title: 'Olive layers' }))).toBe('Olive layers');
   });
 
+  // Project Swiss, Phase 02B physical-device follow-up (Dec 2026): an
+  // unanchored AI title in the decorative "<mood/tier>—<theme>" shape read
+  // as long and got truncated on Home — shorten to the theme half, same
+  // trailing-generic-word-drop + sentence-case convention as the anchor
+  // branch, rather than relying on numberOfLines to clip it.
+  it('shortens a dashed "<mood/tier>—<theme>" unanchored title to its theme half', () => {
+    expect(buildOutfitHeadline(rec({ title: 'Modern Business—Olive & Earth Tones' }))).toBe('Olive & earth.');
+  });
+
+  it('recognizes an en dash or a spaced hyphen as the same separator', () => {
+    expect(buildOutfitHeadline(rec({ title: 'Modern Business–Olive & Earth Tones' }))).toBe('Olive & earth.');
+    expect(buildOutfitHeadline(rec({ title: 'Modern Business - Olive & Earth Tones' }))).toBe('Olive & earth.');
+  });
+
   // Item 3 — Home and Week render the SAME title for the same outfit:
   // both surfaces derive their headline from this one builder (Home hero
   // title, Week row title). The Dec 9 case: the Wed outfit's anchor is
