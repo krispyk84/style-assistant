@@ -205,6 +205,7 @@ describe('buildClosetExportManifest', () => {
   "exportedAt": "2026-12-08T20:00:00.000Z",
   "garmentCount": 1,
   "fragranceCount": 0,
+  "wardrobeCount": 0,
   "garments": [
     {
       "id": "g1",
@@ -232,7 +233,8 @@ describe('buildClosetExportManifest', () => {
       "sketchFile": null
     }
   ],
-  "fragrances": []
+  "fragrances": [],
+  "wardrobes": []
 }`);
   });
 });

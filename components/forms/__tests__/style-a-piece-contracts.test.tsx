@@ -88,6 +88,17 @@ vi.mock('@/components/closet/closet-picker-modal', () => ({ ClosetPickerModal: (
 vi.mock('@/components/ui/selection-sheet', () => ({ SelectionSheet: () => null }));
 vi.mock('@/components/ui/segmented-control', () => ({ SegmentedControl: () => null }));
 vi.mock('@/lib/closet-readiness', () => ({ evaluateClosetReadiness: () => ({ ready: false }) }));
+// Commit 9 wired the wardrobe picker into CreateLookRequestFormView; its
+// hook pulls lib/db/client (expo-sqlite) into this jsdom contract test.
+// Mock at the hook boundary, the same pattern as the other form/results
+// suites — the view's wardrobe UI is covered by the hook/service tests.
+// Commit 9 wired the wardrobe sheets into CreateLookRequestFormView; the
+// sheets import PrimaryButton, which imports expo-router's Link —
+// unparseable JSX under jsdom. Mock expo-router at the boundary (the
+// established pattern in app/results tests); the link branch of
+// PrimaryButton is not what this contract file pins.
+vi.mock('expo-router', () => ({ Link: ({ children }: { children?: unknown }) => children ?? null }));
+vi.mock('@/hooks/use-wardrobes', () => ({ useWardrobes: () => ({ wardrobes: [], getName: () => null }) }));
 
 const { StartingPieceTile, AddStartingPieceTile } = await import('@/components/forms/StartingPieceTile');
 const { ActionPill, OptionalItemRow } = await import('@/components/forms/look-form-primitives');
