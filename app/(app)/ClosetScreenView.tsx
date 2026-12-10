@@ -69,6 +69,10 @@ export type ClosetScreenViewProps = {
   bulkSelectedIds: string[];
   onToggleBulkItemSelected: (item: ClosetItem) => void;
   bulkTargetWardrobeName: string | null;
+  /** Current members of the bulk target wardrobe (F2) — marked
+   * "Already in <wardrobe>" and non-selectable in bulk mode. Null while
+   * still loading (treated as no known members). */
+  bulkMemberItemIds: Set<string> | null;
   onCommitBulk: () => void;
   onExitBulkSelectMode: () => void;
   isCommittingBulk: boolean;
@@ -150,6 +154,7 @@ export function ClosetScreenView({
   bulkSelectedIds,
   onToggleBulkItemSelected,
   bulkTargetWardrobeName,
+  bulkMemberItemIds,
   onCommitBulk,
   onExitBulkSelectMode,
   isCommittingBulk,
@@ -200,6 +205,10 @@ export function ClosetScreenView({
   const activeLabel = selectedCategory ?? 'All items';
   const pairSelectedIdSet = React.useMemo(() => new Set(pairSelectedIds), [pairSelectedIds]);
   const bulkSelectedIdSet = React.useMemo(() => new Set(bulkSelectedIds), [bulkSelectedIds]);
+  // Destination members in bulk mode (F2) — a stable empty set while
+  // still loading, so the marking never flickers on a null.
+  const bulkMemberIdSet = React.useMemo(() => bulkMemberItemIds ?? new Set<string>(), [bulkMemberItemIds]);
+  const memberLabel = bulkTargetWardrobeName ? `Already in ${bulkTargetWardrobeName}` : 'Already in this wardrobe';
   // The pairing action bar's real height, measured on layout -- the list's
   // bottom padding follows it, so the last grid row is never covered by the
   // bar (a hardcoded estimate was wrong whenever the error line appeared).
@@ -309,10 +318,12 @@ export function ClosetScreenView({
           isSelectMode={isPairSelectMode || isBulkSelectMode}
           selectedItemIds={isBulkSelectMode ? bulkSelectedIdSet : pairSelectedIdSet}
           onToggleSelect={isBulkSelectMode ? onToggleBulkItemSelected : onTogglePairItemSelected}
+          memberItemIds={isBulkSelectMode ? bulkMemberIdSet : undefined}
+          memberLabel={memberLabel}
         />
       );
     },
-    [cellWidth, effectiveDensity, onPressItem, onEditItem, onStartPairWithItem, isPairSelectMode, isBulkSelectMode, pairSelectedIdSet, bulkSelectedIdSet, onTogglePairItemSelected, onToggleBulkItemSelected],
+    [cellWidth, effectiveDensity, onPressItem, onEditItem, onStartPairWithItem, isPairSelectMode, isBulkSelectMode, pairSelectedIdSet, bulkSelectedIdSet, onTogglePairItemSelected, onToggleBulkItemSelected, bulkMemberIdSet, memberLabel],
   );
 
   // Concise count line under the heading: the total, or the filtered count
@@ -536,9 +547,11 @@ export function ClosetScreenView({
         isSelectMode={isBulkSelectMode}
         isSelected={bulkSelectedIdSet.has(item.id)}
         onToggleSelect={onToggleBulkItemSelected}
+        isMember={isBulkSelectMode && bulkMemberIdSet.has(item.id)}
+        memberLabel={memberLabel}
       />
     ),
-    [onPressItem, isBulkSelectMode, bulkSelectedIdSet, onToggleBulkItemSelected],
+    [onPressItem, isBulkSelectMode, bulkSelectedIdSet, onToggleBulkItemSelected, bulkMemberIdSet, memberLabel],
   );
 
   // While the search bar is open, render a single-column search-results FlatList
@@ -792,6 +805,8 @@ const ClosetSearchResultRow = React.memo(function ClosetSearchResultRow({
   isSelectMode = false,
   isSelected = false,
   onToggleSelect,
+  isMember = false,
+  memberLabel,
 }: {
   item: ClosetItem;
   onPress: (item: ClosetItem) => void;
@@ -799,19 +814,35 @@ const ClosetSearchResultRow = React.memo(function ClosetSearchResultRow({
   isSelectMode?: boolean;
   isSelected?: boolean;
   onToggleSelect?: (item: ClosetItem) => void;
+  /** F2 — an existing member of the bulk destination: marked and
+   * non-selectable; tapping does nothing. */
+  isMember?: boolean;
+  memberLabel?: string;
 }) {
   const { theme } = useTheme();
   // Search rows render the 400px thumbnail when one exists, else the
   // full-resolution image (lib/closet-item-images.ts) — same preference
   // order as the grid tile's first page.
   const imageUri = primaryImageUrlForTile(item);
-  const accessibilityLabel = item.brand ? `${item.title}, ${item.brand}` : item.title;
+  const accessibilityLabel = isMember && memberLabel
+    ? item.brand
+      ? `${item.title}, ${item.brand}, ${memberLabel}`
+      : `${item.title}, ${memberLabel}`
+    : item.brand
+      ? `${item.title}, ${item.brand}`
+      : item.title;
   return (
     <PressableScale
       scaleOnPress={false}
-      onPress={() => (isSelectMode ? onToggleSelect?.(item) : onPress(item))}
+      onPress={() => {
+        // F2 — a member is non-selectable in bulk mode.
+        if (isSelectMode && isMember) return;
+        if (isSelectMode) onToggleSelect?.(item);
+        else onPress(item);
+      }}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityHint={isSelectMode && isMember && memberLabel ? `${memberLabel}. Not selectable.` : undefined}
       style={{
         alignItems: 'center',
         flexDirection: 'row',
@@ -843,8 +874,13 @@ const ClosetSearchResultRow = React.memo(function ClosetSearchResultRow({
             {item.brand}
           </AppText>
         ) : null}
+        {isMember && memberLabel ? (
+          <AppText variant="metadata" tone="muted" numberOfLines={1}>
+            {memberLabel}
+          </AppText>
+        ) : null}
       </View>
-      {isSelectMode ? (
+      {isSelectMode && !isMember ? (
         <View
           style={{
             alignItems: 'center',

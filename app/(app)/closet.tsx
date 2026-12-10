@@ -278,6 +278,33 @@ export default function ClosetScreen() {
     ? (wardrobeList.find((w) => w.id === bulkTargetWardrobeId)?.name ?? null)
     : null;
 
+  // ── Bulk member ids (F2) — the destination wardrobe's current members,
+  // loaded when bulk mode starts so existing members can be marked
+  // "Already in <wardrobe>" and made non-selectable. Cleared on exit.
+  // (The browsing-scope member ids above are a separate set — the
+  // destination's members, not the browsing scope's.)
+  const [bulkTargetMemberIds, setBulkTargetMemberIds] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    if (!isBulkSelectMode || !bulkTargetWardrobeId) {
+      setBulkTargetMemberIds(null);
+      return;
+    }
+    let cancelled = false;
+    void getMemberIds(bulkTargetWardrobeId)
+      .then((ids) => {
+        if (!cancelled) setBulkTargetMemberIds(ids);
+      })
+      .catch(() => {
+        // A failed member load degrades to "no known members" rather than
+        // blocking the whole selection flow; the repository still guards
+        // against duplicate membership on commit.
+        if (!cancelled) setBulkTargetMemberIds(new Set());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isBulkSelectMode, bulkTargetWardrobeId, getMemberIds]);
+
   // The view's categories / sections / count follow the active source:
   // in bulk mode the full inventory (F1), otherwise the browsing scope.
   // The hook's filteredRows/searchResults already switch the same way.
@@ -385,6 +412,7 @@ export default function ClosetScreen() {
         bulkSelectedIds={bulkSelectedIds}
         onToggleBulkItemSelected={toggleBulkItemSelected}
         bulkTargetWardrobeName={bulkTargetWardrobeName}
+        bulkMemberItemIds={bulkTargetMemberIds}
         onCommitBulk={() => void handleCommitBulk()}
         onExitBulkSelectMode={exitBulkSelectMode}
         isCommittingBulk={isCommittingBulk}

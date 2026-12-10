@@ -38,9 +38,17 @@ type ClosetGridRowProps = {
   isSelectMode?: boolean;
   selectedItemIds?: Set<string>;
   onToggleSelect?: (item: ClosetItem) => void;
+  /**
+   * F2 — existing members of the bulk-assignment destination. A member
+   * tile is marked and non-selectable (it renders the member caption and
+   * no selection circle). Only set in bulk mode; undefined otherwise.
+   */
+  memberItemIds?: Set<string>;
+  /** Caption for a member tile, e.g. "Already in Business wardrobe". */
+  memberLabel?: string;
 };
 
-export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth, columnCount = COLUMN_COUNT, onPressItem, onEditItem, onPairItem, isSelectMode, selectedItemIds, onToggleSelect }: ClosetGridRowProps) {
+export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth, columnCount = COLUMN_COUNT, onPressItem, onEditItem, onPairItem, isSelectMode, selectedItemIds, onToggleSelect, memberItemIds, memberLabel }: ClosetGridRowProps) {
   // Defensive, same crash shape as rowKeyForIndex: a non-array row (stale
   // token after a density re-chunk) renders nothing instead of throwing in
   // row.map.
@@ -58,6 +66,8 @@ export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth,
           isSelectMode={isSelectMode}
           isSelected={selectedItemIds?.has(item.id) ?? false}
           onToggleSelect={onToggleSelect}
+          isMember={memberItemIds?.has(item.id) ?? false}
+          memberLabel={memberLabel}
         />
       ))}
       {row.length < columnCount
@@ -124,9 +134,14 @@ type ClosetGridItemProps = {
   isSelectMode?: boolean;
   isSelected?: boolean;
   onToggleSelect?: (item: ClosetItem) => void;
+  /** F2 — an existing member of the bulk destination: marked and
+   * non-selectable. Tapping does nothing; no selection circle renders. */
+  isMember?: boolean;
+  /** Caption for a member tile, e.g. "Already in Business wardrobe". */
+  memberLabel?: string;
 };
 
-const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onPress, onEditItem, onPairItem, isSelectMode, isSelected, onToggleSelect }: ClosetGridItemProps) {
+const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onPress, onEditItem, onPairItem, isSelectMode, isSelected, onToggleSelect, isMember, memberLabel }: ClosetGridItemProps) {
   const { theme } = useTheme();
   // Thumbnail-first: the 400px thumbnail when one is stored, else the
   // full-resolution image (lib/closet-item-images.ts). The paging strip
@@ -146,7 +161,13 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
   // The paging ScrollView and its pages are sized to this, not the full
   // cell, so the second page is never clipped by the border.
   const innerWidth = Math.max(0, cellWidth - 2);
-  const accessibilityLabel = item.brand ? `${item.title}, ${item.brand}` : item.title;
+  const accessibilityLabel = isMember && memberLabel
+    ? item.brand
+      ? `${item.title}, ${item.brand}, ${memberLabel}`
+      : `${item.title}, ${memberLabel}`
+    : item.brand
+      ? `${item.title}, ${item.brand}`
+      : item.title;
   // Which of the two pages (sketch / uploaded photo) the strip has settled
   // on — the dots below read this, so they indicate the visible page
   // instead of sitting static (WP3: the old dots never moved).
@@ -167,12 +188,26 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
     <View style={{ flex: 1 }}>
       <PressableScale
         style={{ flex: 1, gap: spacing.xs }}
-        onPress={() => (isSelectMode ? onToggleSelect?.(item) : onPress(item))}
+        onPress={() => {
+          // F2 — a member of the destination is non-selectable: tapping
+          // does nothing and never enters the selection or the commit count.
+          if (isSelectMode && isMember) return;
+          if (isSelectMode) onToggleSelect?.(item);
+          else onPress(item);
+        }}
         onLongPress={isSelectMode ? undefined : () => setMenuVisible(true)}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityState={{ selected: isSelectMode ? isSelected : undefined }}
-        accessibilityHint={isSelectMode ? (isSelected ? 'Selected for pairing. Activate to remove.' : 'Activate to select for pairing.') : 'Activate to view details. Long press for more actions.'}>
+        accessibilityHint={
+          isSelectMode && isMember && memberLabel
+            ? `${memberLabel}. Not selectable.`
+            : isSelectMode
+              ? isSelected
+                ? 'Selected for pairing. Activate to remove.'
+                : 'Activate to select for pairing.'
+              : 'Activate to view details. Long press for more actions.'
+        }>
         <View
           style={{
             aspectRatio: 3 / 4,
@@ -238,7 +273,7 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
             </View>
           ) : null}
 
-          {isSelectMode ? (
+          {isSelectMode && !isMember ? (
             <View
               style={{
                 alignItems: 'center',
@@ -267,6 +302,9 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
           </AppText>
           {item.brand ? (
             <AppText variant="caption" tone="muted" numberOfLines={1} maxFontSizeMultiplier={1.5}>{item.brand}</AppText>
+          ) : null}
+          {isMember && memberLabel ? (
+            <AppText variant="caption" tone="muted" numberOfLines={1} maxFontSizeMultiplier={1.5}>{memberLabel}</AppText>
           ) : null}
         </View>
       </PressableScale>
