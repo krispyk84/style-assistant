@@ -52,6 +52,23 @@ export function buildAnchorFormalityConflictRule(): string {
   return 'IMPORTANT — anchor vs. requested tier conflicts: if the anchor item naturally sits at a different formality level than the requested tier, NEVER resolve that by altering the anchor\'s category, construction, silhouette, or any other real attribute. The anchor is fixed. Move the COMPLETE OUTFIT toward the requested formality using only the complementary pieces — knitwear instead of a dress shirt, relaxed trousers instead of formal ones, casual footwear instead of dress shoes, and so on.';
 }
 
+/**
+ * A collared dress shirt and a turtleneck/mock-neck both cover the neck —
+ * recommending both as separate pieces in the same look is not a real
+ * outfit (confirmed via an on-device report: a generated look included
+ * both "Blue dress shirt" and "Navy turtleneck", rendering as a shirt
+ * collar awkwardly visible above a turtleneck in the sketch). Unlike the
+ * closet-only flow's existing TOP LAYERING COORDINATION rule — which only
+ * fires when a turtleneck is explicitly the secondary/thermal layer worn
+ * OVER a shirt base — this is a flat prohibition that doesn't depend on
+ * which slot/role either piece is assigned, so it also covers the default
+ * free-invention generation path (no closetOnly flag), where no neckwear
+ * rule exists at all today.
+ */
+export function buildNeckTreatmentConflictRule(): string {
+  return 'IMPORTANT — neck treatment: a look must have exactly ONE neck treatment. Never recommend a collared dress shirt (or polo) AND a turtleneck/mock-neck/funnel-neck/roll-neck sweater as two separate pieces in the same look, regardless of which is framed as the "base" or "outer" layer — a turtleneck covers the entire neck, so a shirt collar has nothing to show through and the two cannot coexist. If the look calls for a turtleneck or mock-neck, it replaces the shirt entirely; do not also include a shirt.';
+}
+
 export function buildBaseAnalysisRules(gender?: string | null) {
   if (gender === 'woman') {
     return [
