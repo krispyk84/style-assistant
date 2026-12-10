@@ -9,16 +9,26 @@ import { record, persistTimings } from '@/lib/generation-timing';
 import { randomUuid } from '@/lib/uuid';
 import { loadWeatherContext } from '@/lib/weather-storage';
 import { closetService } from '@/services/closet';
+import { useWardrobes } from '@/hooks/use-wardrobes';
 import type { ClosetGeneratedOutfit } from '@/types/api';
 import type { LookTierSlug } from '@/types/look-request';
 
 export type GenerateOutfitsStage = 'loading' | 'outfits' | 'variations-loading' | 'variations' | 'error';
 
 export function useGenerateOutfitsResults() {
-  const params = useLocalSearchParams<{ formality?: string; additionalDetails?: string; count?: string }>();
+  const params = useLocalSearchParams<{ formality?: string; additionalDetails?: string; count?: string; collectionId?: string }>();
   const formality = (params.formality as LookTierSlug | undefined) ?? 'smart-casual';
   const additionalDetails = params.additionalDetails;
   const requestedCount = (Number(params.count) === 1 || Number(params.count) === 3 ? (Number(params.count) as 1 | 3) : 5);
+  // Wardrobe scope (C04) — threaded from the Build-from-closet modal via
+  // the route; null means All my closet. The same scope governs the base
+  // generation and the variations below — a variation must never widen
+  // back to the whole closet.
+  const collectionId = params.collectionId ?? null;
+  const { getName } = useWardrobes();
+  // "From <wardrobe>" provenance — the name resolves from the live list, so
+  // a rename updates it and a deleted wardrobe hides the label.
+  const resultMetadataTags = collectionId && getName(collectionId) ? [`From ${getName(collectionId)!}`] : [];
 
   const [stage, setStage] = useState<GenerateOutfitsStage>('loading');
   const [outfits, setOutfits] = useState<ClosetGeneratedOutfit[]>([]);
@@ -88,6 +98,7 @@ export function useGenerateOutfitsResults() {
         region: weatherContext?.countryCode ?? undefined,
         additionalDetails,
         count: requestedCount,
+        collectionId,
       });
       if (!response.success || !response.data) {
         // WP5: classify — never render the raw service message (it can
@@ -164,6 +175,7 @@ export function useGenerateOutfitsResults() {
         additionalDetails,
         baseItemIds: outfit.items.map((item) => item.id),
         swapItemIds,
+        collectionId,
       });
       if (!response.success || !response.data) {
         // WP5: the failure used to be swallowed — the hook set `error`
@@ -369,6 +381,7 @@ export function useGenerateOutfitsResults() {
     formality,
     requestedCount,
     runId,
+    resultMetadataTags,
     stage,
     outfits,
     selectedOutfit,

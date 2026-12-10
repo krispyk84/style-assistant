@@ -21,6 +21,8 @@ import { ClosetOutfitCustomizeSheet } from './ClosetOutfitCustomizeSheet';
 type Props = {
   outfit: ClosetGeneratedOutfit;
   formality: LookTierSlug;
+  /** "From <wardrobe>" provenance tags, resolved by the caller. */
+  metadataTags?: string[];
   isSaved: boolean;
   isSaving: boolean;
   onSave: () => void;
@@ -36,6 +38,7 @@ type Props = {
 export function ClosetOutfitLookbookPage({
   outfit,
   formality,
+  metadataTags,
   isSaved,
   isSaving,
   onSave,
@@ -57,6 +60,7 @@ export function ClosetOutfitLookbookPage({
     <>
       <LookResultCardView
         recommendation={recommendation}
+        metadataTags={metadataTags}
         detailHref={{
           pathname: '/selfie-review',
           params: { requestId: outfit.id, tier: formality, outfitTitle: outfit.title, anchorItemDescription: recommendation.anchorItem },

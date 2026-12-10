@@ -29,6 +29,13 @@ export function useCreateLookRequestForm(
   const [includeBag, setIncludeBag] = useState<boolean>(initialValue.includeBag ?? false);
   const [includeHat, setIncludeHat] = useState<boolean>(initialValue.includeHat ?? false);
   const [closetOnly, setClosetOnly] = useState<boolean>(initialValue.closetOnly ?? false);
+  // Wardrobe scope (C04) — the wardrobe this brief draws pieces from, or
+  // null for All my closet. A wardrobe choice is per-brief: it is NOT
+  // remembered in app settings (unlike formality/closetOnly above), so a
+  // fresh brief always starts at All my closet. A wardrobe implies
+  // closet-only pairing — selecting one forces the toggle on, and turning
+  // the toggle off clears the wardrobe.
+  const [collectionId, setCollectionId] = useState<string | null>(initialValue.collectionId ?? null);
   const [additionalDetails, setAdditionalDetails] = useState<string>(initialValue.additionalDetails ?? '');
   // One disclosure for every secondary setting (Season / Style / Accessories /
   // Additional instructions) — DESIGN.md's Preferences consolidation, replacing
@@ -102,6 +109,19 @@ export function useCreateLookRequestForm(
   // primary button's label and the "Number of looks" section's helper copy.
   const totalLookCount = selectedTiers.length > 1 ? selectedTiers.length : lookCount;
 
+  function toggleClosetOnly() {
+    // Turning closet-only off clears the wardrobe choice — a wardrobe
+    // implies closet-only, so it cannot outlive the toggle.
+    if (closetOnly) setCollectionId(null);
+    setClosetOnly((v) => !v);
+  }
+
+  function selectCollection(nextCollectionId: string | null) {
+    setCollectionId(nextCollectionId);
+    // A wardrobe choice implies closet-only pairing.
+    if (nextCollectionId) setClosetOnly(true);
+  }
+
   return {
     // State
     vibeKeywords,
@@ -111,6 +131,7 @@ export function useCreateLookRequestForm(
     includeBag,
     includeHat,
     closetOnly,
+    collectionId,
     additionalDetails,
     isPreferencesExpanded,
     lookCount,
@@ -122,11 +143,12 @@ export function useCreateLookRequestForm(
     setSelectedSeason,
     setAdditionalDetails,
     setLookCount,
+    selectCollection,
     // Mutations
     toggleTier,
     toggleVibeKeyword,
     toggleIncludeBag: () => setIncludeBag((v) => !v),
     toggleIncludeHat: () => setIncludeHat((v) => !v),
-    toggleClosetOnly: () => setClosetOnly((v) => !v),
+    toggleClosetOnly,
   };
 }

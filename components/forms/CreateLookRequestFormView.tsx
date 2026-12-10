@@ -1,12 +1,16 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Switch, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { WardrobeManagerSheet } from '@/components/closet/WardrobeManagerSheet';
+import { WardrobePickerSheet } from '@/components/closet/WardrobePickerSheet';
+import { WardrobeSelector } from '@/components/closet/WardrobeSelector';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useWardrobes } from '@/hooks/use-wardrobes';
 import { evaluateClosetReadiness } from '@/lib/closet-readiness';
 import { formatTierLabel } from '@/lib/outfit-utils';
 import { LOOK_TIER_OPTIONS, type LookTierSlug } from '@/types/look-request';
@@ -29,10 +33,18 @@ export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier
   const {
     selectedTiers, tierError, toggleTier,
     closetOnly, toggleClosetOnly,
+    collectionId, selectCollection,
     lookCount, setLookCount,
   } = lookForm;
 
   const isClosetReady = useMemo(() => evaluateClosetReadiness(startingPieces.closetItems).ready, [startingPieces.closetItems]);
+
+  // Wardrobe picker (C04) — the parent owns the choice, this view owns the
+  // sheet state. Selecting a wardrobe forces closet-only on (hook rule);
+  // the picker only appears once closet-only is on.
+  const { wardrobes } = useWardrobes();
+  const [pickerVisible, setPickerVisible] = useState(false);
+  const [managerVisible, setManagerVisible] = useState(false);
 
   return (
     <View style={{ gap: spacing.xl }}>
@@ -127,10 +139,33 @@ export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier
               value={closetOnly}
             />
           </View>
+          {/* Wardrobe scope — only once closet-only is on. A wardrobe choice
+              is per-brief and never remembered (see the hook). */}
+          {closetOnly ? (
+            <WardrobeSelector
+              label="Use pieces from"
+              value={collectionId ?? null}
+              wardrobes={wardrobes}
+              onPress={() => setPickerVisible(true)}
+            />
+          ) : null}
         </View>
       ) : null}
 
       <PreferencesSection lookForm={lookForm} />
+
+      {pickerVisible ? (
+        <WardrobePickerSheet
+          mode="browse"
+          value={collectionId ?? null}
+          onSelect={(id) => selectCollection(id)}
+          onClose={() => setPickerVisible(false)}
+          onManageWardrobes={() => { setPickerVisible(false); setManagerVisible(true); }}
+        />
+      ) : null}
+      {managerVisible ? (
+        <WardrobeManagerSheet onClose={() => setManagerVisible(false)} />
+      ) : null}
     </View>
   );
 }

@@ -80,3 +80,57 @@ describe('useCreateLookRequestForm — remembered defaults', () => {
     });
   });
 });
+
+describe('useCreateLookRequestForm — wardrobe scope (C04)', () => {
+  it('starts at All my closet (null collectionId)', () => {
+    const { result } = renderHook(() => useCreateLookRequestForm(BASE_INPUT));
+    expect(result.current.collectionId).toBeNull();
+    expect(result.current.closetOnly).toBe(false);
+  });
+
+  it('hydrates collectionId from the initial input (e.g. a swap/build-around entry)', () => {
+    const { result } = renderHook(() =>
+      useCreateLookRequestForm({ ...BASE_INPUT, closetOnly: true, collectionId: 'w-1' }),
+    );
+    expect(result.current.collectionId).toBe('w-1');
+    expect(result.current.closetOnly).toBe(true);
+  });
+
+  it('selecting a wardrobe forces closet-only on', () => {
+    const { result } = renderHook(() => useCreateLookRequestForm(BASE_INPUT));
+    act(() => result.current.selectCollection('w-1'));
+    expect(result.current.collectionId).toBe('w-1');
+    expect(result.current.closetOnly).toBe(true);
+  });
+
+  it('selecting All my closet keeps closet-only on', () => {
+    const { result } = renderHook(() => useCreateLookRequestForm(BASE_INPUT));
+    act(() => result.current.selectCollection('w-1'));
+    act(() => result.current.selectCollection(null));
+    expect(result.current.collectionId).toBeNull();
+    expect(result.current.closetOnly).toBe(true);
+  });
+
+  it('turning closet-only off clears the wardrobe choice', () => {
+    const { result } = renderHook(() => useCreateLookRequestForm(BASE_INPUT));
+    act(() => result.current.selectCollection('w-1'));
+    act(() => result.current.toggleClosetOnly());
+    expect(result.current.closetOnly).toBe(false);
+    expect(result.current.collectionId).toBeNull();
+  });
+
+  it('does not remember the wardrobe choice in app settings', async () => {
+    const { result } = renderHook(() => useCreateLookRequestForm(BASE_INPUT, { rememberDefaults: true }));
+    await waitFor(() => expect(result.current.selectedTiers).toEqual(['smart-casual']));
+    act(() => result.current.selectCollection('w-1'));
+    // Wait for the save the closet-only change triggers, then assert the
+    // wardrobe choice itself was never persisted — a fresh brief always
+    // starts at All my closet.
+    await waitFor(() => {
+      const raw = storageMock.get('style-assistant/app-settings');
+      expect(raw && JSON.parse(raw).lastStylingClosetOnly).toBe(true);
+    });
+    const saved = JSON.parse(storageMock.get('style-assistant/app-settings')!);
+    expect('collectionId' in saved).toBe(false);
+  });
+});

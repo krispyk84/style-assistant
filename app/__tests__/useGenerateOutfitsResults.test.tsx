@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // double-invoked load/variations call, and surfaces a variations failure
 // as a toast with a targeted retry instead of swallowing it.
 
+const routeParams: Record<string, string> = { formality: 'smart-casual', count: '5' };
 vi.mock('expo-router', () => ({
-  useLocalSearchParams: () => ({ formality: 'smart-casual', count: '5' }),
+  useLocalSearchParams: () => routeParams,
 }));
 
 const showToast = vi.fn();
@@ -49,6 +50,14 @@ vi.mock('@/lib/generation-timing', () => ({
   record: (...args: unknown[]) => recordTiming(...args),
   persistTimings: (...args: unknown[]) => persistTimings(...args),
 }));
+// C04: the results label resolves wardrobe names through the hook; stub
+// it at the boundary — the DB-backed hook cannot load in this test env.
+vi.mock('@/hooks/use-wardrobes', () => ({
+  useWardrobes: () => ({
+    wardrobes: [],
+    getName: (id: string | null | undefined) => (id === 'w-1' ? 'Business wardrobe' : null),
+  }),
+}));
 
 const { useGenerateOutfitsResults } = await import('../useGenerateOutfitsResults');
 import type { ClosetGeneratedOutfit } from '@/types/api';
@@ -75,6 +84,7 @@ const SUCCESS = { success: true as const, data: { outfits: [makeOutfit('outfit-1
 
 beforeEach(() => {
   vi.clearAllMocks();
+  delete routeParams.collectionId;
   generateOutfits.mockResolvedValue(SUCCESS);
   generateOutfitVariations.mockResolvedValue({ success: true, data: { outfits: [makeOutfit('variant-1')] }, error: null });
 });
@@ -352,5 +362,38 @@ describe('useGenerateOutfitsResults — decoupling: progressive illustrations', 
     expect(result.current.outfits[1]?.sketchImageUrl).toBe('https://example.test/outfit-2-retry.png');
     expect(result.current.readyCount).toBe(2);
     expect(result.current.isGeneratingMore).toBe(false);
+  });
+});
+
+// ── Wardrobe scope (C04 Commit 9) ────────────────────────────────────────────
+// The route collectionId must reach both service calls — a variation that
+// silently widened back to the whole closet would break the scope the user
+// chose in the modal. The results label derives from the same id.
+
+describe('useGenerateOutfitsResults — wardrobe scope (C04)', () => {
+  it('passes the route collectionId to generateOutfits and labels the results From the wardrobe', async () => {
+    routeParams.collectionId = 'w-1';
+    const { result } = renderHook(() => useGenerateOutfitsResults());
+    await waitFor(() => expect(result.current.stage).toBe('outfits'));
+    expect(generateOutfits).toHaveBeenCalledWith(expect.objectContaining({ collectionId: 'w-1' }));
+    expect(result.current.resultMetadataTags).toEqual(['From Business wardrobe']);
+  });
+
+  it('passes the same collectionId to variations — a variation never widens to the whole closet', async () => {
+    routeParams.collectionId = 'w-1';
+    const { result } = renderHook(() => useGenerateOutfitsResults());
+    await waitFor(() => expect(result.current.stage).toBe('outfits'));
+    const outfit = result.current.outfits[0]!;
+    await act(async () => {
+      await result.current.selectOutfit(outfit, ['item-top-1']);
+    });
+    expect(generateOutfitVariations).toHaveBeenCalledWith(expect.objectContaining({ collectionId: 'w-1' }));
+  });
+
+  it('without a collectionId the service calls carry null and there is no label', async () => {
+    const { result } = renderHook(() => useGenerateOutfitsResults());
+    await waitFor(() => expect(result.current.stage).toBe('outfits'));
+    expect(generateOutfits).toHaveBeenCalledWith(expect.objectContaining({ collectionId: null }));
+    expect(result.current.resultMetadataTags).toEqual([]);
   });
 });

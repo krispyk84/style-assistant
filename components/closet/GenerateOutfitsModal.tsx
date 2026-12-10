@@ -8,8 +8,12 @@ import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { WardrobeManagerSheet } from '@/components/closet/WardrobeManagerSheet';
+import { WardrobePickerSheet } from '@/components/closet/WardrobePickerSheet';
+import { WardrobeSelector } from '@/components/closet/WardrobeSelector';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useWardrobes } from '@/hooks/use-wardrobes';
 import { buildGenerateOutfitsHref } from '@/lib/closet-outfits-route';
 import { formatTierLabel } from '@/lib/outfit-utils';
 import { LOOK_TIER_OPTIONS } from '@/types/look-request';
@@ -43,12 +47,18 @@ type GenerateOutfitsModalProps = {
 
 export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
   const { theme } = useTheme();
-  const { isOpen, close, formality, setFormality, count, setCount, additionalDetails, setAdditionalDetails } = hook;
+  const { isOpen, close, formality, setFormality, count, setCount, additionalDetails, setAdditionalDetails, collectionId, setCollectionId } = hook;
   const [isPreferencesExpanded, setIsPreferencesExpanded] = useState(false);
+
+  // Wardrobe picker (C04) — the hook owns the choice, this modal owns the
+  // sheet state.
+  const { wardrobes } = useWardrobes();
+  const [pickerVisible, setPickerVisible] = useState(false);
+  const [managerVisible, setManagerVisible] = useState(false);
 
   function handleGenerate() {
     close();
-    router.push(buildGenerateOutfitsHref(formality, additionalDetails, count));
+    router.push(buildGenerateOutfitsHref(formality, additionalDetails, count, collectionId));
   }
 
   // Cross-link into Build Around a Piece — pre-sets closetOnly so that flow's
@@ -64,6 +74,7 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
   }
 
   return (
+    <>
     <BottomSheetModal
       visible={isOpen}
       onClose={close}
@@ -123,6 +134,14 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
           <SegmentedControl options={['1', '3', '5']} value={String(count)} onChange={(v) => setCount(Number(v) as 1 | 3 | 5)} />
         </View>
 
+        {/* Wardrobe scope (C04) — which pieces the looks are built from. */}
+        <WardrobeSelector
+          label="Use pieces from"
+          value={collectionId ?? null}
+          wardrobes={wardrobes}
+          onPress={() => setPickerVisible(true)}
+        />
+
         {/* Preferences — collapsible, optional */}
         <View style={{ gap: spacing.md }}>
           <PressableScale
@@ -181,5 +200,21 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
         <PrimaryButton label={`Create ${count} look${count === 1 ? '' : 's'}`} onPress={handleGenerate} />
       </ScrollView>
     </BottomSheetModal>
+    {/* Picker/manager sheets are siblings of the parent modal, not children
+        of its scroll content — each is its own native Modal window, and a
+        child would unmount with the parent mid-presentation. */}
+    {pickerVisible ? (
+      <WardrobePickerSheet
+        mode="browse"
+        value={collectionId ?? null}
+        onSelect={(id) => setCollectionId(id)}
+        onClose={() => setPickerVisible(false)}
+        onManageWardrobes={() => { setPickerVisible(false); setManagerVisible(true); }}
+      />
+    ) : null}
+    {managerVisible ? (
+      <WardrobeManagerSheet onClose={() => setManagerVisible(false)} />
+    ) : null}
+    </>
   );
 }

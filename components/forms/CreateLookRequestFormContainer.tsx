@@ -127,6 +127,7 @@ export function CreateLookRequestForm({
           includeBag: lookForm.includeBag,
           includeHat: lookForm.includeHat,
           closetOnly: lookForm.closetOnly,
+          collectionId: lookForm.collectionId,
           additionalDetails: lookForm.additionalDetails,
           lookCount: lookForm.lookCount,
         }),

@@ -23,6 +23,7 @@ import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewe
 import { buildViewerDetailFromRecommendation } from '@/lib/immersive-viewer-helpers';
 import { useTrendiness } from '@/hooks/use-trendiness';
 import { useMatchSensitivity } from '@/hooks/use-match-sensitivity';
+import { useWardrobes } from '@/hooks/use-wardrobes';
 import { closetService } from '@/services/closet';
 import { findBestClosetMatch } from '@/lib/closet-match';
 import { buildSavedOutfitId, loadSavedOutfits } from '@/lib/saved-outfits-storage';
@@ -117,6 +118,21 @@ export function MultiLookResults({
   const { showToast } = useToast();
   const { theme: themeCtx } = useTheme();
   const sensitivity = useMatchSensitivity();
+
+  // "From <wardrobe>" provenance (C04) — per slot, from that slot's stored
+  // response input, with a live name lookup (same rename/delete semantics
+  // as the single-look screen).
+  const { getName } = useWardrobes();
+  function tagsForSlot(slot: SlotState): string[] {
+    const tags: string[] = [];
+    const collectionId = slot.response?.input.collectionId;
+    if (collectionId) {
+      const name = getName(collectionId);
+      if (name) tags.push(`From ${name}`);
+    }
+    if (slot.response?.input.anchorOutsideCollection) tags.push('Starting piece outside wardrobe');
+    return tags;
+  }
 
   // Single tier — guaranteed by the form gate, but defensively fall back to the first selected tier.
   const tier: LookTierSlug = parsedInput.selectedTiers[0] ?? 'casual';
@@ -1061,6 +1077,7 @@ export function MultiLookResults({
               ) : null}
               <LookResultCard
                 recommendation={recommendation}
+                metadataTags={tagsForSlot(slot)}
                 isSaved={savedOutfitIds.includes(savedId)}
                 isSaving={savingRequestId === slot.requestId}
                 onSave={() => void handleSave(slot)}

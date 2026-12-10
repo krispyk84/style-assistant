@@ -117,3 +117,45 @@ describe('collectionId route plumbing', () => {
     expect(buildStoredTripPlanFromDraft('t1', draft).collectionId).toBeNull();
   });
 });
+
+describe('collectionId submit threading (C04 Commit 9)', () => {
+  it('Create-a-look: buildSubmitRouteParams carries the wardrobe id into the route params', async () => {
+    const { buildSubmitRouteParams } = await import('@/components/forms/createLookRequest-mappers');
+    const params = buildSubmitRouteParams({
+      populatedAnchorItems: [],
+      vibeKeywords: '',
+      selectedTiers: ['business'],
+      shouldAddAnchorToCloset: false,
+      weatherContext: null,
+      manualSeason: null,
+      includeBag: false,
+      includeHat: false,
+      closetOnly: true,
+      collectionId: 'wardrobe-9',
+      additionalDetails: '',
+      lookCount: 1,
+    });
+    expect(params.collectionId).toBe('wardrobe-9');
+    const parsed = parseLookInput(params);
+    expect(parsed?.collectionId).toBe('wardrobe-9');
+  });
+
+  it('Create-a-look: buildSubmitRouteParams without a wardrobe parses as null', async () => {
+    const { buildSubmitRouteParams } = await import('@/components/forms/createLookRequest-mappers');
+    const params = buildSubmitRouteParams({
+      populatedAnchorItems: [],
+      vibeKeywords: '',
+      selectedTiers: ['business'],
+      shouldAddAnchorToCloset: false,
+      weatherContext: null,
+      manualSeason: null,
+      includeBag: false,
+      includeHat: false,
+      closetOnly: false,
+      additionalDetails: '',
+      lookCount: 1,
+    });
+    expect(params.collectionId).toBeUndefined();
+    expect(parseLookInput(params)?.collectionId).toBeNull();
+  });
+});

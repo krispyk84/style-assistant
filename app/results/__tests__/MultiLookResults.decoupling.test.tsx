@@ -69,6 +69,9 @@ vi.mock('@/components/week/week-picker-modal', () => ({ WeekPickerModal: (props:
 vi.mock('@/contexts/theme-context', () => ({ useTheme: () => ({ theme: { colors: { mutedText: '#000' } } }) }));
 vi.mock('@/contexts/immersive-viewer-context', () => ({ useImmersiveViewer: () => ({ open: vi.fn() }) }));
 vi.mock('@/hooks/use-trendiness', () => ({ useTrendiness: () => 50 }));
+// C04: the results label resolves wardrobe names through the hook; stub
+// it at the boundary — the DB-backed hook cannot load in this test env.
+vi.mock('@/hooks/use-wardrobes', () => ({ useWardrobes: () => ({ wardrobes: [], getName: () => null }) }));
 
 const showToast = vi.fn();
 vi.mock('@/components/ui/toast-provider', () => ({ useToast: () => ({ showToast }) }));

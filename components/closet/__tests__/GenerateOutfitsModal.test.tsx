@@ -90,13 +90,17 @@ vi.mock('@/components/ui/app-text', () => ({
 // SegmentedControl reads the OS Reduce Motion setting; this file never
 // asserts on motion, so a fixed "off" stands in for AccessibilityInfo.
 vi.mock('@/hooks/use-reduce-motion', () => ({ useReduceMotionEnabled: () => false }));
+// The modal's wardrobe selector reads the wardrobe list through the hook;
+// the DB-backed hook cannot load in this test env (expo-sqlite pulls
+// expo's async-require, which needs __DEV__), so stub it at the boundary.
+vi.mock('@/hooks/use-wardrobes', () => ({ useWardrobes: () => ({ wardrobes: [] }) }));
 vi.mock('@/contexts/theme-context', () => ({
   useTheme: () => ({ theme: { colors: {}, fonts: { sansMedium: 'System' } } }),
 }));
 
 const { GenerateOutfitsModal } = await import('@/components/closet/GenerateOutfitsModal');
 
-function fakeHook(overrides: Partial<{ isOpen: boolean; formality: string; count: 1 | 3 | 5; additionalDetails: string }> = {}) {
+function fakeHook(overrides: Partial<{ isOpen: boolean; formality: string; count: 1 | 3 | 5; additionalDetails: string; collectionId: string | null }> = {}) {
   return {
     isOpen: true,
     close: vi.fn(),
@@ -106,6 +110,8 @@ function fakeHook(overrides: Partial<{ isOpen: boolean; formality: string; count
     setCount: vi.fn(),
     additionalDetails: '',
     setAdditionalDetails: vi.fn(),
+    collectionId: null,
+    setCollectionId: vi.fn(),
     ...overrides,
   };
 }

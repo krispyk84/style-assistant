@@ -74,13 +74,15 @@ export function buildSubmitRouteParams(params: {
   includeBag: boolean;
   includeHat: boolean;
   closetOnly: boolean;
+  /** Wardrobe scope (C04) — null for All my closet. Implies closetOnly. */
+  collectionId?: string | null;
   additionalDetails: string;
   /** 1-3 — only honoured when selectedTiers.length === 1; otherwise treated as 1. */
   lookCount: number;
   /** Set only by the "Ask a Stylist" flow — absent for the original structured-form flow. */
   stylistId?: StylistId;
 }) {
-  const { populatedAnchorItems, vibeKeywords, selectedTiers, shouldAddAnchorToCloset, weatherContext, manualSeason, includeBag, includeHat, closetOnly, additionalDetails, lookCount, stylistId } = params;
+  const { populatedAnchorItems, vibeKeywords, selectedTiers, shouldAddAnchorToCloset, weatherContext, manualSeason, includeBag, includeHat, closetOnly, collectionId, additionalDetails, lookCount, stylistId } = params;
 
   const SEASON_HINT: Record<WeatherSeason, string> = {
     spring: 'Mild transitional weather — light layers appropriate.',
@@ -138,6 +140,7 @@ export function buildSubmitRouteParams(params: {
       includeBag,
       includeHat,
       closetOnly,
+      collectionId: collectionId ?? null,
       additionalDetails,
       stylistId,
     }),

@@ -31,7 +31,7 @@ import { useGenerateOutfitsResults } from './useGenerateOutfitsResults';
 export function GenerateOutfitsScreen() {
   const { theme } = useTheme();
   const {
-    formality, requestedCount, runId, stage, outfits, variations, error,
+    formality, requestedCount, runId, resultMetadataTags, stage, outfits, variations, error,
     savedOutfitIds, savingOutfitId, updatingAccessoryOutfitId, weekPickerOutfit, setWeekPickerOutfit,
     secondOpinionOutfit, setSecondOpinionOutfit, readyCount, isGeneratingMore, cancelRemainingGeneration,
     loadOutfits, selectOutfit, backToOutfits, handleSaveOutfit, handleAssignToWeek, handleFeedback, handleToggleAccessory, handleRetrySketch,
@@ -157,6 +157,7 @@ export function GenerateOutfitsScreen() {
                   <ClosetOutfitLookbookPage
                     outfit={outfit}
                     formality={formality}
+                    metadataTags={resultMetadataTags}
                     isSaved={savedOutfitIds.includes(savedId)}
                     isSaving={savingOutfitId === savedId}
                     onSave={() => void handleSaveOutfit(outfit)}

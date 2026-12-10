@@ -30,6 +30,7 @@ import { useResultsMatchFeedback } from './useResultsMatchFeedback';
 import { useResultsActions } from './useResultsActions';
 import { record } from '@/lib/generation-timing';
 import { useToast } from '@/components/ui/toast-provider';
+import { useWardrobes } from '@/hooks/use-wardrobes';
 
 export default function ResultDetailsScreen() {
   const { theme } = useTheme();
@@ -76,6 +77,24 @@ export default function ResultDetailsScreen() {
     handleRetrySketch,
   } = useResultsData(stableParams);
   const { showToast } = useToast();
+
+  // "From <wardrobe>" provenance (C04) — the label derives from the stored
+  // collectionId on the response input plus a live name lookup, so a rename
+  // updates the displayed name and a deleted wardrobe hides the label;
+  // membership changes never rewrite the stored outfit. The anchor note
+  // marks the approved Style-a-piece exception: the starting piece may
+  // come from outside the wardrobe, complements never do.
+  const { getName } = useWardrobes();
+  const resultMetadataTags = useMemo(() => {
+    const tags: string[] = [];
+    const collectionId = response?.input.collectionId;
+    if (collectionId) {
+      const name = getName(collectionId);
+      if (name) tags.push(`From ${name}`);
+    }
+    if (response?.input.anchorOutsideCollection) tags.push('Starting piece outside wardrobe');
+    return tags;
+  }, [response?.input.collectionId, response?.input.anchorOutsideCollection, getName]);
 
   // Poll while any tier's sketch is still pending — P1 decoupling: the
   // gate is the illustration axis (pendingSketchTiers), NOT "every tier
@@ -308,6 +327,7 @@ export default function ResultDetailsScreen() {
             <LookResultCard
               key={`${recommendation.tier}-${tierGenerations[recommendation.tier] ?? 0}`}
               recommendation={recommendation}
+              metadataTags={resultMetadataTags}
               isSaved={savedOutfitIds.includes(buildSavedOutfitId(response.requestId, recommendation.tier, tierGenerations[recommendation.tier] ?? 0))}
               isSaving={savingTier === recommendation.tier}
               onSave={() => void handleSave(recommendation.tier)}

@@ -17,9 +17,11 @@ type Props = {
   value: string | null;
   wardrobes: WardrobeCollection[];
   onPress: () => void;
+  /** Row label — "Wardrobe" in the Closet header, "Use pieces from" in the creation forms. */
+  label?: string;
 };
 
-export function WardrobeSelector({ value, wardrobes, onPress }: Props) {
+export function WardrobeSelector({ value, wardrobes, onPress, label = 'Wardrobe' }: Props) {
   const { theme } = useTheme();
   const name = value ? (wardrobes.find((w) => w.id === value)?.name ?? 'All my closet') : 'All my closet';
 
@@ -27,7 +29,7 @@ export function WardrobeSelector({ value, wardrobes, onPress }: Props) {
     <PressableScale
       scaleOnPress={false}
       accessibilityRole="button"
-      accessibilityLabel={`Wardrobe, ${name}`}
+      accessibilityLabel={`${label}, ${name}`}
       onPress={onPress}
       style={{
         alignItems: 'center',
@@ -39,7 +41,7 @@ export function WardrobeSelector({ value, wardrobes, onPress }: Props) {
       }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm }}>
         <AppText variant="label" tone="muted">
-          Wardrobe
+          {label}
         </AppText>
         <AppText>{name}</AppText>
       </View>

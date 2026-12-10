@@ -4,6 +4,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
 import { ClosetReadinessTracker, joinWithAnd } from '@/components/closet/ClosetReadinessTracker';
+import { WardrobeManagerSheet } from '@/components/closet/WardrobeManagerSheet';
+import { WardrobePickerSheet } from '@/components/closet/WardrobePickerSheet';
+import { WardrobeSelector } from '@/components/closet/WardrobeSelector';
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { FloatingBackButton } from '@/components/ui/floating-back-button';
@@ -20,6 +23,7 @@ import { buildTripAnchorsHref, buildTripResultsHref, createTripId, parseTripAnch
 import { closetService } from '@/services/closet';
 import { saveTripPlanAnchors, saveTripPlanDraft } from '@/services/trip-plans';
 import type { TripAnchorInput } from '@/services/trip-outfits';
+import { useWardrobes } from '@/hooks/use-wardrobes';
 import type { AnchorMode } from './trip-anchors-types';
 
 const MODE_CONFIG: { id: AnchorMode; icon: AppIconName; title: string; copy: string }[] = [
@@ -52,10 +56,19 @@ export function TripModeScreen() {
   const [showFloatingBack, setShowFloatingBack] = useState(false);
   const [buildError, setBuildError] = useState<string | null>(null);
 
+  // Wardrobe scope (C04) — only meaningful for "From My Closet". Per-trip:
+  // switching away from fullCloset clears it, so a stale scope can never
+  // leak into a later trip.
+  const { wardrobes } = useWardrobes();
+  const [collectionId, setCollectionId] = useState<string | null>(null);
+  const [pickerVisible, setPickerVisible] = useState(false);
+  const [managerVisible, setManagerVisible] = useState(false);
+
   useEffect(() => {
     tripDraftStorage.load().then((d) => {
       if (d) {
         setDraft(d);
+        setCollectionId(d.collectionId ?? null);
         // Restore previously selected mode so going back from trip-anchors preserves choice
         if (d.pendingAnchorMode) {
           const restored = d.pendingAnchorMode === 'fullCloset' ? 'fullCloset' : parseTripAnchorMode(d.pendingAnchorMode);
@@ -82,7 +95,7 @@ export function TripModeScreen() {
 
     if (mode !== 'fullCloset') {
       setIsBuilding(true);
-      await tripDraftStorage.save({ ...draft, pendingAnchorMode: mode }).catch(() => {});
+      await tripDraftStorage.save({ ...draft, pendingAnchorMode: mode, collectionId: null }).catch(() => {});
       router.push(buildTripAnchorsHref(mode));
       setIsBuilding(false);
       return;
@@ -121,7 +134,7 @@ export function TripModeScreen() {
       const anchorInputs: TripAnchorInput[] = draft.pendingAnchors ?? [];
       if (planId) void saveTripPlanAnchors(planId, 'fullCloset', anchorInputs);
 
-      await tripDraftStorage.save({ ...draft, pendingAnchorMode: 'fullCloset' });
+      await tripDraftStorage.save({ ...draft, pendingAnchorMode: 'fullCloset', collectionId });
 
       const tripId = createTripId();
       router.push(buildTripResultsHref({
@@ -171,7 +184,11 @@ export function TripModeScreen() {
                 accessibilityLabel={m.title}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isActive }}
-                onPress={() => setMode(m.id)}
+                onPress={() => {
+                  setMode(m.id);
+                  // A wardrobe scope only exists for "From My Closet".
+                  if (m.id !== 'fullCloset') setCollectionId(null);
+                }}
                 style={{
                   backgroundColor: theme.colors.surface,
                   borderColor:     isActive ? theme.colors.text : theme.colors.border,
@@ -202,6 +219,18 @@ export function TripModeScreen() {
             );
           })}
         </View>
+
+        {/* Wardrobe scope (C04) — only for "From My Closet". The selector
+            sits under the mode cards so the choice reads as part of that
+            mode, not a separate step. */}
+        {mode === 'fullCloset' ? (
+          <WardrobeSelector
+            label="Use pieces from"
+            value={collectionId ?? null}
+            wardrobes={wardrobes}
+            onPress={() => setPickerVisible(true)}
+          />
+        ) : null}
 
         {/* Insufficient-closet fallback — reuses the SAME readiness result and
             progress tracker Home's "Generate Outfits From My Closet" uses;
@@ -241,6 +270,19 @@ export function TripModeScreen() {
         ) : null}
 
       </ScrollView>
+
+      {pickerVisible ? (
+        <WardrobePickerSheet
+          mode="browse"
+          value={collectionId ?? null}
+          onSelect={(id) => setCollectionId(id)}
+          onClose={() => setPickerVisible(false)}
+          onManageWardrobes={() => { setPickerVisible(false); setManagerVisible(true); }}
+        />
+      ) : null}
+      {managerVisible ? (
+        <WardrobeManagerSheet onClose={() => setManagerVisible(false)} />
+      ) : null}
 
       {/* Fixed CTA */}
       <View style={{
