@@ -254,6 +254,68 @@ function usbmuxSeesDevice(udid, timeout = 10000) {
   });
 }
 
+function execFileText(cmd, args, timeout = 10000) {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { timeout }, (_err, stdout, stderr) => {
+      resolve(`${stdout || ''}${stderr || ''}`.trim());
+    });
+  });
+}
+
+/**
+ * Framework/device provenance evidence — recorded on every run (not just
+ * on failure), so "which build, which driver, which signing identity, was
+ * the device actually trusted/unlocked" is answerable from the report
+ * itself rather than reconstructed after the fact from scattered logs.
+ */
+async function gatherEnvironment() {
+  const env = {};
+
+  env.appiumVersion = await execFileText('appium', ['--version']);
+  try {
+    const driverList = JSON.parse(await execFileText('appium', ['driver', 'list', '--json']));
+    env.xcuitestDriverVersion = driverList?.xcuitest?.version || null;
+  } catch {
+    env.xcuitestDriverVersion = null;
+  }
+  try {
+    env.webdriverioVersion = JSON.parse(fs.readFileSync(path.join(__dirname, 'node_modules/webdriverio/package.json'), 'utf8')).version;
+  } catch {
+    env.webdriverioVersion = null;
+  }
+  env.nodeVersion = process.version;
+  env.xcodeVersion = (await execFileText('xcodebuild', ['-version'])).split('\n')[0] || null;
+
+  try {
+    const details = await execFileText('xcrun', ['devicectl', 'device', 'info', 'details', '--device', DEVICE_UDID], 15000);
+    const grab = (key) => {
+      const m = details.match(new RegExp(`${key}:\\s*(.+)`));
+      return m ? m[1].trim() : null;
+    };
+    env.deviceDeveloperModeStatus = grab('developerModeStatus');
+    env.devicePairingState = grab('pairingState');
+    env.deviceOsVersion = grab('osVersionNumber');
+    env.deviceBootState = grab('bootState');
+  } catch {
+    env.deviceDeveloperModeStatus = null;
+    env.devicePairingState = null;
+  }
+
+  // WDA signing identity — the actual capability values this run passes
+  // (not inferred from the Appium log), i.e. what this run asked Appium
+  // to sign WebDriverAgent with.
+  env.wdaSigning = { xcodeOrgId: XCODE_ORG_ID, xcodeSigningId: 'iPhone Developer' };
+
+  // App-build provenance: the branch/commit this harness itself is
+  // running from (what was installed is whatever `npm run deploy` last
+  // built from this same checkout — see the deploy step's own
+  // `databaseSequenceNumber` output for proof a fresh build landed).
+  env.harnessGitHead = await execFileText('git', ['rev-parse', '--short', 'HEAD'], 5000);
+  env.harnessGitBranch = await execFileText('git', ['rev-parse', '--abbrev-ref', 'HEAD'], 5000);
+
+  return env;
+}
+
 async function preflight() {
   log('--- preflight ---');
   const checks = [];
@@ -277,18 +339,29 @@ async function preflight() {
     log('  OK: no outstanding journaled throwaway wardrobes from a prior run');
   }
 
+  const environment = await gatherEnvironment();
+  checks.push({ check: 'environment/provenance', ok: true, detail: environment });
+  log(`  environment: Appium ${environment.appiumVersion}, xcuitest ${environment.xcuitestDriverVersion}, webdriverio ${environment.webdriverioVersion}, Node ${environment.nodeVersion}, ${environment.xcodeVersion}`);
+  log(`  device: developerMode=${environment.deviceDeveloperModeStatus}, pairing=${environment.devicePairingState}, os=${environment.deviceOsVersion}, boot=${environment.deviceBootState}`);
+  log(`  WDA signing: xcodeOrgId=${environment.wdaSigning.xcodeOrgId}, xcodeSigningId=${environment.wdaSigning.xcodeSigningId}`);
+  log(`  harness provenance: ${environment.harnessGitBranch}@${environment.harnessGitHead}`);
+
   const hardFail = appiumUp === false || usbmux.ok === false;
-  return { checks, hardFail };
+  return { checks, environment, hardFail };
 }
 
 /**
- * Scan the wardrobe manager sheet for ANY throwaway-pattern wardrobe
- * (this run's own, or one orphaned by an earlier crashed/interrupted
- * run — including a corrupted-name variant) and delete each one found.
- * Bounded (never loops unboundedly) and pattern-restricted, so it can
- * never touch a real user wardrobe — see isThrowawayWardrobeName.
+ * Scan the wardrobe manager sheet for a throwaway wardrobe this harness
+ * itself owns and delete it. A name-pattern match alone (isThrowawayWardrobeName)
+ * is treated as necessary but NOT sufficient — deletion additionally
+ * requires POSITIVE evidence of test-run ownership: the name must appear
+ * in this harness's own journal (`.qa-journal.json`), written by
+ * `journal.recordCreated()` at the moment THIS code created it. A real
+ * user wardrobe can never satisfy both conditions, since it was never
+ * journaled by this harness, however its name happens to look.
  */
 async function sweepThrowawayWardrobes() {
+  const ownedNames = new Set([WARDROBE_NAME, ...journal.outstanding()]);
   const deleted = [];
   const backdrop = byId('bottom-sheet-backdrop');
   if (await backdrop.isExisting()) {
@@ -316,6 +389,7 @@ async function sweepThrowawayWardrobes() {
   await waitVisible(byId('bottom-sheet-surface'), 10000, 'manager sheet (sweep)');
   await shot('cleanup-manager-sheet');
 
+  const skippedUnowned = new Set();
   for (let guard = 0; guard < 20; guard += 1) {
     const buttons = await driver.$$('-ios predicate string:type == "XCUIElementTypeButton" AND label BEGINSWITH "Delete "');
     let target = null;
@@ -327,19 +401,28 @@ async function sweepThrowawayWardrobes() {
         /* ignore */
       }
       const name = label.replace(/^Delete /, '');
-      if (isThrowawayWardrobeName(name)) {
+      if (!isThrowawayWardrobeName(name)) continue;
+      // Both conditions required: pattern-shaped AND positively journaled
+      // by this harness. Neither one alone is enough — a pattern match
+      // with no journal entry is logged and left untouched, never deleted.
+      if (ownedNames.has(name)) {
         target = { button: b, name };
         break;
       }
+      skippedUnowned.add(name);
     }
     if (!target) break;
-    log(`  sweep: deleting leftover throwaway wardrobe ${JSON.stringify(target.name)}`);
+    log(`  sweep: deleting leftover throwaway wardrobe ${JSON.stringify(target.name)} (journal-confirmed ownership)`);
     await target.button.click();
     const alertDelete = await waitVisible(byLabel('Delete'), 5000, 'delete confirmation alert (sweep)');
     await alertDelete.click();
     await driver.pause(1000);
     journal.markCleaned(target.name);
     deleted.push(target.name);
+  }
+
+  if (skippedUnowned.size > 0) {
+    log(`  sweep: left ${skippedUnowned.size} pattern-matching but UN-journaled wardrobe(s) untouched (no positive ownership evidence): ${[...skippedUnowned].join(', ')}`);
   }
 
   await byId('bottom-sheet-backdrop').click().catch(() => {});
@@ -353,6 +436,28 @@ const steps = [];
 function step(name, fn) {
   steps.push({ name, fn });
 }
+
+/**
+ * The first N rendered tile ids, in render order, as a bounded, cheap
+ * stand-in for "the full identity set" — scrolling to force-render all
+ * 267 tiles on both screens just to diff two 267-item arrays would be
+ * slow and brittle. Since both "All my closet" and bulk mode render the
+ * SAME underlying list in the SAME sort order, their first N ids must be
+ * identical if bulk mode is genuinely sourced from the same inventory —
+ * not merely reporting the same total count by coincidence.
+ */
+async function renderedTileIds() {
+  const tiles = await driver.$$(`-ios predicate string:${tilePredicate()}`);
+  const ids = [];
+  for (const tile of tiles) {
+    const testId = await tile.getAttribute('name').catch(() => null);
+    const itemId = tileIdFromTestId(testId);
+    if (itemId) ids.push(itemId);
+  }
+  return ids;
+}
+
+let allMyClosetBaseline = null;
 
 step('1. Launch Vesture and open the Closet tab', async () => {
   // Session is already created (noReset, bundleId) — the app is foregrounded.
@@ -373,6 +478,22 @@ step('1. Launch Vesture and open the Closet tab', async () => {
   }
   await tap(tab, 'Closet tab');
   await waitVisible(byId('wardrobe-selector'), 15000, 'wardrobe selector (Closet screen up)');
+  // Guarantee the baseline captured below is genuinely "All my closet",
+  // not whatever scope a previous session left active.
+  const alreadyAllCloset = await byTextContains('All my closet');
+  if (!(await alreadyAllCloset.isExisting())) {
+    await tap(byId('wardrobe-selector'), 'wardrobe selector (switching to All my closet)');
+    await waitVisible(byId('bottom-sheet-surface'), 10000, 'wardrobe picker sheet');
+    await tap(byLabel('All my closet'), '"All my closet" row');
+    await waitGone(byId('bottom-sheet-surface'), 10000, 'picker sheet dismissed');
+  }
+  const baselineTotal = await waitFor(async () => {
+    const n = await countLineValue();
+    return n !== null && n > 0 ? n : null;
+  }, { timeout: 10000, label: 'All my closet count line > 0' });
+  const baselineTileIds = await renderedTileIds();
+  allMyClosetBaseline = { total: baselineTotal, firstRenderedIds: baselineTileIds };
+  log(`  baseline (All my closet): ${baselineTotal} pieces total, ${baselineTileIds.length} tile ids captured for identity comparison`);
   await shot('closet-tab');
 });
 
@@ -430,17 +551,40 @@ step('4. Enter bulk mode — the grid must show the FULL closet', async () => {
     throw new Error(`Bulk destination ${JSON.stringify(destination)} does not name ${JSON.stringify(WARDROBE_NAME)}`);
   }
   // THE defect, asserted directly: in bulk mode the count line is the FULL
-  // inventory size (items.length), not the destination's 0 members.
+  // inventory size (items.length), not the destination's 0 members. Not
+  // just "> 0" — an EXACT match against the "All my closet" baseline
+  // captured in step 1, so a bulk pool that happened to be some other
+  // non-empty-but-still-wrong subset can't pass by coincidence.
+  if (!allMyClosetBaseline) {
+    throw new Error('No "All my closet" baseline was captured in step 1 — cannot verify full-inventory identity');
+  }
   const total = await waitFor(async () => {
     const n = await countLineValue();
     return n !== null && n > 0 ? n : null;
   }, { timeout: 10000, label: 'bulk count line > 0' });
-  log(`  bulk-mode inventory size: ${total} pieces`);
+  log(`  bulk-mode inventory size: ${total} pieces (baseline was ${allMyClosetBaseline.total})`);
+  if (total !== allMyClosetBaseline.total) {
+    throw new Error(`Bulk-mode count (${total}) does not match the "All my closet" baseline (${allMyClosetBaseline.total}) — bulk mode is not sourcing the full eligible inventory`);
+  }
   const tiles = await driver.$$(`-ios predicate string:${tilePredicate()}`);
   log(`  rendered tiles in bulk grid: ${tiles.length}`);
   if (tiles.length < SELECT_COUNT) {
     throw new Error(`Only ${tiles.length} tiles rendered in bulk mode, need ${SELECT_COUNT} — the gallery is not showing the full closet`);
   }
+  // Identity, not just count: the first-rendered ids must be the SAME ids
+  // (same sort order) as the "All my closet" baseline, not merely the
+  // same total arrived at from a different, coincidentally-equal-sized set.
+  const bulkTileIds = await renderedTileIds();
+  const baselineIds = allMyClosetBaseline.firstRenderedIds;
+  const compareLength = Math.min(bulkTileIds.length, baselineIds.length);
+  const mismatchIndex = baselineIds.slice(0, compareLength).findIndex((id, i) => id !== bulkTileIds[i]);
+  if (mismatchIndex !== -1) {
+    throw new Error(
+      `Bulk-mode tile identity does not match the "All my closet" baseline at position ${mismatchIndex}: ` +
+      `expected ${JSON.stringify(baselineIds[mismatchIndex])}, got ${JSON.stringify(bulkTileIds[mismatchIndex])}`,
+    );
+  }
+  log(`  identity confirmed: first ${compareLength} rendered tile ids match "All my closet" exactly`);
   await shot('bulk-mode-full-closet');
 });
 
