@@ -27,12 +27,15 @@ export function useGenerateOutfitsResults() {
   // Wardrobe scope (C04) — threaded from the Build-from-closet modal via
   // the route; null means All my closet. The same scope governs the base
   // generation and the variations below — a variation must never widen
-  // back to the whole closet.
-  const collectionId = params.collectionId ?? null;
+  // back to the whole closet. State, not a plain const, so an
+  // "insufficient-wardrobe" failure's "Try with your entire closet" retry
+  // (see loadOutfits' overrideCollectionId) can widen it for this run.
+  const [collectionId, setCollectionId] = useState<string | null>(() => params.collectionId ?? null);
   const { getName } = useWardrobes();
+  const wardrobeName = collectionId ? getName(collectionId) : null;
   // "From <wardrobe>" provenance — the name resolves from the live list, so
   // a rename updates it and a deleted wardrobe hides the label.
-  const resultMetadataTags = collectionId && getName(collectionId) ? [`From ${getName(collectionId)!}`] : [];
+  const resultMetadataTags = wardrobeName ? [`From ${wardrobeName}`] : [];
 
   const [stage, setStage] = useState<GenerateOutfitsStage>('loading');
   const [outfits, setOutfits] = useState<ClosetGeneratedOutfit[]>([]);
@@ -88,7 +91,15 @@ export function useGenerateOutfitsResults() {
     void loadSavedClosetOutfits().then((saved) => setSavedOutfitIds(saved.map((item) => item.id)));
   }, []);
 
-  async function loadOutfits() {
+  /**
+   * `overrideCollectionId`, when given (even `null`), replaces the
+   * current wardrobe scope for this load and is adopted as the new
+   * scope going forward (including for any later variations call) —
+   * this is the "Try with your entire closet" recovery action on an
+   * `insufficient-wardrobe` failure (see the ErrorState wiring below).
+   * Omitted, it keeps whatever scope is already selected.
+   */
+  async function loadOutfits(overrideCollectionId?: string | null) {
     if (generationInFlightRef.current) return;
     generationInFlightRef.current = true;
     try {
@@ -98,6 +109,7 @@ export function useGenerateOutfitsResults() {
         timingStartedRef.current = true;
         record('request-submitted', { requestId: runId });
       }
+      const effectiveCollectionId = overrideCollectionId !== undefined ? overrideCollectionId : collectionId;
       setStage('loading');
       setError(null);
       setIsCancelled(false);
@@ -114,7 +126,7 @@ export function useGenerateOutfitsResults() {
           region: weatherContext?.countryCode ?? undefined,
           additionalDetails,
           count: requestedCount,
-          collectionId,
+          collectionId: effectiveCollectionId,
         },
         { signal: controller.signal },
       );
@@ -129,6 +141,7 @@ export function useGenerateOutfitsResults() {
         setStage('error');
         return;
       }
+      setCollectionId(effectiveCollectionId);
       setOutfits(response.data.outfits);
       setStage('outfits');
       // First recommendation displayed, "state set" — the batch text
@@ -424,6 +437,7 @@ export function useGenerateOutfitsResults() {
     requestedCount,
     runId,
     resultMetadataTags,
+    wardrobeName,
     stage,
     outfits,
     selectedOutfit,

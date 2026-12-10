@@ -199,6 +199,19 @@ describe('GenerationLoader — the one shared full-screen generation loader', ()
     clearSpy.mockRestore();
   });
 
+  it('renders a muted wardrobe-name caption beneath the status line when one is given', () => {
+    render(<GenerationLoader status="Curating your look." wardrobeName="Business" />);
+    expect(document.querySelector('[data-variant="metadata"][data-tone="muted"]')?.textContent).toBe('Business');
+  });
+
+  it('renders no wardrobe caption for "All my closet" (null/undefined) — no change from before this feature', () => {
+    const nullRender = render(<GenerationLoader status="Curating your look." wardrobeName={null} />);
+    expect(document.querySelector('[data-variant="metadata"][data-tone="muted"]')).toBeNull();
+    nullRender.unmount();
+    render(<GenerationLoader status="Curating your look." />);
+    expect(document.querySelector('[data-variant="metadata"][data-tone="muted"]')).toBeNull();
+  });
+
   it('exactly one rotating instance: a pending illustration panel next to the loader adds no second timer', () => {
     const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
     render(

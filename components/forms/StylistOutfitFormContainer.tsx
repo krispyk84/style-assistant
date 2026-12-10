@@ -48,15 +48,18 @@ type StylistOutfitFormProps = {
  * action sits in the same pinned, safe-area-aware footer (#55).
  */
 export function StylistOutfitForm({ initialBrief, initialClosetOnly, swapDayTitle, swapTripId, swapSavedTripId }: StylistOutfitFormProps = {}) {
-  const anchorForm = useAnchorItemsForm({
-    anchorItems: [],
-    anchorItemDescription: '',
-    anchorImage: null,
-    uploadedAnchorImage: null,
-    photoPending: false,
-    selectedTiers: ['smart-casual'],
-  });
   const stylistForm = useStylistOutfitForm({ initialBrief, initialClosetOnly });
+  const anchorForm = useAnchorItemsForm(
+    {
+      anchorItems: [],
+      anchorItemDescription: '',
+      anchorImage: null,
+      uploadedAnchorImage: null,
+      photoPending: false,
+      selectedTiers: ['smart-casual'],
+    },
+    stylistForm.collectionId,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -145,6 +148,9 @@ export function StylistOutfitForm({ initialBrief, initialClosetOnly, swapDayTitl
       stylistForm.setBriefError('Tell your stylist what you need before generating.');
       hasError = true;
     }
+    if (anchorForm.isAnchorOutsideWardrobe && !anchorForm.acknowledgedOutsideWardrobe) {
+      hasError = true;
+    }
     if (hasError) return;
 
     if (!isTripSwap && triggers.length > 0) {
@@ -203,6 +209,7 @@ export function StylistOutfitForm({ initialBrief, initialClosetOnly, swapDayTitl
           ...(swapDayTitle ? { swapDayTitle, swapTripId, swapSavedTripId } : {}),
         },
       });
+      stylistForm.rememberCollection();
       // Not resetting isSubmitting on success — the screen navigates away;
       // resetting it here would only risk a flash of an enabled button an
       // instant before the stack transition completes.

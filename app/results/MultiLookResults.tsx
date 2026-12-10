@@ -914,6 +914,7 @@ export function MultiLookResults({
         <View style={{ flex: 1, justifyContent: 'center' }}>
           <GenerationLoader
             status={buildGenerationStatusLine({ totalLooks, currentLook: firstLoadingIndex + 1 })}
+            wardrobeName={parsedInput.collectionId ? getName(parsedInput.collectionId) : null}
           />
           <View style={{ alignItems: 'center', marginTop: spacing.md }}>
             <PrimaryButton variant="secondary" size="compact" label="Cancel generation" onPress={() => void handleCancelGeneration()} />

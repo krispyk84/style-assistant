@@ -129,9 +129,11 @@ describe('generation experience — canonical loader safeguard', () => {
   it('the canonical loader is the single status-line composition (no heading prop, no divider, no sign-off)', () => {
     const loader = readSource('components/ui/generation-loader.tsx');
     expect(loader).toContain('status: string');
-    // The only prop is `status` — no heading prop. (The word "heading"
-    // still appears in the doc comment explaining there is no heading.)
-    expect(loader).toContain('export function GenerationLoader({ status }: GenerationLoaderProps)');
+    // Exactly `status` + the one sanctioned wardrobe-name caption (Dec
+    // 2026, see the prop's own doc comment) — no heading prop. (The word
+    // "heading" still appears in the doc comment explaining there is no
+    // heading.)
+    expect(loader).toContain('export function GenerationLoader({ status, wardrobeName }: GenerationLoaderProps)');
     expect(loader).not.toContain('Vesture — On style.');
   });
 

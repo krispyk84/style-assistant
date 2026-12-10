@@ -74,6 +74,7 @@ export default function ResultDetailsScreen() {
     parsedInput,
     handleCancelGeneration,
     handleRetry,
+    handleRetryWithEntireCloset,
     tierSketchStates,
     pendingSketchTiers,
     applyPollResult,
@@ -98,6 +99,12 @@ export default function ResultDetailsScreen() {
     if (response?.input.anchorOutsideCollection) tags.push('Starting piece outside wardrobe');
     return tags;
   }, [response?.input.collectionId, response?.input.anchorOutsideCollection, getName]);
+
+  // Same collectionId, resolved to a display name for the generation
+  // loader's muted wardrobe caption — a fresh in-session generation has it
+  // on parsedInput before `response` exists at all.
+  const loaderCollectionId = parsedInput?.collectionId ?? response?.input.collectionId ?? null;
+  const loaderWardrobeName = loaderCollectionId ? getName(loaderCollectionId) : null;
 
   // Poll while any tier's sketch is still pending — P1 decoupling: the
   // gate is the illustration axis (pendingSketchTiers), NOT "every tier
@@ -233,7 +240,10 @@ export default function ResultDetailsScreen() {
     return (
       <AppScreen>
         <View style={{ flex: 1, justifyContent: 'center' }}>
-          <GenerationLoader status={buildGenerationStatusLine({ totalLooks: totalTiers, currentLook: 1 })} />
+          <GenerationLoader
+            status={buildGenerationStatusLine({ totalLooks: totalTiers, currentLook: 1 })}
+            wardrobeName={loaderWardrobeName}
+          />
           {parsedInput ? (
             <View style={{ alignItems: 'center', marginTop: spacing.md }}>
               <PrimaryButton variant="secondary" size="compact" label="Cancel generation" onPress={() => void handleCancelGeneration()} />
@@ -263,7 +273,8 @@ export default function ResultDetailsScreen() {
           message={errorFailure?.message ?? 'The app could not load outfit results for this request.'}
           actionLabel={errorFailure?.needsApiKey ? 'Open Settings' : 'Go to history'}
           actionHref={errorFailure?.needsApiKey ? '/settings' : '/(app)/history'}
-          onRetry={handleRetry}
+          onRetry={errorFailure?.kind === 'insufficient-wardrobe' ? handleRetryWithEntireCloset : handleRetry}
+          retryLabel={errorFailure?.kind === 'insufficient-wardrobe' ? 'Try with your entire closet' : undefined}
         />
       </AppScreen>
     );

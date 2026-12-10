@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import type { OutfitThumbnailItem } from '@/components/cards/OutfitItemThumbnailRow';
+import { useWardrobes } from '@/hooks/use-wardrobes';
 import { recordError } from '@/lib/crashlytics';
 import { tripDayVariantFlow } from '@/lib/trip-day-variant-flow';
 import { closetService } from '@/services/closet';
@@ -15,6 +16,14 @@ export function useTripDayVariants() {
   const [variants, setVariants] = useState<TripOutfitDay[]>([]);
   const [closetItems, setClosetItems] = useState<ClosetItem[]>([]);
   const [swappedItems, setSwappedItems] = useState<OutfitThumbnailItem[]>([]);
+  // Wardrobe scope (wardrobe-aware generation pass) — carried on the
+  // pending request from the day's own stored plan (same scope the
+  // original generation used; see useTripResultsActions.ts's
+  // handleGenerateVariants), captured here since consumePendingRequest()
+  // is one-shot and the request object itself is gone after the effect.
+  const [collectionId, setCollectionId] = useState<string | null>(null);
+  const { getName } = useWardrobes();
+  const wardrobeName = collectionId ? getName(collectionId) : null;
 
   useEffect(() => {
     closetService.getItems().then((res) => {
@@ -28,6 +37,7 @@ export function useTripDayVariants() {
       return;
     }
     setSwappedItems(request.swappedItems);
+    setCollectionId(request.collectionId ?? null);
 
     let cancelled = false;
     (async () => {
@@ -54,5 +64,5 @@ export function useTripDayVariants() {
     router.back();
   }
 
-  return { isLoading, errorMessage, variants, closetItems, swappedItems, selectVariant };
+  return { isLoading, errorMessage, variants, closetItems, swappedItems, wardrobeName, selectVariant };
 }

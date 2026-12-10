@@ -119,6 +119,8 @@ vi.mock('@/hooks/use-reduce-motion', () => ({ useReduceMotionEnabled: () => fals
 // The modal's wardrobe selector reads the wardrobe list through the hook;
 // the DB-backed hook cannot load in this test env (expo-sqlite pulls
 // expo's async-require, which needs __DEV__), so stub it at the boundary.
+// A real "Business" wardrobe is included so the defect-fix tests below can
+// prove it's actually offered as an option once the picker opens.
 vi.mock('@/hooks/use-wardrobes', () => ({
   useWardrobes: () => ({
     wardrobes: [{ id: 'business', name: 'Business', description: null, createdAt: '', updatedAt: '', memberCount: 12 }],
@@ -126,6 +128,7 @@ vi.mock('@/hooks/use-wardrobes', () => ({
     create: vi.fn(),
   }),
 }));
+vi.mock('@/lib/app-settings-storage', () => ({ saveAppSettings: vi.fn(() => Promise.resolve()) }));
 vi.mock('@/contexts/theme-context', () => ({
   useTheme: () => ({ theme: { colors: {}, fonts: { sansMedium: 'System' } } }),
 }));

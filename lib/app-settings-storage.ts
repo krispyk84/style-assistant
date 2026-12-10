@@ -49,6 +49,19 @@ export type AppSettings = {
   lastStylingFormality?: LookTierSlug[];
   lastStylingClosetOnly?: boolean;
   /**
+   * Remembered wardrobe (collection) scope per generation flow — Wardrobe-
+   * aware generation pass (Dec 2026): each flow starts at the wardrobe it
+   * was last used with rather than always resetting to "All my closet."
+   * `null` means "All my closet" was the last choice; `undefined` means
+   * never set (first use). A flow's own explicit auto-select (e.g. the
+   * wardrobe currently being browsed in Closet) always takes priority over
+   * this remembered value — see each flow's seeding logic.
+   */
+  lastBuildFromClosetCollectionId?: string | null;
+  lastStylingCollectionId?: string | null;
+  lastStylistCollectionId?: string | null;
+  lastTripCollectionId?: string | null;
+  /**
    * Wardrobe audit mode (Item 2 P1): 'unset' until Karim picks —
    * analysis may fill the review queue, but nothing is ever applied to
    * closet_items while unset. 'auto-apply' writes sanitized suggestions

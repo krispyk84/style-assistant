@@ -432,9 +432,14 @@ export default function ClosetScreen() {
         onAddPress={() => setAddModalVisible(true)}
         onAddModalClose={() => setAddModalVisible(false)}
         onNewItemSaved={handleNewItemSaved}
-        onStyleAPiecePress={() => router.push({ pathname: '/create-look', params: { fresh: String(Date.now()) } } as never)}
+        onStyleAPiecePress={() =>
+          router.push({
+            pathname: '/create-look',
+            params: { fresh: String(Date.now()), ...(activeWardrobeId ? { collectionId: activeWardrobeId } : {}) },
+          } as never)
+        }
         onAnalysePress={() => router.push('/wardrobe-intelligence' as never)}
-        onGenerateOutfitsPress={generateOutfits.open}
+        onGenerateOutfitsPress={() => generateOutfits.open(activeWardrobeId ?? undefined)}
         onFitCheckPress={() => router.push('/closet-fit-check' as never)}
         searchOpen={searchOpen}
         searchQuery={searchQuery}

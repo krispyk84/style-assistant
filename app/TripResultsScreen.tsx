@@ -14,6 +14,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useWardrobes } from '@/hooks/use-wardrobes';
 import { buildPackingListHref } from '@/lib/trip-route';
 import { useTripResultsActions, type PersistDayFn } from './useTripResultsActions';
 import { useTripResultsData } from './useTripResultsData';
@@ -42,8 +43,14 @@ export function TripResultsScreen() {
     progressDay,
     totalProgressDays,
     closetItems,
+    draftCollectionId,
+    isInsufficientWardrobeError,
+    retryWithEntireCloset,
     stopGeneration,
   } = useTripResultsData({ tripId, savedTripId, isProgressive });
+  const { getName } = useWardrobes();
+  const loaderCollectionId = plan?.collectionId ?? draftCollectionId;
+  const loaderWardrobeName = loaderCollectionId ? getName(loaderCollectionId) : null;
   // Bridges useTripResultsActions' persistDay into useTripSketchPolling
   // without either hook importing the other (useTripSketchPolling is
   // instantiated first, since useTripResultsActions needs its
@@ -119,7 +126,7 @@ export function TripResultsScreen() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top', 'bottom']}>
         <View style={{ flex: 1, justifyContent: 'center', padding: spacing.lg }}>
-          <GenerationLoader status={tripStatusLine} />
+          <GenerationLoader status={tripStatusLine} wardrobeName={loaderWardrobeName} />
           <View style={{ alignItems: 'center', marginTop: spacing.md }}>
             <PrimaryButton
               variant="secondary"
@@ -195,9 +202,19 @@ export function TripResultsScreen() {
         </View>
 
         {errorMessage ? (
-          <AppText tone="muted" style={{ textAlign: 'center', paddingVertical: spacing.xl }}>
-            {errorMessage}
-          </AppText>
+          <View style={{ alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl }}>
+            <AppText tone="muted" style={{ textAlign: 'center' }}>
+              {errorMessage}
+            </AppText>
+            {isInsufficientWardrobeError ? (
+              <PrimaryButton
+                variant="secondary"
+                size="compact"
+                label="Try with your entire closet"
+                onPress={retryWithEntireCloset}
+              />
+            ) : null}
+          </View>
         ) : (
           <>
             {days.map((day) => (

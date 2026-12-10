@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { useUploadedImage } from '@/hooks/use-uploaded-image';
+import { useWardrobes } from '@/hooks/use-wardrobes';
 import { closetService } from '@/services/closet';
 import type { ClosetItem } from '@/types/closet';
 import type { LookAnchorItem } from '@/types/look-request';
 import { shouldDiscardDraftItem } from './starting-piece-draft';
+import { useAnchorWardrobeScope } from './use-anchor-wardrobe-scope';
 
 // ── Starting Pieces — Style a Piece's image-first anchor-item picker ──────────
 //
@@ -25,10 +27,15 @@ function createDraftId(): string {
   return `starting-piece-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function useStartingPieces(initialItems: LookAnchorItem[] = []) {
+/**
+ * `collectionId`: the brief's wardrobe scope (C04) — when set, the closet
+ * picker defaults to that wardrobe's members only, with a visible "Show
+ * all closet items" escape hatch, via the shared useAnchorWardrobeScope.
+ */
+export function useStartingPieces(initialItems: LookAnchorItem[] = [], collectionId: string | null = null) {
   const [items, setItems] = useState<LookAnchorItem[]>(initialItems);
   const [anchorError, setAnchorError] = useState<string | null>(null);
-  const [closetItems, setClosetItems] = useState<ClosetItem[]>([]);
+  const [allClosetItems, setClosetItems] = useState<ClosetItem[]>([]);
   // True once the closet list has loaded — closet readiness (and therefore
   // the closet-only state the form states, D03/#52) is unknown before then.
   const [isClosetLoaded, setIsClosetLoaded] = useState(false);
@@ -55,6 +62,14 @@ export function useStartingPieces(initialItems: LookAnchorItem[] = []) {
       }
     });
   }, []);
+
+  const anchorClosetItemIds = items
+    .map((item) => (item.uploadedImage?.storageProvider === 'closet-ref' ? item.uploadedImage.id : null))
+    .filter((id): id is string => id != null);
+
+  const wardrobeScope = useAnchorWardrobeScope({ collectionId, closetItems: allClosetItems, anchorClosetItemIds });
+  const { getName } = useWardrobes();
+  const wardrobeName = collectionId ? getName(collectionId) : null;
 
   function canAddMore() {
     return items.length < MAX_STARTING_PIECES;
@@ -212,8 +227,14 @@ export function useStartingPieces(initialItems: LookAnchorItem[] = []) {
   return {
     items,
     anchorError,
-    closetItems,
+    closetItems: wardrobeScope.displayedClosetItems,
     isClosetLoaded,
+    showAllCloset: wardrobeScope.showAllCloset,
+    toggleShowAllCloset: wardrobeScope.toggleShowAllCloset,
+    wardrobeName,
+    isAnchorOutsideWardrobe: wardrobeScope.isOutsideWardrobe,
+    acknowledgedOutsideWardrobe: wardrobeScope.acknowledgedOutsideWardrobe,
+    acknowledgeOutsideWardrobe: wardrobeScope.acknowledgeOutsideWardrobe,
     isClosetPickerVisible,
     isAddMenuVisible,
     sheetItem,

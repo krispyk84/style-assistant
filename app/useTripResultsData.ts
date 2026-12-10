@@ -5,6 +5,7 @@ import { useFragranceVariety } from '@/hooks/use-fragrance-variety';
 import { tripDraftStorage } from '@/lib/trip-draft-storage';
 import type { StoredTripPlan } from '@/lib/trip-outfits-storage';
 import { tripOutfitsStorage } from '@/lib/trip-outfits-storage';
+import { WARDROBE_CANNOT_SUPPORT_PREFIX } from '@/lib/wardrobes/wardrobe-scope';
 import { closetService } from '@/services/closet';
 import { savedTripsService } from '@/services/saved-trips';
 import { tripOutfitsService } from '@/services/trip-outfits';
@@ -38,6 +39,21 @@ export type TripResultsData = {
   progressDay: number;
   totalProgressDays: number;
   closetItems: ClosetItem[];
+  /**
+   * The wardrobe scope for this trip — available as soon as the draft
+   * loads, before `plan` exists (progressive generation's `plan` stays
+   * null until the first day resolves). Lets the loader show it from the
+   * very first frame rather than waiting on day 0.
+   */
+  draftCollectionId: string | null;
+  /**
+   * True when `errorMessage` is a CollectionCannotSupportError — the
+   * screen's cue to offer "Try with your entire closet" instead of (or
+   * alongside) its generic error text.
+   */
+  isInsufficientWardrobeError: boolean;
+  /** Re-runs generation from the same resume point with the wardrobe scope cleared. Only meaningful when `isInsufficientWardrobeError` is true. */
+  retryWithEntireCloset: () => void;
   /** Stops the progressive day loop after the in-flight day finishes. Days already generated are kept; the draft is preserved so the trip can be resumed. No-op when no generation is running. */
   stopGeneration: () => void;
 };
@@ -55,6 +71,7 @@ export function useTripResultsData({
   const fragranceVariety = useFragranceVariety();
   const [totalProgressDays, setTotalProgressDays] = useState(0);
   const [closetItems, setClosetItems] = useState<ClosetItem[]>([]);
+  const [draftCollectionId, setDraftCollectionId] = useState<string | null>(null);
   const progressiveRunning = useRef(false);
   // GEN_CONSOLIDATION: user-requested stop for the progressive day loop.
   // Set by stopGeneration; the loop checks it before starting each new
@@ -67,6 +84,8 @@ export function useTripResultsData({
   const stopGeneration = useCallback(() => {
     stopRequestedRef.current = true;
   }, []);
+
+  const isInsufficientWardrobeError = !!errorMessage?.startsWith(WARDROBE_CANNOT_SUPPORT_PREFIX);
 
   useEffect(() => {
     closetService.getItems().then((res) => {
@@ -92,6 +111,7 @@ export function useTripResultsData({
         setIsLoading(false);
         return;
       }
+      setDraftCollectionId(draft.collectionId ?? null);
 
       // Resume rather than restart from day 0 if a previous run for this
       // exact tripId already generated some days. The realistic trigger is a
@@ -231,6 +251,29 @@ export function useTripResultsData({
     }
   }, []);
 
+  /**
+   * "Try with your entire closet" — the recovery action on a
+   * CollectionCannotSupportError. Clears the wardrobe scope on both the
+   * draft (read fresh by each day's generation params) and any
+   * already-persisted plan meta (so the "From <wardrobe>" provenance
+   * reflects the widened scope too), then re-runs generation from the
+   * same resume point — already-generated days are kept, never re-billed.
+   */
+  const retryWithEntireCloset = useCallback(() => {
+    if (!tripId) return;
+    void (async () => {
+      const draft = await tripDraftStorage.load().catch(() => null);
+      if (draft) await tripDraftStorage.save({ ...draft, collectionId: null }).catch(() => {});
+      const existingPlan = await tripOutfitsStorage.load(tripId).catch(() => null);
+      if (existingPlan) await tripOutfitsStorage.save({ ...existingPlan, collectionId: null }).catch(() => {});
+      setDraftCollectionId(null);
+      setErrorMessage(null);
+      setIsLoading(true);
+      progressiveRunning.current = false;
+      void runProgressiveGeneration(tripId);
+    })();
+  }, [tripId, runProgressiveGeneration]);
+
   useEffect(() => {
     if (!tripId && !savedTripId) {
       setErrorMessage('Missing trip ID.');
@@ -274,6 +317,9 @@ export function useTripResultsData({
   return {
     plan,
     setPlan,
+    draftCollectionId,
+    isInsufficientWardrobeError,
+    retryWithEntireCloset,
     days,
     setDays,
     isLoading,

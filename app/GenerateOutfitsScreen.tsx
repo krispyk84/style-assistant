@@ -32,7 +32,7 @@ import { useGenerateOutfitsResults } from './useGenerateOutfitsResults';
 export function GenerateOutfitsScreen() {
   const { theme } = useTheme();
   const {
-    formality, requestedCount, runId, resultMetadataTags, stage, outfits, variations, error,
+    formality, requestedCount, runId, resultMetadataTags, wardrobeName, stage, outfits, variations, error,
     savedOutfitIds, savingOutfitId, updatingAccessoryOutfitId, weekPickerOutfit, setWeekPickerOutfit,
     secondOpinionOutfit, setSecondOpinionOutfit, readyCount, isGeneratingMore, cancelRemainingGeneration,
     handleCancelGeneration, loadOutfits, selectOutfit, backToOutfits, handleSaveOutfit, handleAssignToWeek, handleFeedback, handleToggleAccessory, handleRetrySketch,
@@ -83,6 +83,7 @@ export function GenerateOutfitsScreen() {
               totalLooks: requestedCount,
               variationsLoading: stage === 'variations-loading',
             })}
+            wardrobeName={wardrobeName}
           />
           <PressableScale accessibilityLabel="Cancel" accessibilityRole="button" hitSlop={8} onPress={() => { handleCancelGeneration(); router.back(); }} scaleOnPress={false} style={{ marginTop: spacing.sm }}>
             <AppText tone="muted" variant="link">Cancel</AppText>
@@ -103,7 +104,8 @@ export function GenerateOutfitsScreen() {
         <ErrorState
           title={error?.title ?? 'Something went wrong'}
           message={error?.message ?? 'Please try again.'}
-          onRetry={() => void loadOutfits()}
+          onRetry={error?.kind === 'insufficient-wardrobe' ? () => void loadOutfits(null) : () => void loadOutfits()}
+          retryLabel={error?.kind === 'insufficient-wardrobe' ? 'Try with your entire closet' : undefined}
           actionLabel={error?.needsApiKey ? 'Open Settings' : undefined}
           actionHref={error?.needsApiKey ? '/settings' : undefined}
         />

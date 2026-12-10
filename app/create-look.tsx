@@ -10,7 +10,7 @@ export default function CreateLookScreen() {
   useEffect(() => { trackCreateLookStarted(); }, []);
 
   const {
-    closetItemId, closetItemTitle, closetItemImageUrl, closetItemFitStatus, closetOnly, fresh,
+    closetItemId, closetItemTitle, closetItemImageUrl, closetItemFitStatus, closetOnly, collectionId, fresh,
     swapDayTitle, swapTripId, swapSavedTripId, swapContextLine, swapClosetOnly, swapFormality,
   } = useLocalSearchParams<{
     closetItemId?: string;
@@ -19,6 +19,8 @@ export default function CreateLookScreen() {
     closetItemFitStatus?: string;
     /** Set by the "Build Around a Piece" link inside the Build From My Closet modal, so the form opens with "Pair only items from my closet" already on — keeping that flow's "entirely from your closet" promise true. */
     closetOnly?: string;
+    /** Wardrobe-aware generation pass (Dec 2026): set when entering from a wardrobe-scoped Closet view (app/(app)/closet.tsx's activeWardrobeId) — auto-selects that wardrobe, overriding the remembered default. */
+    collectionId?: string;
     fresh?: string;
     /** Set only when launched from a trip day's "Swap outfit" action (see useTripResultsActions.ts's handleSwapOutfit) — locks the tier and pre-seeds context/closet-only from that day. */
     swapDayTitle?: string;
@@ -63,6 +65,7 @@ export default function CreateLookScreen() {
         // unless the route explicitly says 'false'. A trip-day swap (Trips,
         // an unreviewed surface) keeps the day's own value exactly as before.
         closetOnly: swapDayTitle ? swapClosetOnly === 'true' : closetOnly !== 'false',
+        collectionId: collectionId ?? null,
         additionalDetails: swapContextLine,
       }}
       lockedTier={lockedTier}

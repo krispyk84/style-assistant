@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { AppText } from '@/components/ui/app-text';
 import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
 import { ClosetPickerModal } from '@/components/closet/closet-picker-modal';
+import { AnchorOutsideWardrobeNote } from '@/components/closet/wardrobe/AnchorOutsideWardrobeNote';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { LookAnchorItem } from '@/types/look-request';
@@ -33,6 +34,7 @@ export function StartingPiecesSection({ form, onHelpMePick }: { form: ReturnType
     openCamera, openLibrary, openDescribeNew, openSheetFor, closeSheet, updateSheetItemDescription, removeSheetItem,
     replaceSheetItemPhotoFromCamera, replaceSheetItemPhotoFromLibrary, replaceSheetItemPhotoFromCloset,
     shouldAddAnchorToCloset, showSaveToClosetForSheetItem, toggleShouldAddAnchorToCloset,
+    showAllCloset, toggleShowAllCloset, wardrobeName, isAnchorOutsideWardrobe, acknowledgedOutsideWardrobe, acknowledgeOutsideWardrobe,
   } = form;
 
   const hasPieces = items.length > 0;
@@ -79,6 +81,14 @@ export function StartingPiecesSection({ form, onHelpMePick }: { form: ReturnType
 
       {anchorError ? <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>{anchorError}</AppText> : null}
 
+      {isAnchorOutsideWardrobe && wardrobeName ? (
+        <AnchorOutsideWardrobeNote
+          wardrobeName={wardrobeName}
+          acknowledged={acknowledgedOutsideWardrobe}
+          onToggle={acknowledgeOutsideWardrobe}
+        />
+      ) : null}
+
       <BottomSheetModal visible={isAddMenuVisible} onClose={closeAddMenu} maxHeight="50%">
         <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg }}>
           <AppText variant="itemTitle">Add a piece</AppText>
@@ -100,6 +110,8 @@ export function StartingPiecesSection({ form, onHelpMePick }: { form: ReturnType
         onSelect={handleClosetItemSelected}
         onClose={closeClosetPicker}
         categoryFilter="rows"
+        scopedWardrobeName={!showAllCloset ? wardrobeName : null}
+        onShowAllCloset={wardrobeName && !showAllCloset ? toggleShowAllCloset : undefined}
       />
 
       <StartingPieceDetailSheet

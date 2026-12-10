@@ -56,8 +56,8 @@ export function CreateLookRequestForm({
   swapSavedTripId,
   rememberDefaults = false,
 }: CreateLookRequestFormProps) {
-  const startingPieces = useStartingPieces(initialValue.anchorItems);
   const lookForm = useCreateLookRequestForm(initialValue, { initialLookCount: lockedTier ? 3 : undefined, rememberDefaults });
+  const startingPieces = useStartingPieces(initialValue.anchorItems, lookForm.collectionId);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   // Synchronous double-submit guard (DESIGN.md: "an in-flight guard (a ref,
@@ -211,7 +211,9 @@ export function CreateLookRequestForm({
   }
 
   const hasAnyInput = startingPieces.items.length > 0;
-  const isDisabled = !hasAnyInput || startingPieces.isUploading || lookForm.selectedTiers.length === 0 || isSubmitting;
+  const needsConflictAck = startingPieces.isAnchorOutsideWardrobe && !startingPieces.acknowledgedOutsideWardrobe;
+  const isDisabled =
+    !hasAnyInput || startingPieces.isUploading || lookForm.selectedTiers.length === 0 || isSubmitting || needsConflictAck;
   const missingInput = isTripSwap
     ? null
     : describeMissingGenerationInput({ hasStartingPiece: hasAnyInput, hasFormality: lookForm.selectedTiers.length > 0 });

@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { ClosetPickerModal } from '@/components/closet/closet-picker-modal';
+import { AnchorOutsideWardrobeNote } from '@/components/closet/wardrobe/AnchorOutsideWardrobeNote';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { SelectionSheet, type SelectionSheetOption } from '@/components/ui/selection-sheet';
 import { radius, spacing } from '@/constants/theme';
@@ -47,6 +48,12 @@ export function StylistOutfitFormView({ anchorForm, stylistForm, sourcing, submi
     showAddToClosetCheckbox,
     shouldAddAnchorToCloset,
     closetItems,
+    showAllCloset,
+    toggleShowAllCloset,
+    wardrobeName,
+    isAnchorOutsideWardrobe,
+    acknowledgedOutsideWardrobe,
+    acknowledgeOutsideWardrobe,
     closetPickerVisible,
     populatedAnchorItems,
     updateAnchorItem,
@@ -105,6 +112,14 @@ export function StylistOutfitFormView({ anchorForm, stylistForm, sourcing, submi
 
         {anchorError ? <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>{anchorError}</AppText> : null}
 
+        {isAnchorOutsideWardrobe && wardrobeName ? (
+          <AnchorOutsideWardrobeNote
+            wardrobeName={wardrobeName}
+            acknowledged={acknowledgedOutsideWardrobe}
+            onToggle={acknowledgeOutsideWardrobe}
+          />
+        ) : null}
+
         {canAddAnother ? (
           <PressableScale
             accessibilityRole="button"
@@ -133,6 +148,8 @@ export function StylistOutfitFormView({ anchorForm, stylistForm, sourcing, submi
         onSelect={handleClosetItemSelected}
         onClose={handleClosetPickerClose}
         categoryFilter="rows"
+        scopedWardrobeName={!showAllCloset ? wardrobeName : null}
+        onShowAllCloset={wardrobeName && !showAllCloset ? toggleShowAllCloset : undefined}
       />
 
       {/* Your stylist — portraits and descriptions unchanged (DNT-R5). */}

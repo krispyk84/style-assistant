@@ -15,6 +15,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { loadAppSettings, saveAppSettings } from '@/lib/app-settings-storage';
 import { recordError } from '@/lib/crashlytics';
 import { evaluateClosetReadiness, type ClosetReadiness } from '@/lib/closet-readiness';
 import { tripDraftStorage } from '@/lib/trip-draft-storage';
@@ -56,9 +57,11 @@ export function TripModeScreen() {
   const [showFloatingBack, setShowFloatingBack] = useState(false);
   const [buildError, setBuildError] = useState<string | null>(null);
 
-  // Wardrobe scope (C04) — only meaningful for "From My Closet". Per-trip:
-  // switching away from fullCloset clears it, so a stale scope can never
-  // leak into a later trip.
+  // Wardrobe scope (wardrobe-aware generation pass) — applies to every
+  // anchor mode, not just "From My Closet": it scopes the AI-selected
+  // closet pool there, and the Guided/Anchors candidate pool everywhere
+  // else (see useTripAnchorData.ts). A resumed draft's own choice wins;
+  // otherwise it hydrates from the remembered lastTripCollectionId.
   const { wardrobes, isLoading: wardrobesLoading } = useWardrobes();
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [pickerVisible, setPickerVisible] = useState(false);
@@ -68,12 +71,18 @@ export function TripModeScreen() {
     tripDraftStorage.load().then((d) => {
       if (d) {
         setDraft(d);
-        setCollectionId(d.collectionId ?? null);
+        if (d.collectionId !== undefined) {
+          setCollectionId(d.collectionId ?? null);
+        } else {
+          void loadAppSettings().then((settings) => setCollectionId(settings.lastTripCollectionId ?? null));
+        }
         // Restore previously selected mode so going back from trip-anchors preserves choice
         if (d.pendingAnchorMode) {
           const restored = d.pendingAnchorMode === 'fullCloset' ? 'fullCloset' : parseTripAnchorMode(d.pendingAnchorMode);
           setMode(restored);
         }
+      } else {
+        void loadAppSettings().then((settings) => setCollectionId(settings.lastTripCollectionId ?? null));
       }
     }).catch(() => {});
 
@@ -95,7 +104,8 @@ export function TripModeScreen() {
 
     if (mode !== 'fullCloset') {
       setIsBuilding(true);
-      await tripDraftStorage.save({ ...draft, pendingAnchorMode: mode, collectionId: null }).catch(() => {});
+      await tripDraftStorage.save({ ...draft, pendingAnchorMode: mode, collectionId }).catch(() => {});
+      void saveAppSettings({ lastTripCollectionId: collectionId });
       router.push(buildTripAnchorsHref(mode));
       setIsBuilding(false);
       return;
@@ -135,6 +145,7 @@ export function TripModeScreen() {
       if (planId) void saveTripPlanAnchors(planId, 'fullCloset', anchorInputs);
 
       await tripDraftStorage.save({ ...draft, pendingAnchorMode: 'fullCloset', collectionId });
+      void saveAppSettings({ lastTripCollectionId: collectionId });
 
       const tripId = createTripId();
       router.push(buildTripResultsHref({
@@ -184,11 +195,7 @@ export function TripModeScreen() {
                 accessibilityLabel={m.title}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isActive }}
-                onPress={() => {
-                  setMode(m.id);
-                  // A wardrobe scope only exists for "From My Closet".
-                  if (m.id !== 'fullCloset') setCollectionId(null);
-                }}
+                onPress={() => setMode(m.id)}
                 style={{
                   backgroundColor: theme.colors.surface,
                   borderColor:     isActive ? theme.colors.text : theme.colors.border,
@@ -220,18 +227,19 @@ export function TripModeScreen() {
           })}
         </View>
 
-        {/* Wardrobe scope (C04) — only for "From My Closet". The selector
-            sits under the mode cards so the choice reads as part of that
-            mode, not a separate step. */}
-        {mode === 'fullCloset' ? (
-          <WardrobeSelector
-            label="Use pieces from"
-            value={collectionId ?? null}
-            wardrobes={wardrobes}
-            isLoading={wardrobesLoading}
-            onPress={() => setPickerVisible(true)}
-          />
-        ) : null}
+        {/* Wardrobe scope (wardrobe-aware generation pass) — applies to
+            every mode now, not just "From My Closet": it scopes the AI
+            candidate pool for Guided/Anchors too (useTripAnchorData.ts),
+            not only the fully-automatic closet trip. Sits under the mode
+            cards so the choice reads as part of the brief, not a
+            separate step. */}
+        <WardrobeSelector
+          label="Use pieces from"
+          value={collectionId ?? null}
+          wardrobes={wardrobes}
+          isLoading={wardrobesLoading}
+          onPress={() => setPickerVisible(true)}
+        />
 
         {/* Insufficient-closet fallback — reuses the SAME readiness result and
             progress tracker Home's "Generate Outfits From My Closet" uses;

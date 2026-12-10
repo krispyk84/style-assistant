@@ -18,6 +18,16 @@ type GenerationLoaderProps = {
    * exists to avoid.
    */
   status: string;
+  /**
+   * Wardrobe-aware generation pass (Dec 2026): the active wardrobe's name
+   * (e.g. "Business"), or null/undefined for "All my closet" — the common
+   * case, where nothing renders here and the loader looks exactly as
+   * before. The one other sanctioned addition to this composition besides
+   * Sartorial Wit (DESIGN.md's "Motion, Loading & Progress"): a single
+   * muted caption grouped tightly under the status line, never a second
+   * heading or a status-dashboard row.
+   */
+  wardrobeName?: string | null;
 };
 
 /**
@@ -29,9 +39,11 @@ type GenerationLoaderProps = {
  * initial load, and `TripDayVariantsScreen`'s variants wait — so there
  * is exactly ONE rotating instance in the app. Composition, top to
  * bottom: VestureOrbit (the sole motion indicator), the single
- * operational status line, then the rotating quotation closed by a short
- * vermilion rule. No divider, no sign-off, no second line of copy — a
- * quiet editorial interlude, not a status dashboard.
+ * operational status line (plus an optional muted wardrobe-name caption
+ * directly beneath it — see `wardrobeName`, omitted for "All my closet"),
+ * then the rotating quotation closed by a short vermilion rule. No
+ * divider, no sign-off, no unrelated second line of copy — a quiet
+ * editorial interlude, not a status dashboard.
  *
  * The wit timer is owned by this component's lifetime via
  * `useSartorialWit`: when the P1 stage flips to
@@ -49,14 +61,21 @@ type GenerationLoaderProps = {
  * safeguard, `app/__tests__/generation-experience-canonical.test.ts`)
  * — never a bespoke `LoadingState` gate.
  */
-export function GenerationLoader({ status }: GenerationLoaderProps) {
+export function GenerationLoader({ status, wardrobeName }: GenerationLoaderProps) {
   const { entry, opacity } = useSartorialWit();
   return (
     <View style={{ alignItems: 'center', gap: spacing.lg }}>
       <VestureOrbit size="large" />
-      <AppText variant="itemTitle" style={{ textAlign: 'center' }}>
-        {status}
-      </AppText>
+      <View style={{ alignItems: 'center', gap: spacing.xs }}>
+        <AppText variant="itemTitle" style={{ textAlign: 'center' }}>
+          {status}
+        </AppText>
+        {wardrobeName ? (
+          <AppText variant="metadata" tone="muted" style={{ textAlign: 'center' }}>
+            {wardrobeName}
+          </AppText>
+        ) : null}
+      </View>
       <SartorialWit entry={entry} opacity={opacity} />
     </View>
   );

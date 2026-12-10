@@ -15,6 +15,7 @@ import { FormalityRows } from '@/components/forms/FormalityRows';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useWardrobes } from '@/hooks/use-wardrobes';
+import { saveAppSettings } from '@/lib/app-settings-storage';
 import { buildGenerateOutfitsHref } from '@/lib/closet-outfits-route';
 import {
   GENERATION_LOOK_COUNT_OPTIONS,
@@ -61,18 +62,19 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
   // sheet state.
   const { wardrobes, isLoading: wardrobesLoading } = useWardrobes();
   const [pickerVisible, setPickerVisible] = useState(false);
-  // Defect fix: this sheet and the picker/manager sheet were rendered as
-  // SIBLINGS while both stayed "open" — `isOpen` never changed when
-  // `pickerVisible` flipped true, so the picker's own BottomSheetModal (a
-  // second, separate RN core `Modal`/native window) mounted ON TOP of this
-  // sheet's still-visible one. Two simultaneously-open core Modals is
-  // exactly the pattern this codebase's own CreateSheet → handoff
-  // deliberately avoids (see CreateSheet.tsx's `pendingActionRef` +
-  // `onDismissed`) — the tap never reached the picker because the whole
-  // feature was one Modal layer too deep. `mainSheetVisible` makes this
-  // sheet hide FIRST (its own exit animation playing out fully, confirmed
-  // via `onDismissed`) before the picker/manager ever mounts, then
-  // reverses on the way back — never two native Modals open at once.
+  // Defect fix (Dec 2026): this sheet and the picker/manager sheet were
+  // rendered as SIBLINGS while both stayed "open" — `isOpen` never
+  // changed when `pickerVisible` flipped true, so the picker's own
+  // BottomSheetModal (a second, separate RN core `Modal`/native window)
+  // mounted ON TOP of this sheet's still-visible one. Two simultaneously
+  // -open core Modals is exactly the pattern this codebase's own
+  // CreateSheet → GenerateOutfitsModal handoff deliberately avoids (see
+  // CreateSheet.tsx's `pendingActionRef` + `onDismissed`) — the tap never
+  // reached the picker because the whole feature was one Modal layer
+  // too deep. `mainSheetVisible` makes this sheet hide FIRST (its own
+  // exit animation playing out fully, confirmed via `onDismissed`)
+  // before the picker/manager ever mounts, then reverses on the way
+  // back — never two native Modals open at once.
   const [mainSheetVisible, setMainSheetVisible] = useState(true);
   const pendingAfterMainDismissRef = useRef<(() => void) | null>(null);
 
@@ -96,7 +98,6 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
       setPickerVisible(false);
     }
   }, [isOpen]);
-
 
   // D01 commitment boundary (Package 02, #47). Build from closet draws only
   // on owned pieces by construction (closet-only is always on, so T2 never
@@ -130,6 +131,7 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
     if (submittedRef.current) return;
     submittedRef.current = true;
     close();
+    void saveAppSettings({ lastBuildFromClosetCollectionId: collectionId ?? null });
     router.push(buildGenerateOutfitsHref(formality, additionalDetails, count, collectionId));
   }
 

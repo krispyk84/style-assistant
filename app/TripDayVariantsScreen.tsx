@@ -20,7 +20,7 @@ import type { ClosetItem } from '@/types/closet';
 import { useTripDayVariants } from './useTripDayVariants';
 
 export function TripDayVariantsScreen() {
-  const { isLoading, errorMessage, variants, closetItems, swappedItems, selectVariant } = useTripDayVariants();
+  const { isLoading, errorMessage, variants, closetItems, swappedItems, wardrobeName, selectVariant } = useTripDayVariants();
 
   if (isLoading) {
     // Canonical generation presentation (GEN_CONSOLIDATION): the variants
@@ -30,7 +30,7 @@ export function TripDayVariantsScreen() {
     return (
       <AppScreen>
         <View style={{ flex: 1, justifyContent: 'center' }}>
-          <GenerationLoader status="Styling alternatives." />
+          <GenerationLoader status="Styling alternatives." wardrobeName={wardrobeName} />
         </View>
       </AppScreen>
     );

@@ -290,6 +290,18 @@ export function useResultsData(stableParams: LookRouteParams & { requestId: stri
     }
   }
 
+  /**
+   * "Try with your entire closet" — the recovery action on an
+   * `insufficient-wardrobe` failure (see the screen's ErrorState wiring).
+   * Re-issues the exact same request with the wardrobe scope cleared,
+   * rather than the identical-input retry `handleRetry` offers.
+   */
+  function handleRetryWithEntireCloset() {
+    if (stableParams.requestId && parsedInput) {
+      void fetchOutfits(stableParams.requestId, { ...parsedInput, collectionId: null });
+    }
+  }
+
   // Tiers whose illustrations are still in flight — the screen polls
   // getOutfitResult for exactly these (via useResultsPolling). Derives
   // from the illustration axis, not the persisted row, so a cancelled
@@ -458,6 +470,7 @@ export function useResultsData(stableParams: LookRouteParams & { requestId: stri
     parsedInput,
     handleCancelGeneration,
     handleRetry,
+    handleRetryWithEntireCloset,
     // P1 decoupling: the per-tier illustration axis and its poll/retry
     // entry points, for the screen's poll wiring and card props.
     tierSketchStates,

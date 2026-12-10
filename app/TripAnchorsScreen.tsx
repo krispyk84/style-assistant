@@ -35,6 +35,9 @@ export function TripAnchorsScreen() {
     closetItems,
     hasClosetItems,
     closetLoaded,
+    wardrobeName,
+    showAllCloset,
+    toggleShowAllCloset,
     tripCtx,
     recommendation,
   } = useTripAnchorData();
@@ -243,6 +246,8 @@ export function TripAnchorsScreen() {
         items={closetItems}
         onSelect={handleClosetItemSelected}
         onClose={() => setClosetPickerVisible(false)}
+        scopedWardrobeName={!showAllCloset ? wardrobeName : null}
+        onShowAllCloset={wardrobeName && !showAllCloset ? toggleShowAllCloset : undefined}
       />
 
       {showFloatingBack && <FloatingBackButton />}

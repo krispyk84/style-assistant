@@ -26,6 +26,16 @@ type ClosetPickerModalProps = {
    * Looks Filter sheet's pattern, extending #24).
    */
   categoryFilter?: 'pills' | 'rows';
+  /**
+   * Wardrobe-aware generation pass (Dec 2026): when `items` is already
+   * scoped to a wardrobe, name it here and supply `onShowAllCloset` to
+   * render a visible, explicit escape hatch into the full closet — the
+   * already-shipped anchor-outside-wardrobe exception must stay reachable,
+   * never silently removed by scoping this picker. Omit both for the
+   * unscoped callers (e.g. Check Piece) — no behavior change for them.
+   */
+  scopedWardrobeName?: string | null;
+  onShowAllCloset?: () => void;
 };
 
 /**
@@ -37,7 +47,15 @@ type ClosetPickerModalProps = {
  * roles, hardcoded white → inverseText, literal radii → tokens); the
  * sheet itself was already on BottomSheetModal.
  */
-export function ClosetPickerModal({ visible, items, onSelect, onClose, categoryFilter = 'pills' }: ClosetPickerModalProps) {
+export function ClosetPickerModal({
+  visible,
+  items,
+  onSelect,
+  onClose,
+  categoryFilter = 'pills',
+  scopedWardrobeName,
+  onShowAllCloset,
+}: ClosetPickerModalProps) {
   const { theme } = useTheme();
   const { height: screenHeight } = useWindowDimensions();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -71,6 +89,17 @@ export function ClosetPickerModal({ visible, items, onSelect, onClose, categoryF
           <AppIcon color={theme.colors.mutedText} name="close" size={22} />
         </PressableScale>
       </View>
+
+      {scopedWardrobeName && onShowAllCloset ? (
+        <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.sm }}>
+          <PressableScale scaleOnPress={false} accessibilityRole="button" onPress={onShowAllCloset}>
+            <AppText variant="metadata" tone="muted">
+              Showing {scopedWardrobeName} only ·{' '}
+              <AppText variant="metadata" style={{ color: theme.colors.accent }}>Show all closet items</AppText>
+            </AppText>
+          </PressableScale>
+        </View>
+      ) : null}
 
       {/* Category filter — restrained rows (opt-in, #54) */}
       {useRows && categories.length > 1 ? (

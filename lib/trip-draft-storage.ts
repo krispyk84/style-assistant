@@ -58,10 +58,13 @@ export type TripDraft = {
   pendingAnchors?: PendingAnchorInput[];
   pendingAnchorMode?: 'guided' | 'auto' | 'manual' | 'fullCloset';
   /**
-   * Wardrobe (collection) the fullCloset trip generation is constrained to
-   * (C04) — set on TripModeScreen when "From My Closet" is chosen with a
-   * "Use pieces from" selection. Null/absent means All my closet. Carried
-   * onto the stored trip plan so regenerate/variants keep the same scope.
+   * Wardrobe (collection) this trip is constrained to (C04, extended to
+   * every anchor mode in the wardrobe-aware generation pass) — set on
+   * TripModeScreen's "Use pieces from" selector, which now applies
+   * regardless of mode: it scopes the AI-selected closet pool for "From
+   * My Closet", and the Guided/Anchors candidate pool everywhere else
+   * (useTripAnchorData.ts). Null/absent means All my closet. Carried onto
+   * the stored trip plan so regenerate/variants keep the same scope.
    */
   collectionId?: string | null;
   // Meta

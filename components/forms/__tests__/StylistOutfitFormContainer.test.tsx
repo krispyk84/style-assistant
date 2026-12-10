@@ -103,6 +103,8 @@ const { anchorFormMock } = vi.hoisted(() => ({
     shouldAddAnchorToCloset: false,
     anchorError: null as string | null,
     setAnchorError: vi.fn(),
+    isAnchorOutsideWardrobe: false,
+    acknowledgedOutsideWardrobe: false,
   })),
 }));
 vi.mock('@/components/forms/useAnchorItemsForm', () => ({ useAnchorItemsForm: anchorFormMock }));
@@ -112,10 +114,12 @@ const { stylistFormMock } = vi.hoisted(() => ({
     stylistId: 'alessandra' as 'vittorio' | 'alessandra' | null,
     stylistBrief: 'Dinner downtown, keep it current.',
     closetOnly: false,
+    collectionId: null as string | null,
     stylistError: null as string | null,
     briefError: null as string | null,
     setStylistError: vi.fn(),
     setBriefError: vi.fn(),
+    rememberCollection: vi.fn(),
   })),
 }));
 vi.mock('@/components/forms/useStylistOutfitForm', async (importOriginal) => ({
@@ -133,6 +137,8 @@ beforeEach(() => {
     shouldAddAnchorToCloset: false,
     anchorError: null,
     setAnchorError: vi.fn(),
+    isAnchorOutsideWardrobe: false,
+    acknowledgedOutsideWardrobe: false,
   });
   stylistFormMock.mockReturnValue({
     stylistId: 'alessandra',
@@ -140,10 +146,12 @@ beforeEach(() => {
     // Closet-only ON: no D01 trigger (3 looks is not above the default),
     // so Generate submits directly — the pre-Package-02 path pinned here.
     closetOnly: true,
+    collectionId: null,
     stylistError: null,
     briefError: null,
     setStylistError: vi.fn(),
     setBriefError: vi.fn(),
+    rememberCollection: vi.fn(),
   });
 });
 
@@ -154,7 +162,10 @@ afterEach(() => {
 describe('StylistOutfitFormContainer — validation', () => {
   it('blocks submission and reports an anchor error when no pieces are selected', () => {
     const setAnchorError = vi.fn();
-    anchorFormMock.mockReturnValue({ populatedAnchorItems: [], shouldAddAnchorToCloset: false, anchorError: null, setAnchorError });
+    anchorFormMock.mockReturnValue({
+      populatedAnchorItems: [], shouldAddAnchorToCloset: false, anchorError: null, setAnchorError,
+      isAnchorOutsideWardrobe: false, acknowledgedOutsideWardrobe: false,
+    });
 
     render(<StylistOutfitForm />);
     fireEvent.click(primary());
@@ -167,8 +178,8 @@ describe('StylistOutfitFormContainer — validation', () => {
   it('blocks submission and reports a stylist error when no stylist is selected', () => {
     const setStylistError = vi.fn();
     stylistFormMock.mockReturnValue({
-      stylistId: null, stylistBrief: 'Dinner downtown.', closetOnly: false,
-      stylistError: null, briefError: null, setStylistError, setBriefError: vi.fn(),
+      stylistId: null, stylistBrief: 'Dinner downtown.', closetOnly: false, collectionId: null,
+      stylistError: null, briefError: null, setStylistError, setBriefError: vi.fn(), rememberCollection: vi.fn(),
     });
 
     render(<StylistOutfitForm />);
@@ -181,8 +192,8 @@ describe('StylistOutfitFormContainer — validation', () => {
   it('blocks submission and reports a brief error when the brief is empty', () => {
     const setBriefError = vi.fn();
     stylistFormMock.mockReturnValue({
-      stylistId: 'vittorio', stylistBrief: '   ', closetOnly: false,
-      stylistError: null, briefError: null, setStylistError: vi.fn(), setBriefError,
+      stylistId: 'vittorio', stylistBrief: '   ', closetOnly: false, collectionId: null,
+      stylistError: null, briefError: null, setStylistError: vi.fn(), setBriefError, rememberCollection: vi.fn(),
     });
 
     render(<StylistOutfitForm />);
@@ -197,8 +208,8 @@ describe('StylistOutfitFormContainer — generation request', () => {
   it('requests exactly 3 looks, preserving anchor ids, the brief, the stylist, and closetOnly', async () => {
     inferStylistTierMock.mockResolvedValue({ success: true, data: { tier: 'smart-casual' }, error: null });
     stylistFormMock.mockReturnValue({
-      stylistId: 'alessandra', stylistBrief: 'Dinner downtown, keep it current.', closetOnly: true,
-      stylistError: null, briefError: null, setStylistError: vi.fn(), setBriefError: vi.fn(),
+      stylistId: 'alessandra', stylistBrief: 'Dinner downtown, keep it current.', closetOnly: true, collectionId: null,
+      stylistError: null, briefError: null, setStylistError: vi.fn(), setBriefError: vi.fn(), rememberCollection: vi.fn(),
     });
 
     render(<StylistOutfitForm />);
@@ -353,7 +364,14 @@ describe('StylistOutfitFormContainer — D01 commitment boundary', () => {
   });
 
   it('names the missing starting piece when there is none', () => {
-    anchorFormMock.mockReturnValue({ populatedAnchorItems: [], shouldAddAnchorToCloset: false, anchorError: null, setAnchorError: vi.fn() });
+    anchorFormMock.mockReturnValue({
+      populatedAnchorItems: [],
+      shouldAddAnchorToCloset: false,
+      anchorError: null,
+      setAnchorError: vi.fn(),
+      isAnchorOutsideWardrobe: false,
+      acknowledgedOutsideWardrobe: false,
+    });
     render(<StylistOutfitForm />);
     expect(footerNote()).toBe('Add a starting piece to continue.');
   });

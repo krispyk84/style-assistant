@@ -1,16 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useWardrobes } from '@/hooks/use-wardrobes';
 import { closetService } from '@/services/closet';
 import type { ClosetItem } from '@/types/closet';
 import type { CreateLookInput, LookAnchorItem } from '@/types/look-request';
 import { buildInitialAnchorItems, createEmptyAnchorItem } from './createLookRequest-mappers';
+import { useAnchorWardrobeScope } from './use-anchor-wardrobe-scope';
 
-export function useAnchorItemsForm(initialValue: CreateLookInput) {
+/**
+ * `collectionId`: Ask a Stylist's wardrobe scope (wardrobe-aware
+ * generation pass, Dec 2026) — when set, the closet picker defaults to
+ * that wardrobe's members only, with a visible "Show all closet items"
+ * escape hatch, via the shared useAnchorWardrobeScope (same as Style a
+ * piece's useStartingPieces.ts).
+ */
+export function useAnchorItemsForm(initialValue: CreateLookInput, collectionId: string | null = null) {
   const [anchorItems, setAnchorItems] = useState<LookAnchorItem[]>(() =>
     buildInitialAnchorItems(initialValue),
   );
   const [shouldAddAnchorToCloset, setShouldAddAnchorToCloset] = useState(false);
-  const [closetItems, setClosetItems] = useState<ClosetItem[]>([]);
+  const [allClosetItems, setClosetItems] = useState<ClosetItem[]>([]);
   // True once the closet list has loaded — closet readiness (and so the
   // closet-only state Ask a stylist states, D03/#52) is unknown before then.
   const [isClosetLoaded, setIsClosetLoaded] = useState(false);
@@ -42,6 +51,14 @@ export function useAnchorItemsForm(initialValue: CreateLookInput) {
       }
     });
   }, []);
+
+  const anchorClosetItemIds = anchorItems
+    .map((item) => (item.uploadedImage?.storageProvider === 'closet-ref' ? item.uploadedImage.id : null))
+    .filter((id): id is string => id != null);
+
+  const wardrobeScope = useAnchorWardrobeScope({ collectionId, closetItems: allClosetItems, anchorClosetItemIds });
+  const { getName } = useWardrobes();
+  const wardrobeName = collectionId ? getName(collectionId) : null;
 
   // Reset checkbox if primary anchor no longer has a photo-based upload
   useEffect(() => {
@@ -120,8 +137,14 @@ export function useAnchorItemsForm(initialValue: CreateLookInput) {
     // State
     anchorItems,
     shouldAddAnchorToCloset,
-    closetItems,
+    closetItems: wardrobeScope.displayedClosetItems,
     isClosetLoaded,
+    showAllCloset: wardrobeScope.showAllCloset,
+    toggleShowAllCloset: wardrobeScope.toggleShowAllCloset,
+    wardrobeName,
+    isAnchorOutsideWardrobe: wardrobeScope.isOutsideWardrobe,
+    acknowledgedOutsideWardrobe: wardrobeScope.acknowledgedOutsideWardrobe,
+    acknowledgeOutsideWardrobe: wardrobeScope.acknowledgeOutsideWardrobe,
     closetPickerVisible,
     anchorError,
     // Derived
