@@ -383,7 +383,7 @@ function tile(name: string) {
 }
 
 function commitButton() {
-  return screen.getByRole('button', { name: /Add \d+ to / });
+  return screen.getByRole('button', { name: /Add \d+ piece/ });
 }
 
 describe('F6: Karim’s journey — populate an empty wardrobe end to end', () => {
@@ -516,7 +516,7 @@ describe('Device QA: the Appium flow locators exist on the journey', () => {
     expect(screen.getByTestId('bulk-selected-count').textContent).toBe('0 selected');
     expect(screen.getByTestId('bulk-select-all').textContent).toBe('Select all');
     expect(screen.getByTestId('bulk-cancel').textContent).toBe('Cancel');
-    expect(screen.getByTestId('bulk-commit').textContent).toBe('Add 0 to Business');
+    expect(screen.getByTestId('bulk-commit').textContent).toBe('Add 0 pieces');
     // Tiles carry their item id: the flow taps the first three and
     // re-uses the ids after commit to prove the same garments landed.
     expect(screen.getByTestId('closet-tile-item-1')).toBeTruthy();

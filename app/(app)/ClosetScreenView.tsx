@@ -815,7 +815,7 @@ export function ClosetScreenView({
                   onPress={onExitBulkSelectMode}
                 />
                 <PrimaryButton
-                  label={isCommittingBulk ? 'Adding…' : bulkTargetWardrobeName ? `Add ${bulkSelectedIds.length} to ${bulkTargetWardrobeName}` : 'Add to wardrobe'}
+                  label={isCommittingBulk ? 'Adding…' : `Add ${bulkSelectedIds.length} piece${bulkSelectedIds.length === 1 ? '' : 's'}`}
                   icon="add-circle"
                   size="compact"
                   variant="primary"

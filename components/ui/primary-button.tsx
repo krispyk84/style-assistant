@@ -85,6 +85,15 @@ export function PrimaryButton({
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       testID={testID}
       containerStyle={[
+        // A sane default so a button sharing a row (e.g. beside another
+        // button, or with a long dynamic label) shrinks to fit rather than
+        // overflowing the viewport — a real, on-device-reported bug (the
+        // Closet bulk-commit button grew unbounded with a long wardrobe
+        // name). The label itself still truncates with an ellipsis below
+        // as a second line of defense. A caller needing different growth
+        // behaviour (e.g. a full-width footer button) overrides this via
+        // its own `containerStyle`, which comes after and so wins.
+        { flexShrink: 1 },
         containerStyle,
         // The dim lives on the OUTER node, after the caller's layout:
         // the inner node's opacity is `undefined` while disabled, so a
@@ -112,7 +121,7 @@ export function PrimaryButton({
       ) : icon ? (
         <AppIcon name={icon} size={isCompact ? 16 : 18} color={textColor} />
       ) : null}
-      <Text style={[typography.button, { color: textColor }]}>
+      <Text style={[typography.button, { color: textColor }]} numberOfLines={1} ellipsizeMode="tail">
         {label}
       </Text>
     </PressableScale>
