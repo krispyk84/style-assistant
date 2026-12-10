@@ -23,6 +23,7 @@ import {
 import { FragranceClosetSection } from './FragranceClosetSection';
 import { useClosetData } from './useClosetData';
 import { useClosetNavigation } from './useClosetNavigation';
+import { scopeItemsToWardrobe, type WardrobeMemberIds } from './closet-scope';
 import { CLOSET_COLLECTION_OPTIONS, ClosetScreenView, type ClosetCollection } from './ClosetScreenView';
 
 // Categories excluded from Help Me Pick eligibility (accessories + shoes)
@@ -75,7 +76,10 @@ export default function ClosetScreen() {
     wardrobes: wardrobeList, isLoading: wardrobesLoading, getMemberIds, addMembers: addWardrobeMembers,
   } = useWardrobes();
   const [activeWardrobeId, setActiveWardrobeId] = useState<string | null>(null);
-  const [activeWardrobeMemberIds, setActiveWardrobeMemberIds] = useState<Set<string> | null>(null);
+  // The browsing scope's member ids, tagged with the wardrobe they belong
+  // to (F5). Null while the ids for the current scope are loading — the
+  // scope must never fall through to the full list on a null/stale set.
+  const [activeWardrobeMemberIds, setActiveWardrobeMemberIds] = useState<WardrobeMemberIds | null>(null);
 
   useEffect(() => {
     if (!activeWardrobeId) {
@@ -83,17 +87,25 @@ export default function ClosetScreen() {
       return;
     }
     let cancelled = false;
+    // Clear the previous scope's ids immediately: while the new scope's
+    // ids are loading, the grid must not show the old scope's members
+    // (stale) or fall through to the full list (the F5 flash).
+    setActiveWardrobeMemberIds(null);
     void getMemberIds(activeWardrobeId).then((ids) => {
-      if (!cancelled) setActiveWardrobeMemberIds(ids);
+      if (!cancelled) setActiveWardrobeMemberIds({ wardrobeId: activeWardrobeId, ids });
     });
     return () => { cancelled = true; };
   }, [activeWardrobeId, getMemberIds]);
 
+  // F5 — true while the current scope's member ids are loading or belong
+  // to a different wardrobe. The grid shows the skeleton then, never the
+  // full list and never the previous scope's members under the new header.
+  const isScopeLoading =
+    activeWardrobeId !== null &&
+    (activeWardrobeMemberIds === null || activeWardrobeMemberIds.wardrobeId !== activeWardrobeId);
+
   const scopedItems = useMemo(
-    () =>
-      activeWardrobeId && activeWardrobeMemberIds
-        ? items.filter((i) => activeWardrobeMemberIds.has(i.id))
-        : items,
+    () => scopeItemsToWardrobe(items, activeWardrobeId, activeWardrobeMemberIds),
     [items, activeWardrobeId, activeWardrobeMemberIds],
   );
   const scopedCategories = useMemo(() => buildCategories(scopedItems), [scopedItems]);
@@ -261,11 +273,27 @@ export default function ClosetScreen() {
     setIsCommittingBulk(true);
     setBulkError(null);
     try {
+      // Defense-in-depth (F2/F5): exclude any ids that are already
+      // members of the destination — e.g. tapped in the brief window
+      // before the member ids finished loading. The repository would
+      // skip them anyway, but filtering here keeps the selection count
+      // and the toast honest.
+      const knownMembers = bulkTargetMemberIds ?? new Set<string>();
+      const toAdd = bulkSelectedIds.filter((id) => !knownMembers.has(id));
       // addWardrobeMembers is idempotent — re-adding a member is a no-op —
-      // and returns the actual added count. Its refresh bumps the shared
-      // store's token, so the browsing-scope member ids refetch for the
-      // destination once it becomes the active scope (no manual refetch).
-      const added = await addWardrobeMembers(bulkTargetWardrobeId, bulkSelectedIds);
+      // and returns the actual added count.
+      const added = toAdd.length > 0 ? await addWardrobeMembers(bulkTargetWardrobeId, toAdd) : 0;
+      // Refresh the scope's member ids when the destination is the
+      // already-active wardrobe: the scope effect only refetches when the
+      // active id CHANGES, so without this the grid would stay stale
+      // until the next navigation. (When the destination differs, the
+      // setActiveWardrobeId below triggers the effect's own refetch.)
+      // This corrects the F3 handler, which assumed a refresh token
+      // existed — it doesn't; the store's refresh only reloads the list.
+      if (added > 0 && bulkTargetWardrobeId === activeWardrobeId) {
+        const ids = await getMemberIds(bulkTargetWardrobeId);
+        setActiveWardrobeMemberIds({ wardrobeId: bulkTargetWardrobeId, ids });
+      }
       // Commit-and-return (F3): land on the populated destination, with
       // the new members in view.
       setActiveWardrobeId(bulkTargetWardrobeId);
@@ -353,7 +381,7 @@ export default function ClosetScreen() {
   return (
     <View style={{ flex: 1 }}>
       <ClosetScreenView
-        isLoading={isLoading}
+        isLoading={isLoading || isScopeLoading}
         loadError={loadError}
         onRetryLoad={() => void loadItems()}
         itemCount={activeItemCount}
