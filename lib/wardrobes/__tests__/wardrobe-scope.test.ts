@@ -54,6 +54,24 @@ describe('scopeClosetItemsToWardrobe', () => {
     expect(scope.scopedItems).toEqual([]);
     expect(scope.memberIds).toEqual(new Set());
   });
+
+  it('F6: a member added after the wardrobe was created is included in the next scope', async () => {
+    // The generation seam reads membership live: populating a wardrobe
+    // (the F1–F3 flow) must make the new member eligible for
+    // collection-constrained generation with no further step.
+    const db: TestDb = createTestDb();
+    for (const id of ['a', 'b', 'c']) await createClosetItem(freshItem(id), db);
+    const wardrobe = await createWardrobe('Business wardrobe', null, db);
+    await addWardrobeMembers(wardrobe.id, ['a'], db);
+    const items = [freshItem('a'), freshItem('b'), freshItem('c')];
+    const before = await scopeClosetItemsToWardrobe(items, wardrobe.id, db);
+    expect(before.scopedItems.map((item) => item.id)).toEqual(['a']);
+    // Karim's flow: add 'c' to the wardrobe, then generate from it.
+    await addWardrobeMembers(wardrobe.id, ['c'], db);
+    const after = await scopeClosetItemsToWardrobe(items, wardrobe.id, db);
+    expect(after.scopedItems.map((item) => item.id)).toEqual(['a', 'c']);
+    expect(after.memberIds).toEqual(new Set(['a', 'c']));
+  });
 });
 
 describe('CollectionCannotSupportError', () => {

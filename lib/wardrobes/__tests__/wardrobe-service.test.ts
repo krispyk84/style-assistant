@@ -118,4 +118,60 @@ describe('wardrobe service', () => {
     const other = await seedItem(db, { title: 'White sneakers' });
     expect(await getWardrobesForItem(other.id, db)).toEqual([]);
   });
+
+  it('F6: re-adding an existing member is a no-op — 0 added, member set unchanged', async () => {
+    const db: TestDb = createTestDb();
+    const wardrobe = await createWardrobe('Business wardrobe', null, db);
+    const itemA = await seedItem(db, { title: 'Navy blazer' });
+    const itemB = await seedItem(db, { title: 'Grey trousers' });
+    expect(await addWardrobeMembers(wardrobe.id, [itemA.id, itemB.id], db)).toBe(2);
+    // The duplicate path: re-adding a member (alone, and mixed with a new
+    // item) adds only the genuinely new one.
+    expect(await addWardrobeMembers(wardrobe.id, [itemA.id], db)).toBe(0);
+    expect(await addWardrobeMembers(wardrobe.id, [itemA.id, itemB.id], db)).toBe(0);
+    const itemC = await seedItem(db, { title: 'White Oxford shirt' });
+    expect(await addWardrobeMembers(wardrobe.id, [itemA.id, itemC.id], db)).toBe(1);
+    expect(await getWardrobeMemberIds(wardrobe.id, db)).toEqual(new Set([itemA.id, itemB.id, itemC.id]));
+    expect((await getWardrobe(wardrobe.id, db))?.memberCount).toBe(3);
+  });
+
+  it('F6: membership persists across a fresh DB handle (app restart)', async () => {
+    // A file-backed DB, closed and reopened — the closest the test suite
+    // gets to an app restart: the membership rows must survive a new
+    // handle on the same file.
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const Database = (await import('better-sqlite3')).default;
+    const { drizzle } = await import('drizzle-orm/better-sqlite3');
+    const { migrate } = await import('drizzle-orm/better-sqlite3/migrator');
+    const schema = await import('@/lib/db/schema');
+
+    const dir = mkdtempSync(join(tmpdir(), 'vesture-wardrobe-persist-'));
+    const path = join(dir, 'test.db');
+    try {
+      const open = () => {
+        const sqlite = new Database(path);
+        sqlite.pragma('foreign_keys = ON');
+        const db = drizzle(sqlite, { schema });
+        migrate(db, { migrationsFolder: './lib/db/migrations' });
+        return { db, sqlite };
+      };
+      const first = open();
+      const wardrobe = await createWardrobe('Business wardrobe', null, first.db);
+      const itemA = await seedItem(first.db, { title: 'Navy blazer' });
+      const itemB = await seedItem(first.db, { title: 'Grey trousers' });
+      expect(await addWardrobeMembers(wardrobe.id, [itemA.id, itemB.id], first.db)).toBe(2);
+      first.sqlite.close();
+
+      // Fresh handle on the same file — as after an app restart.
+      const second = open();
+      expect(await getWardrobeMemberIds(wardrobe.id, second.db)).toEqual(new Set([itemA.id, itemB.id]));
+      expect((await getWardrobe(wardrobe.id, second.db))?.memberCount).toBe(2);
+      expect((await getClosetItemById(itemA.id, second.db))?.id).toBe(itemA.id);
+      second.sqlite.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

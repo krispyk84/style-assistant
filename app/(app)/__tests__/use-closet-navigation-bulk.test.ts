@@ -163,6 +163,52 @@ describe('useClosetNavigation bulk assignment (C02/C03)', () => {
     expect(result.current.displayItems).toEqual(scoped);
   });
 
+  it('F6: bulk selection persists across category switches, sort changes, and search', () => {
+    // Selection is id-based, not view-based: changing what the grid
+    // shows must never drop a pending selection. (The wired-screen
+    // level of this is covered by the closet-wardrobe-bulk suite.)
+    const { result } = renderHook(() => useClosetNavigation({ items: ITEMS, sections: SECTIONS }));
+    act(() => result.current.startBulkSelectMode(undefined, 'w-business'));
+    act(() => result.current.toggleBulkItemSelected(ITEMS[0]!)); // 'a', Shirts
+    act(() => result.current.toggleBulkItemSelected(ITEMS[2]!)); // 'c', Trousers
+    expect(result.current.bulkSelectedIds).toEqual(['a', 'c']);
+
+    // Switch to a category that hides both selected items.
+    act(() => result.current.setSelectedCategory('Knitwear'));
+    expect(result.current.displayItems).toEqual([]);
+    expect(result.current.bulkSelectedIds).toEqual(['a', 'c']);
+
+    // Change the sort — the selection is untouched.
+    act(() => result.current.setSortMode('recent'));
+    expect(result.current.bulkSelectedIds).toEqual(['a', 'c']);
+
+    // Search for something else — still untouched, and still in bulk mode.
+    act(() => result.current.setSearchQuery('Item d'));
+    expect(result.current.bulkSelectedIds).toEqual(['a', 'c']);
+    expect(result.current.isBulkSelectMode).toBe(true);
+    expect(result.current.bulkTargetWardrobeId).toBe('w-business');
+
+    // Back to the unfiltered view: the selection is still there.
+    act(() => result.current.setSearchQuery(''));
+    act(() => result.current.setSelectedCategory(null));
+    expect(result.current.bulkSelectedIds).toEqual(['a', 'c']);
+  });
+
+  it('F6: the destination stays fixed while browsing/filtering/searching in bulk mode', () => {
+    const { result } = renderHook(() => useClosetNavigation({ items: ITEMS, sections: SECTIONS }));
+    act(() => result.current.startBulkSelectMode(undefined, 'w-business'));
+    act(() => result.current.setSelectedCategory('Shirts'));
+    act(() => result.current.setSortMode('recent'));
+    act(() => result.current.setSearchQuery('Item a'));
+    expect(result.current.bulkTargetWardrobeId).toBe('w-business');
+    // Exiting (cancel) clears the selection but the target is gone too —
+    // the next bulk session picks its destination fresh.
+    act(() => result.current.exitBulkSelectMode());
+    expect(result.current.bulkSelectedIds).toEqual([]);
+    expect(result.current.bulkTargetWardrobeId).toBeNull();
+    expect(result.current.isBulkSelectMode).toBe(false);
+  });
+
   it('F3: removeBulkItems removes only the given ids, preserving the rest', () => {
     const { result } = renderHook(() => useClosetNavigation({ items: ITEMS, sections: SECTIONS }));
     act(() => result.current.startBulkSelectMode(undefined, 'w-business'));

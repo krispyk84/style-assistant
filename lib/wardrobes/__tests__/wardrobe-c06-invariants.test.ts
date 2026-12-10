@@ -18,9 +18,10 @@ vi.mock('@/lib/ai/model-config', () => ({
 }));
 
 import { createTestDb, type TestDb } from '../../db/__tests__/test-db';
-import { createClosetItem, getClosetItemById } from '../../db/repositories/closet-items.repository';
+import { createClosetItem, getClosetItemById, getClosetItems } from '../../db/repositories/closet-items.repository';
 import {
   createWardrobe,
+  getWardrobe,
   renameWardrobe,
   deleteWardrobe,
   addWardrobeMembers,
@@ -193,5 +194,25 @@ describe('wardrobes — C06 invariants', () => {
     const after = await analyseClosetLocally(db, { runInterpretation, forceRefresh: true });
     expect(after.total_score).toBe(before.total_score);
     expect(after.sub_scores).toEqual(before.sub_scores);
+  });
+
+  it('F6: deleting a wardrobe deletes no garments — the garment count is identical before and after', async () => {
+    const db: TestDb = createTestDb();
+    const ids = await seedItems(db);
+    const wardrobe = await createWardrobe('Business wardrobe', null, db);
+    await addWardrobeMembers(wardrobe.id, ids, db);
+    // A second wardrobe sharing one member: deleting the first must not
+    // touch the second's membership either.
+    const weekend = await createWardrobe('Weekend wardrobe', null, db);
+    await addWardrobeMembers(weekend.id, [ids[0]!], db);
+
+    const before = await getClosetItems(db);
+    expect(before).toHaveLength(ids.length);
+    await deleteWardrobe(wardrobe.id, db);
+    const after = await getClosetItems(db);
+    expect(after).toHaveLength(ids.length);
+    expect(after.map((row) => row.id).sort()).toEqual(ids.slice().sort());
+    // The surviving wardrobe keeps its member.
+    expect((await getWardrobe(weekend.id, db))?.memberCount).toBe(1);
   });
 });
