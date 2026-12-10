@@ -12,10 +12,20 @@ import { useBuildInfo } from './useBuildInfo';
 // provenance record: the exact build installed on this device. Added as
 // one section; the rest of Settings is untouched.
 //
-// Values come from lib/build-info.ts (prebuild-captured Git revision,
 // design-system + schema versions, generation architecture). Nothing here
 // is a secret: Copy diagnostics copies only the allow-listed fields in
-// buildDiagnosticsText() — no API key, token, or email.
+// buildDiagnosticsText() — no API key, token, URL, or email.
+//
+// Lives under components/, not app/(app)/ — Project Swiss, Phase 02B
+// physical-device follow-up (Dec 2026): Expo Router evaluates every file
+// in a route directory to build its route manifest, even one hidden from
+// the tab bar via `href: null`. On a simulator dev-client build this file
+// (via useBuildInfo's `expo-clipboard` import) threw "Cannot find native
+// module 'ExpoClipboard'" at that eager, route-table-building eval time —
+// real evidence that href:null suppression alone, used for this pair
+// until now, doesn't fully remove a non-screen file's evaluation risk
+// from the route graph. Moving it here is the underlying-architecture fix
+// the nav-regression finding called for, not just hiding its tab icon.
 
 export function BuildInfoSection() {
   const { theme } = useTheme();
