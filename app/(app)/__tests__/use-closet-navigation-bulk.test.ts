@@ -163,6 +163,25 @@ describe('useClosetNavigation bulk assignment (C02/C03)', () => {
     expect(result.current.displayItems).toEqual(scoped);
   });
 
+  it('F3: removeBulkItems removes only the given ids, preserving the rest', () => {
+    const { result } = renderHook(() => useClosetNavigation({ items: ITEMS, sections: SECTIONS }));
+    act(() => result.current.startBulkSelectMode(undefined, 'w-business'));
+    act(() => result.current.addBulkItems(['a', 'b', 'c']));
+    act(() => result.current.removeBulkItems(['b']));
+    expect(result.current.bulkSelectedIds).toEqual(['a', 'c']);
+    // Still in bulk mode, destination intact.
+    expect(result.current.isBulkSelectMode).toBe(true);
+    expect(result.current.bulkTargetWardrobeId).toBe('w-business');
+  });
+
+  it('F3: removeBulkItems is a no-op for ids that were never selected', () => {
+    const { result } = renderHook(() => useClosetNavigation({ items: ITEMS, sections: SECTIONS }));
+    act(() => result.current.startBulkSelectMode(undefined, 'w-business'));
+    act(() => result.current.addBulkItems(['a']));
+    act(() => result.current.removeBulkItems(['b', 'c']));
+    expect(result.current.bulkSelectedIds).toEqual(['a']);
+  });
+
   it('F3: addBulkItems merges ids without disturbing the existing selection', () => {
     const { result } = renderHook(() => useClosetNavigation({ items: ITEMS, sections: SECTIONS }));
     act(() => result.current.startBulkSelectMode(undefined, 'w-business'));

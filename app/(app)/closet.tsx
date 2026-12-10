@@ -12,6 +12,7 @@ import { WardrobeManagerSheet } from '@/components/closet/WardrobeManagerSheet';
 import { WardrobePickerSheet } from '@/components/closet/WardrobePickerSheet';
 import { closetService } from '@/services/closet';
 import { useWardrobes } from '@/hooks/use-wardrobes';
+import { useToast } from '@/components/ui/toast-provider';
 import { loadAppSettings, saveAppSettings } from '@/lib/app-settings-storage';
 import type { ClosetItem } from '@/types/closet';
 import {
@@ -36,6 +37,7 @@ export default function ClosetScreen() {
   // as before, so the Clothing tab's behavior stays byte-identical. ─────────
   const [closetSection, setClosetSection] = useState<ClosetCollection>('Clothing');
   const insets = useSafeAreaInsets();
+  const { showToast } = useToast();
 
   // ── Density (Craft Pass 08, WP3) — the user's persisted preference, loaded
   // once on mount; `effectiveDensity` clamps 4 columns where the viewport
@@ -152,6 +154,7 @@ export default function ClosetScreen() {
     startPairSelectMode,
     isBulkSelectMode, bulkSelectedIds, bulkTargetWardrobeId,
     startBulkSelectMode, toggleBulkItemSelected, exitBulkSelectMode,
+    addBulkItems, removeBulkItems,
   } = useClosetNavigation({ items: scopedItems, sections: scopedSections, bulkItems, bulkSections, columnCount: effectiveDensity });
   const [isCreatingPair, setIsCreatingPair] = useState(false);
   const [pairError, setPairError] = useState<string | null>(null);
@@ -258,15 +261,21 @@ export default function ClosetScreen() {
     setIsCommittingBulk(true);
     setBulkError(null);
     try {
-      // addWardrobeMembers is idempotent — re-adding a member is a no-op.
-      await addWardrobeMembers(bulkTargetWardrobeId, bulkSelectedIds);
-      // Newly-added items join the scoped view immediately when the target
-      // is the active wardrobe.
-      if (bulkTargetWardrobeId === activeWardrobeId) {
-        const ids = await getMemberIds(bulkTargetWardrobeId);
-        setActiveWardrobeMemberIds(ids);
-      }
+      // addWardrobeMembers is idempotent — re-adding a member is a no-op —
+      // and returns the actual added count. Its refresh bumps the shared
+      // store's token, so the browsing-scope member ids refetch for the
+      // destination once it becomes the active scope (no manual refetch).
+      const added = await addWardrobeMembers(bulkTargetWardrobeId, bulkSelectedIds);
+      // Commit-and-return (F3): land on the populated destination, with
+      // the new members in view.
+      setActiveWardrobeId(bulkTargetWardrobeId);
       exitBulkSelectMode();
+      const name = bulkTargetWardrobeName ?? 'wardrobe';
+      showToast(
+        added > 0
+          ? `Added ${added} piece${added === 1 ? '' : 's'} to ${name}.`
+          : `Those pieces are already in ${name}.`,
+      );
     } catch (e) {
       setBulkError(e instanceof Error ? e.message : 'Could not add those pieces.');
     } finally {
@@ -413,6 +422,8 @@ export default function ClosetScreen() {
         onToggleBulkItemSelected={toggleBulkItemSelected}
         bulkTargetWardrobeName={bulkTargetWardrobeName}
         bulkMemberItemIds={bulkTargetMemberIds}
+        onAddBulkItems={addBulkItems}
+        onRemoveBulkItems={removeBulkItems}
         onCommitBulk={() => void handleCommitBulk()}
         onExitBulkSelectMode={exitBulkSelectMode}
         isCommittingBulk={isCommittingBulk}

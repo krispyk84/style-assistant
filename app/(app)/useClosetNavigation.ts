@@ -114,6 +114,16 @@ export function useClosetNavigation({ items, sections, bulkItems, bulkSections, 
     });
   }
 
+  /** Remove ids from the bulk selection — the deselect-all primitive
+   * (F3), scoped by the caller to the current view. */
+  function removeBulkItems(ids: string[]) {
+    if (ids.length === 0) return;
+    setBulkSelectedIds((prev) => {
+      const remove = new Set(ids);
+      return prev.filter((id) => !remove.has(id));
+    });
+  }
+
   /** Clear the pending bulk selection, staying in bulk mode. */
   function clearBulkSelection() {
     setBulkSelectedIds([]);
@@ -235,6 +245,7 @@ export function useClosetNavigation({ items, sections, bulkItems, bulkSections, 
     startBulkSelectMode,
     toggleBulkItemSelected,
     addBulkItems,
+    removeBulkItems,
     clearBulkSelection,
     exitBulkSelectMode,
   };

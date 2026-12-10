@@ -80,7 +80,7 @@ const memberItem: ClosetItem = {
   sketchStatus: 'ready',
   sketchImageUrl: null,
   uploadedImageUrl: null,
-} as ClosetItem;
+} as unknown as ClosetItem;
 
 const nonMemberItem: ClosetItem = {
   ...memberItem,
@@ -155,5 +155,60 @@ describe('F2: bulk-mode member marking', () => {
     expect(screen.queryByText(MEMBER_LABEL)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Navy blazer/ }));
     expect(onToggleSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('F3: in bulk mode the hint names the wardrobe, never "pairing"', () => {
+    const onToggleSelect = vi.fn();
+    render(
+      <ClosetGridRow
+        row={[nonMemberItem]}
+        cellWidth={100}
+        columnCount={3}
+        onPressItem={vi.fn()}
+        isSelectMode
+        selectedItemIds={new Set()}
+        onToggleSelect={onToggleSelect}
+        isBulkSelectMode
+        bulkTargetWardrobeName="Business"
+      />,
+    );
+    const tile = screen.getByRole('button', { name: /White Oxford shirt/ });
+    expect(tile.getAttribute('aria-description')).toBe('Activate to add to Business.');
+  });
+
+  it('F3: a selected tile in bulk mode says "Selected for <wardrobe>"', () => {
+    const onToggleSelect = vi.fn();
+    render(
+      <ClosetGridRow
+        row={[nonMemberItem]}
+        cellWidth={100}
+        columnCount={3}
+        onPressItem={vi.fn()}
+        isSelectMode
+        selectedItemIds={new Set(['item-new'])}
+        onToggleSelect={onToggleSelect}
+        isBulkSelectMode
+        bulkTargetWardrobeName="Business"
+      />,
+    );
+    const tile = screen.getByRole('button', { name: /White Oxford shirt/ });
+    expect(tile.getAttribute('aria-description')).toBe('Selected for Business. Activate to remove.');
+  });
+
+  it('F3: pair mode still says "pairing" (the bulk wording is mode-scoped)', () => {
+    const onToggleSelect = vi.fn();
+    render(
+      <ClosetGridRow
+        row={[nonMemberItem]}
+        cellWidth={100}
+        columnCount={3}
+        onPressItem={vi.fn()}
+        isSelectMode
+        selectedItemIds={new Set()}
+        onToggleSelect={onToggleSelect}
+      />,
+    );
+    const tile = screen.getByRole('button', { name: /White Oxford shirt/ });
+    expect(tile.getAttribute('aria-description')).toBe('Activate to select for pairing.');
   });
 });

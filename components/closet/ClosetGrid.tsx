@@ -46,9 +46,16 @@ type ClosetGridRowProps = {
   memberItemIds?: Set<string>;
   /** Caption for a member tile, e.g. "Already in Business wardrobe". */
   memberLabel?: string;
+  /**
+   * F3 — bulk-mode context for the tile's accessibility hint: in bulk
+   * mode the hint names the wardrobe ("Activate to add to Business
+   * wardrobe."), never "pairing". Only set in bulk mode.
+   */
+  isBulkSelectMode?: boolean;
+  bulkTargetWardrobeName?: string | null;
 };
 
-export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth, columnCount = COLUMN_COUNT, onPressItem, onEditItem, onPairItem, isSelectMode, selectedItemIds, onToggleSelect, memberItemIds, memberLabel }: ClosetGridRowProps) {
+export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth, columnCount = COLUMN_COUNT, onPressItem, onEditItem, onPairItem, isSelectMode, selectedItemIds, onToggleSelect, memberItemIds, memberLabel, isBulkSelectMode, bulkTargetWardrobeName }: ClosetGridRowProps) {
   // Defensive, same crash shape as rowKeyForIndex: a non-array row (stale
   // token after a density re-chunk) renders nothing instead of throwing in
   // row.map.
@@ -68,6 +75,8 @@ export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth,
           onToggleSelect={onToggleSelect}
           isMember={memberItemIds?.has(item.id) ?? false}
           memberLabel={memberLabel}
+          isBulkSelectMode={isBulkSelectMode}
+          bulkTargetWardrobeName={bulkTargetWardrobeName}
         />
       ))}
       {row.length < columnCount
@@ -139,9 +148,13 @@ type ClosetGridItemProps = {
   isMember?: boolean;
   /** Caption for a member tile, e.g. "Already in Business wardrobe". */
   memberLabel?: string;
+  /** F3 — bulk-mode context for the accessibility hint (wardrobe
+   * wording, never "pairing"). */
+  isBulkSelectMode?: boolean;
+  bulkTargetWardrobeName?: string | null;
 };
 
-const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onPress, onEditItem, onPairItem, isSelectMode, isSelected, onToggleSelect, isMember, memberLabel }: ClosetGridItemProps) {
+const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onPress, onEditItem, onPairItem, isSelectMode, isSelected, onToggleSelect, isMember, memberLabel, isBulkSelectMode, bulkTargetWardrobeName }: ClosetGridItemProps) {
   const { theme } = useTheme();
   // Thumbnail-first: the 400px thumbnail when one is stored, else the
   // full-resolution image (lib/closet-item-images.ts). The paging strip
@@ -202,11 +215,19 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
         accessibilityHint={
           isSelectMode && isMember && memberLabel
             ? `${memberLabel}. Not selectable.`
-            : isSelectMode
+            : isSelectMode && isBulkSelectMode
               ? isSelected
-                ? 'Selected for pairing. Activate to remove.'
-                : 'Activate to select for pairing.'
-              : 'Activate to view details. Long press for more actions.'
+                ? bulkTargetWardrobeName
+                  ? `Selected for ${bulkTargetWardrobeName}. Activate to remove.`
+                  : 'Selected. Activate to remove.'
+                : bulkTargetWardrobeName
+                  ? `Activate to add to ${bulkTargetWardrobeName}.`
+                  : 'Activate to select for the wardrobe.'
+              : isSelectMode
+                ? isSelected
+                  ? 'Selected for pairing. Activate to remove.'
+                  : 'Activate to select for pairing.'
+                : 'Activate to view details. Long press for more actions.'
         }>
         <View
           style={{

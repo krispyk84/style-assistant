@@ -73,6 +73,10 @@ export type ClosetScreenViewProps = {
    * "Already in <wardrobe>" and non-selectable in bulk mode. Null while
    * still loading (treated as no known members). */
   bulkMemberItemIds: Set<string> | null;
+  /** F3 — select-all / deselect-all primitives, scoped by the view to
+   * the current filtered/category/search result set. */
+  onAddBulkItems: (ids: string[]) => void;
+  onRemoveBulkItems: (ids: string[]) => void;
   onCommitBulk: () => void;
   onExitBulkSelectMode: () => void;
   isCommittingBulk: boolean;
@@ -155,6 +159,8 @@ export function ClosetScreenView({
   onToggleBulkItemSelected,
   bulkTargetWardrobeName,
   bulkMemberItemIds,
+  onAddBulkItems,
+  onRemoveBulkItems,
   onCommitBulk,
   onExitBulkSelectMode,
   isCommittingBulk,
@@ -320,10 +326,12 @@ export function ClosetScreenView({
           onToggleSelect={isBulkSelectMode ? onToggleBulkItemSelected : onTogglePairItemSelected}
           memberItemIds={isBulkSelectMode ? bulkMemberIdSet : undefined}
           memberLabel={memberLabel}
+          isBulkSelectMode={isBulkSelectMode}
+          bulkTargetWardrobeName={bulkTargetWardrobeName}
         />
       );
     },
-    [cellWidth, effectiveDensity, onPressItem, onEditItem, onStartPairWithItem, isPairSelectMode, isBulkSelectMode, pairSelectedIdSet, bulkSelectedIdSet, onTogglePairItemSelected, onToggleBulkItemSelected, bulkMemberIdSet, memberLabel],
+    [cellWidth, effectiveDensity, onPressItem, onEditItem, onStartPairWithItem, isPairSelectMode, isBulkSelectMode, pairSelectedIdSet, bulkSelectedIdSet, onTogglePairItemSelected, onToggleBulkItemSelected, bulkMemberIdSet, memberLabel, bulkTargetWardrobeName],
   );
 
   // Concise count line under the heading: the total, or the filtered count
@@ -560,6 +568,20 @@ export function ClosetScreenView({
   // remount the list — which would unmount and re-`autoFocus` the TextInput, causing
   // the keyboard to flicker and the user to accidentally tap rows underneath.
   const trimmedQuery = searchQuery.trim();
+  // ── Select-all scope (F3) ─────────────────────────────────────────────
+  // Select-all acts ONLY on the current view: the search results while
+  // searching with a query, otherwise the current category/filter's rows
+  // — never the whole closet regardless of filter. Existing members are
+  // excluded (they are non-selectable, F2). The button toggles to
+  // "Deselect all" once every visible selectable piece is selected, and
+  // that deselect is scoped the same way (other categories' selections
+  // are preserved).
+  const visibleSelectableIds = React.useMemo(() => {
+    const source = searchOpen && trimmedQuery ? searchResults : filteredRows.flat();
+    return source.filter((item) => !bulkMemberIdSet.has(item.id)).map((item) => item.id);
+  }, [searchOpen, trimmedQuery, searchResults, filteredRows, bulkMemberIdSet]);
+  const allVisibleSelected =
+    visibleSelectableIds.length > 0 && visibleSelectableIds.every((id) => bulkSelectedIdSet.has(id));
   // Rows are keyed by their joined item ids: a row's identity follows its
   // contents, so a sketch finishing (or any poll update that keeps the same
   // items) never remounts the row or re-decodes its images. Insert/delete
@@ -699,9 +721,12 @@ export function ClosetScreenView({
 
       {/* Bulk-assignment action bar — fixed at the bottom while bulk select
           mode is active. Mirrors the pairing bar: measured height, count,
-          commit action, and a Done exit. The commit label names the target
+          commit action, and a Cancel exit. The commit label names the target
           wardrobe; the button stays disabled until at least one piece is
-          selected. */}
+          selected. Select-all (F3) sits on its own row above the count:
+          it acts only on the current view (category/search) and toggles to
+          "Deselect all" once every visible selectable piece is selected.
+          Cancel exits WITHOUT committing — membership is untouched. */}
       {isBulkSelectMode ? (
         <View
           onLayout={(e) => setBulkBarHeight(e.nativeEvent.layout.height)}
@@ -720,26 +745,43 @@ export function ClosetScreenView({
           {bulkError ? (
             <AppText variant="secondaryBody" style={{ color: theme.colors.danger, paddingBottom: spacing.sm }}>{bulkError}</AppText>
           ) : null}
-          <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, justifyContent: 'space-between' }}>
-            <AppText variant="metadata" tone="muted">
-              {bulkSelectedIds.length} selected
-            </AppText>
-            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-              <PrimaryButton
-                label="Done"
-                size="compact"
-                variant="secondary"
-                onPress={onExitBulkSelectMode}
-              />
-              <PrimaryButton
-                label={isCommittingBulk ? 'Adding…' : bulkTargetWardrobeName ? `Add ${bulkSelectedIds.length} to ${bulkTargetWardrobeName}` : 'Add to wardrobe'}
-                icon="add-circle"
-                size="compact"
-                variant="primary"
-                loading={isCommittingBulk}
-                disabled={bulkSelectedIds.length === 0}
-                onPress={onCommitBulk}
-              />
+          <View style={{ gap: spacing.sm }}>
+            {visibleSelectableIds.length > 0 ? (
+              <View style={{ alignItems: 'flex-start' }}>
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel={allVisibleSelected ? 'Deselect all visible pieces' : 'Select all visible pieces'}
+                  hitSlop={8}
+                  onPress={() =>
+                    allVisibleSelected
+                      ? onRemoveBulkItems(visibleSelectableIds)
+                      : onAddBulkItems(visibleSelectableIds)
+                  }>
+                  <AppText variant="secondaryBody">{allVisibleSelected ? 'Deselect all' : 'Select all'}</AppText>
+                </PressableScale>
+              </View>
+            ) : null}
+            <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, justifyContent: 'space-between' }}>
+              <AppText variant="metadata" tone="muted">
+                {bulkSelectedIds.length} selected
+              </AppText>
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <PrimaryButton
+                  label="Cancel"
+                  size="compact"
+                  variant="secondary"
+                  onPress={onExitBulkSelectMode}
+                />
+                <PrimaryButton
+                  label={isCommittingBulk ? 'Adding…' : bulkTargetWardrobeName ? `Add ${bulkSelectedIds.length} to ${bulkTargetWardrobeName}` : 'Add to wardrobe'}
+                  icon="add-circle"
+                  size="compact"
+                  variant="primary"
+                  loading={isCommittingBulk}
+                  disabled={bulkSelectedIds.length === 0}
+                  onPress={onCommitBulk}
+                />
+              </View>
             </View>
           </View>
         </View>

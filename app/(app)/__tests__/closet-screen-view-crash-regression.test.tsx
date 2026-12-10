@@ -248,6 +248,8 @@ function baseProps(items: ClosetItem[], density: 2 | 3 | 4, overrides: Record<st
     onToggleBulkItemSelected: vi.fn(),
     bulkTargetWardrobeName: null,
     bulkMemberItemIds: null,
+    onAddBulkItems: vi.fn(),
+    onRemoveBulkItems: vi.fn(),
     onCommitBulk: vi.fn(),
     onExitBulkSelectMode: vi.fn(),
     isCommittingBulk: false,
