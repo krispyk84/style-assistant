@@ -144,24 +144,19 @@ describe('GeneratedSketchPanel — decoupling: pending and failed states', () =>
   });
 });
 
-describe('GeneratedSketchPanel — 2.4 integration: static quotation only', () => {
-  it('large-mode pending shows exactly one static library quotation that never rotates', () => {
-    vi.useFakeTimers();
-    try {
-      render(<GeneratedSketchPanel status="pending" />);
-      const before = bodyText();
-      const shown = SARTORIAL_WIT.filter((entry) => before.includes(entry.text));
-      expect(shown).toHaveLength(1);
-      // Far past the 7 s rotation cadence: the quotation is drawn once
-      // per mount (useMemo, no timer), so it must not change — rotation
-      // lives only in the full-screen GenerationLoader.
-      act(() => {
-        vi.advanceTimersByTime(30000);
-      });
-      expect(bodyText()).toBe(before);
-    } finally {
-      vi.useRealTimers();
-    }
+describe('GeneratedSketchPanel — no decorative quotation in per-slot pending state', () => {
+  // Per-slot/per-look pending panels (e.g. a multi-look results carousel)
+  // can mount several of these at once; each independently drawing a
+  // quote from the shared library reads to a user swiping between cards
+  // as "rotating" even though no single card's own quote ever changes —
+  // removed outright rather than kept as a once-per-mount pick. Sartorial
+  // Wit's one rotating instance lives only in the full-screen
+  // GenerationLoader (components/ui/generation-loader.tsx).
+
+  it('large-mode pending shows no quotation', () => {
+    render(<GeneratedSketchPanel status="pending" />);
+    const text = bodyText();
+    expect(SARTORIAL_WIT.some((entry) => text.includes(entry.text))).toBe(false);
   });
 
   it('compact-mode pending shows no quotation', () => {
