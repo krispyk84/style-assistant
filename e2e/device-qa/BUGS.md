@@ -4,6 +4,24 @@ Bugs found via the e2e/device-qa Appium/XCUITest harness, tracked here so findin
 
 <!-- ENTRIES BELOW — newest first -->
 
+## [FIXED] 2026-12-10 — Stylist recommended a dress shirt AND a turtleneck in the same look
+
+**Found**: user-reported with screenshot — a generated look included both "Blue dress shirt" and "Navy turtleneck" as separate pieces.
+
+**Root cause**: the only existing related rule was closetOnly-gated (so the default free-invention path had no neckwear rule at all) and directional (only fired for one specific slot assignment).
+
+**Fix**: `fbe3b1e3` — new buildNeckTreatmentConflictRule(), called unconditionally for every generation mode; broadened the closet-feature and trip-planner flows' existing rules too. Single source of truth in domain/ai-prompts/, covering both backend and on-device generation paths.
+
+**Caveat**: backend fallback path only gets this once these commits reach main/dev via the normal deploy pipeline — this branch isn't merged yet. On-device (primary) generation gets it on the next app deploy.
+
+**Verified**: tsc clean (frontend + backend), full suite 201/1597 passing, 3 new tests. Not yet verified against a real generation call (requires an actual AI request to confirm the model honors the new rule).
+
+
+## [FIXED] 2026-12-10 — Removed rotating-feeling quote from per-look pending sketch cards
+
+**Fix**: `e18d89e8` — removed the static Sartorial Wit quote draw from GeneratedSketchPanel's pending state entirely (it wasn't a rule violation — each card drew one static quote once per mount, no timer — but reading as "rotating" across a multi-look carousel was unwanted regardless).
+
+
 ## [FIXED] 2026-12-10 — Closet Item Detail image carousel: swipe read as tap-to-zoom (fixes the previously-logged OPEN defect)
 
 **Root cause**: a native horizontal ScrollView nested inside the tap-to-zoom PressableScale — JS-responder-vs-native-gesture-recognizer conflict, no distance/velocity gate. Same bug class SaveToClosetForm.tsx's own carousel already solved (PanResponder instead of nested ScrollView), though that carousel has no competing tap target.
