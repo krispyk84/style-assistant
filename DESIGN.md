@@ -403,13 +403,42 @@ Different operations get different treatments — never replace every wait with 
 | Closet loading | Neutral skeleton grid (`SkeletonBlock`) |
 | Lookbook loading | Image-proportioned skeleton cards (`SkeletonOutfitCards`) |
 | Photo uploads | Vesture Linear with real progress |
-| Wardrobe analysis / travel wardrobe generation | Orbit + contextual message |
+| Wardrobe analysis | Orbit + contextual message |
 | Stylist processing | Small Orbit (the vermilion dot alone) + contextual message |
 | Pull to refresh | Native refresh behavior |
 
 ### The outfit generation experience
 
 `GeneratedSketchPanel`'s large-mode pending/loading state **is** the generation experience for tier results, trip days, and closet-generated outfits — not a separate modal. It preserves the eventual image's exact canvas (same `minHeight`/border/radius the ready image will occupy, so nothing shifts when it arrives): a Large Orbit, a concise `itemTitle`-weight heading ("Visualizing your outfit."), optional `secondaryBody` supporting text, no enclosing card beyond the canvas itself. When the image becomes available, `expo-image`'s `transition` prop crossfades it in over ~250ms (the 200–350ms range) — both `GeneratedSketchPanel` and `RemoteImagePanel` use real `expo-image`, not RN's bundled `Image`, specifically so this crossfade exists.
+
+#### One canonical generation presentation
+
+Every full-screen generation wait in the app renders the same component — `components/ui/generation-loader.tsx` (`GenerationLoader`) — with the same Orbit sizing, typography, vertical positioning, one concise operational status line, Sartorial Wit commentary, subtle Vermilion accent, and consistent cancellation placement. Only contextual wording and genuine progress information vary between workflows. The status line is built by `lib/generation-status-line.ts`'s `buildGenerationStatusLine` (looks) or a single equivalent line (trip days), never an ad-hoc string, so a redundant count such as "1 of 1" can never be rendered. The five canonical gates are:
+
+- Build from closet — `app/GenerateOutfitsScreen.tsx` (`stage === 'loading'` / `'variations-loading'`).
+- Style a piece, multi-look — `app/results/MultiLookResults.tsx` (initial gate).
+- Style a piece, single / tier-by-tier — `app/results/[requestId].tsx` (initial gate).
+- Travel planning — `app/TripResultsScreen.tsx` (initial load).
+- Trip outfit variants — `app/TripDayVariantsScreen.tsx` (variants wait).
+
+A new full-screen generation entry point renders `GenerationLoader` — never a bespoke `LoadingState` gate. The safeguard `app/__tests__/generation-experience-canonical.test.ts` fails if a gate regresses. Per-slot / per-tier loading placeholders inside a results list, and the TripResultsScreen progressive footer ("Styling the next day…"), are `LoadingState` by design — they are not full-screen gates.
+
+Legitimate exceptions (a full-screen loader is genuinely wrong there): Ask a stylist is a chat (inline Orbit while sending, no full-screen wait, no cancel); Weekly planning and Wardrobe analysis are data loads, not AI generation; illustration regeneration is in-canvas (`GeneratedSketchPanel`) by the progressive-delivery rule; Outfit customization is a sheet that routes into the canonical Build-from-closet flow.
+
+#### One shared generation lifecycle
+
+The five gates share one lifecycle, not five orchestrations. The controllers stay separate (they are genuinely different operations — a styling call, a closet batch, a day-by-day trip loop), but the lifecycle contract is the same everywhere:
+
+- **Progressive delivery.** The full-screen loader unmounts the moment the first usable recommendation is ready; illustration-specific loading happens inside that outfit's own image canvas (`GeneratedSketchPanel`); a validated recommendation is never held back waiting for its illustration.
+- **Independent illustrations.** Each outfit's sketch resolves on its own job (`lib/closet-ai/closet-sketch-job-registry.ts`); one failure never invalidates the recommendation or the other illustrations.
+- **Partial results preserved.** A failed illustration degrades that outfit to a retryable `failed` state; completed recommendations and illustrations are untouched by a later failure or a cancel.
+- **Real cancellation.** Every gate's Cancel aborts the in-flight work (an `AbortController` threaded into the service, mirroring Style a piece; the trip loop has a stop flag) — no new sketch job starts and in-flight ones are cancelled in the registry rather than resolved late. An already-submitted styling call still completes, but its result is discarded and never surfaced. Cancelling never discards completed results.
+- **Targeted retry.** A failed illustration retries on its own (`retryOutfitSketch` / per-day sketch retry / accessory-toggle regeneration) — never a re-run of the whole styling request.
+- **Duplicate paid requests prevented.** Each path guards at the layer its call graph needs: Style a piece has a service-level `dedupeInFlight` map (multiple callers); Build from closet has hook-level in-flight refs plus a service-level fingerprint dedupe in `local-first-closet-service.ts`; Travel has the sequential progressive loop plus the never-regenerate-an-existing-day rule. A second concurrent call for the same work shares one paid request.
+- **Background recovery.** Only closet *items* have a cold-start reconciliation (`reconcileStaleClosetSketches`); outfit and trip sketches rely on manual retry by design — no auto-restart after an app relaunch.
+- **Canonical contracts.** The visualization contract and collection-scope enforcement (`scopeClosetItemsToWardrobe` + `CollectionCannotSupportError`) apply in all three generation services; personal likeness reaches every sketch path through the shared headshot mechanism.
+
+Do not build a universal generation engine: the three controllers are separate because the operations are different, and the shared part is the presentation plus this lifecycle contract, not a single orchestrator.
 
 ### Sartorial Wit
 
@@ -419,7 +448,7 @@ Guardrails, all mechanical:
 
 - **Decorative only.** The quotation never replaces, restates, or delays the single operational status line ("Curating look 1 of 3.", later "1 of 3 looks ready"), which stays the only line that changes outside the 7 s cadence, and only when the underlying state actually changes.
 - **Bounded lifetime.** The wit hook's timer is owned by the full-screen loader. When the first recommendation is ready, the loader unmounts immediately — interval cleared in the same cleanup, mid-quotation or not. There is no minimum display duration, no "wait for the quotation to finish", no artificial delay of any kind.
-- **Exactly one rotating instance.** Rotation lives in the one full-screen loader composition (`GenerateOutfitsScreen`'s `stage === 'loading'` branch and `MultiLookResults`' initial gate — mounted only after the P1 generation decoupling lands, since the "first recommendation ready" signal is what bounds the loader's lifetime). Illustration placeholders (`GeneratedSketchPanel` large mode) may show at most one *static* quotation per mount, drawn once, with no timer — multiple pending panels must never produce competing rotators. It never mounts in the generic `LoadingState`, `BrandSplash`/`VestureSignature`, buttons, skeletons, Closet, or any non-generation wait.
+- **Exactly one rotating instance.** Rotation lives in the one full-screen loader composition (`GenerationLoader`, rendered by the five canonical gates listed under "One canonical generation presentation" above — mounted only while the first recommendation is still pending, since the "first recommendation ready" signal is what bounds the loader's lifetime). Illustration placeholders (`GeneratedSketchPanel` large mode) may show at most one *static* quotation per mount, drawn once, with no timer — multiple pending panels must never produce competing rotators. It never mounts in the generic `LoadingState`, `BrandSplash`/`VestureSignature`, buttons, skeletons, Closet, or any non-generation wait.
 - **Cost-free and local.** The library is bundled, drawn from a shuffled deck (Fisher–Yates; no repeat until the deck is exhausted, no repeat across the reshuffle boundary, cross-session exclusion of the last ~10 via one AsyncStorage key). No network, no second AI call, no user modelling — a theme filter at most, never a recommendation engine.
 - **Stable layout.** The quotation container has a pinned `minHeight` sized for two lines at the `quote` role (14/20 → 40 pt) plus the short vermilion rule; the quotation is capped at two lines with tail ellipsis, and every library entry is ≤ 140 characters so nothing wraps to a third line. Nothing above or below it moves when it changes. The crossfade is `Animated.timing` on opacity over `motion.duration.crossfade` (220 ms), `useNativeDriver: true`; old-out fades as new-in fades, no vertical movement. Reduced Motion swaps the text instantly (opacity pinned at 1, no animation); the rotation cadence itself is unchanged.
 - **Never announced.** The quotation block is decorative — wrapper `accessible={false}`, `accessibilityElementsHidden` (iOS) / `importantForAccessibility="no-hide-descendants"` (Android), never focusable. VoiceOver hears only the operational status (Orbit's `accessibilityRole="progressbar"` + real label) and genuine state changes, never the quotation.
@@ -431,9 +460,11 @@ Concise, present-tense, editorial, ending in a period — never a rotating list 
 
 | Operation | Message |
 |---|---|
-| Outfit generation | Creating your look. |
+| Outfit generation | Curating your look. / Curating look N of M. |
 | Outfit visualization | Visualizing your outfit. |
-| Build from closet | Exploring your wardrobe. |
+| Build from closet | Curating your looks. |
+| Outfit variations | Swapping in a few pieces. |
+| Travel wardrobe generation | Styling day N of M. / Building your travel wardrobe. |
 | Stylist consultation | Considering your style. |
 | Wardrobe analysis | Reviewing your wardrobe. |
 | Garment/paired-item sketch | Visualizing your piece(s). |

@@ -15,6 +15,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser-modal';
 import { WeekPickerModal } from '@/components/week/week-picker-modal';
+import { buildGenerationStatusLine } from '@/lib/generation-status-line';
 import { radius, spacing } from '@/constants/theme';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { useTheme } from '@/contexts/theme-context';
@@ -226,15 +227,13 @@ export default function ResultDetailsScreen() {
     // Canonical generation presentation (GEN_CONSOLIDATION): the single-tier
     // gate renders the shared GenerationLoader, not the generic LoadingState
     // — the same Orbit, typography, positioning, wit, and Cancel placement
-    // as MultiLookResults' gate. The status is a single line (the
-    // refinement's buildGenerationStatusLine helper, once it lands, is the
-    // canonical builder for this wording — inline here until then).
+    // as MultiLookResults' gate. The status line is built by the canonical
+    // buildGenerationStatusLine helper (one line; no "1 of 1").
     const totalTiers = parsedInput?.selectedTiers.length ?? 1;
-    const loaderStatus = totalTiers <= 1 ? 'Curating your look.' : `Curating look 1 of ${totalTiers}.`;
     return (
       <AppScreen>
         <View style={{ flex: 1, justifyContent: 'center' }}>
-          <GenerationLoader heading={loaderStatus} />
+          <GenerationLoader status={buildGenerationStatusLine({ totalLooks: totalTiers, currentLook: 1 })} />
           {parsedInput ? (
             <View style={{ alignItems: 'center', marginTop: spacing.md }}>
               <PrimaryButton variant="secondary" size="compact" label="Cancel generation" onPress={() => void handleCancelGeneration()} />

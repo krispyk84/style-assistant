@@ -42,6 +42,9 @@ import { mockClosetService } from '@/services/closet/mock-closet-service';
 import type { ClosetService } from '@/services/closet/closet-service';
 import type {
   AnalyzeClosetItemResponse,
+  ClosetGeneratedOutfit,
+  GenerateClosetOutfitVariationsRequest,
+  GenerateClosetOutfitsRequest,
   GenerateClosetSketchResponse,
 } from '@/types/api';
 import type { ClosetItem } from '@/types/closet';
@@ -52,6 +55,72 @@ import type { ClosetItem } from '@/types/closet';
 // blazer with trousers into a suit.
 const BLAZER_CATEGORIES = new Set(['Blazer', 'Sports Jacket']);
 const TROUSER_CATEGORIES = new Set(['Trousers']);
+
+/**
+ * In-flight closet generation calls, keyed by request fingerprint —
+ * concurrent callers share one paid request (GEN_CONSOLIDATION). Mirrors
+ * closet-analysis-service's `inFlightInterpretations` and
+ * outfits-generation-service's `dedupeInFlight`. The hook's in-flight
+ * refs are the first line of defence; this is the service-level guard, so
+ * a second concurrent call for the same work — e.g. two screen instances
+ * — never starts a second paid styling request. The shared promise
+ * carries the FIRST caller's AbortSignal for sketch cancellation; in
+ * practice there is one caller, so this is not a live distinction.
+ * The fingerprint covers every field that changes the generation
+ * (formality, wardrobe scope, count / swapped items, steering text,
+ * settings, and the stable weather fields — never `fetchedAt`, which
+ * changes on every weather fetch and would defeat the dedupe).
+ */
+const inFlightClosetGenerations = new Map<string, Promise<{ outfits: ClosetGeneratedOutfit[] }>>();
+
+function closetGenerationFingerprint(
+  kind: 'outfits' | 'variations',
+  request: GenerateClosetOutfitsRequest | GenerateClosetOutfitVariationsRequest,
+): string {
+  const weather = request.weatherContext
+    ? {
+        t: request.weatherContext.temperatureC,
+        a: request.weatherContext.apparentTemperatureC,
+        hi: request.weatherContext.dailyHighC,
+        lo: request.weatherContext.dailyLowC,
+        code: request.weatherContext.weatherCode,
+        season: request.weatherContext.season,
+      }
+    : null;
+  const base = {
+    kind,
+    formality: request.formality,
+    collectionId: request.collectionId ?? null,
+    additionalDetails: request.additionalDetails ?? '',
+    trendiness: request.trendiness ?? null,
+    fragranceVariety: request.fragranceVariety ?? null,
+    hemisphere: request.hemisphere ?? null,
+    region: request.region ?? null,
+    weather,
+  };
+  if (kind === 'outfits') {
+    return JSON.stringify({ ...base, count: (request as GenerateClosetOutfitsRequest).count ?? 5 });
+  }
+  const variations = request as GenerateClosetOutfitVariationsRequest;
+  return JSON.stringify({
+    ...base,
+    baseItemIds: [...variations.baseItemIds].sort(),
+    swapItemIds: [...variations.swapItemIds].sort(),
+  });
+}
+
+function dedupeClosetGeneration(
+  fingerprint: string,
+  run: () => Promise<{ outfits: ClosetGeneratedOutfit[] }>,
+): Promise<{ outfits: ClosetGeneratedOutfit[] }> {
+  const existing = inFlightClosetGenerations.get(fingerprint);
+  if (existing) return existing;
+  const promise = run().finally(() => {
+    if (inFlightClosetGenerations.get(fingerprint) === promise) inFlightClosetGenerations.delete(fingerprint);
+  });
+  inFlightClosetGenerations.set(fingerprint, promise);
+  return promise;
+}
 
 function toPairSketchSource(item: ClosetItemRow): ClosetItemPairSource {
   return {
@@ -305,7 +374,10 @@ export const localFirstClosetService: ClosetService = {
 
   async generateOutfits(request, options?: { signal?: AbortSignal }) {
     try {
-      const result = await generateOutfitsLocally(request, db, recordAiUsage, options);
+      const result = await dedupeClosetGeneration(
+        closetGenerationFingerprint('outfits', request),
+        () => generateOutfitsLocally(request, db, recordAiUsage, options),
+      );
       return { success: true, data: result, error: null };
     } catch (error) {
       return toErrorResponse('CLOSET_OUTFITS_INVALID', error);
@@ -314,7 +386,10 @@ export const localFirstClosetService: ClosetService = {
 
   async generateOutfitVariations(request, options?: { signal?: AbortSignal }) {
     try {
-      const result = await generateOutfitVariationsLocally(request, db, recordAiUsage, options);
+      const result = await dedupeClosetGeneration(
+        closetGenerationFingerprint('variations', request),
+        () => generateOutfitVariationsLocally(request, db, recordAiUsage, options),
+      );
       return { success: true, data: result, error: null };
     } catch (error) {
       return toErrorResponse('CLOSET_OUTFITS_INVALID', error);

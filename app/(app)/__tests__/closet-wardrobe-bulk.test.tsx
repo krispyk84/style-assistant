@@ -393,6 +393,11 @@ describe('F6: Karim’s journey — populate an empty wardrobe end to end', () =
     expect(screen.getByText('Item 200 Shoes')).toBeTruthy();
   });
 
+  // GEN_CONSOLIDATION note: this test renders the 200-item fixture and
+  // drives the full bulk journey — it takes ~3.5 s in isolation and ~9 s
+  // under full-suite parallel load on a constrained VM, past the 5 s
+  // default. The 15 s timeout is a test-infrastructure allowance for that
+  // known slowness, not a product change.
   it('an empty collection can be populated end to end', async () => {
     render(<Harness />);
     // Open the empty Business wardrobe.
@@ -423,7 +428,7 @@ describe('F6: Karim’s journey — populate an empty wardrobe end to end', () =
     expect(screen.getByText('Item 2 Trousers')).toBeTruthy();
     expect(screen.getByText('Item 3 Knitwear')).toBeTruthy();
     expect(screen.queryByText('Choose pieces.')).toBeNull();
-  });
+  }, 15000);
 
   it('adding to a non-empty collection shows the full source inventory, with members marked', async () => {
     render(<Harness initialWardrobeId="w-weekend" />);

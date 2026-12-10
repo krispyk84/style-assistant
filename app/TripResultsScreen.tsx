@@ -105,18 +105,21 @@ export function TripResultsScreen() {
     // Canonical generation presentation (GEN_CONSOLIDATION): the initial
     // trip-plan wait renders the shared GenerationLoader, not the generic
     // LoadingState — the same Orbit, typography, positioning, and wit as
-    // every other full-screen generation gate. The day progress is real
-    // (current day of the total) and rides in the status line; the
-    // refinement will collapse heading + status into a single line when it
-    // lands. Cancel stops the progressive loop (days already generated are
-    // kept and the trip stays resumable) and returns to the planner.
+    // every other full-screen generation gate. The status is a single line:
+    // the real day progress while the progressive loop runs ("Styling day
+    // N of M."), the plain travel-wardrobe line while a saved plan loads.
+    // Cancel stops the progressive loop (days already generated are kept
+    // and the trip stays resumable) and returns to the planner.
+    // Trip days are not outfit "looks", so the day line is built here
+    // rather than through buildGenerationStatusLine (which is for looks).
+    const tripStatusLine =
+      isProgressive && totalProgressDays > 0
+        ? `Styling day ${progressDay + 1} of ${totalProgressDays}.`
+        : 'Building your travel wardrobe.';
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top', 'bottom']}>
         <View style={{ flex: 1, justifyContent: 'center', padding: spacing.lg }}>
-          <GenerationLoader
-            heading="Building your travel wardrobe."
-            status={isProgressive && totalProgressDays > 0 ? `Day ${progressDay + 1} of ${totalProgressDays}.` : undefined}
-          />
+          <GenerationLoader status={tripStatusLine} />
           <View style={{ alignItems: 'center', marginTop: spacing.md }}>
             <PrimaryButton
               variant="secondary"

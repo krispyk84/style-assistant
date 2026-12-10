@@ -73,6 +73,12 @@ vi.mock('@/components/ui/app-screen', () => ({
 vi.mock('@/components/ui/screen-header', () => ({ ScreenHeader: () => null }));
 vi.mock('@/components/ui/error-state', () => ({ ErrorState: () => null }));
 vi.mock('@/components/ui/loading-state', () => ({ LoadingState: () => null }));
+// GEN_CONSOLIDATION: the variants wait renders the canonical
+// GenerationLoader, which pulls in SartorialWit (StyleSheet at module
+// scope) — this file's hand-rolled react-native mock has no StyleSheet,
+// and the loader is not what this Anatomy test is pinning (the canonical
+// safeguard covers the loader). Stub it at the boundary.
+vi.mock('@/components/ui/generation-loader', () => ({ GenerationLoader: () => null }));
 vi.mock('@/components/ui/pressable-scale', () => ({
   // A div, not a button: the variant card PressableScale nests the note's
   // own PressableScale ("Read more"), and a button-in-button warns on

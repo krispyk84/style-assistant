@@ -41,12 +41,13 @@ export function useGenerateOutfitsResults() {
   const [weekPickerOutfit, setWeekPickerOutfit] = useState<ClosetGeneratedOutfit | null>(null);
   const [secondOpinionOutfit, setSecondOpinionOutfit] = useState<ClosetGeneratedOutfit | null>(null);
   // WP5: in-flight guards — a second paid generation must never start
-  // while one is already running. The service has no dedup for these two
-  // calls (unlike the analysis interpretation, which dedups by
-  // fingerprint), so a double-tap on "Try again" / "Generate variants" —
-  // or a StrictMode double-effect in dev — would otherwise fire two paid
-  // requests for the same work. The flags are refs, not state: the guard
-  // must be visible synchronously at call time, before the first await.
+  // while one is already running. The service ALSO dedups by request
+  // fingerprint (GEN_CONSOLIDATION: inFlightClosetGenerations in
+  // local-first-closet-service) — this hook-level guard is the first line
+  // of defence and the one that makes a double-tap / StrictMode
+  // double-effect visible synchronously at call time, before the first
+  // await. The flags are refs, not state: the guard must be visible
+  // synchronously at call time, before the first await.
   const generationInFlightRef = useRef(false);
   const variationsInFlightRef = useRef(false);
   // The last variations request, for the failure toast's Retry action —

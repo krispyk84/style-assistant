@@ -183,7 +183,6 @@ export function useTripResultsData({
           }
           newDay = (result.days ?? []).find((d) => d.dayIndex === index);
         }
-        if (stopRequestedRef.current) break;
         if (!newDay) {
           recordError(
             new Error(`Trip generation returned no day for dayIndex ${index}`),

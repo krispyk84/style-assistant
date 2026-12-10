@@ -375,7 +375,10 @@ describe('useGenerateOutfitsResults — wardrobe scope (C04)', () => {
     routeParams.collectionId = 'w-1';
     const { result } = renderHook(() => useGenerateOutfitsResults());
     await waitFor(() => expect(result.current.stage).toBe('outfits'));
-    expect(generateOutfits).toHaveBeenCalledWith(expect.objectContaining({ collectionId: 'w-1' }));
+    expect(generateOutfits).toHaveBeenCalledWith(
+      expect.objectContaining({ collectionId: 'w-1' }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
     expect(result.current.resultMetadataTags).toEqual(['From Business wardrobe']);
   });
 
@@ -387,13 +390,72 @@ describe('useGenerateOutfitsResults — wardrobe scope (C04)', () => {
     await act(async () => {
       await result.current.selectOutfit(outfit, ['item-top-1']);
     });
-    expect(generateOutfitVariations).toHaveBeenCalledWith(expect.objectContaining({ collectionId: 'w-1' }));
+    expect(generateOutfitVariations).toHaveBeenCalledWith(
+      expect.objectContaining({ collectionId: 'w-1' }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
   });
 
   it('without a collectionId the service calls carry null and there is no label', async () => {
     const { result } = renderHook(() => useGenerateOutfitsResults());
     await waitFor(() => expect(result.current.stage).toBe('outfits'));
-    expect(generateOutfits).toHaveBeenCalledWith(expect.objectContaining({ collectionId: null }));
+    expect(generateOutfits).toHaveBeenCalledWith(
+      expect.objectContaining({ collectionId: null }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
     expect(result.current.resultMetadataTags).toEqual([]);
+  });
+});
+
+// ── Real cancel (GEN_CONSOLIDATION) ──────────────────────────────────────────
+// Build from closet used to have a Cancel that only navigated back — the
+// in-flight styling call and sketch jobs kept running (and billing) in
+// the background. handleCancelGeneration now aborts the AbortController
+// threaded into the service, so no new sketch job starts and in-flight
+// ones are cancelled in the registry; the hook discards a late result.
+
+describe('useGenerateOutfitsResults — real cancel (GEN_CONSOLIDATION)', () => {
+  it('handleCancelGeneration aborts the in-flight generation and a late result is discarded', async () => {
+    let resolveGeneration: (value: typeof SUCCESS) => void;
+    const pending = new Promise<typeof SUCCESS>((resolve) => {
+      resolveGeneration = resolve;
+    });
+    generateOutfits.mockReturnValue(pending);
+    const { result } = renderHook(() => useGenerateOutfitsResults());
+    await waitFor(() => expect(generateOutfits).toHaveBeenCalledTimes(1));
+    const signal = generateOutfits.mock.calls[0]?.[1]?.signal as AbortSignal | undefined;
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+
+    act(() => {
+      result.current.handleCancelGeneration();
+    });
+    expect(signal?.aborted).toBe(true);
+    expect(result.current.isCancelled).toBe(true);
+
+    // The already-submitted call completes late — its result must not surface.
+    await act(async () => {
+      resolveGeneration!(SUCCESS);
+      await pending;
+    });
+    expect(result.current.stage).toBe('loading');
+    expect(result.current.outfits).toHaveLength(0);
+  });
+
+  it('loadOutfits and selectOutfit pass an AbortSignal to the service', async () => {
+    const { result } = renderHook(() => useGenerateOutfitsResults());
+    await waitFor(() => expect(result.current.stage).toBe('outfits'));
+    expect(generateOutfits).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    const outfit = result.current.outfits[0]!;
+    await act(async () => {
+      await result.current.selectOutfit(outfit, ['item-top-1']);
+    });
+    expect(generateOutfitVariations).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
   });
 });

@@ -30,7 +30,7 @@ export function TripDayVariantsScreen() {
     return (
       <AppScreen>
         <View style={{ flex: 1, justifyContent: 'center' }}>
-          <GenerationLoader heading="Styling alternatives." />
+          <GenerationLoader status="Styling alternatives." />
         </View>
       </AppScreen>
     );

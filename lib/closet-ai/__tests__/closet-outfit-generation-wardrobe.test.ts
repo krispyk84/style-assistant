@@ -271,3 +271,63 @@ describe('generateOutfitVariationsLocally — wardrobe-constrained swaps (C04)',
     expect(createStructuredResponseMock).not.toHaveBeenCalled();
   });
 });
+
+describe('generateOutfitsLocally — real cancel (GEN_CONSOLIDATION)', () => {
+  it('a pre-aborted signal starts no sketch job: outfits return pending, no paid image call', async () => {
+    createStructuredResponseMock.mockResolvedValue(
+      aiOutfit({ primaryTop: 'shirt-1', bottoms: 'trousers-1', footwear: 'shoes-1' }),
+    );
+    const controller = new AbortController();
+    controller.abort();
+
+    const { outfits } = await generateOutfitsLocally(generateRequest(), db, undefined, { signal: controller.signal });
+    expect(outfits).toHaveLength(1);
+    expect(outfits[0]!.sketchStatus).toBe('pending');
+    // No sketch was started — the abort was honoured before any image call.
+    expect(generateClosetOutfitSketchMock).not.toHaveBeenCalled();
+    await flush();
+    expect(generateClosetOutfitSketchMock).not.toHaveBeenCalled();
+  });
+
+  it('a sketch that finishes after the abort is cancelled in the registry, never resolved ready', async () => {
+    const { getSketchJobState } = await import('../closet-sketch-job-registry');
+    createStructuredResponseMock.mockResolvedValue(
+      aiOutfit({ primaryTop: 'shirt-1', bottoms: 'trousers-1', footwear: 'shoes-1' }),
+    );
+    // The sketch hangs until the test releases it — the abort lands first.
+    let resolveSketch!: (value: { imagePath: string; thumbnailPath: string; mimeType: string }) => void;
+    const sketchPending = new Promise<{ imagePath: string; thumbnailPath: string; mimeType: string }>((resolve) => {
+      resolveSketch = resolve;
+    });
+    generateClosetOutfitSketchMock.mockReturnValue(sketchPending);
+
+    const controller = new AbortController();
+    const { outfits } = await generateOutfitsLocally(generateRequest(), db, undefined, { signal: controller.signal });
+    expect(outfits).toHaveLength(1);
+    const jobId = outfits[0]!.sketchJobId;
+    await flush();
+    expect(generateClosetOutfitSketchMock).toHaveBeenCalledTimes(1);
+
+    controller.abort();
+    resolveSketch({ imagePath: 'closet-sketch/x.jpg', thumbnailPath: 'closet-sketch/x-thumb.jpg', mimeType: 'image/jpeg' });
+    await flush();
+    await flush();
+
+    // The late result was not applied: the job is cancelled, not ready.
+    expect(getSketchJobState(jobId)).toBe('cancelled');
+  });
+
+  it('without a signal, sketches start normally and resolve ready', async () => {
+    const { getSketchJobState } = await import('../closet-sketch-job-registry');
+    createStructuredResponseMock.mockResolvedValue(
+      aiOutfit({ primaryTop: 'shirt-1', bottoms: 'trousers-1', footwear: 'shoes-1' }),
+    );
+
+    const { outfits } = await generateOutfitsLocally(generateRequest(), db);
+    expect(outfits).toHaveLength(1);
+    const jobId = outfits[0]!.sketchJobId;
+    await flush();
+    expect(generateClosetOutfitSketchMock).toHaveBeenCalledTimes(1);
+    expect(getSketchJobState(jobId)).toBe('ready');
+  });
+});

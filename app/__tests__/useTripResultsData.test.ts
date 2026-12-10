@@ -250,3 +250,58 @@ describe('useTripResultsData — progressive loop guards against wrong-day respo
     expect(result.current.days.map((d) => d.dayIndex)).toEqual([0, 1, 2]);
   });
 });
+
+describe('useTripResultsData — stop affordance (GEN_CONSOLIDATION)', () => {
+  it('stopGeneration stops the loop after the in-flight day: no further day is started, completed days are kept, and the draft is preserved for resume', async () => {
+    let resolveDay1: (value: { days: TripOutfitDay[] }) => void;
+    const day1Pending = new Promise<{ days: TripOutfitDay[] }>((resolve) => {
+      resolveDay1 = resolve;
+    });
+    generateTripOutfitsMock.mockImplementation(async (params: { generateOnlyDayIndex: number }) => {
+      if (params.generateOnlyDayIndex === 1) return day1Pending;
+      return { days: [fakeDay(`day-${params.generateOnlyDayIndex}`, params.generateOnlyDayIndex)] };
+    });
+
+    const { result } = renderHook(() => useTripResultsData({ tripId: 'trip-1', isProgressive: true }));
+
+    // Day 0 completes; day 1 is in flight.
+    await waitFor(() => expect(result.current.days).toHaveLength(1));
+    expect(generateTripOutfitsMock).toHaveBeenCalledTimes(2); // day 0 done, day 1 started
+
+    act(() => {
+      result.current.stopGeneration();
+    });
+
+    // The in-flight day finishes and is kept (it was already paid for);
+    // day 2 is never started.
+    await act(async () => {
+      resolveDay1!({ days: [fakeDay('day-1', 1)] });
+      await day1Pending;
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(generateTripOutfitsMock).toHaveBeenCalledTimes(2);
+    expect(result.current.days.map((d) => d.dayIndex)).toEqual([0, 1]);
+    expect(result.current.errorMessage).toBeNull();
+    // The draft is preserved so the trip can be resumed from day 2.
+    expect(tripDraftStorageMock.clear).not.toHaveBeenCalled();
+    // Both completed days were persisted.
+    expect(tripOutfitsStorageMock.appendDay).toHaveBeenCalledTimes(2);
+  });
+
+  it('stopGeneration is a no-op when no generation is running', async () => {
+    generateTripOutfitsMock.mockImplementation(async (params: { generateOnlyDayIndex: number }) => ({
+      days: [fakeDay(`day-${params.generateOnlyDayIndex}`, params.generateOnlyDayIndex)],
+    }));
+
+    const { result } = renderHook(() => useTripResultsData({ tripId: 'trip-1', isProgressive: true }));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => expect(result.current.days).toHaveLength(3));
+
+    act(() => {
+      result.current.stopGeneration();
+    });
+    expect(result.current.days).toHaveLength(3);
+    expect(result.current.errorMessage).toBeNull();
+  });
+});

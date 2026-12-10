@@ -22,14 +22,16 @@ type GenerationLoaderProps = {
 
 /**
  * The ONE full-screen generation loader composition (DESIGN.md's
- * "Sartorial Wit" subsection). Shared by the two full-screen loader
- * branches — `GenerateOutfitsScreen`'s `stage === 'loading'` branch and
- * `MultiLookResults`' initial gate — so there is exactly ONE rotating
- * instance in the app. Composition, top to bottom: VestureOrbit (the
- * sole motion indicator), the single operational status line, then the
- * rotating quotation closed by a short vermilion rule. No divider, no
- * sign-off, no second line of copy — a quiet editorial interlude, not
- * a status dashboard.
+ * "Sartorial Wit" subsection). Shared by the five full-screen loader
+ * branches — `GenerateOutfitsScreen`'s `stage === 'loading'` /
+ * `'variations-loading'` branch, `MultiLookResults`' initial gate,
+ * `app/results/[requestId]`'s initial gate, `TripResultsScreen`'s
+ * initial load, and `TripDayVariantsScreen`'s variants wait — so there
+ * is exactly ONE rotating instance in the app. Composition, top to
+ * bottom: VestureOrbit (the sole motion indicator), the single
+ * operational status line, then the rotating quotation closed by a short
+ * vermilion rule. No divider, no sign-off, no second line of copy — a
+ * quiet editorial interlude, not a status dashboard.
  *
  * The wit timer is owned by this component's lifetime via
  * `useSartorialWit`: when the P1 stage flips to
@@ -42,7 +44,10 @@ type GenerationLoaderProps = {
  * Never mount a second rotator, never put wit in the generic
  * `LoadingState`, and never reuse this composition for a per-slot
  * loader — illustration placeholders take at most one STATIC quotation
- * (`GeneratedSketchPanel` large mode), no timer.
+ * (`GeneratedSketchPanel` large mode), no timer. A new full-screen
+ * generation entry point renders this loader (see the canonical-loader
+ * safeguard, `app/__tests__/generation-experience-canonical.test.ts`)
+ * — never a bespoke `LoadingState` gate.
  */
 export function GenerationLoader({ status }: GenerationLoaderProps) {
   const { entry, opacity } = useSartorialWit();
