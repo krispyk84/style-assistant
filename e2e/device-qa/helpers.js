@@ -60,9 +60,16 @@ function parseCountLine(text) {
   return m ? Number(m[1]) : null;
 }
 
-/** The bulk commit button's visible label for a given selection + target. */
-function commitLabel(count, wardrobeName) {
-  return `Add ${count} to ${wardrobeName}`;
+/**
+ * The bulk commit button's visible label for a given selection count.
+ * Deliberately does NOT name the destination wardrobe — the destination
+ * is already named once, directly above, by `bulk-mode-destination`
+ * ("Adding to <wardrobe>."); repeating it in the button label made the
+ * label's length unbounded by the wardrobe name, a real, on-device-found
+ * overflow bug (see the Closet bulk-commit button fix).
+ */
+function commitLabel(count) {
+  return `Add ${count} piece${count === 1 ? '' : 's'}`;
 }
 
 /** The success toast shown after a bulk commit (closet.tsx handleCommitBulk). */

@@ -22,17 +22,32 @@
  * Run (from the Mac mini, Appium server already running):
  *   node wardrobe-add-items.js
  *
- * Env overrides (defaults are Karim's machine):
+ * Device UDID and Apple team ID come from local.config.js (gitignored,
+ * machine-specific — copy local.config.example.js to set this machine's
+ * values) and are never hardcoded in this file.
+ *
+ * Env overrides:
  *   APPIUM_HOST / APPIUM_PORT — Appium server (default 127.0.0.1:4723)
- *   DEVICE_UDID              — physical iPhone (default 00008140-000C6D860082201C)
+ *   DEVICE_UDID              — physical iPhone (overrides local.config.js)
  *   BUNDLE_ID                — Vesture (default com.krispyk84.styleassistant)
  *   XCODE_ORG_ID             — Apple dev team for WebDriverAgent signing
- *                              (default VG4V26U4L3, the same team that signs
- *                              Vesture — see plugins/with-development-team.js)
+ *                              (overrides local.config.js — the same team
+ *                              that signs Vesture, see
+ *                              plugins/with-development-team.js)
  *   QA_WARDROBE_NAME         — override the generated throwaway name
  *   QA_SELECT_COUNT           — garments to select (default 3)
+ *   QA_EXHAUSTIVE_INVENTORY  — '1' to run the slow, complete-set full-
+ *                              closet traversal (step 4b) alongside the
+ *                              fast first-N identity check every run
+ *                              already does; omit for the fast path only
+ *   QA_FLOW_BUDGET_MS        — hard wall-clock watchdog (default 480000 =
+ *                              8 min; a QA_EXHAUSTIVE_INVENTORY=1 run
+ *                              needs far more — each full traversal has
+ *                              measured at ~370-420s on this device, so
+ *                              two of them need a budget upwards of 1.1M ms)
  *
- * Exit code: 0 pass, 1 a step failed, 2 the Appium session could not start.
+ * Exit code: 0 pass, 1 a step failed, 2 preflight/the Appium session
+ * could not start, 124 the watchdog forced an exit.
  * Screenshots land in ./screenshots/<run-id>/, and on failure the XCUI
  * page source is saved next to them as failure-page-source.xml.
  */
@@ -55,11 +70,33 @@ const journal = require('./journal');
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
+// Device UDID and Apple team ID are specific to one machine + one
+// physical device pairing, not portable QA defaults — they live in
+// local.config.js (gitignored; see local.config.example.js for the shape
+// a new machine copies), never hardcoded here. Still overridable
+// per-invocation via DEVICE_UDID / XCODE_ORG_ID without touching that file.
+let localConfig = {};
+try {
+  localConfig = require('./local.config');
+} catch {
+  localConfig = {};
+}
+
 const APPIUM_HOST = process.env.APPIUM_HOST || '127.0.0.1';
 const APPIUM_PORT = Number(process.env.APPIUM_PORT || 4723);
-const DEVICE_UDID = process.env.DEVICE_UDID || '00008140-000C6D860082201C';
+const DEVICE_UDID = process.env.DEVICE_UDID || localConfig.DEVICE_UDID;
 const BUNDLE_ID = process.env.BUNDLE_ID || 'com.krispyk84.styleassistant';
-const XCODE_ORG_ID = process.env.XCODE_ORG_ID || 'VG4V26U4L3';
+const XCODE_ORG_ID = process.env.XCODE_ORG_ID || localConfig.XCODE_ORG_ID;
+
+if (!DEVICE_UDID || !XCODE_ORG_ID) {
+  // eslint-disable-next-line no-console
+  console.error(
+    'FATAL: DEVICE_UDID / XCODE_ORG_ID not configured. Copy local.config.example.js to ' +
+    'local.config.js and fill in this machine\'s values, or set the DEVICE_UDID / ' +
+    'XCODE_ORG_ID environment variables.',
+  );
+  process.exit(2);
+}
 const SELECT_COUNT = Number(process.env.QA_SELECT_COUNT || 3);
 const WARDROBE_NAME = process.env.QA_WARDROBE_NAME || qaWardrobeName();
 
@@ -447,17 +484,76 @@ function step(name, fn) {
  * not merely reporting the same total count by coincidence.
  */
 async function renderedTileIds() {
-  const tiles = await driver.$$(`-ios predicate string:${tilePredicate()}`);
+  // One getPageSource() call, not one round-trip per tile — the original
+  // per-element getAttribute('name') approach cost ~220ms PER TILE (a
+  // real, measured problem: a single exhaustive-traversal iteration with
+  // dozens of mounted tiles took 8-20+ seconds, so an 80-iteration
+  // traversal never finished inside even a 900s budget). A single XML
+  // dump is one round-trip regardless of how many tiles are mounted.
+  const source = await driver.getPageSource();
   const ids = [];
-  for (const tile of tiles) {
-    const testId = await tile.getAttribute('name').catch(() => null);
-    const itemId = tileIdFromTestId(testId);
+  const re = new RegExp(`name="(${TILE_TESTID_PREFIX}[^"]+)"`, 'g');
+  let match;
+  while ((match = re.exec(source)) !== null) {
+    const itemId = tileIdFromTestId(match[1]);
     if (itemId) ids.push(itemId);
   }
   return ids;
 }
 
 let allMyClosetBaseline = null;
+
+/** One upward swipe over the grid area, to scroll the list down. */
+async function swipeUp() {
+  const { width, height } = await driver.getWindowSize();
+  const x = Math.round(width / 2);
+  await driver
+    .action('pointer', { parameters: { pointerType: 'touch' } })
+    .move({ x, y: Math.round(height * 0.78) })
+    .down()
+    .move({ duration: 300, x, y: Math.round(height * 0.3) })
+    .up()
+    .perform();
+  await driver.pause(450);
+}
+
+/** iOS convention: tapping the status bar scrolls the topmost scroll view to top. */
+async function scrollToTop() {
+  const { width } = await driver.getWindowSize();
+  await driver
+    .action('pointer', { parameters: { pointerType: 'touch' } })
+    .move({ x: Math.round(width / 2), y: 10 })
+    .down()
+    .pause(60)
+    .up()
+    .perform();
+  await driver.pause(700);
+}
+
+/**
+ * Scroll the currently-open, currently-at-top virtualized gallery to its
+ * end, capturing every stable garment id seen along the way (ids
+ * dedup via a Set since virtualization mounts/unmounts tiles as the list
+ * scrolls — a later capture re-seeing an earlier id is expected, not a
+ * bug). Stops once two consecutive scrolls surface no new id (the
+ * end-of-list heuristic) or `maxScrolls` is hit, whichever comes first;
+ * the caller is told which one happened so it can report honestly rather
+ * than silently presenting a partial traversal as exhaustive.
+ */
+async function traverseAndCollectIds({ maxScrolls = 80 } = {}) {
+  const seen = new Set();
+  let stableStreak = 0;
+  let scrolls = 0;
+  for (; scrolls < maxScrolls; scrolls += 1) {
+    const ids = await renderedTileIds();
+    const before = seen.size;
+    for (const id of ids) seen.add(id);
+    stableStreak = seen.size === before ? stableStreak + 1 : 0;
+    if (stableStreak >= 2) break;
+    await swipeUp();
+  }
+  return { ids: seen, reachedStableEnd: stableStreak >= 2, scrollsUsed: scrolls };
+}
 
 step('1. Launch Vesture and open the Closet tab', async () => {
   // Session is already created (noReset, bundleId) — the app is foregrounded.
@@ -477,6 +573,13 @@ step('1. Launch Vesture and open the Closet tab', async () => {
     );
   }
   await tap(tab, 'Closet tab');
+  // Defensive: noReset means the app (and its scroll position) can
+  // survive an earlier run's interruption — e.g. a previous process
+  // killed mid-scroll leaves the Closet grid scrolled deep past the
+  // header, where the wardrobe selector genuinely isn't visible. A cheap
+  // scroll-to-top up front (no-op if already at the top) means this run
+  // never has to assume a clean starting scroll position.
+  await scrollToTop();
   await waitVisible(byId('wardrobe-selector'), 15000, 'wardrobe selector (Closet screen up)');
   // Guarantee the baseline captured below is genuinely "All my closet",
   // not whatever scope a previous session left active.
@@ -494,6 +597,26 @@ step('1. Launch Vesture and open the Closet tab', async () => {
   const baselineTileIds = await renderedTileIds();
   allMyClosetBaseline = { total: baselineTotal, firstRenderedIds: baselineTileIds };
   log(`  baseline (All my closet): ${baselineTotal} pieces total, ${baselineTileIds.length} tile ids captured for identity comparison`);
+
+  // Opt-in exhaustive traversal (QA_EXHAUSTIVE_INVENTORY=1) — the fast
+  // path above (first-N identity match) runs on every invocation; this
+  // slower full-gallery scroll only runs when explicitly requested. No
+  // category/search filter is active at this point (a fresh Closet-tab
+  // landing starts on the unfiltered Clothing tab), so there is nothing
+  // to clear here.
+  if (process.env.QA_EXHAUSTIVE_INVENTORY === '1') {
+    log('  exhaustive traversal: scrolling "All my closet" to its end...');
+    const { ids, reachedStableEnd, scrollsUsed } = await traverseAndCollectIds({});
+    allMyClosetBaseline.exhaustiveIds = ids;
+    allMyClosetBaseline.exhaustiveReachedStableEnd = reachedStableEnd;
+    log(`  exhaustive baseline: ${ids.size} unique ids collected over ${scrollsUsed} scrolls (reached stable end: ${reachedStableEnd})`);
+    if (!reachedStableEnd) {
+      log('  WARNING: traversal hit its scroll budget before stabilizing — this is NOT a confirmed-exhaustive set, reporting as a limitation');
+    } else if (ids.size !== baselineTotal) {
+      log(`  WARNING: exhaustive traversal collected ${ids.size} ids but the count line says ${baselineTotal} — reporting the discrepancy, not hiding it`);
+    }
+    await scrollToTop();
+  }
   await shot('closet-tab');
 });
 
@@ -585,7 +708,63 @@ step('4. Enter bulk mode — the grid must show the FULL closet', async () => {
     );
   }
   log(`  identity confirmed: first ${compareLength} rendered tile ids match "All my closet" exactly`);
+
+  // Permanent geometry regression guard for the long-wardrobe-name
+  // overflow bug: Cancel and the commit button must both render fully
+  // within the viewport, never clipped or overlapping, regardless of how
+  // long the destination wardrobe's name is (this run's own WARDROBE_NAME
+  // already exercises this on every run, not just a dedicated long-name
+  // one, since the footer renders identically whichever name is active).
+  const { width: screenWidth } = await driver.getWindowSize();
+  const cancelEl = byId('bulk-cancel');
+  const commitEl = byId('bulk-commit');
+  const cancelRect = { ...(await cancelEl.getLocation()), ...(await cancelEl.getSize()) };
+  const commitRect = { ...(await commitEl.getLocation()), ...(await commitEl.getSize()) };
+  if (cancelRect.x < 0 || cancelRect.x + cancelRect.width > screenWidth) {
+    throw new Error(`Cancel button is clipped by the viewport: x=${cancelRect.x}, width=${cancelRect.width}, screenWidth=${screenWidth}`);
+  }
+  if (commitRect.x < 0 || commitRect.x + commitRect.width > screenWidth) {
+    throw new Error(`Commit button is clipped by the viewport: x=${commitRect.x}, width=${commitRect.width}, screenWidth=${screenWidth}`);
+  }
+  if (cancelRect.x + cancelRect.width > commitRect.x) {
+    throw new Error(`Cancel and commit buttons overlap: cancel right edge=${cancelRect.x + cancelRect.width}, commit left edge=${commitRect.x}`);
+  }
+  log(`  geometry confirmed: Cancel (x=${cancelRect.x}) and commit (x=${commitRect.x}..${commitRect.x + commitRect.width}) both fully within viewport (${screenWidth}px), no overlap`);
   await shot('bulk-mode-full-closet');
+});
+
+step('4b. Exhaustive full-inventory identity verification (opt-in)', async () => {
+  if (process.env.QA_EXHAUSTIVE_INVENTORY !== '1') {
+    log('  skipped — opt-in via QA_EXHAUSTIVE_INVENTORY=1 (the fast first-N identity check in step 4 already ran)');
+    return;
+  }
+  if (!allMyClosetBaseline?.exhaustiveIds) {
+    throw new Error('No exhaustive "All my closet" baseline was captured in step 1 — cannot complete the comparison');
+  }
+  log('  exhaustive traversal: scrolling the bulk picker (same gallery, bulk-scoped) to its end...');
+  const { ids: bulkIds, reachedStableEnd, scrollsUsed } = await traverseAndCollectIds({});
+  log(`  exhaustive bulk-mode set: ${bulkIds.size} unique ids collected over ${scrollsUsed} scrolls (reached stable end: ${reachedStableEnd})`);
+  await scrollToTop(); // so step 5 can select the same first-rendered tiles as every other run
+
+  if (!reachedStableEnd) {
+    throw new Error(
+      `Exhaustive enumeration could not be established through the accessibility hierarchy within the scroll budget ` +
+      `(collected ${bulkIds.size} ids, never stabilized) — reporting this limitation rather than substituting a partial result as exhaustive`,
+    );
+  }
+
+  const baselineIds = allMyClosetBaseline.exhaustiveIds;
+  const missing = [...baselineIds].filter((id) => !bulkIds.has(id));
+  const unexpected = [...bulkIds].filter((id) => !baselineIds.has(id));
+  log(`  complete set comparison: baseline ${baselineIds.size} ids, bulk ${bulkIds.size} ids, missing ${missing.length}, unexpected ${unexpected.length}`);
+  if (missing.length > 0 || unexpected.length > 0) {
+    throw new Error(
+      `Bulk-mode's complete identity set does not equal "All my closet"'s: ` +
+      `${missing.length} missing (${missing.slice(0, 10).join(', ')}${missing.length > 10 ? ', …' : ''}), ` +
+      `${unexpected.length} unexpected (${unexpected.slice(0, 10).join(', ')}${unexpected.length > 10 ? ', …' : ''})`,
+    );
+  }
+  log('  exhaustive identity confirmed: the complete sets are equal — every eligible garment in "All my closet" is available in the bulk picker, and nothing else is');
 });
 
 step('5. Select garments and commit', async () => {
@@ -606,7 +785,7 @@ step('5. Select garments and commit', async () => {
     throw new Error(`Bulk count is ${JSON.stringify(countText)}, expected "${SELECT_COUNT} selected"`);
   }
   await shot('bulk-selection');
-  await tap(byId('bulk-commit'), `"Add ${SELECT_COUNT} to ${WARDROBE_NAME}"`);
+  await tap(byId('bulk-commit'), `"Add ${SELECT_COUNT} piece${SELECT_COUNT === 1 ? '' : 's'}"`);
   // Toast is soft: it auto-dismisses after ~4s, so a slow poll can miss it
   // even on a healthy run. The count line + member tiles below are the
   // hard proof; the toast is a bonus signal.

@@ -48,7 +48,9 @@ test('parseCountLine reads the leading count', () => {
 });
 
 test('commit label and toast copy match the app', () => {
-  assert.equal(commitLabel(3, 'QA Wardrobe 20261210-112046'), 'Add 3 to QA Wardrobe 20261210-112046');
+  assert.equal(commitLabel(3), 'Add 3 pieces');
+  assert.equal(commitLabel(1), 'Add 1 piece');
+  assert.equal(commitLabel(0), 'Add 0 pieces');
   assert.equal(toastText(3, 'QA Wardrobe 20261210-112046'), 'Added 3 pieces to QA Wardrobe 20261210-112046.');
   assert.equal(toastText(1, 'Business'), 'Added 1 piece to Business.');
 });
