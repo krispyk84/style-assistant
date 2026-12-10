@@ -4,6 +4,15 @@ Bugs found via the e2e/device-qa Appium/XCUITest harness, tracked here so findin
 
 <!-- ENTRIES BELOW — newest first -->
 
+## [OPEN] 2026-12-10 — Closet Item Detail image carousel: swipe to next image zooms into immersive viewer instead
+
+**Found**: user-reported live, with screenshot (Edit item screen, New Balance 204L Sneakers, 2-image paging carousel).
+
+**Symptom**: swiping left/right across the item's image carousel to page to the second image instead triggers the tap-to-open-immersive-viewer gesture — the touch is being interpreted as a tap/zoom rather than a horizontal swipe, so the carousel can't be paged by touch.
+
+**Status**: this is the previously-deferred `e5`/gesture-conflict item from the "Vesture — Sketch Synchronization & Image Gesture Fixes" report (horizontal swipe vs. tap-to-open-immersive-viewer in garment detail view), explicitly deferred until the wardrobe-aware generation work was finished. Not yet investigated or fixed — needs its own root-cause pass (gesture arbitration between the paging ScrollView and the tap-to-zoom handler), not a quick patch.
+
+
 ## [FIXED] 2026-12-10 — Stray 6th bottom tab ("closet-sco...")
 
 **Found**: visible in every F01 screenshot's tab bar; independently spotted live by the user.
