@@ -67,6 +67,7 @@ const {
   TILE_TESTID_PREFIX,
 } = require('./helpers');
 const journal = require('./journal');
+const bugLog = require('./bug-log');
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
@@ -944,12 +945,29 @@ async function main() {
         results.push({ name, status: 'FAIL', error: e.message, ms });
         log(`FAIL: ${name} — ${e.message} (${ms}ms)`);
         failed = true;
+        let failureShotPath = null;
         try {
-          await shot('failure');
+          failureShotPath = await shot('failure');
           const source = await driver.getPageSource();
           fs.writeFileSync(path.join(SHOT_DIR, 'failure-page-source.xml'), source);
           log('  page source saved: failure-page-source.xml');
         } catch { /* ignore */ }
+        try {
+          bugLog.appendEntry({
+            status: 'NEEDS-TRIAGE',
+            title: `Step failed: ${name}`,
+            body:
+              `**Run**: \`${RUN_ID}\`, wardrobe \`${WARDROBE_NAME}\`.\n\n` +
+              `**Error**: ${e.message}\n\n` +
+              `**Screenshot**: \`${failureShotPath ? path.relative(path.join(__dirname), failureShotPath) : '(not captured)'}\`\n\n` +
+              `Auto-logged — NOT yet confirmed as a product defect. Could be the app, ` +
+              `the flow itself, or a device/environment hiccup (locked phone, stale ` +
+              `WDA session, etc. — several of this harness's own early failures were ` +
+              `exactly that). Check the screenshot and failure-page-source.xml before ` +
+              `treating this as real.`,
+          });
+          log(`  logged to BUGS.md as NEEDS-TRIAGE`);
+        } catch { /* ignore — never let logging itself fail the run */ }
         break;
       }
     }
