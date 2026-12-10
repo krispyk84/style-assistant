@@ -1,21 +1,23 @@
 import { View } from 'react-native';
 
 import { spacing } from '@/constants/theme';
-import { useTheme } from '@/contexts/theme-context';
 import { AppText } from '@/components/ui/app-text';
 import { SartorialWit } from '@/components/ui/sartorial-wit';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { useSartorialWit } from '@/hooks/use-sartorial-wit';
 
 type GenerationLoaderProps = {
-  /** Operational heading — the existing approved copy, e.g. "Curating your looks." */
-  heading: string;
   /**
-   * Real, state-driven status line, e.g. "Creating look 1 of 3." Only this
-   * line may change outside the 7 s wit cadence, and only when the
-   * underlying state actually changes.
+   * The ONE operational status line — built by `buildGenerationStatusLine`
+   * (`lib/generation-status-line.ts`), e.g. "Curating your look." for a
+   * single look or "Curating look 1 of 3." for several. It is the only
+   * text that changes outside the 7 s wit cadence, and only when the
+   * underlying state actually changes. A single look never shows a
+   * count, so "1 of 1" is never rendered. There is no second heading:
+   * a heading restating the status is the redundancy this loader
+   * exists to avoid.
    */
-  status?: string;
+  status: string;
 };
 
 /**
@@ -24,9 +26,10 @@ type GenerationLoaderProps = {
  * branches — `GenerateOutfitsScreen`'s `stage === 'loading'` branch and
  * `MultiLookResults`' initial gate — so there is exactly ONE rotating
  * instance in the app. Composition, top to bottom: VestureOrbit (the
- * sole motion indicator), the operational heading, the real status line,
- * a hairline divider, then the rotating quotation + "Vesture — On
- * style." sign-off.
+ * sole motion indicator), the single operational status line, then the
+ * rotating quotation closed by a short vermilion rule. No divider, no
+ * sign-off, no second line of copy — a quiet editorial interlude, not
+ * a status dashboard.
  *
  * The wit timer is owned by this component's lifetime via
  * `useSartorialWit`: when the P1 stage flips to
@@ -41,21 +44,14 @@ type GenerationLoaderProps = {
  * loader — illustration placeholders take at most one STATIC quotation
  * (`GeneratedSketchPanel` large mode), no timer.
  */
-export function GenerationLoader({ heading, status }: GenerationLoaderProps) {
-  const { theme } = useTheme();
+export function GenerationLoader({ status }: GenerationLoaderProps) {
   const { entry, opacity } = useSartorialWit();
   return (
-    <View style={{ alignItems: 'center', gap: spacing.xl }}>
+    <View style={{ alignItems: 'center', gap: spacing.lg }}>
       <VestureOrbit size="large" />
       <AppText variant="itemTitle" style={{ textAlign: 'center' }}>
-        {heading}
+        {status}
       </AppText>
-      {status ? (
-        <AppText variant="metadata" tone="muted" style={{ textAlign: 'center' }}>
-          {status}
-        </AppText>
-      ) : null}
-      <View style={{ alignSelf: 'stretch', backgroundColor: theme.colors.border, height: 1 }} />
       <SartorialWit entry={entry} opacity={opacity} />
     </View>
   );

@@ -233,11 +233,10 @@ describe('MultiLookResults — decoupling: first recommendation', () => {
     renderScreen(['req-variant']);
 
     // The full-screen gate shows real counts while slot 0 generates —
-    // the shared GenerationLoader now carries the heading + status
-    // (2.4 integration); the per-slot LoadingState below is untouched.
+    // the shared GenerationLoader now carries the single status line;
+    // the per-slot LoadingState below is untouched.
     expect(GenerationLoaderMock.mock.calls[0]![0]).toMatchObject({
-      heading: 'Creating your looks.',
-      status: 'Creating look 1 of 2.',
+      status: 'Curating look 1 of 2.',
     });
 
     const primaryProps = await waitFor(() => lastCallFor(LookResultCardMock, 'req-primary'));

@@ -8,12 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // shared full-screen generation loader composition —
 // GenerateOutfitsScreen's loading branch + MultiLookResults' initial
 // gate — so exactly one Sartorial Wit rotator exists in the app. These
-// tests pin the composition (Orbit + operational heading + real status
-// line + divider + rotating quotation + "Vesture — On style." sign-off),
-// the 7 s rotation, and the guardrail: the timer is owned by the
-// loader's lifetime, cleared mid-quotation on unmount, with no minimum
-// display duration — and a pending illustration panel mounted next to
-// the loader contributes no second timer.
+// tests pin the composition (Orbit + ONE operational status line +
+// rotating quotation closed by a short vermilion rule — no second
+// heading, no divider, no sign-off), the 7 s rotation, and the
+// guardrail: the timer is owned by the loader's lifetime, cleared
+// mid-quotation on unmount, with no minimum display duration — and a
+// pending illustration panel mounted next to the loader contributes no
+// second timer.
 //
 // The real hook + real SartorialWit presenter render here (mocked RN
 // primitives only); the panel test in
@@ -119,23 +120,34 @@ afterEach(() => {
 });
 
 describe('GenerationLoader — the one shared full-screen generation loader', () => {
-  it('renders the operational heading + real status line above the rotating quotation and sign-off', () => {
-    render(<GenerationLoader heading="Curating your looks." status="Creating look 1 of 3" />);
-    expect(bodyText()).toContain('Curating your looks.');
-    expect(bodyText()).toContain('Creating look 1 of 3');
+  it('renders ONE operational status line above the rotating quotation — no second heading, no sign-off', () => {
+    render(<GenerationLoader status="Curating look 1 of 3." />);
+    expect(document.querySelector('[data-variant="itemTitle"]')?.textContent).toBe(
+      'Curating look 1 of 3.',
+    );
     expect(visibleWitEntry()).not.toBeNull();
-    expect(bodyText()).toContain('Vesture — On style.');
+    expect(bodyText()).not.toContain('Vesture — On style.');
+    expect(bodyText()).not.toContain('Curating your looks.');
   });
 
-  it('renders no status line when none is supplied (variations branch)', () => {
-    render(<GenerationLoader heading="Swapping in a few pieces." />);
+  it('a single look reads "Curating your look." — never a count, never "1 of 1"', () => {
+    render(<GenerationLoader status="Curating your look." />);
+    expect(document.querySelector('[data-variant="itemTitle"]')?.textContent).toBe(
+      'Curating your look.',
+    );
+    expect(bodyText()).not.toContain('1 of 1');
+    expect(visibleWitEntry()).not.toBeNull();
+  });
+
+  it('variations generation reads its own line with no count', () => {
+    render(<GenerationLoader status="Swapping in a few pieces." />);
     expect(bodyText()).toContain('Swapping in a few pieces.');
     expect(bodyText()).not.toContain('Creating look');
     expect(visibleWitEntry()).not.toBeNull();
   });
 
   it('rotates the quotation every 7 s to a different entry — never an immediate repeat', () => {
-    render(<GenerationLoader heading="Curating your looks." status="Creating look 1 of 3" />);
+    render(<GenerationLoader status="Curating look 1 of 3." />);
     const first = visibleWitEntry();
     expect(first).not.toBeNull();
     act(() => {
@@ -150,9 +162,25 @@ describe('GenerationLoader — the one shared full-screen generation loader', ()
     expect(visibleWitEntry()).not.toBe(second);
   });
 
+  it('under Reduced Motion the quotation swaps instantly — no animation runs', () => {
+    state.reduceMotion = true;
+    render(<GenerationLoader status="Curating look 1 of 3." />);
+    const first = visibleWitEntry();
+    expect(first).not.toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(7000);
+    });
+    const second = visibleWitEntry();
+    expect(second).not.toBeNull();
+    expect(second).not.toBe(first);
+    // No Animated.timing call: the hook swaps the text and pins opacity
+    // at 1 instead of crossfading.
+    expect(state.timingCalls).toBe(0);
+  });
+
   it('unmounts mid-quotation with the interval cleared — no minimum display duration', () => {
     const clearSpy = vi.spyOn(globalThis, 'clearInterval');
-    const { unmount } = render(<GenerationLoader heading="Curating your looks." status="Creating look 1 of 3" />);
+    const { unmount } = render(<GenerationLoader status="Curating look 1 of 3." />);
     // 3 s in: the first quotation is still on screen, mid-cadence —
     // this is the moment the P1 stage flips to first-recommendation-ready.
     act(() => {
@@ -175,7 +203,7 @@ describe('GenerationLoader — the one shared full-screen generation loader', ()
     const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
     render(
       <>
-        <GenerationLoader heading="Curating your looks." status="Creating look 1 of 3" />
+        <GenerationLoader status="Curating look 1 of 3." />
         <GeneratedSketchPanel status="pending" />
       </>,
     );

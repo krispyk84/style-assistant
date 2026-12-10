@@ -17,6 +17,7 @@ import { WeekPickerModal } from '@/components/week/week-picker-modal';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { buildSecondOpinionSubjectFromClosetOutfit } from '@/lib/outfit-utils';
+import { buildGenerationStatusLine } from '@/lib/generation-status-line';
 import { record } from '@/lib/generation-timing';
 import { useGenerateOutfitsResults } from './useGenerateOutfitsResults';
 
@@ -78,8 +79,10 @@ export function GenerateOutfitsScreen() {
       <AppScreen avoidsKeyboard={false}>
         <View style={{ alignItems: 'center', flex: 1, gap: spacing.md, justifyContent: 'center' }}>
           <GenerationLoader
-            heading={stage === 'variations-loading' ? 'Swapping in a few pieces.' : 'Curating your looks.'}
-            status={stage === 'loading' ? `Creating look 1 of ${requestedCount}` : undefined}
+            status={buildGenerationStatusLine({
+              totalLooks: requestedCount,
+              variationsLoading: stage === 'variations-loading',
+            })}
           />
           <PressableScale accessibilityLabel="Cancel" accessibilityRole="button" hitSlop={8} onPress={() => router.back()} scaleOnPress={false} style={{ marginTop: spacing.sm }}>
             <AppText tone="muted" variant="link">Cancel</AppText>

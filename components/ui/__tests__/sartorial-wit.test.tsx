@@ -4,13 +4,14 @@ import { cleanup, render } from '@testing-library/react';
 
 // ── Why this file exists ─────────────────────────────────────────────────────
 //
-// components/ui/sartorial-wit.tsx is presentational only — quotation +
-// "Vesture — On style." sign-off, pinned height, aria-hidden — while
-// hooks/use-sartorial-wit.ts owns the timer and the crossfade value. This
-// pins the presentation contract: the quotation and sign-off render, the
-// block is never announced or focusable, the height never shifts on a
-// swap, the component itself never animates (Reduced Motion included),
-// and the vermilion rule follows the active theme (light and dark).
+// components/ui/sartorial-wit.tsx is presentational only — quotation in
+// the italic `quote` role, closed by a short vermilion rule, pinned
+// height, aria-hidden — while hooks/use-sartorial-wit.ts owns the timer
+// and the crossfade value. This pins the presentation contract: the
+// quotation renders and nothing else (no sign-off line), the block is
+// never announced or focusable, the height never shifts on a swap, the
+// component itself never animates (Reduced Motion included), and the
+// vermilion rule follows the active theme (light and dark).
 
 const state = vi.hoisted(() => ({
   themeName: 'light' as 'light' | 'dark',
@@ -79,16 +80,15 @@ afterEach(() => {
 });
 
 describe('SartorialWit — presentation', () => {
-  it('renders the quotation in the quote role and the sign-off in metadata', () => {
+  it('renders the quotation in the quote role and no sign-off', () => {
     const { getByText } = render(<SartorialWit entry={firstEntry} opacity={fakeOpacity} />);
     expect(getByText(firstEntry.text)).toBeTruthy();
-    expect(getByText('Vesture — On style.')).toBeTruthy();
-    const [quotation, signOff] = state.appTexts;
+    expect(document.body.textContent).not.toContain('Vesture — On style.');
+    expect(state.appTexts).toHaveLength(1);
+    const [quotation] = state.appTexts;
     expect(quotation.variant).toBe('quote');
     expect(quotation.tone).toBe('muted');
     expect(quotation.numberOfLines).toBe(2);
-    expect(signOff.variant).toBe('metadata');
-    expect(signOff.tone).toBe('subtle');
   });
 
   it('is aria-hidden and never focusable', () => {
@@ -99,12 +99,12 @@ describe('SartorialWit — presentation', () => {
     expect(wrapper.importantForAccessibility).toBe('no-hide-descendants');
   });
 
-  it('has a pinned height sized for two quote lines plus the sign-off line', () => {
+  it('has a pinned height sized for two quote lines plus the vermilion rule', () => {
     render(<SartorialWit entry={firstEntry} opacity={fakeOpacity} />);
     const wrapper = state.views.find((view) => view.accessible === false);
-    // 40 (two 20 pt quote lines) + 6 + 1 (vermilion rule) + 6 + 16
-    // (one 16 pt metadata line) — nothing shifts when the quotation swaps.
-    expect(wrapper.style.minHeight).toBe(69);
+    // 40 (two 20 pt quote lines) + 6 + 1 (vermilion rule) + 6 — nothing
+    // shifts when the quotation swaps.
+    expect(wrapper.style.minHeight).toBe(53);
     const quoteWrap = state.animatedViews[0];
     expect(quoteWrap.style).toEqual(expect.arrayContaining([expect.objectContaining({ minHeight: 40 })]));
   });

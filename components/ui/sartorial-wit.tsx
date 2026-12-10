@@ -8,10 +8,11 @@ import { AppText } from './app-text';
 
 /**
  * Sartorial Wit — presentational only (DESIGN.md's "Sartorial Wit"
- * subsection). Renders one quotation plus the "Vesture — On style."
- * sign-off. No timer, no data, no network: the hook
+ * subsection). Renders one quotation in the italic `quote` role, closed
+ * by a short vermilion rule. No timer, no data, no network: the hook
  * (`hooks/use-sartorial-wit.ts`) owns rotation and drives `opacity`;
- * this component only applies it.
+ * this component only applies it. There is no sign-off line — the rule
+ * is the closing accent.
  *
  * Decorative by design: the wrapper is aria-hidden
  * (`accessible={false}`, `accessibilityElementsHidden` on iOS,
@@ -21,20 +22,18 @@ import { AppText } from './app-text';
  *
  * Layout stability: the container has a pinned `minHeight` sized for
  * two lines at the `quote` role (14/20 → 40 pt) plus the vermilion
- * hairline rule plus the one-line `metadata` sign-off (12/16 → 16 pt),
- * so nothing above or below the quotation moves when it changes. The
- * quotation itself is capped at two lines with tail ellipsis — every
- * library entry is ≤ 140 characters, so nothing wraps to a third line.
+ * hairline rule and its breathing room, so nothing above or below the
+ * quotation moves when it changes. The quotation itself is capped at
+ * two lines with tail ellipsis — every library entry is ≤ 140
+ * characters, so nothing wraps to a third line.
  *
- * The short vermilion hairline above the sign-off is the only vermilion
- * in the block (and the only accent besides the loader's own Orbit dot).
- * Everything else is theme tokens, so dark mode works.
+ * The short vermilion hairline below the quotation is the only
+ * vermilion in the block (and the only accent besides the loader's own
+ * Orbit dot). Everything else is theme tokens, so dark mode works.
  */
 
 // Two lines at the `quote` role's 20 pt line height.
 const QUOTE_MIN_HEIGHT = 40;
-// One line at the `metadata` role's 16 pt line height.
-const SIGN_OFF_HEIGHT = 16;
 // The vermilion hairline rule.
 const RULE_HEIGHT = 1;
 
@@ -52,9 +51,6 @@ export function SartorialWit({ entry, opacity }: { entry: SartorialWitEntry; opa
         </AppText>
       </Animated.View>
       <View style={[styles.rule, { backgroundColor: theme.colors.brandAccent }]} />
-      <AppText variant="metadata" tone="subtle">
-        Vesture — On style.
-      </AppText>
     </View>
   );
 }
@@ -62,9 +58,9 @@ export function SartorialWit({ entry, opacity }: { entry: SartorialWitEntry; opa
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
-    // Pinned height: two quote lines + rule + sign-off line, with the
-    // rule's breathing room on both sides — nothing shifts on rotation.
-    minHeight: QUOTE_MIN_HEIGHT + spacing.xs + RULE_HEIGHT + spacing.xs + SIGN_OFF_HEIGHT,
+    // Pinned height: two quote lines + the rule and its breathing room
+    // on both sides — nothing shifts on rotation.
+    minHeight: QUOTE_MIN_HEIGHT + spacing.xs + RULE_HEIGHT + spacing.xs,
   },
   quoteWrap: {
     minHeight: QUOTE_MIN_HEIGHT,

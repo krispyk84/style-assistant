@@ -35,6 +35,7 @@ import { outfitsService } from '@/services/outfits';
 import type { GenerateOutfitsResponse, VariationSummary } from '@/types/api';
 import type { ClosetItem } from '@/types/closet';
 import { record, persistTimings } from '@/lib/generation-timing';
+import { buildGenerationStatusLine } from '@/lib/generation-status-line';
 import {
   applySketchStateToRecommendation,
   initialSketchState,
@@ -911,12 +912,7 @@ export function MultiLookResults({
       <AppScreen>
         <View style={{ flex: 1, justifyContent: 'center' }}>
           <GenerationLoader
-            heading={totalLooks === 1 ? 'Creating your look.' : 'Creating your looks.'}
-            status={
-              totalLooks === 1
-                ? undefined
-                : `Creating look ${firstLoadingIndex >= 0 ? firstLoadingIndex + 1 : 1} of ${totalLooks}.`
-            }
+            status={buildGenerationStatusLine({ totalLooks, currentLook: firstLoadingIndex + 1 })}
           />
           <View style={{ alignItems: 'center', marginTop: spacing.md }}>
             <PrimaryButton variant="secondary" size="compact" label="Cancel generation" onPress={() => void handleCancelGeneration()} />
