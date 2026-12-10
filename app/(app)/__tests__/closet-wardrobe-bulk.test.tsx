@@ -5,7 +5,7 @@ import { createRef, useMemo, useState } from 'react';
 
 import type { ClosetItem } from '@/types/closet';
 import { buildCategories, chunkIntoRows, groupByCategory, type ClosetSection, type ClosetRow } from '@/app/(app)/closet-grid-utils';
-import { scopeItemsToWardrobe, type WardrobeMemberIds } from '@/app/(app)/closet-scope';
+import { scopeItemsToWardrobe, type WardrobeMemberIds } from '@/lib/wardrobes/closet-scope';
 import { useClosetNavigation } from '@/app/(app)/useClosetNavigation';
 import type { WardrobeCollection } from '@/hooks/use-wardrobes';
 

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useEffect, useRef } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
@@ -66,9 +67,34 @@ vi.mock('expo-router', () => ({ router: { push: pushMock } }));
 // canonical BottomSheetModal (was a hand-rolled centered Modal + raw
 // Pressables). The mock below reflects that — the behaviour these tests
 // pin is unchanged.
+// Stateful, not trivial: fires onDismissed on a true->false transition, so
+// the main-sheet/picker-sheet handoff (hide, wait for onDismissed, THEN
+// mount the picker) can actually be exercised — a trivial mock that just
+// renders/unmounts never calls onDismissed at all, which is exactly why
+// the nested-Modal regression this file now guards against went untested.
 vi.mock('@/components/ui/bottom-sheet-modal', () => ({
-  BottomSheetModal: (props: { visible: boolean; children?: unknown }) =>
-    props.visible ? <div>{props.children as any}</div> : null,
+  BottomSheetModal: (props: { visible: boolean; children?: unknown; onDismissed?: () => void }) => {
+    const wasVisible = useRef(props.visible);
+    useEffect(() => {
+      if (wasVisible.current && !props.visible) props.onDismissed?.();
+      wasVisible.current = props.visible;
+    }, [props.visible, props.onDismissed]);
+    return props.visible ? <div>{props.children as any}</div> : null;
+  },
+}));
+vi.mock('@/components/closet/WardrobePickerSheet', () => ({
+  // The real sheet reads wardrobes via its own useWardrobes() call, not a
+  // prop — same mocked hook this file already stubs above.
+  WardrobePickerSheet: (props: { value: string | null; onSelect: (id: string | null) => void; onClose: () => void }) => (
+    <div>
+      <button aria-label="All my closet" onClick={() => { props.onSelect(null); props.onClose(); }}>
+        All my closet
+      </button>
+      <button aria-label="Business" onClick={() => { props.onSelect('business'); props.onClose(); }}>
+        Business 12 pieces
+      </button>
+    </div>
+  ),
 }));
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
 vi.mock('@/components/ui/pressable-scale', () => ({
@@ -93,7 +119,13 @@ vi.mock('@/hooks/use-reduce-motion', () => ({ useReduceMotionEnabled: () => fals
 // The modal's wardrobe selector reads the wardrobe list through the hook;
 // the DB-backed hook cannot load in this test env (expo-sqlite pulls
 // expo's async-require, which needs __DEV__), so stub it at the boundary.
-vi.mock('@/hooks/use-wardrobes', () => ({ useWardrobes: () => ({ wardrobes: [] }) }));
+vi.mock('@/hooks/use-wardrobes', () => ({
+  useWardrobes: () => ({
+    wardrobes: [{ id: 'business', name: 'Business', description: null, createdAt: '', updatedAt: '', memberCount: 12 }],
+    isLoading: false,
+    create: vi.fn(),
+  }),
+}));
 vi.mock('@/contexts/theme-context', () => ({
   useTheme: () => ({ theme: { colors: {}, fonts: { sansMedium: 'System' } } }),
 }));
@@ -203,5 +235,52 @@ describe('GenerateOutfitsModal — normal entry regression', () => {
     const hook = fakeHook({ count: 1 });
     render(<GenerateOutfitsModal hook={hook as any} />);
     expect(screen.getByText('Create 1 look')).toBeTruthy();
+  });
+});
+
+describe('GenerateOutfitsModal — wardrobe picker defect fix', () => {
+  // Root cause: this sheet stayed visible (`isOpen` alone) while the
+  // picker/manager sheet opened as a sibling — two simultaneously-open
+  // native Modals, so the tap never visibly reached the picker. These
+  // tests are the first to actually exercise that nested-rendering path;
+  // the suite above passed throughout even with the bug present, since
+  // none of it ever clicked the WardrobeSelector row.
+
+  it('tapping the wardrobe selector hides the main sheet and opens the picker', () => {
+    const hook = fakeHook();
+    render(<GenerateOutfitsModal hook={hook as any} />);
+    expect(screen.getByText('Build from closet.')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Use pieces from, All my closet'));
+
+    expect(screen.queryByText('Build from closet.')).toBeNull();
+    expect(screen.getByLabelText('Business')).toBeTruthy();
+    expect(screen.getByLabelText('All my closet')).toBeTruthy();
+  });
+
+  it('selecting a wardrobe returns to the main sheet with other config preserved', () => {
+    const hook = fakeHook({ formality: 'business', count: 3, additionalDetails: 'client dinner' });
+    render(<GenerateOutfitsModal hook={hook as any} />);
+
+    fireEvent.click(screen.getByLabelText('Use pieces from, All my closet'));
+    fireEvent.click(screen.getByLabelText('Business'));
+
+    expect(hook.setCollectionId).toHaveBeenCalledWith('business');
+    // Back on the main sheet, not stuck on/behind the picker.
+    expect(screen.getByText('Build from closet.')).toBeTruthy();
+    expect(screen.getByText('Create 3 looks')).toBeTruthy();
+  });
+
+  it('a fresh open always starts on the main sheet, even if a prior session left the picker open', () => {
+    const hook = fakeHook();
+    const { rerender } = render(<GenerateOutfitsModal hook={hook as any} />);
+    fireEvent.click(screen.getByLabelText('Use pieces from, All my closet'));
+    expect(screen.queryByText('Build from closet.')).toBeNull();
+
+    // Close and reopen the whole feature.
+    rerender(<GenerateOutfitsModal hook={{ ...hook, isOpen: false } as any} />);
+    rerender(<GenerateOutfitsModal hook={{ ...hook, isOpen: true } as any} />);
+
+    expect(screen.getByText('Build from closet.')).toBeTruthy();
   });
 });

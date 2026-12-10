@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, TextInput, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
@@ -55,6 +55,42 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
   const { wardrobes, isLoading: wardrobesLoading } = useWardrobes();
   const [pickerVisible, setPickerVisible] = useState(false);
   const [managerVisible, setManagerVisible] = useState(false);
+  // Defect fix: this sheet and the picker/manager sheet were rendered as
+  // SIBLINGS while both stayed "open" — `isOpen` never changed when
+  // `pickerVisible` flipped true, so the picker's own BottomSheetModal (a
+  // second, separate RN core `Modal`/native window) mounted ON TOP of this
+  // sheet's still-visible one. Two simultaneously-open core Modals is
+  // exactly the pattern this codebase's own CreateSheet → handoff
+  // deliberately avoids (see CreateSheet.tsx's `pendingActionRef` +
+  // `onDismissed`) — the tap never reached the picker because the whole
+  // feature was one Modal layer too deep. `mainSheetVisible` makes this
+  // sheet hide FIRST (its own exit animation playing out fully, confirmed
+  // via `onDismissed`) before the picker/manager ever mounts, then
+  // reverses on the way back — never two native Modals open at once.
+  const [mainSheetVisible, setMainSheetVisible] = useState(true);
+  const pendingAfterMainDismissRef = useRef<(() => void) | null>(null);
+
+  function handleMainSheetDismissed() {
+    const action = pendingAfterMainDismissRef.current;
+    pendingAfterMainDismissRef.current = null;
+    action?.();
+  }
+
+  function openWardrobePicker() {
+    pendingAfterMainDismissRef.current = () => setPickerVisible(true);
+    setMainSheetVisible(false);
+  }
+
+  // A fresh open of the whole feature always starts on the main sheet,
+  // regardless of whatever state a previous session left behind.
+  useEffect(() => {
+    if (isOpen) {
+      pendingAfterMainDismissRef.current = null;
+      setMainSheetVisible(true);
+      setPickerVisible(false);
+      setManagerVisible(false);
+    }
+  }, [isOpen]);
 
   function handleGenerate() {
     close();
@@ -76,8 +112,9 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
   return (
     <>
     <BottomSheetModal
-      visible={isOpen}
+      visible={isOpen && mainSheetVisible}
       onClose={close}
+      onDismissed={handleMainSheetDismissed}
       maxHeight="88%"
       accessibilityLabel="Build from closet">
       <ScrollView
@@ -140,7 +177,7 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
           value={collectionId ?? null}
           wardrobes={wardrobes}
           isLoading={wardrobesLoading}
-          onPress={() => setPickerVisible(true)}
+          onPress={openWardrobePicker}
         />
 
         {/* Preferences — collapsible, optional */}
@@ -203,18 +240,25 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
     </BottomSheetModal>
     {/* Picker/manager sheets are siblings of the parent modal, not children
         of its scroll content — each is its own native Modal window, and a
-        child would unmount with the parent mid-presentation. */}
+        child would unmount with the parent mid-presentation. Rendered only
+        once the main sheet has fully hidden (mainSheetVisible false,
+        reached via openWardrobePicker above) — never alongside it. Both
+        `onClose` handlers below fire only once THEIR OWN sheet has fully
+        dismissed (WardrobePickerSheet/WardrobeManagerSheet's `onClose`
+        prop is wired to their internal BottomSheetModal's `onDismissed`,
+        not a raw tap), so reinstating `mainSheetVisible` here never
+        overlaps with a still-leaving child sheet either. */}
     {pickerVisible ? (
       <WardrobePickerSheet
         mode="browse"
         value={collectionId ?? null}
         onSelect={(id) => setCollectionId(id)}
-        onClose={() => setPickerVisible(false)}
+        onClose={() => { setPickerVisible(false); setMainSheetVisible(true); }}
         onManageWardrobes={() => { setPickerVisible(false); setManagerVisible(true); }}
       />
     ) : null}
     {managerVisible ? (
-      <WardrobeManagerSheet onClose={() => setManagerVisible(false)} />
+      <WardrobeManagerSheet onClose={() => { setManagerVisible(false); setMainSheetVisible(true); }} />
     ) : null}
     </>
   );

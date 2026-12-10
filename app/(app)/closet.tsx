@@ -23,7 +23,7 @@ import {
 import { FragranceClosetSection } from './FragranceClosetSection';
 import { useClosetData } from './useClosetData';
 import { useClosetNavigation } from './useClosetNavigation';
-import { scopeItemsToWardrobe, type WardrobeMemberIds } from './closet-scope';
+import { scopeItemsToWardrobe, type WardrobeMemberIds } from '@/lib/wardrobes/closet-scope';
 import { CLOSET_COLLECTION_OPTIONS, ClosetScreenView, type ClosetCollection } from './ClosetScreenView';
 
 // Categories excluded from Help Me Pick eligibility (accessories + shoes)

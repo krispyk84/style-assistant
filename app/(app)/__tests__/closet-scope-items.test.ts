@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ClosetItem } from '@/types/closet';
-import { scopeItemsToWardrobe } from '@/app/(app)/closet-scope';
+import { scopeItemsToWardrobe } from '@/lib/wardrobes/closet-scope';
 
 // ── Why this file exists ─────────────────────────────────────────────────────
 //
