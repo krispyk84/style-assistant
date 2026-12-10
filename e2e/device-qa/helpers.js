@@ -70,6 +70,19 @@ function toastText(added, wardrobeName) {
   return `Added ${added} piece${added === 1 ? '' : 's'} to ${wardrobeName}.`;
 }
 
+/**
+ * True for any wardrobe name this flow (or a corrupted variant of its own
+ * typing) could have produced: "QA Wardrobe 20261210-140254" as intended,
+ * or "QAardrobe 20261210-140254" — a real, observed WDA `setValue` typing
+ * glitch that dropped " W" from the intended name on one run. Used only to
+ * sweep up a THROWAWAY wardrobe orphaned by a crashed/interrupted prior
+ * run — never broad enough to match a real user wardrobe name, since it
+ * requires the `YYYYMMDD-HHMMSS` timestamp this flow always generates.
+ */
+function isThrowawayWardrobeName(name) {
+  return typeof name === 'string' && /^QA.*\d{8}-\d{6}$/.test(name.trim());
+}
+
 module.exports = {
   TILE_TESTID_PREFIX,
   qaWardrobeName,
@@ -78,4 +91,5 @@ module.exports = {
   parseCountLine,
   commitLabel,
   toastText,
+  isThrowawayWardrobeName,
 };

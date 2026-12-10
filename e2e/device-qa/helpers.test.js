@@ -13,6 +13,7 @@ const {
   parseCountLine,
   commitLabel,
   toastText,
+  isThrowawayWardrobeName,
 } = require('./helpers');
 
 test('qaWardrobeName is timestamped to the second and unique across seconds', () => {
@@ -50,4 +51,15 @@ test('commit label and toast copy match the app', () => {
   assert.equal(commitLabel(3, 'QA Wardrobe 20261210-112046'), 'Add 3 to QA Wardrobe 20261210-112046');
   assert.equal(toastText(3, 'QA Wardrobe 20261210-112046'), 'Added 3 pieces to QA Wardrobe 20261210-112046.');
   assert.equal(toastText(1, 'Business'), 'Added 1 piece to Business.');
+});
+
+test('isThrowawayWardrobeName matches this flow\'s own names, incl. the observed typing-flake variant, never a real wardrobe', () => {
+  assert.equal(isThrowawayWardrobeName('QA Wardrobe 20261210-140254'), true);
+  // The real, observed WDA setValue flake: " W" dropped from "QA Wardrobe".
+  assert.equal(isThrowawayWardrobeName('QAardrobe 20261210-140254'), true);
+  assert.equal(isThrowawayWardrobeName('Business'), false);
+  assert.equal(isThrowawayWardrobeName('Quarterly Awards Wardrobe'), false);
+  assert.equal(isThrowawayWardrobeName(''), false);
+  assert.equal(isThrowawayWardrobeName(null), false);
+  assert.equal(isThrowawayWardrobeName(undefined), false);
 });

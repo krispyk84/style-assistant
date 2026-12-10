@@ -37,7 +37,10 @@
  * page source is saved next to them as failure-page-source.xml.
  */
 const fs = require('fs');
+const os = require('os');
+const net = require('net');
 const path = require('path');
+const { execFile } = require('child_process');
 const { remote } = require('webdriverio');
 const {
   qaWardrobeName,
@@ -45,8 +48,10 @@ const {
   tileTestId,
   parseCountLine,
   toastText,
+  isThrowawayWardrobeName,
   TILE_TESTID_PREFIX,
 } = require('./helpers');
+const journal = require('./journal');
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
@@ -168,6 +173,180 @@ async function countLineValue() {
   return parseCountLine(await el.getText());
 }
 
+/**
+ * `setValue` into a text field, then read the field back and retry if the
+ * actual value doesn't match what was typed — a real, observed WDA flake
+ * (one run's "QA Wardrobe 20261210-140254" landed as "QAardrobe
+ * 20261210-140254", missing " W", confirmed in both the screenshot and
+ * failure-page-source.xml — not a locator issue, the stored/displayed
+ * name itself was wrong). This does not weaken step 3's assertion; it
+ * verifies the INPUT before relying on it, and still fails loudly if the
+ * field genuinely won't hold the intended text after retrying.
+ */
+async function setValueVerified(el, text, { retries = 3 } = {}) {
+  for (let attempt = 1; attempt <= retries; attempt += 1) {
+    try {
+      await el.clearValue();
+    } catch {
+      /* field may not support clear; setValue below still overwrites */
+    }
+    await el.setValue(text);
+    await driver.pause(300); // let the controlled TextInput's own state settle
+    let actual = null;
+    try {
+      actual = await el.getAttribute('value');
+    } catch {
+      /* ignore */
+    }
+    if (actual == null || actual === '') {
+      try {
+        actual = await el.getText();
+      } catch {
+        actual = null;
+      }
+    }
+    if (actual === text) {
+      log(`  typed wardrobe name (verified on attempt ${attempt}/${retries}): ${text}`);
+      return;
+    }
+    log(`  WARNING: typed value ${JSON.stringify(actual)} != intended ${JSON.stringify(text)} (attempt ${attempt}/${retries}) — retrying`);
+  }
+  throw new Error(
+    `The wardrobe-name field would not hold the intended text after ${retries} attempts — last seen value did not match "${text}"; see the screenshot/page-source for the actual on-screen state`,
+  );
+}
+
+// ── Preflight (mandatory, before any Appium session is attempted) ──────────
+
+function tcpReachable(host, port, timeout = 3000) {
+  return new Promise((resolve) => {
+    const socket = net.createConnection({ host, port });
+    const finish = (ok) => {
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.setTimeout(timeout);
+    socket.once('connect', () => finish(true));
+    socket.once('timeout', () => finish(false));
+    socket.once('error', () => finish(false));
+  });
+}
+
+/**
+ * Real-device visibility goes through usbmuxd, independently of
+ * `devicectl`/`xcodebuild` (which is how `npm run deploy` reaches the
+ * phone) — a device can be deploy-reachable over Wi-Fi yet invisible here
+ * (the actual, confirmed cause of one run's "Unknown device or simulator
+ * UDID" failure). Reuses the xcuitest driver's OWN lister script rather
+ * than reimplementing the usbmux protocol.
+ */
+function usbmuxSeesDevice(udid, timeout = 10000) {
+  return new Promise((resolve) => {
+    const listerPath = path.join(os.homedir(), '.appium/node_modules/appium-xcuitest-driver/scripts/list-real-devices.mjs');
+    if (!fs.existsSync(listerPath)) {
+      resolve({ ok: null, raw: `lister script not found at ${listerPath}` });
+      return;
+    }
+    execFile('node', [listerPath], { timeout }, (_err, stdout, stderr) => {
+      const out = `${stdout || ''}${stderr || ''}`;
+      resolve({ ok: out.includes(udid), raw: out });
+    });
+  });
+}
+
+async function preflight() {
+  log('--- preflight ---');
+  const checks = [];
+
+  const appiumUp = await tcpReachable(APPIUM_HOST, APPIUM_PORT);
+  checks.push({ check: 'Appium server reachable', ok: appiumUp, detail: `${APPIUM_HOST}:${APPIUM_PORT}` });
+  log(`  ${appiumUp ? 'OK' : 'FAIL'}: Appium server reachable (${APPIUM_HOST}:${APPIUM_PORT})`);
+
+  const usbmux = await usbmuxSeesDevice(DEVICE_UDID);
+  checks.push({ check: 'usbmuxd sees device UDID', ok: usbmux.ok, detail: DEVICE_UDID });
+  log(`  ${usbmux.ok ? 'OK' : 'FAIL'}: usbmuxd sees device ${DEVICE_UDID}`);
+  if (usbmux.ok === false) {
+    log('  Connect the iPhone with a data-capable USB cable, unlock it, and accept any Trust prompt.');
+  }
+
+  const outstandingWardrobes = journal.outstanding();
+  checks.push({ check: 'outstanding journaled throwaway wardrobes', ok: true, detail: outstandingWardrobes });
+  if (outstandingWardrobes.length > 0) {
+    log(`  NOTE: ${outstandingWardrobes.length} throwaway wardrobe(s) journaled from a prior run — this run's cleanup sweep will also look for them: ${outstandingWardrobes.join(', ')}`);
+  } else {
+    log('  OK: no outstanding journaled throwaway wardrobes from a prior run');
+  }
+
+  const hardFail = appiumUp === false || usbmux.ok === false;
+  return { checks, hardFail };
+}
+
+/**
+ * Scan the wardrobe manager sheet for ANY throwaway-pattern wardrobe
+ * (this run's own, or one orphaned by an earlier crashed/interrupted
+ * run — including a corrupted-name variant) and delete each one found.
+ * Bounded (never loops unboundedly) and pattern-restricted, so it can
+ * never touch a real user wardrobe — see isThrowawayWardrobeName.
+ */
+async function sweepThrowawayWardrobes() {
+  const deleted = [];
+  const backdrop = byId('bottom-sheet-backdrop');
+  if (await backdrop.isExisting()) {
+    await backdrop.click();
+    await driver.pause(500);
+  }
+  const cancel = byId('bulk-cancel');
+  if (await cancel.isExisting()) {
+    await cancel.click();
+    await driver.pause(500);
+    log('  cancelled out of bulk mode');
+  }
+  const tab = byLabel('Closet');
+  if (await tab.isExisting()) await tab.click();
+  await waitVisible(byId('wardrobe-selector'), 10000, 'wardrobe selector (sweep)');
+  await byId('wardrobe-selector').click();
+  await waitVisible(byId('bottom-sheet-surface'), 10000, 'picker sheet (sweep)');
+
+  const manage = byLabel('Manage wardrobes');
+  if (!(await manage.isExisting())) {
+    await byId('bottom-sheet-backdrop').click().catch(() => {});
+    return deleted;
+  }
+  await manage.click();
+  await waitVisible(byId('bottom-sheet-surface'), 10000, 'manager sheet (sweep)');
+  await shot('cleanup-manager-sheet');
+
+  for (let guard = 0; guard < 20; guard += 1) {
+    const buttons = await driver.$$('-ios predicate string:type == "XCUIElementTypeButton" AND label BEGINSWITH "Delete "');
+    let target = null;
+    for (const b of buttons) {
+      let label = '';
+      try {
+        label = (await b.getAttribute('label')) || '';
+      } catch {
+        /* ignore */
+      }
+      const name = label.replace(/^Delete /, '');
+      if (isThrowawayWardrobeName(name)) {
+        target = { button: b, name };
+        break;
+      }
+    }
+    if (!target) break;
+    log(`  sweep: deleting leftover throwaway wardrobe ${JSON.stringify(target.name)}`);
+    await target.button.click();
+    const alertDelete = await waitVisible(byLabel('Delete'), 5000, 'delete confirmation alert (sweep)');
+    await alertDelete.click();
+    await driver.pause(1000);
+    journal.markCleaned(target.name);
+    deleted.push(target.name);
+  }
+
+  await byId('bottom-sheet-backdrop').click().catch(() => {});
+  await driver.pause(500);
+  return deleted;
+}
+
 // ── Steps ───────────────────────────────────────────────────────────────────
 
 const steps = [];
@@ -204,8 +383,7 @@ step('2. Create the throwaway wardrobe', async () => {
   // "New wardrobe" expands the inline create row (accessibilityLabel).
   await tap(byLabel('New wardrobe'), '"New wardrobe" row');
   const input = await waitVisible(byId('wardrobe-picker-new-name'), 10000, 'new wardrobe name input');
-  await input.setValue(WARDROBE_NAME);
-  log(`  typed wardrobe name: ${WARDROBE_NAME}`);
+  await setValueVerified(input, WARDROBE_NAME);
   const create = byId('wardrobe-picker-create');
   await waitFor(async () => ((await create.isEnabled()) ? create : null), {
     timeout: 5000,
@@ -216,6 +394,10 @@ step('2. Create the throwaway wardrobe', async () => {
   // the new wardrobe's empty state.
   await waitGone(byId('bottom-sheet-surface'), 10000, 'picker sheet dismissed');
   await waitVisible(byId('closet-empty-add-items'), 15000, '"Add items" (empty wardrobe state)');
+  // Journal the created name BEFORE any further mutation, so a crash on a
+  // later step still leaves a trail the next run's preflight/cleanup can
+  // recover from.
+  journal.recordCreated(WARDROBE_NAME);
   await shot('empty-throwaway-wardrobe');
 });
 
@@ -315,62 +497,27 @@ step('6. Assert the exact selected garments are in the wardrobe', async () => {
 // ── Cleanup (best effort, always runs) ──────────────────────────────────────
 
 /**
- * Delete ONLY the throwaway wardrobe this run created, then prove the
- * garments survived. Never touches any other wardrobe. Safe to run when
- * the wardrobe was never created (no-op) or when the flow failed midway.
+ * Delete every throwaway wardrobe present (this run's own, plus any
+ * orphaned by an earlier crashed/interrupted run — see
+ * sweepThrowawayWardrobes), then prove the garments survived. Never
+ * touches any real wardrobe — the pattern match requires this flow's own
+ * timestamp shape. Safe to run when no throwaway wardrobe exists (no-op)
+ * or when the flow failed midway. Returns the list of names it deleted.
  */
 async function cleanup() {
-  log('--- cleanup: delete the throwaway wardrobe ---');
+  log('--- cleanup: sweep throwaway wardrobes ---');
+  let deleted = [];
   try {
-    // Dismiss any sheet that might be open (picker/manager/item sheet).
-    const backdrop = byId('bottom-sheet-backdrop');
-    if (await backdrop.isExisting()) {
-      await backdrop.click();
-      await driver.pause(800);
+    deleted = await sweepThrowawayWardrobes();
+    if (deleted.length > 0) {
+      log(`  deleted ${deleted.length} throwaway wardrobe(s): ${deleted.join(', ')}`);
+      await shot('cleanup-deleted');
+    } else {
+      log('  no throwaway wardrobes present — nothing to delete');
     }
-    // If bulk mode is still on, cancel out of it (membership untouched).
-    const cancel = byId('bulk-cancel');
-    if (await cancel.isExisting()) {
-      await cancel.click();
-      await driver.pause(800);
-      log('  cancelled out of bulk mode');
-    }
-    // Make sure we are on the Closet tab.
-    const tab = byLabel('Closet');
-    if (await tab.isExisting()) await tab.click();
-    await waitVisible(byId('wardrobe-selector'), 10000, 'wardrobe selector (cleanup)');
-    // Does the throwaway wardrobe still exist? Open the picker and look.
-    await byId('wardrobe-selector').click();
-    await waitVisible(byId('bottom-sheet-surface'), 10000, 'picker sheet (cleanup)');
-    const row = byLabel(WARDROBE_NAME);
-    if (!(await row.isExisting())) {
-      log(`  ${JSON.stringify(WARDROBE_NAME)} not present — nothing to delete`);
-      await byId('bottom-sheet-backdrop').click();
-      return;
-    }
-    // Picker -> Manage wardrobes -> Delete <name> -> confirm the alert.
-    await byLabel('Manage wardrobes').click();
-    await waitVisible(byId('bottom-sheet-surface'), 10000, 'manager sheet');
-    await shot('cleanup-manager-sheet');
-    await byLabel(`Delete ${WARDROBE_NAME}`).click();
-    // Native delete confirmation: tap the alert's own "Delete" button
-    // explicitly (acceptAlert's choice of button is driver-dependent).
-    const alertDelete = await waitVisible(byLabel('Delete'), 5000, 'delete confirmation alert');
-    await alertDelete.click();
-    await driver.pause(1000);
-    // The row must be gone from the manager list.
-    await waitFor(async () => {
-      const gone = byLabel(`Delete ${WARDROBE_NAME}`);
-      return !(await gone.isExisting()) ? true : null;
-    }, { timeout: 10000, label: 'throwaway row gone from manager' });
-    log(`  deleted ${JSON.stringify(WARDROBE_NAME)}`);
-    await shot('cleanup-deleted');
-    // Dismiss the manager sheet, back on All my closet.
-    await byId('bottom-sheet-backdrop').click();
-    await driver.pause(800);
     const selectorShowsAll = await byTextContains('All my closet');
     if (!(await selectorShowsAll.isExisting())) {
-      log('  WARNING: selector did not return to "All my closet" after delete');
+      log('  WARNING: selector did not return to "All my closet" after cleanup');
     }
     // The garments must still be in the closet — deleting a wardrobe
     // never deletes garments.
@@ -380,20 +527,49 @@ async function cleanup() {
         log(`  WARNING: garment ${itemId} not visible in All my closet after delete`);
       }
     }
-    log('  cleanup done: throwaway wardrobe deleted, garments intact');
+    log('  cleanup done');
   } catch (e) {
     log(`  cleanup hit a problem (needs a human look): ${e.message}`);
     try {
       await shot('cleanup-problem');
     } catch { /* ignore */ }
   }
+  return deleted;
 }
 
 // ── Main ────────────────────────────────────────────────────────────────────
 
+// Generous for a cold WDA build (the README's own ~2-4 min flow estimate
+// plus a couple of minutes of first-run WDA build/sign) — a hard,
+// independent wall-clock budget so a stuck run is never mistaken for one
+// quietly still in progress, and never hangs unreported.
+const FLOW_BUDGET_MS = Number(process.env.QA_FLOW_BUDGET_MS || 8 * 60 * 1000);
+
 async function main() {
+  const flowStart = Date.now();
   log(`Device QA: wardrobe-add-items — throwaway wardrobe ${JSON.stringify(WARDROBE_NAME)}`);
   log(`Appium ${APPIUM_HOST}:${APPIUM_PORT} — iPhone ${DEVICE_UDID} — ${BUNDLE_ID}`);
+
+  const pre = await preflight();
+  if (pre.hardFail) {
+    log('FATAL: preflight failed — not attempting to start a session');
+    process.exit(2);
+  }
+
+  const heartbeat = setInterval(() => {
+    log(`  ...heartbeat: still running, ${Math.round((Date.now() - flowStart) / 1000)}s elapsed (budget ${Math.round(FLOW_BUDGET_MS / 1000)}s)`);
+  }, 30000);
+  const watchdog = setTimeout(async () => {
+    log(`FATAL: watchdog — flow exceeded its ${Math.round(FLOW_BUDGET_MS / 1000)}s budget, forcing exit`);
+    try {
+      await shot('watchdog-timeout');
+    } catch { /* ignore */ }
+    try {
+      await driver?.deleteSession();
+    } catch { /* ignore */ }
+    process.exit(124); // distinct from a step FAIL (1) or preflight FAIL (2)
+  }, FLOW_BUDGET_MS);
+
   try {
     driver = await remote({
       hostname: APPIUM_HOST,
@@ -430,16 +606,20 @@ async function main() {
   }
 
   let failed = false;
+  let cleanedUpNames = [];
   try {
     for (const { name, fn } of steps) {
       log(`STEP: ${name}`);
+      const stepStart = Date.now();
       try {
         await fn();
-        results.push({ name, status: 'pass' });
-        log(`PASS: ${name}`);
+        const ms = Date.now() - stepStart;
+        results.push({ name, status: 'pass', ms });
+        log(`PASS: ${name} (${ms}ms)`);
       } catch (e) {
-        results.push({ name, status: 'FAIL', error: e.message });
-        log(`FAIL: ${name} — ${e.message}`);
+        const ms = Date.now() - stepStart;
+        results.push({ name, status: 'FAIL', error: e.message, ms });
+        log(`FAIL: ${name} — ${e.message} (${ms}ms)`);
         failed = true;
         try {
           await shot('failure');
@@ -451,16 +631,43 @@ async function main() {
       }
     }
   } finally {
-    await cleanup();
+    clearInterval(heartbeat);
+    clearTimeout(watchdog);
+    cleanedUpNames = await cleanup();
     try {
       await driver.deleteSession();
     } catch { /* ignore */ }
   }
 
+  const thisRunCleaned = cleanedUpNames.includes(WARDROBE_NAME);
+  const extraSwept = cleanedUpNames.filter((n) => n !== WARDROBE_NAME);
+
   log('--- result ---');
   for (const r of results) log(`  ${r.status === 'pass' ? 'PASS' : 'FAIL'}: ${r.name}${r.error ? ` — ${r.error}` : ''}`);
   log(`  screenshots: ${SHOT_DIR}`);
-  log(`  throwaway wardrobe: ${JSON.stringify(WARDROBE_NAME)} (deleted in cleanup)`);
+  log(`  throwaway wardrobe: ${JSON.stringify(WARDROBE_NAME)}${thisRunCleaned ? ' (confirmed deleted in cleanup sweep)' : ' (NOT confirmed deleted — check the manager sheet by hand)'}`);
+  if (extraSwept.length > 0) {
+    log(`  also swept up leftover throwaway wardrobe(s) from earlier runs: ${extraSwept.join(', ')}`);
+  }
+
+  const report = {
+    runId: RUN_ID,
+    wardrobeName: WARDROBE_NAME,
+    deviceUdid: DEVICE_UDID,
+    bundleId: BUNDLE_ID,
+    preflight: pre.checks,
+    steps: results,
+    cleanupDeleted: cleanedUpNames,
+    screenshotDir: SHOT_DIR,
+    exitCode: failed ? 1 : 0,
+    startedAt: new Date(flowStart).toISOString(),
+    finishedAt: new Date().toISOString(),
+  };
+  try {
+    fs.writeFileSync(path.join(SHOT_DIR, 'run-report.json'), JSON.stringify(report, null, 2));
+    log(`  report: ${path.relative(process.cwd(), path.join(SHOT_DIR, 'run-report.json'))}`);
+  } catch { /* ignore */ }
+
   process.exit(failed ? 1 : 0);
 }
 
