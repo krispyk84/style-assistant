@@ -45,6 +45,7 @@ export function WardrobeSelector({ value, wardrobes, isLoading = false, onPress,
       scaleOnPress={false}
       accessibilityRole="button"
       accessibilityLabel={`${label}, ${name ?? (isLoading ? 'loading' : 'wardrobe')}`}
+      testID="wardrobe-selector"
       onPress={onPress}
       style={{
         alignItems: 'center',

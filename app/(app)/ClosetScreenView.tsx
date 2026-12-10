@@ -362,7 +362,7 @@ export function ClosetScreenView({
         <View style={{ flex: 1, gap: 2 }}>
           <AppText variant="pageTitle">Closet.</AppText>
           {itemCount > 0 ? (
-            <AppText variant="metadata" tone="muted">{countLine}</AppText>
+            <AppText variant="metadata" tone="muted" testID="closet-count-line">{countLine}</AppText>
           ) : null}
         </View>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -467,8 +467,8 @@ export function ClosetScreenView({
           longer describes what is on screen. */}
       {isBulkSelectMode ? (
         <View style={{ gap: 2, paddingVertical: spacing.sm }}>
-          <AppText variant="itemTitle">Choose pieces.</AppText>
-          <AppText variant="secondaryBody" tone="muted">
+          <AppText variant="itemTitle" testID="bulk-mode-banner">Choose pieces.</AppText>
+          <AppText variant="secondaryBody" tone="muted" testID="bulk-mode-destination">
             {bulkTargetWardrobeName ? `Adding to ${bulkTargetWardrobeName}.` : 'Adding to a wardrobe.'}
           </AppText>
         </View>
@@ -560,6 +560,8 @@ export function ClosetScreenView({
           message="0 pieces. Choose from my closet."
           actionLabel="Add items"
           onAction={onAddItemsToWardrobe}
+          titleTestID="closet-empty-title"
+          actionTestID="closet-empty-add-items"
         />
       ) : null}
     </View>
@@ -789,6 +791,7 @@ export function ClosetScreenView({
                 <PressableScale
                   accessibilityRole="button"
                   accessibilityLabel={allVisibleSelected ? 'Deselect all visible pieces' : 'Select all visible pieces'}
+                  testID="bulk-select-all"
                   hitSlop={8}
                   onPress={() =>
                     allVisibleSelected
@@ -800,7 +803,7 @@ export function ClosetScreenView({
               </View>
             ) : null}
             <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, justifyContent: 'space-between' }}>
-              <AppText variant="metadata" tone="muted">
+              <AppText variant="metadata" tone="muted" testID="bulk-selected-count">
                 {bulkSelectedIds.length} selected
               </AppText>
               <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -808,6 +811,7 @@ export function ClosetScreenView({
                   label="Cancel"
                   size="compact"
                   variant="secondary"
+                  testID="bulk-cancel"
                   onPress={onExitBulkSelectMode}
                 />
                 <PrimaryButton
@@ -817,6 +821,7 @@ export function ClosetScreenView({
                   variant="primary"
                   loading={isCommittingBulk}
                   disabled={bulkSelectedIds.length === 0}
+                  testID="bulk-commit"
                   onPress={onCommitBulk}
                 />
               </View>

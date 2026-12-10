@@ -18,6 +18,9 @@ type EmptyStateProps = {
   children?: ReactNode;
   /** Rendered after the action — e.g. ErrorState's secondary navigation beneath its retry. */
   footer?: ReactNode;
+  /** Device-QA hooks (testID only, no visual/behaviour change). */
+  titleTestID?: string;
+  actionTestID?: string;
 };
 
 /**
@@ -28,19 +31,19 @@ type EmptyStateProps = {
  * `secondaryBody` message, and at most one action, all on the screen's own
  * content margin. Theme-aware through AppText/PrimaryButton.
  */
-export function EmptyState({ title, message, actionLabel, actionHref, onAction, children, footer }: EmptyStateProps) {
+export function EmptyState({ title, message, actionLabel, actionHref, onAction, children, footer, titleTestID, actionTestID }: EmptyStateProps) {
   const hasAction = Boolean(actionLabel && (actionHref || onAction));
 
   return (
     <View style={{ alignItems: 'flex-start', paddingVertical: spacing.xl }}>
-      <AppText variant="itemTitle">{title}</AppText>
+      <AppText variant="itemTitle" testID={titleTestID}>{title}</AppText>
       <AppText tone="muted" variant="secondaryBody" style={{ marginTop: spacing.xs }}>
         {message}
       </AppText>
       {children}
       {hasAction ? (
         <View style={{ alignSelf: 'stretch', marginTop: spacing.lg }}>
-          <PrimaryButton href={actionHref} label={actionLabel!} onPress={actionHref ? undefined : onAction} />
+          <PrimaryButton href={actionHref} label={actionLabel!} onPress={actionHref ? undefined : onAction} testID={actionTestID} />
         </View>
       ) : null}
       {footer}

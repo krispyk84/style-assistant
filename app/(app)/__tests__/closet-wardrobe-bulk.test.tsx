@@ -86,31 +86,33 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('expo-image', () => ({ Image: () => null }));
 vi.mock('@/components/ui/app-text', () => ({
-  AppText: (props: { children?: unknown }) => <span>{props.children as never}</span>,
+  // Forwards testID so the device-QA hooks are observable here (the real
+  // AppText accepts testID; the mock must not swallow it).
+  AppText: (props: { children?: unknown; testID?: string }) => <span data-testid={props.testID}>{props.children as never}</span>,
   textRoleStyle: () => ({ fontFamily: 'Switzer-Regular', fontSize: 16 }),
 }));
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
 vi.mock('@/components/ui/pressable-scale', () => ({
-  PressableScale: (props: { children?: unknown; onPress?: (e: unknown) => void; accessibilityLabel?: string; accessibilityHint?: string }) => (
-    <div role="button" aria-label={props.accessibilityLabel} aria-description={props.accessibilityHint} onClick={(e) => props.onPress?.(e)}>
+  PressableScale: (props: { children?: unknown; onPress?: (e: unknown) => void; accessibilityLabel?: string; accessibilityHint?: string; testID?: string }) => (
+    <div role="button" aria-label={props.accessibilityLabel} aria-description={props.accessibilityHint} data-testid={props.testID} onClick={(e) => props.onPress?.(e)}>
       {props.children as never}
     </div>
   ),
 }));
 vi.mock('@/components/ui/primary-button', () => ({
-  PrimaryButton: (props: { label: string; onPress?: () => void; disabled?: boolean }) => (
-    <button disabled={props.disabled} onClick={() => props.onPress?.()}>
+  PrimaryButton: (props: { label: string; onPress?: () => void; disabled?: boolean; testID?: string }) => (
+    <button data-testid={props.testID} disabled={props.disabled} onClick={() => props.onPress?.()}>
       {props.label}
     </button>
   ),
 }));
 vi.mock('@/components/ui/skeleton', () => ({ SkeletonGrid: () => null }));
 vi.mock('@/components/ui/empty-state', () => ({
-  EmptyState: (props: { title: string; message: string; actionLabel?: string; onAction?: () => void }) => (
+  EmptyState: (props: { title: string; message: string; actionLabel?: string; onAction?: () => void; titleTestID?: string; actionTestID?: string }) => (
     <div data-testid="empty-state">
-      <span>{props.title}</span>
+      <span data-testid={props.titleTestID}>{props.title}</span>
       <span>{props.message}</span>
-      {props.actionLabel ? <button onClick={() => props.onAction?.()}>{props.actionLabel}</button> : null}
+      {props.actionLabel ? <button data-testid={props.actionTestID} onClick={() => props.onAction?.()}>{props.actionLabel}</button> : null}
     </div>
   ),
 }));
@@ -484,4 +486,61 @@ describe('F6: Karim’s journey — populate an empty wardrobe end to end', () =
     expect(screen.getByText('1 selected')).toBeTruthy();
     expect(screen.getByText('Adding to Business.')).toBeTruthy();
   });
+});
+
+// ── Device QA: the Appium flow's locators ────────────────────────────────────
+//
+// The Mac-mini flow (e2e/device-qa/wardrobe-add-items.js) finds its
+// elements by testID (accessibility id) or by the stable accessibility
+// labels below. These tests pin the hooks on the real view, so a refactor
+// that moves or drops a hook fails here instead of on Karim's phone.
+// The WardrobeSelector / picker / manager hooks are pinned in
+// components/closet/__tests__/device-qa-testids.test.tsx (those sheets
+// are mocked out of this harness).
+
+describe('Device QA: the Appium flow locators exist on the journey', () => {
+  it('empty wardrobe exposes the Add-items hook', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByText('Scope: Business'));
+    expect(screen.getByTestId('closet-empty-title').textContent).toBe('Business wardrobe');
+    expect(screen.getByTestId('closet-empty-add-items').textContent).toBe('Add items');
+  });
+
+  it('bulk mode exposes the banner, destination, count, bar, and tile hooks', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByText('Scope: Business'));
+    fireEvent.click(screen.getByText('Add items'));
+    expect(screen.getByTestId('bulk-mode-banner').textContent).toBe('Choose pieces.');
+    expect(screen.getByTestId('bulk-mode-destination').textContent).toBe('Adding to Business.');
+    expect(screen.getByTestId('closet-count-line').textContent).toBe('200 pieces');
+    expect(screen.getByTestId('bulk-selected-count').textContent).toBe('0 selected');
+    expect(screen.getByTestId('bulk-select-all').textContent).toBe('Select all');
+    expect(screen.getByTestId('bulk-cancel').textContent).toBe('Cancel');
+    expect(screen.getByTestId('bulk-commit').textContent).toBe('Add 0 to Business');
+    // Tiles carry their item id: the flow taps the first three and
+    // re-uses the ids after commit to prove the same garments landed.
+    expect(screen.getByTestId('closet-tile-item-1')).toBeTruthy();
+    expect(screen.getByTestId('closet-tile-item-2')).toBeTruthy();
+    expect(screen.getByTestId('closet-tile-item-3')).toBeTruthy();
+  });
+
+  it('after commit the same tile hooks are the populated wardrobe', async () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByText('Scope: Business'));
+    fireEvent.click(screen.getByText('Add items'));
+    fireEvent.click(tile('Item 1 Shirts'));
+    fireEvent.click(tile('Item 2 Trousers'));
+    fireEvent.click(tile('Item 3 Knitwear'));
+    await act(async () => {
+      fireEvent.click(commitButton());
+    });
+    await waitFor(() => expect(screen.getByText('Added 3 pieces to Business.')).toBeTruthy());
+    expect(screen.getByTestId('closet-count-line').textContent).toBe('3 pieces');
+    expect(screen.getByTestId('closet-tile-item-1')).toBeTruthy();
+    expect(screen.getByTestId('closet-tile-item-2')).toBeTruthy();
+    expect(screen.getByTestId('closet-tile-item-3')).toBeTruthy();
+    // Bulk mode is gone — its hooks go with it.
+    expect(screen.queryByTestId('bulk-mode-banner')).toBeNull();
+    expect(screen.queryByTestId('bulk-commit')).toBeNull();
+  }, 15000);
 });

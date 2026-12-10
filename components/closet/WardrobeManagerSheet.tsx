@@ -168,6 +168,7 @@ export function WardrobeManagerSheet({ onClose }: Props) {
           <TextInput
             label="New wardrobe"
             placeholder="Business wardrobe"
+            testID="wardrobe-manager-new-name"
             value={newName}
             onChangeText={(text) => {
               setNewName(text);
@@ -177,7 +178,7 @@ export function WardrobeManagerSheet({ onClose }: Props) {
             returnKeyType="done"
             onSubmitEditing={() => void createWardrobe()}
           />
-          <PrimaryButton label="Create wardrobe" onPress={() => void createWardrobe()} loading={isCreating} disabled={newName.trim().length === 0} />
+          <PrimaryButton label="Create wardrobe" onPress={() => void createWardrobe()} loading={isCreating} disabled={newName.trim().length === 0} testID="wardrobe-manager-create" />
         </View>
         <View style={{ marginTop: spacing.md }}>
           {wardrobes.length === 0 ? (

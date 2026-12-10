@@ -124,6 +124,7 @@ export function WardrobePickerSheet({ mode, value, onSelect, onClose, onManageWa
             <TextInput
               label="New wardrobe"
               placeholder="Business wardrobe"
+              testID="wardrobe-picker-new-name"
               value={newName}
               onChangeText={(text) => {
                 setNewName(text);
@@ -134,7 +135,7 @@ export function WardrobePickerSheet({ mode, value, onSelect, onClose, onManageWa
               returnKeyType="done"
               onSubmitEditing={() => void createAndSelect()}
             />
-            <PrimaryButton label="Create wardrobe" onPress={() => void createAndSelect()} loading={isCreating} disabled={newName.trim().length === 0} />
+            <PrimaryButton label="Create wardrobe" onPress={() => void createAndSelect()} loading={isCreating} disabled={newName.trim().length === 0} testID="wardrobe-picker-create" />
           </View>
         ) : (
           <View style={{ marginTop: spacing.md }}>

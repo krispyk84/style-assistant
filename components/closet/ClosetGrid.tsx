@@ -201,6 +201,7 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
     <View style={{ flex: 1 }}>
       <PressableScale
         style={{ flex: 1, gap: spacing.xs }}
+        testID={`closet-tile-${item.id}`}
         onPress={() => {
           // F2 — a member of the destination is non-selectable: tapping
           // does nothing and never enters the selection or the commit count.
