@@ -161,6 +161,16 @@ export function nextEntry(
   if (remaining.length === 0) {
     remaining = createShuffledDeck(lastShownId ? [lastShownId] : []);
   }
+  // A non-empty deck can still hold the just-shown id on top: the themed
+  // sub-deck fallback deals from a full deck built BEFORE the themed run,
+  // so the themed entries just shown are still in it. Dealing the top
+  // card blind would repeat the entry on screen (~1-in-30 flake in the
+  // hook's themed-fallback test). Move it to the back instead — the deck
+  // keeps its size, no entry is dropped, and the no-immediate-repeat
+  // invariant holds on every path, not just across reshuffles.
+  if (lastShownId && remaining.length > 1 && remaining[0] === lastShownId) {
+    remaining.push(remaining.shift()!);
+  }
   const [id, ...rest] = remaining as [string, ...string[]];
   const entry = ENTRY_BY_ID.get(id);
   if (!entry) throw new Error(`Sartorial Wit: unknown entry id "${id}" in deck.`);

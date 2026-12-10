@@ -147,6 +147,17 @@ describe('nextEntry — deck dealing', () => {
     // Reshuffled full deck minus the excluded id, minus the dealt entry.
     expect(dealt.deck).toHaveLength(SARTORIAL_WIT.length - 2);
   });
+
+  it('never deals the just-shown entry sitting on top of a non-empty deck', () => {
+    // The themed sub-deck fallback shape: a full deck built before the
+    // themed run still holds the entry just shown, on top.
+    const deck = ['wit-05', 'wit-01', 'wit-02'];
+    const dealt = nextEntry(deck, 'wit-05');
+    expect(dealt.entry.id).not.toBe('wit-05');
+    // The skipped id is moved to the back, not dropped.
+    expect(dealt.deck).toHaveLength(2);
+    expect(dealt.deck).toContain('wit-05');
+  });
 });
 
 describe('theme filter', () => {
