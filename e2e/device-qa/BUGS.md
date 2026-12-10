@@ -4,6 +4,15 @@ Bugs found via the e2e/device-qa Appium/XCUITest harness, tracked here so findin
 
 <!-- ENTRIES BELOW — newest first -->
 
+## [FIXED] 2026-12-10 — Closet Item Detail image carousel: swipe read as tap-to-zoom (fixes the previously-logged OPEN defect)
+
+**Root cause**: a native horizontal ScrollView nested inside the tap-to-zoom PressableScale — JS-responder-vs-native-gesture-recognizer conflict, no distance/velocity gate. Same bug class SaveToClosetForm.tsx's own carousel already solved (PanResponder instead of nested ScrollView), though that carousel has no competing tap target.
+
+**Fix**: `26010785` — replaced the ScrollView with a pure-JS PanResponder (dx>dy, |dx|>8 to claim), which negotiates correctly against the outer Pressable's responder claim via RN's standard termination-request protocol.
+
+**Verified**: 15 tests (5 new, exercising the real gesture-gating logic directly — tap/vertical-scroll never claims, horizontal swipe claims, release advances/clamps the page). tsc clean, full suite 201/1594 passing. Deployed; on-device re-verification pending.
+
+
 ## [OPEN] 2026-12-10 — Closet Item Detail image carousel: swipe to next image zooms into immersive viewer instead
 
 **Found**: user-reported live, with screenshot (Edit item screen, New Balance 204L Sneakers, 2-image paging carousel).
