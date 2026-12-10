@@ -52,7 +52,7 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
 
   // Wardrobe picker (C04) — the hook owns the choice, this modal owns the
   // sheet state.
-  const { wardrobes } = useWardrobes();
+  const { wardrobes, isLoading: wardrobesLoading } = useWardrobes();
   const [pickerVisible, setPickerVisible] = useState(false);
   const [managerVisible, setManagerVisible] = useState(false);
 
@@ -139,6 +139,7 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
           label="Use pieces from"
           value={collectionId ?? null}
           wardrobes={wardrobes}
+          isLoading={wardrobesLoading}
           onPress={() => setPickerVisible(true)}
         />
 

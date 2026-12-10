@@ -70,7 +70,7 @@ export default function ClosetScreen() {
   // `eligibleItemCount` below stays on the FULL closet — the tools gating
   // is about whole-closet capability, not the current view.
   const {
-    wardrobes: wardrobeList, getMemberIds, addMembers: addWardrobeMembers,
+    wardrobes: wardrobeList, isLoading: wardrobesLoading, getMemberIds, addMembers: addWardrobeMembers,
   } = useWardrobes();
   const [activeWardrobeId, setActiveWardrobeId] = useState<string | null>(null);
   const [activeWardrobeMemberIds, setActiveWardrobeMemberIds] = useState<Set<string> | null>(null);
@@ -104,12 +104,18 @@ export default function ClosetScreen() {
 
   // A wardrobe deleted elsewhere (e.g. from the manager sheet) drops out
   // of the list — fall back to All my closet rather than scoping to a
-  // wardrobe that no longer exists.
+  // wardrobe that no longer exists. The guard requires a confirmed fresh
+  // load (`!wardrobesLoading`): the shared store loads once at app start,
+  // and a create refreshes it before the new id is ever selected, so by
+  // the time this effect can fire, a missing id is genuinely gone — never
+  // a stale-list false negative (the F0 defect: the per-instance list
+  // could be stale, and this effect silently dropped the scope to a
+  // just-created wardrobe).
   useEffect(() => {
-    if (activeWardrobeId && wardrobeList.length > 0 && !wardrobeList.some((w) => w.id === activeWardrobeId)) {
+    if (!wardrobesLoading && activeWardrobeId && !wardrobeList.some((w) => w.id === activeWardrobeId)) {
       setActiveWardrobeId(null);
     }
-  }, [activeWardrobeId, wardrobeList]);
+  }, [wardrobesLoading, activeWardrobeId, wardrobeList]);
 
   // ── Step 2: Navigation — consumes scoped items and sections ──────────────
   const {
@@ -348,6 +354,7 @@ export default function ClosetScreen() {
         pairError={pairError}
         activeWardrobeId={activeWardrobeId}
         wardrobes={wardrobeList}
+        wardrobesLoading={wardrobesLoading}
         onWardrobePress={() => { setPickerMode('browse'); setPickerVisible(true); }}
         onAddToWardrobePress={handleAddToWardrobePress}
         onAddItemsToWardrobe={() => startBulkSelectMode(undefined, activeWardrobeId)}

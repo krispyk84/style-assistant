@@ -239,6 +239,7 @@ function baseProps(items: ClosetItem[], density: 2 | 3 | 4, overrides: Record<st
     pairError: null,
     activeWardrobeId: null,
     wardrobes: [],
+    wardrobesLoading: false,
     onWardrobePress: vi.fn(),
     onAddToWardrobePress: vi.fn(),
     onAddItemsToWardrobe: vi.fn(),

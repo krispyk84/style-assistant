@@ -42,7 +42,7 @@ export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier
   // Wardrobe picker (C04) — the parent owns the choice, this view owns the
   // sheet state. Selecting a wardrobe forces closet-only on (hook rule);
   // the picker only appears once closet-only is on.
-  const { wardrobes } = useWardrobes();
+  const { wardrobes, isLoading: wardrobesLoading } = useWardrobes();
   const [pickerVisible, setPickerVisible] = useState(false);
   const [managerVisible, setManagerVisible] = useState(false);
 
@@ -146,6 +146,7 @@ export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier
               label="Use pieces from"
               value={collectionId ?? null}
               wardrobes={wardrobes}
+              isLoading={wardrobesLoading}
               onPress={() => setPickerVisible(true)}
             />
           ) : null}

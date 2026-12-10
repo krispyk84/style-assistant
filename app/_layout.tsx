@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ToastProvider } from '@/components/ui/toast-provider';
 import { AuthProvider } from '@/contexts/auth-context';
 import { ImmersiveViewerProvider } from '@/contexts/immersive-viewer-context';
+import { WardrobeProvider } from '@/hooks/use-wardrobes';
 import { AppThemeProvider, useTheme } from '@/contexts/theme-context';
 import { buildNavTheme } from '@/constants/themes';
 import { fontFamilies } from '@/constants/theme';
@@ -213,8 +214,10 @@ export default function RootLayout() {
         <AppSessionProvider>
           <ToastProvider>
             <ImmersiveViewerProvider>
-              <NativeSplashController />
-              <AppNavigation />
+              <WardrobeProvider>
+                <NativeSplashController />
+                <AppNavigation />
+              </WardrobeProvider>
             </ImmersiveViewerProvider>
           </ToastProvider>
         </AppSessionProvider>

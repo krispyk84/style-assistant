@@ -56,6 +56,10 @@ export type ClosetScreenViewProps = {
   // Wardrobes (C02/C03) — scoped browsing + bulk assignment
   activeWardrobeId: string | null;
   wardrobes: WardrobeCollection[];
+  /** True while the shared wardrobe store is still loading its first
+   * list — the selector renders a neutral placeholder for a non-null id
+   * it hasn't seen yet, never the false "All my closet" fallback. */
+  wardrobesLoading: boolean;
   onWardrobePress: () => void;
   /** Tools-menu entry: bulk-add into the active wardrobe, or pick a target first. */
   onAddToWardrobePress: () => void;
@@ -138,6 +142,7 @@ export function ClosetScreenView({
   sections,
   activeWardrobeId,
   wardrobes,
+  wardrobesLoading,
   onWardrobePress,
   onAddToWardrobePress,
   onAddItemsToWardrobe,
@@ -427,7 +432,7 @@ export function ClosetScreenView({
       {/* Wardrobe — which slice of the closet this grid shows. One hairline
           row, not a card or pill row (C03). This view IS the Clothing tab —
           Fragrances returns early in closet.tsx — so the row is clothing-only. */}
-      <WardrobeSelector value={activeWardrobeId} wardrobes={wardrobes} onPress={onWardrobePress} />
+      <WardrobeSelector value={activeWardrobeId} wardrobes={wardrobes} isLoading={wardrobesLoading} onPress={onWardrobePress} />
 
       {/* Search input — appears when search is toggled, autoFocuses to open the keyboard */}
       {searchOpen && !isPairSelectMode ? (

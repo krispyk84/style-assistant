@@ -59,7 +59,7 @@ export function TripModeScreen() {
   // Wardrobe scope (C04) — only meaningful for "From My Closet". Per-trip:
   // switching away from fullCloset clears it, so a stale scope can never
   // leak into a later trip.
-  const { wardrobes } = useWardrobes();
+  const { wardrobes, isLoading: wardrobesLoading } = useWardrobes();
   const [collectionId, setCollectionId] = useState<string | null>(null);
   const [pickerVisible, setPickerVisible] = useState(false);
   const [managerVisible, setManagerVisible] = useState(false);
@@ -228,6 +228,7 @@ export function TripModeScreen() {
             label="Use pieces from"
             value={collectionId ?? null}
             wardrobes={wardrobes}
+            isLoading={wardrobesLoading}
             onPress={() => setPickerVisible(true)}
           />
         ) : null}
