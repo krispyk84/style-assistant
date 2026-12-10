@@ -78,7 +78,6 @@ export function HomeOutfitHeroContent({
   weatherLabel,
   onWeatherPress,
   title,
-  subtitle,
   detailHref,
   onWearThis,
   primaryActionLabel = 'Wear this',
@@ -92,7 +91,6 @@ export function HomeOutfitHeroContent({
   /** Opens the full forecast -- only meaningful when weatherLabel is present. */
   onWeatherPress?: () => void;
   title: string;
-  subtitle: string;
   /** Link into the existing tier-detail screen for garments + the stylist's reasoning (progressive disclosure) -- null for closet-only outfits, which have no detail route. */
   detailHref?: Href | null;
   onWearThis: () => void;
@@ -128,11 +126,14 @@ export function HomeOutfitHeroContent({
       ) : (
         dateWeatherRow
       )}
+      {/* Styling commentary (whyItWorks) deliberately does not render here —
+          Project Swiss, Phase 02B physical-device follow-up: Home's
+          retained hierarchy is date/weather, a concise title, the image,
+          and the two actions. The full reasoning stays one tap away in
+          canonical Outfit Details via detailHref / the viewer's own
+          detail sheet, which already receives it separately. */}
       <AppText variant="editorialDisplay" numberOfLines={2} style={{ color: theme.colors.onImageText }}>
         {title}
-      </AppText>
-      <AppText variant="secondaryBody" numberOfLines={2} style={{ color: theme.colors.onImageMutedText }}>
-        {subtitle}
       </AppText>
     </View>
   );

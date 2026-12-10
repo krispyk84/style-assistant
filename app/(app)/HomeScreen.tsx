@@ -19,6 +19,7 @@ import { useTheme } from '@/contexts/theme-context';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
 import { formatTemperature, formatTemperatureRangeCompact } from '@/lib/temperature-format';
+import { shouldShowStylingHint } from '@/lib/home-weather-hint';
 import { assignClosetOutfitToWeekDay } from '@/lib/closet-outfit-storage';
 import type { HomeOutfitCandidate } from '@/lib/home-outfit-selection';
 import { assignOutfitToWeekDay } from '@/lib/week-plan-storage';
@@ -187,7 +188,17 @@ export function HomeScreen() {
             lockstep with the root layout's splash-to-Home shrink transition
             via shared constants (home-header-logo-constants.ts), not a
             runtime measurement. */}
-        <View style={{ height: HOME_HEADER_WORDMARK_CONSTANTS.rowHeight, justifyContent: 'center' }}>
+        <View
+          style={{
+            height: HOME_HEADER_WORDMARK_CONSTANTS.rowHeight,
+            justifyContent: 'center',
+            // Replaces part of the outer stack's uniform `gap: spacing.xl`
+            // between this header and the hero with the header's own,
+            // smaller bottomPadding -- gap and margin stack in flexbox, so
+            // this nets out to exactly bottomPadding of trailing space
+            // rather than bottomPadding + spacing.xl.
+            marginBottom: HOME_HEADER_WORDMARK_CONSTANTS.bottomPadding - spacing.xl,
+          }}>
           <View style={{ alignItems: 'center', opacity: isShrinkOverlayActive ? 0 : 1 }}>
             <Wordmark size={HOME_HEADER_WORDMARK_CONSTANTS.fontSize} />
           </View>
@@ -318,7 +329,6 @@ export function HomeScreen() {
                   weatherLabel={slideWeatherLabel(currentSlide)}
                   onWeatherPress={() => setForecastVisible(true)}
                   title={currentSlide.title}
-                  subtitle={currentSlide.subtitle}
                   detailHref={currentSlide.detailHref}
                   onWearThis={() => handleSlidePrimary(currentSlide)}
                   primaryActionLabel={slidePrimaryLabel(currentSlide)}
@@ -332,11 +342,16 @@ export function HomeScreen() {
 
         {/* Weather-driven styling note — a concise editorial line, not a
             card (DESIGN.md: weather should provide context, never dominate
-            the interface). Only shown when there's an actual hint to give;
-            full forecast detail stays a tap away via the hero's own
-            date/weather line. "Build From My Closet" and "Ask a Stylist"
-            live in the global Create sheet now, not as cards here. */}
-        {!weatherLoading && weather?.stylingHint ? (
+            the interface). shouldShowStylingHint (lib/home-weather-hint.ts)
+            gates this on genuinely notable weather (precipitation, a real
+            temperature outlier) — weather.stylingHint itself is always
+            non-empty (it also feeds outfit-generation prompt context) but
+            was showing a generic seasonal truism every single day, a real
+            physical-device report. Full forecast detail stays a tap away
+            via the hero's own date/weather line. "Build From My Closet"
+            and "Ask a Stylist" live in the global Create sheet now, not as
+            cards here. */}
+        {!weatherLoading && weather?.stylingHint && shouldShowStylingHint(weather) ? (
           <View style={{ borderLeftColor: theme.colors.border, borderLeftWidth: 2, paddingLeft: spacing.md }}>
             <AppText tone="muted" style={{ fontFamily: fontFamilies.italic }}>
               &quot;{weather.stylingHint}&quot;

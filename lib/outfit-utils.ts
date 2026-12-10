@@ -49,7 +49,29 @@ export function buildOutfitHeadline(recommendation: LookRecommendation): string 
     return shortenAnchorHeadline(anchorSource);
   }
 
-  return recommendation.title;
+  return shortenDashedTitle(recommendation.title) ?? recommendation.title;
+}
+
+/**
+ * An AI-generated title in the shape "<mood/tier prefix>—<theme>" (an em
+ * dash, en dash, or spaced hyphen separating a generic mood/tier phrase
+ * from the outfit's actual color/theme descriptor) — the shape behind a
+ * real physical-device report ("Modern Business—Olive & Earth Tones" read
+ * as long and got truncated on Home). Returns the shortened theme on a
+ * match, `null` otherwise so the caller can fall back to the title as-is.
+ */
+function shortenDashedTitle(title: string): string | null {
+  const match = title.match(/^(.*?)(?:—|–| - )(.+)$/);
+  if (!match) return null;
+  const theme = match[2].trim();
+  if (!theme) return null;
+  const words = theme.split(' ');
+  const core = words.length > 2 ? words.slice(0, -1).join(' ') : theme;
+  const sentenceCased = core
+    .split(' ')
+    .map((word, i) => (i === 0 ? word : word.toLowerCase()))
+    .join(' ');
+  return `${sentenceCased}.`;
 }
 
 /**
