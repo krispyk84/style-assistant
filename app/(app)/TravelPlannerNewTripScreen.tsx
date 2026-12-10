@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { DestinationAutocomplete } from '@/components/forms/destination-autocomplete';
@@ -8,10 +8,12 @@ import { TravelDatePicker } from '@/components/forms/travel-date-picker';
 import { ClosetPickerModal } from '@/components/closet/closet-picker-modal';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
-import { AppText } from '@/components/ui/app-text';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { spacing } from '@/constants/theme';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { recordError } from '@/lib/crashlytics';
 import { buildTripModeHref } from '@/lib/trip-route';
@@ -29,6 +31,12 @@ const STEP_TITLES: Record<1 | 2 | 3, string> = {
   2: 'Plans',
   3: 'Context & Packing',
 };
+
+// The notes input is a bare RN TextInput (its borderless, min-height
+// shape is this card's own design, not the shared TextInput's labelled
+// field) — its text still comes from the role table, the same pattern the
+// shared TextInput uses.
+const NOTES_INPUT_TEXT = textRoleStyle('body');
 
 export function TravelPlannerNewTripScreen() {
   const { theme } = useTheme();
@@ -96,10 +104,10 @@ export function TravelPlannerNewTripScreen() {
       <View style={{ gap: spacing.xl }}>
         {/* Header: back chevron + step progress */}
         <View style={{ gap: spacing.sm }}>
-          <Pressable onPress={handleBack} style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
+          <PressableScale accessibilityLabel="Back" accessibilityRole="button" hitSlop={6} onPress={handleBack} style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
             <AppIcon color={theme.colors.text} name="chevron-left" size={18} />
-            <AppText style={{ fontSize: 15 }}>Back</AppText>
-          </Pressable>
+            <AppText variant="body">Back</AppText>
+          </PressableScale>
           <View style={{ flexDirection: 'row', gap: spacing.xs }}>
             {[1, 2, 3].map((s) => (
               <View
@@ -113,7 +121,7 @@ export function TravelPlannerNewTripScreen() {
               />
             ))}
           </View>
-          <AppText variant="heroSmall">{STEP_TITLES[step]}</AppText>
+          <AppText variant="pageTitle">{STEP_TITLES[step]}</AppText>
         </View>
 
         {step === 1 ? (
@@ -176,12 +184,13 @@ export function TravelPlannerNewTripScreen() {
         ) : null}
 
         {submitError ? (
-          <AppText style={{ color: theme.colors.danger, fontSize: 13, textAlign: 'center' }}>{submitError}</AppText>
+          <AppText variant="secondaryBody" style={{ color: theme.colors.danger, textAlign: 'center' }}>{submitError}</AppText>
         ) : null}
 
         <PrimaryButton
           disabled={!canContinueCurrentStep || isSubmitting}
-          label={isSubmitting ? 'Saving…' : 'Continue'}
+          label={isSubmitting ? 'Saving' : 'Continue'}
+          loading={isSubmitting}
           onPress={() => (step < 3 ? goNext() : void handleFinishStep3())}
         />
       </View>
@@ -231,7 +240,7 @@ function Step1Trip({
           onReturnChange={setReturnDate}
         />
         {departureDate && returnDate ? (
-          <AppText tone="muted" style={{ fontSize: 12 }}>
+          <AppText tone="muted" variant="metadata">
             {numDays} day{numDays === 1 ? '' : 's'}
           </AppText>
         ) : null}
@@ -291,7 +300,7 @@ function Step2Plans({
       <Card>
         <View style={{ gap: spacing.xs }}>
           <FieldLabel>What will you be doing?</FieldLabel>
-          <AppText tone="muted" style={{ fontSize: 12, marginBottom: spacing.xs }}>
+          <AppText tone="muted" variant="metadata" style={{ marginBottom: spacing.xs }}>
             Pick as many as apply — this tells the stylist what formality and pieces to plan for.
           </AppText>
           <ChipGrid
@@ -310,7 +319,7 @@ function Step2Plans({
       <Card>
         <View style={{ gap: spacing.xs }}>
           <FieldLabel>Have an itinerary?</FieldLabel>
-          <AppText tone="muted" style={{ fontSize: 12 }}>
+          <AppText tone="muted" variant="metadata">
             Upload a PDF (flights, conference, hotel confirmations) and your actual plans will shape each day instead of a guess.
           </AppText>
         </View>
@@ -322,7 +331,11 @@ function Step2Plans({
                 key={day.date}
                 date={day.date}
                 summary={day.summary}
-                onChangeSummary={(summary) => updateItineraryDaySummary(day.date, summary)}
+                // Pass the stable updater directly (its (date, summary)
+                // signature matches the card's prop): an inline arrow here
+                // would be a new identity on every render and re-fire the
+                // card's push-up effect — the Phase 00 update loop.
+                onChangeSummary={updateItineraryDaySummary}
                 onRemove={() => removeItineraryDay(day.date)}
               />
             ))}
@@ -330,39 +343,41 @@ function Step2Plans({
         ) : null}
 
         {upload.noOverlapMessage ? (
-          <AppText tone="muted" style={{ fontSize: 12 }}>{upload.noOverlapMessage}</AppText>
+          <AppText tone="muted" variant="metadata">{upload.noOverlapMessage}</AppText>
         ) : null}
         {upload.error ? (
-          <AppText style={{ color: theme.colors.danger, fontSize: 12 }}>{upload.error}</AppText>
+          <AppText variant="metadata" style={{ color: theme.colors.danger }}>{upload.error}</AppText>
         ) : null}
         {!canUpload ? (
-          <AppText tone="muted" style={{ fontSize: 12 }}>Set your destination and dates on the previous step first.</AppText>
+          <AppText tone="muted" variant="metadata">Set your destination and dates on the previous step first.</AppText>
         ) : null}
 
-        <Pressable
+        <PressableScale
+          accessibilityLabel={upload.isUploading ? 'Reading itinerary' : itineraryDays.length > 0 ? 'Upload a different itinerary' : 'Upload itinerary PDF'}
+          accessibilityRole="button"
           disabled={!canUpload || upload.isUploading}
           onPress={handleUploadPress}
+          containerStyle={{ opacity: !canUpload || upload.isUploading ? 0.5 : 1 }}
           style={{
             alignItems: 'center',
             borderColor: theme.colors.border,
-            borderRadius: 999,
+            borderRadius: radius.pill,
             borderStyle: 'dashed',
             borderWidth: 1,
             flexDirection: 'row',
             gap: spacing.xs,
             justifyContent: 'center',
-            opacity: !canUpload || upload.isUploading ? 0.5 : 1,
             paddingVertical: spacing.md,
           }}>
           {upload.isUploading ? (
-            <ActivityIndicator color={theme.colors.mutedText} size="small" />
+            <VestureOrbit size="small" accessibilityLabel="Reading itinerary" />
           ) : (
             <AppIcon color={theme.colors.mutedText} name="upload" size={16} />
           )}
           <AppText tone="muted">
             {upload.isUploading ? 'Reading itinerary…' : itineraryDays.length > 0 ? 'Upload a different itinerary' : 'Upload itinerary PDF'}
           </AppText>
-        </Pressable>
+        </PressableScale>
       </Card>
     </>
   );
@@ -436,27 +451,27 @@ function Step3Context({
     <>
       {/* Trip summary */}
       <Card>
-        <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 18 }}>{destinationLabel}</AppText>
-        <AppText tone="muted" style={{ fontSize: 13, marginTop: -spacing.sm }}>{dateRangeLabel}</AppText>
-        <AppText tone="muted" style={{ fontSize: 13, marginTop: -spacing.sm }}>{travelParty}</AppText>
+        <AppText variant="itemTitle">{destinationLabel}</AppText>
+        <AppText tone="muted" variant="secondaryBody" style={{ marginTop: -spacing.sm }}>{dateRangeLabel}</AppText>
+        <AppText tone="muted" variant="secondaryBody" style={{ marginTop: -spacing.sm }}>{travelParty}</AppText>
 
         {/* Auto-inferred context — only shown when we actually have it (no invented values) */}
         {climateLoading ? (
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
-            <ActivityIndicator color={theme.colors.accent} size="small" />
-            <AppText style={{ color: theme.colors.mutedText, fontSize: 12 }}>Checking typical weather…</AppText>
+            <VestureOrbit size="small" accessibilityLabel="Checking typical weather" />
+            <AppText tone="muted" variant="metadata">Checking typical weather…</AppText>
           </View>
         ) : climate ? (
           <View style={{ gap: 4 }}>
             <FieldLabel>What to expect</FieldLabel>
-            <AppText style={{ fontSize: 13 }}>{climate}</AppText>
+            <AppText variant="secondaryBody">{climate}</AppText>
             {climateAutoFilled ? (
-              <Pressable onPress={onClimateRefresh} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <PressableScale accessibilityLabel="Refresh suggested weather" accessibilityRole="button" hitSlop={6} onPress={onClimateRefresh} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <AppIcon color={theme.colors.accent} name="sparkles" size={11} />
-                <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontSize: 11 }}>
+                <AppText variant="caption" style={{ color: theme.colors.accent }}>
                   Suggested · Refresh
                 </AppText>
-              </Pressable>
+              </PressableScale>
             ) : null}
           </View>
         ) : null}
@@ -464,7 +479,7 @@ function Step3Context({
 
       {/* Packing preferences */}
       <Card>
-        <AppText variant="sectionTitle">Packing preferences</AppText>
+        <AppText variant="sectionHeading">Packing preferences</AppText>
 
         <PackingCheckbox
           label="Carry-on only"
@@ -499,17 +514,18 @@ function Step3Context({
           outfit for a client dinner." Feeds the stylist as a note alongside
           the other packing preferences. */}
       <Card>
-        <Pressable
+        <PressableScale
           accessibilityRole="button"
           accessibilityState={{ expanded: notesExpanded }}
+          accessibilityLabel="Anything else to note?"
           onPress={() => setNotesExpanded((v) => !v)}
           style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
           <FieldLabel>Anything else to note?</FieldLabel>
           <AppIcon color={theme.colors.subtleText} name={notesExpanded ? 'chevron-up' : 'chevron-down'} size={16} />
-        </Pressable>
+        </PressableScale>
         {notesExpanded ? (
           <View style={{ gap: spacing.xs }}>
-            <AppText tone="muted" style={{ fontSize: 12, lineHeight: 17 }}>
+            <AppText tone="muted" variant="metadata">
               e.g. which days are the conference vs. just travel, an event the stylist should plan around, or anything specific you want factored in.
             </AppText>
             <TextInput
@@ -520,10 +536,10 @@ function Step3Context({
               placeholderTextColor={theme.colors.subtleText}
               style={{
                 backgroundColor: theme.colors.subtleSurface,
-                borderRadius: 14,
+                borderRadius: radius.lg,
                 color: theme.colors.text,
-                fontFamily: theme.fonts.sans,
-                fontSize: 15,
+                fontFamily: NOTES_INPUT_TEXT.fontFamily,
+                fontSize: NOTES_INPUT_TEXT.fontSize,
                 minHeight: 84,
                 padding: spacing.md,
                 textAlignVertical: 'top',
@@ -539,7 +555,7 @@ function Step3Context({
       {numDays > 0 && departureDate ? (
         <Card>
           <FieldLabel>Formality per day</FieldLabel>
-          <AppText tone="muted" style={{ fontSize: 12, lineHeight: 17 }}>
+          <AppText tone="muted" variant="metadata">
             Defaults to Casual — set specific days to Smart Casual or Business as needed.
           </AppText>
           <View style={{ gap: spacing.lg }}>
@@ -550,7 +566,7 @@ function Step3Context({
               const value = dayFormality[dayIndex] ?? 'casual';
               return (
                 <View key={dayIndex} style={{ gap: spacing.xs }}>
-                  <AppText style={{ fontSize: 13 }}>{label}</AppText>
+                  <AppText variant="label">{label}</AppText>
                   <SegmentedControl<'casual' | 'smart-casual' | 'business'>
                     options={['casual', 'smart-casual', 'business']}
                     value={value}
@@ -569,30 +585,34 @@ function Step3Context({
         {wantToBring.length > 0 ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
             {wantToBring.map((item) => (
-              <Pressable
+              <PressableScale
                 key={item.id}
+                accessibilityLabel={`Remove ${item.title}`}
+                accessibilityRole="button"
                 onPress={() => onRemoveWantToBring(item.id)}
                 style={{
                   alignItems: 'center',
                   backgroundColor: theme.colors.subtleSurface,
-                  borderRadius: 999,
+                  borderRadius: radius.pill,
                   flexDirection: 'row',
                   gap: spacing.xs,
                   paddingHorizontal: spacing.md,
                   paddingVertical: spacing.sm - 2,
                 }}>
-                <AppText style={{ fontSize: 13 }}>{item.title}</AppText>
+                <AppText variant="label">{item.title}</AppText>
                 <AppIcon color={theme.colors.subtleText} name="close" size={12} />
-              </Pressable>
+              </PressableScale>
             ))}
           </View>
         ) : null}
-        <Pressable
+        <PressableScale
+          accessibilityLabel="Add from closet"
+          accessibilityRole="button"
           onPress={onAddWantToBring}
           style={{
             alignItems: 'center',
             borderColor: theme.colors.border,
-            borderRadius: 999,
+            borderRadius: radius.pill,
             borderWidth: 1,
             flexDirection: 'row',
             gap: spacing.xs,
@@ -600,8 +620,8 @@ function Step3Context({
             paddingVertical: spacing.sm,
           }}>
           <AppIcon color={theme.colors.text} name="add" size={13} />
-          <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>Add from closet</AppText>
-        </Pressable>
+          <AppText variant="label">Add from closet</AppText>
+        </PressableScale>
       </Card>
     </>
   );
@@ -610,13 +630,13 @@ function Step3Context({
 function PackingCheckbox({ label, checked, onToggle }: { label: string; checked: boolean; onToggle: () => void }) {
   const { theme } = useTheme();
   return (
-    <Pressable onPress={onToggle} style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
+    <PressableScale accessibilityLabel={label} accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={onToggle} style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
       <View
         style={{
           alignItems: 'center',
           backgroundColor: checked ? theme.colors.text : 'transparent',
           borderColor: checked ? theme.colors.text : theme.colors.border,
-          borderRadius: 6,
+          borderRadius: radius.sm,
           borderWidth: 1.5,
           height: 22,
           justifyContent: 'center',
@@ -624,7 +644,7 @@ function PackingCheckbox({ label, checked, onToggle }: { label: string; checked:
         }}>
         {checked ? <AppIcon color={theme.colors.inverseText} name="check" size={13} /> : null}
       </View>
-      <AppText style={{ fontSize: 14 }}>{label}</AppText>
-    </Pressable>
+      <AppText variant="secondaryBody">{label}</AppText>
+    </PressableScale>
   );
 }

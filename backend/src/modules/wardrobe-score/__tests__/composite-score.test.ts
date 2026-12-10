@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { loadScoringConfig } from '../scoring-config.js';
 import type { ScoringConfig } from '../scoring-config.js';
-import type { ScoringClosetItem, TrendRelevanceScore } from '../wardrobe-score.types.js';
+import type { ScoringClosetItem } from '../wardrobe-score.types.js';
+import { computeWardrobeScore } from '../composite-score.service.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -9,33 +10,17 @@ function item(overrides: Partial<ScoringClosetItem> & { id: string; title: strin
   return { subcategory: null, brand: null, primaryColor: null, colorFamily: null, material: null, formality: null, silhouette: null, pattern: null, weight: null, ...overrides };
 }
 
-const FALLBACK_TREND: TrendRelevanceScore = {
-  score: null,
-  hasFallback: true,
-  fallbackReason: 'No style guide',
-  annotations: [],
-  onTrendCount: 0,
-  neutralCount: 0,
-  datedCount: 0,
-  gapCallouts: [],
-  strengthHighlights: [],
-};
-
 let config: ScoringConfig;
 beforeAll(() => { config = loadScoringConfig(); });
 
-// ── Mock trend relevance service ──────────────────────────────────────────────
-// We mock it because it makes AI calls; the composite score logic is what we test.
+// ── Trend relevance is NOT mocked here ────────────────────────────────────────
+// R4-W: the vi.mock('../trend-relevance.service.js') that used to sit here
+// came out with the (dropped) backend trend-relevance AI call — the
+// on-device stub replaces it, and the backend service itself falls back
+// gracefully with no style-guide content (STYLE_GUIDE_ENABLED defaults to
+// false, so scoreTrendRelevance returns the fallback before any retrieval
+// or AI call). The tests below exercise the real service's fallback path.
 
-vi.mock('../trend-relevance.service.js', () => ({
-  trendRelevanceService: {
-    scoreTrendRelevance: vi.fn().mockResolvedValue(FALLBACK_TREND),
-    invalidateCache: vi.fn(),
-  },
-}));
-
-// ── Import after mock registration ───────────────────────────────────────────
-const { computeWardrobeScore } = await import('../composite-score.service.js');
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 

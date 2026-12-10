@@ -1,38 +1,13 @@
-import { assertApiBaseUrl } from '@/constants/config';
-import { getApiAuthToken } from '@/lib/api/api-client';
-import { appVersionHeaders } from '@/lib/app-version';
 import type { ApiResponse } from '@/types/api';
 
-// Not routed through ApiClient — that wrapper always JSON-parses the
-// response body, which a binary ZIP download can't go through.
-export const closetExportService = {
-  async downloadArchive(): Promise<ApiResponse<ArrayBuffer>> {
-    try {
-      const token = getApiAuthToken();
-      const headers: Record<string, string> = { ...appVersionHeaders() };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const response = await fetch(`${assertApiBaseUrl()}/closet/export`, { headers });
-      if (!response.ok) {
-        return {
-          success: false,
-          data: null,
-          error: { code: 'EXPORT_FAILED', message: `Export failed (HTTP ${response.status}).` },
-        };
-      }
-
-      return { success: true, data: await response.arrayBuffer(), error: null };
-    } catch (error) {
-      return {
-        success: false,
-        data: null,
-        error: {
-          code: 'NETWORK_ERROR',
-          message: error instanceof Error ? error.message : 'Unexpected network error.',
-        },
-      };
-    }
-  },
+export type ClosetExportService = {
+  downloadArchive: () => Promise<ApiResponse<ArrayBuffer>>;
 };
+
+// Backwards-compatible entry point: app/(app)/useClosetExport.ts imports
+// `closetExportService` from this path, and that import is deliberately
+// left unchanged — it now resolves through services/closet-export/index.ts,
+// which returns the local-first implementation (local-closet-export-service.ts)
+// with the API service (api-closet-export-service.ts, GET /closet/export)
+// as fallback. The backend route itself stays until R7.
+export { closetExportService } from '@/services/closet-export/index';

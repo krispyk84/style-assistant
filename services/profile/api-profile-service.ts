@@ -19,6 +19,7 @@ type BackendProfileDto = {
   bodyType: string | null;
   weightDistribution: string | null;
   fitTendency: string | null;
+  headshotImageUrl: string | null;
   notes: string | null;
   onboardingCompleted: boolean;
 };
@@ -39,6 +40,10 @@ function toProfile(dto: BackendProfileDto): Profile {
     bodyType: (dto.bodyType as Profile['bodyType']) ?? undefined,
     weightDistribution: (dto.weightDistribution as Profile['weightDistribution']) ?? undefined,
     fitTendency: (dto.fitTendency as Profile['fitTendency']) ?? undefined,
+    // Only ever a remote https:// URL from the backend (it's the already-
+    // uploaded copy) — never the local file:// URI a fresh, not-yet-saved
+    // pick might carry.
+    headshotImageUrl: dto.headshotImageUrl ?? undefined,
     notes: dto.notes ?? '',
   };
 }
@@ -94,6 +99,12 @@ export const apiProfileService: ProfileService = {
         bodyType: request.profile.bodyType,
         weightDistribution: request.profile.weightDistribution,
         fitTendency: request.profile.fitTendency,
+        // Only ever send a real, already-uploaded https:// URL — a stale
+        // local file:// URI (types/profile.ts's older convention, now
+        // superseded by useProfileForm's own upload-on-pick flow) is never
+        // meaningful to the backend and would fail server-side URL
+        // validation if it somehow slipped through.
+        headshotImageUrl: request.profile.headshotImageUrl?.startsWith('https://') ? request.profile.headshotImageUrl : null,
         notes: request.profile.notes,
         onboardingCompleted: request.onboardingCompleted,
       },

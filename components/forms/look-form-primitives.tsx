@@ -1,29 +1,41 @@
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing, theme } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
+import { motion, radius, spacing, typography } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
 
 // ── OptionalItemRow ───────────────────────────────────────────────────────────
 
 type OptionalItemRowProps = {
   label: string;
-  description: string;
+  /** Omit for a self-explanatory toggle (DESIGN.md's Editorial Copywriting rule — don't explain a control that doesn't need it). */
+  description?: string;
   checked: boolean;
   onToggle: () => void;
+  disabled?: boolean;
 };
 
-export function OptionalItemRow({ label, description, checked, onToggle }: OptionalItemRowProps) {
+export function OptionalItemRow({ label, description, checked, onToggle, disabled = false }: OptionalItemRowProps) {
+  const { theme } = useTheme();
   return (
-    <Pressable
+    <PressableScale
+      scaleOnPress={false}
+      disabled={disabled}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
+      accessibilityState={{ checked, disabled }}
       accessibilityLabel={label}
+      accessibilityHint={description}
+      // 22pt icon + 2 x spacing.xs = 34pt visual row; the slop lifts the touch target to the 44pt floor without changing layout.
+      hitSlop={{ top: 5, bottom: 5 }}
       onPress={onToggle}
       style={{
         alignItems: 'center',
         flexDirection: 'row',
         gap: spacing.sm,
+        opacity: disabled ? motion.press.opacityDisabled : 1,
         paddingVertical: spacing.xs,
       }}>
       <AppIcon
@@ -32,14 +44,16 @@ export function OptionalItemRow({ label, description, checked, onToggle }: Optio
         size={22}
       />
       <View style={{ flex: 1, gap: 2 }}>
-        <AppText style={{ color: theme.colors.text, fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
+        <AppText variant="label">
           {label}
         </AppText>
-        <AppText tone="muted" style={{ fontSize: 12, lineHeight: 17 }}>
-          {description}
-        </AppText>
+        {description ? (
+          <AppText variant="metadata" tone="muted">
+            {description}
+          </AppText>
+        ) : null}
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -56,30 +70,38 @@ type ActionPillProps = {
 };
 
 export function ActionPill({ label, icon, onPress, disabled = false, loading = false, fullWidth = false }: ActionPillProps) {
+  const { theme } = useTheme();
   return (
-    <Pressable
+    <PressableScale
       disabled={disabled || loading}
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
+      // Equal-width pills in a row need flex on the OUTER Pressable
+      // (containerStyle): flex on the inner animated view alone sizes each
+      // pill to its own label (see docs/phase-02a-interaction-contracts.md).
+      containerStyle={fullWidth ? { flex: 1 } : undefined}
       style={{
         alignItems: 'center',
         backgroundColor: theme.colors.subtleSurface,
         borderColor: loading ? theme.colors.accent : theme.colors.border,
-        borderRadius: 999,
+        borderRadius: radius.sm,
         borderWidth: 1,
         flex: fullWidth ? 1 : undefined,
         flexDirection: 'row',
         gap: spacing.xs,
         justifyContent: 'center',
         minHeight: 44,
-        opacity: disabled ? 0.5 : 1,
+        opacity: disabled ? motion.press.opacityDisabled : 1,
         paddingHorizontal: spacing.md,
       }}>
       {loading ? (
-        <ActivityIndicator color={theme.colors.accent} size={14} />
+        <VestureOrbit size="small" color={theme.colors.accent} />
       ) : icon ? (
         <AppIcon color={theme.colors.text} name={icon} size={16} />
       ) : null}
-      <AppText style={loading ? { color: theme.colors.accent } : undefined}>{label}</AppText>
-    </Pressable>
+      <AppText style={[typography.button, loading ? { color: theme.colors.accent } : undefined]}>{label}</AppText>
+    </PressableScale>
   );
 }

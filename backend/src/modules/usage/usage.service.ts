@@ -6,9 +6,8 @@ import type { AiFeature } from '../../ai/costs.js';
 // generation jobs (e.g. seasonal color-swatch/trend sketches, backfilled once
 // per season for all users, not triggered by any one user's action). These
 // still cost real OpenAI money against the same billed account, so they must
-// be recorded somewhere rather than silently discarded — but getMonthlyTotal
-// is scoped per supabaseUserId, so entries under this id intentionally never
-// show up on any individual user's own "AI usage this month" total.
+// be recorded somewhere rather than silently discarded — entries under this
+// id are not attributable to any individual user.
 export const SYSTEM_USAGE_SUPABASE_ID = 'system';
 
 function currentMonthKey(): string {
@@ -44,13 +43,5 @@ export const usageService = {
       .catch((error) => {
         logger.error({ error, feature: input.feature }, 'Failed to record AI usage');
       });
-  },
-
-  async getMonthlyTotal(supabaseUserId: string): Promise<number> {
-    const result = await prisma.aiUsageEntry.aggregate({
-      where: { supabaseUserId, monthKey: currentMonthKey() },
-      _sum: { costUsd: true },
-    });
-    return result._sum.costUsd ?? 0;
   },
 };

@@ -1,10 +1,12 @@
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
+import { View } from 'react-native';
 
 import { SavedTripCard } from '@/components/cards/saved-trip-card';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { EmptyState } from '@/components/ui/empty-state';
-import { spacing, theme as staticTheme } from '@/constants/theme';
+import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { SavedTripSummary } from '@/services/saved-trips';
 import type { useSavedTripsData } from './useSavedTripsData';
@@ -34,7 +36,7 @@ export function TravelPlannerSavedTab({ savedTripsData, onOpenTrip }: TravelPlan
   if (savedTripsLoading) {
     return (
       <View style={{ alignItems: 'center', paddingVertical: spacing.xxl }}>
-        <ActivityIndicator color={theme.colors.mutedText} />
+        <VestureOrbit size="standard" accessibilityLabel="Loading saved trips" />
       </View>
     );
   }
@@ -60,7 +62,10 @@ export function TravelPlannerSavedTab({ savedTripsData, onOpenTrip }: TravelPlan
     <View style={{ gap: spacing.md }}>
       {/* Past trips toggle */}
       {pastTrips.length > 0 && (
-        <Pressable
+        <PressableScale
+          accessibilityLabel={`${pastTrips.length} past ${pastTrips.length === 1 ? 'trip' : 'trips'}`}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: pastExpanded }}
           onPress={() => setPastExpanded((v) => !v)}
           style={{
             flexDirection: 'row',
@@ -69,13 +74,7 @@ export function TravelPlannerSavedTab({ savedTripsData, onOpenTrip }: TravelPlan
             paddingVertical: spacing.xs,
           }}>
           <AppIcon name="archive" color={theme.colors.mutedText} size={13} />
-          <AppText
-            style={{
-              color: theme.colors.mutedText,
-              fontFamily: staticTheme.fonts.sansMedium,
-              fontSize: 13,
-              flex: 1,
-            }}>
+          <AppText variant="label" tone="muted" style={{ flex: 1 }}>
             {pastTrips.length} past {pastTrips.length === 1 ? 'trip' : 'trips'}
           </AppText>
           <AppIcon
@@ -83,7 +82,7 @@ export function TravelPlannerSavedTab({ savedTripsData, onOpenTrip }: TravelPlan
             color={theme.colors.mutedText}
             size={13}
           />
-        </Pressable>
+        </PressableScale>
       )}
 
       {/* Past trips (expanded) */}
@@ -98,7 +97,7 @@ export function TravelPlannerSavedTab({ savedTripsData, onOpenTrip }: TravelPlan
 
       {/* Upcoming trips */}
       {upcomingTrips.length === 0 && pastTrips.length > 0 ? (
-        <AppText tone="muted" style={{ fontSize: 13, textAlign: 'center', paddingVertical: spacing.md }}>
+        <AppText tone="muted" variant="secondaryBody" style={{ textAlign: 'center', paddingVertical: spacing.md }}>
           No upcoming trips saved.
         </AppText>
       ) : (

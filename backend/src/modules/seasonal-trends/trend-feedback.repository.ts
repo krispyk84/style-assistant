@@ -1,7 +1,11 @@
 import { prisma } from '../../db/prisma.js';
 import { trendSketchRepository } from './trend-sketch.repository.js';
 
-export type TrendFeedbackValue = 'up' | 'down';
+// Relocated to domain/seasonal/trend-key.ts during the local-first
+// migration (Phase 1); re-exported here so every existing import of this
+// type from this file is unaffected.
+import type { TrendFeedbackValue } from '@vesture/domain/seasonal/trend-key.js';
+export type { TrendFeedbackValue };
 
 export const trendFeedbackRepository = {
   async findAllForUser(supabaseUserId: string, fashionGender: string) {

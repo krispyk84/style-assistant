@@ -1,99 +1,259 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { GenerateOutfitsModal } from '@/components/closet/GenerateOutfitsModal';
-import { useGenerateOutfits } from '@/components/closet/useGenerateOutfits';
 import { FashionTrendReportModal } from '@/components/cards/fashion-trend-report-modal';
-import { AskStylistCard, GenerateFromClosetButton, HeroCardContent } from '@/components/cards/HomeCards';
-import { WeatherCard } from '@/components/cards/weather-card';
+import { HomeOutfitHeroContent, HomePlaceholderHeroContent } from '@/components/cards/HomeCards';
+import { WeekPickerModal } from '@/components/week/week-picker-modal';
+import { WeatherForecastModal } from '@/components/weather/weather-forecast-modal';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { Wordmark } from '@/components/ui/wordmark';
+import { useToast } from '@/components/ui/toast-provider';
+import { hapticSaveSuccess } from '@/lib/haptics';
+import { fontFamilies, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
+import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
+import { formatTemperature, formatTemperatureRangeCompact } from '@/lib/temperature-format';
+import { shouldShowStylingHint } from '@/lib/home-weather-hint';
+import { assignClosetOutfitToWeekDay } from '@/lib/closet-outfit-storage';
+import type { HomeOutfitCandidate } from '@/lib/home-outfit-selection';
+import { assignOutfitToWeekDay } from '@/lib/week-plan-storage';
+import { openProfileMenu } from '@/lib/profile-menu-bridge';
 import { splashShrinkOverlay } from '@/lib/splash-shrink-overlay';
-import { HOME_HEADER_LOGO_RECT_CONSTANTS } from './home-header-logo-constants';
+import { HOME_HEADER_WORDMARK_CONSTANTS } from './home-header-logo-constants';
 import { useFashionTrendReport } from './useFashionTrendReport';
 import { useHomeData } from './useHomeData';
 
 // ── Screen ─────────────────────────────────────────────────────────────────────
 
+// Sketches are 1024×1536 (2:3). The hero is full-bleed at screen width, so
+// its height is driven by that aspect (width × 1.5) — the previous
+// viewport-fraction sizing (68% of the visible viewport) made the
+// container wider than 2:3 on phones, so contentFit="cover" cropped
+// ~25% of the figure's height (footwear first). The 440–660pt bounds from
+// the old sizing are kept as a clamp.
+const HERO_MIN_HEIGHT = 440;
+const HERO_MAX_HEIGHT = 660;
+const HERO_ASPECT = 1.5; // 1536 / 1024
+/** Visible diameter of the header's profile avatar -- 34pt visual, lifted to the 44pt touch-target floor by hitSlop (interaction contract). */
+const AVATAR_SIZE = 34;
+
 export function HomeScreen() {
-  const {
-    weather, weatherLoading, weatherError, profile, currentImageUrl, isResolved, closetReadiness,
-    closetCurrentImageUrl, isClosetCarouselResolved,
-  } = useHomeData();
+  const { weather, weatherLoading, weatherError, profile, homeOutfit, isHomeOutfitResolved, forecastByDayKey, refreshHomeOutfit } = useHomeData();
   const { theme } = useTheme();
-  const generateOutfits = useGenerateOutfits();
   const trendReport = useFashionTrendReport();
+  const { showToast } = useToast();
+  const viewer = useImmersiveViewer();
+  const { width: windowWidth } = useWindowDimensions();
+  // 2:3 aspect (see the HERO_ASPECT comment above) — full silhouette,
+  // footwear included, with no cover-crop on phones. windowWidth is the
+  // hero's own width (full-bleed), so this is known synchronously.
+  const heroHeight = Math.max(HERO_MIN_HEIGHT, Math.min(HERO_MAX_HEIGHT, windowWidth * HERO_ASPECT));
+  // Minimal date/occasion typography in the hero (DESIGN.md's Home screen brief) -- computed once per render, not stored in state, since "today" never needs to update within a single screen session.
+  const todayLabel = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  const weatherLabel = weather ? `${formatTemperature(weather.temperatureC, profile.temperatureUnit)} · ${weather.summary}` : null;
+  const [forecastVisible, setForecastVisible] = useState(false);
+  // The curated slide awaiting a week day in the "Add to planner" picker.
+  const [weekPickerCandidate, setWeekPickerCandidate] = useState<HomeOutfitCandidate | null>(null);
+
+  // Which candidate is showing in the carousel state — swipe or the
+  // secondary action both advance this. Reset whenever the resolved
+  // selection itself changes (a fresh refocus resolution, a different
+  // number of candidates) so a stale index never points past the new list.
+  const [carouselIndex, setCarouselIndex] = useState(0);
+  const [heroWidth, setHeroWidth] = useState(0);
+  const heroScrollRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    setCarouselIndex(0);
+    heroScrollRef.current?.scrollTo({ x: 0, animated: false });
+  }, [homeOutfit]);
+
+  function handleHeroScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    if (heroWidth <= 0) return;
+    setCarouselIndex(Math.round(e.nativeEvent.contentOffset.x / heroWidth));
+  }
+
+  function handleWearThis(outfit: HomeOutfitCandidate) {
+    hapticSaveSuccess();
+    showToast(`Wearing "${outfit.title}" today.`);
+  }
+
+  /** Per-slide date/weather line — follows the slide, never a hardcoded "today". */
+  function slideDateLabel(outfit: HomeOutfitCandidate): string {
+    return outfit.dateLabel ?? todayLabel;
+  }
+
+  function slideWeatherLabel(outfit: HomeOutfitCandidate): string | null {
+    if (outfit.kind === 'curated' || outfit.kind === 'today') return weatherLabel;
+    const forecast = outfit.dayKey ? forecastByDayKey[outfit.dayKey] : undefined;
+    if (!forecast) return null;
+    return formatTemperatureRangeCompact(forecast.highTempC, forecast.lowTempC, profile.temperatureUnit);
+  }
+
+  /** Per-slide actions by kind: today wears/changes, upcoming views/changes, curated wears/adds-to-planner. */
+  function slidePrimaryLabel(outfit: HomeOutfitCandidate): string {
+    return outfit.kind === 'upcoming' ? 'View outfit' : 'Wear this';
+  }
+
+  function handleSlidePrimary(outfit: HomeOutfitCandidate) {
+    if (outfit.kind === 'upcoming') {
+      if (outfit.detailHref) router.push(outfit.detailHref);
+      else router.push('/week');
+      return;
+    }
+    handleWearThis(outfit);
+  }
+
+  function slideSecondaryLabel(outfit: HomeOutfitCandidate): string {
+    return outfit.kind === 'curated' ? 'Add to planner' : 'Change plan';
+  }
+
+  function handleSlideSecondary(outfit: HomeOutfitCandidate) {
+    if (outfit.kind === 'curated') {
+      setWeekPickerCandidate(outfit);
+      return;
+    }
+    router.push('/week');
+  }
+
+  async function handleAssignToWeek(dayKey: string, dayLabel: string) {
+    const candidate = weekPickerCandidate;
+    setWeekPickerCandidate(null);
+    if (!candidate?.assignable) return;
+    try {
+      if (candidate.assignable.source === 'create-a-look') {
+        const saved = candidate.assignable.saved;
+        await assignOutfitToWeekDay(dayKey, dayLabel, saved.input, saved.recommendation, saved.requestId);
+      } else {
+        const saved = candidate.assignable.saved;
+        await assignClosetOutfitToWeekDay(dayKey, dayLabel, saved.formality, saved.outfit);
+      }
+      showToast(`Added to ${dayLabel}.`);
+      // The newly planned day belongs in the hero carousel now.
+      await refreshHomeOutfit();
+    } catch {
+      showToast('Could not add this outfit to your week.', 'error');
+    }
+  }
   // Hidden while the root layout's splash-to-Home shrink overlay is still
   // animating on top of this exact spot — otherwise both logos show at once.
   const isShrinkOverlayActive = useSyncExternalStore(splashShrinkOverlay.subscribe, splashShrinkOverlay.getSnapshot);
 
   // Home's content height changes at several independent points as async data
-  // resolves (closetReadiness mounting/unmounting the ~320px "Build From My
-  // Closet" card, the weather card growing from its loading placeholder,
-  // both image carousels swapping in) — including on every refocus, since
-  // closetReadiness is refetched via useFocusEffect each time the user returns
-  // to this tab. A stale scroll offset relative to shorter new content can leave
-  // the viewport stuck past the end with no way to scroll back — same class of
-  // bug fixed on the Haircut Planner and Generate Outfits screens.
+  // resolves (the hero outfit resolving, weather loading) — including on
+  // every refocus. A stale scroll offset relative to shorter new content
+  // can leave the viewport stuck past the end with no way to scroll back —
+  // same class of bug fixed on the Haircut Planner and Generate Outfits screens.
   const scrollRef = useRef<ScrollView>(null);
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [isResolved, isClosetCarouselResolved, weatherLoading, closetReadiness]);
+  }, [isHomeOutfitResolved, weatherLoading]);
+
+  // Slides for the hero carousel — both states are lists now (planned: up
+  // to 7, curated: up to 5); the placeholder state renders separately.
+  const heroSlides: HomeOutfitCandidate[] =
+    homeOutfit?.state === 'planned' || homeOutfit?.state === 'carousel' ? homeOutfit.outfits : [];
+  const heroLooks: ImmersiveViewerLook[] = heroSlides
+    .filter((o) => Boolean(o.sketchImageUrl))
+    .map((o) => ({
+      id: o.id,
+      imageUrl: o.sketchImageUrl!,
+      accessibilityLabel: o.title,
+      detail: { title: o.title, subtitle: slideDateLabel(o), whyItWorks: o.subtitle },
+      actions: [
+        {
+          key: 'wear-this',
+          label: 'Wear this',
+          icon: 'check-circle' as const,
+          onPress: () => handleWearThis(o),
+        },
+      ],
+      detailHref: o.detailHref ?? undefined,
+    }));
+  const currentSlide = heroSlides[carouselIndex];
 
   return (
     <AppScreen scrollable scrollRef={scrollRef} avoidsKeyboard={false}>
       <View style={{ gap: spacing.xl, paddingBottom: spacing.xl }}>
 
-        {/* Header — logo size/position kept in lockstep with the root
-            layout's splash-to-Home shrink transition via shared constants
-            (home-header-logo-constants.ts), not a runtime measurement. */}
-        <View style={{ height: HOME_HEADER_LOGO_RECT_CONSTANTS.rowHeight, justifyContent: 'center' }}>
-          <View
-            style={{
-              alignSelf: 'center',
-              height: HOME_HEADER_LOGO_RECT_CONSTANTS.height,
-              opacity: isShrinkOverlayActive ? 0 : 1,
-              width: HOME_HEADER_LOGO_RECT_CONSTANTS.width,
-            }}>
-            <Image contentFit="contain" source={require('../../logo.png')} style={{ height: '100%', width: '100%' }} />
+        {/* Header — restrained: the wordmark (centered, a declared brand-
+            moment exception to the grid's left-alignment default) plus the
+            profile entry point. Deliberately compact so the hero below
+            claims the bulk of the initial viewport. Size/position kept in
+            lockstep with the root layout's splash-to-Home shrink transition
+            via shared constants (home-header-logo-constants.ts), not a
+            runtime measurement. */}
+        <View
+          style={{
+            height: HOME_HEADER_WORDMARK_CONSTANTS.rowHeight,
+            justifyContent: 'center',
+            // Replaces part of the outer stack's uniform `gap: spacing.xl`
+            // between this header and the hero with the header's own,
+            // smaller bottomPadding -- gap and margin stack in flexbox, so
+            // this nets out to exactly bottomPadding of trailing space
+            // rather than bottomPadding + spacing.xl.
+            marginBottom: HOME_HEADER_WORDMARK_CONSTANTS.bottomPadding - spacing.xl,
+          }}>
+          <View style={{ alignItems: 'center', opacity: isShrinkOverlayActive ? 0 : 1 }}>
+            <Wordmark size={HOME_HEADER_WORDMARK_CONSTANTS.fontSize} />
           </View>
-          <Pressable
-            accessibilityLabel="View and edit your profile"
-            onPress={() => router.push('/profile')}
+          <PressableScale
+            scaleOnPress={false}
+            accessibilityRole="button"
+            accessibilityLabel="Open profile and settings menu"
+            onPress={openProfileMenu}
+            hitSlop={5}
+            containerStyle={{
+              position: 'absolute',
+              right: 0,
+              top: (HOME_HEADER_WORDMARK_CONSTANTS.rowHeight - AVATAR_SIZE) / 2,
+            }}
             style={{
               alignItems: 'center',
               backgroundColor: theme.colors.surface,
               borderColor: theme.colors.border,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               borderWidth: 1,
-              height: 36,
+              height: AVATAR_SIZE,
               justifyContent: 'center',
-              position: 'absolute',
-              right: 0,
-              top: (HOME_HEADER_LOGO_RECT_CONSTANTS.rowHeight - 36) / 2,
-              width: 36,
+              overflow: 'hidden',
+              width: AVATAR_SIZE,
             }}>
-            <AppIcon color={theme.colors.text} name="person" size={16} />
-          </Pressable>
+            {profile.headshotImageUrl ? (
+              <Image
+                accessibilityIgnoresInvertColors
+                source={{ uri: profile.headshotImageUrl }}
+                style={{ height: '100%', width: '100%' }}
+                contentFit="cover"
+                contentPosition="top"
+              />
+            ) : (
+              <AppIcon color={theme.colors.text} name="person" size={16} />
+            )}
+          </PressableScale>
         </View>
 
-        {/* Hero card */}
-        <Pressable
-          onPress={() => router.push({ pathname: '/create-look', params: { fresh: String(Date.now()) } })}
-          style={{ borderRadius: 24, overflow: 'hidden' }}>
-          <View style={{ minHeight: 320 }}>
-            {/* Dark base */}
-            <View style={[StyleSheet.absoluteFillObject, { backgroundColor: '#2A1F14' }]} />
+        {/* Hero — the week's planned outfits (or, when nothing is planned,
+            the best-matching saved outfits), truly full-bleed (DESIGN.md's
+            grid system: full-bleed imagery extends to the physical screen
+            edge, never a near-zero approximation) via a negative margin
+            canceling AppScreen's own content margin, sized to the 2:3
+            sketch aspect (heroHeight, computed above from screen width).
+            Three states from lib/home-outfit-selection.ts: planned /
+            carousel (both swipeable slide lists) / placeholder. No longer
+            a single Pressable to /create-look — the outfit itself now
+            drives the content, with its own explicit actions, rather than
+            the whole card being one generic CTA. */}
+        <View style={{ marginHorizontal: -spacing.lg, overflow: 'hidden', height: heroHeight }} onLayout={(e) => setHeroWidth(e.nativeEvent.layout.width)}>
+          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.colors.onImageCanvas }]} />
 
-            {/* Default placeholder — shown only after we've confirmed there are no
-                saved looks. Hidden during the initial async resolution so the card
-                never flashes the default before swapping to a saved-look image. */}
-            {isResolved && !currentImageUrl && (
+          {!isHomeOutfitResolved || !homeOutfit ? null : homeOutfit.state === 'placeholder' ? (
+            <>
               <Image
                 contentFit="cover"
                 source={
@@ -103,83 +263,129 @@ export function HomeScreen() {
                 }
                 style={StyleSheet.absoluteFillObject}
               />
-            )}
-
-            {/* Carousel image — already prefetched when isResolved=true, so the
-                transition only plays on later cycling, not the initial appearance */}
-            {isResolved && currentImageUrl ? (
-              <Image
-                contentFit="cover"
-                source={{ uri: currentImageUrl }}
-                style={StyleSheet.absoluteFillObject}
-                transition={600}
+              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.colors.imageScrim }]} />
+              <HomePlaceholderHeroContent
+                onPress={() => router.push({ pathname: '/create-look', params: { fresh: String(Date.now()) } })}
               />
-            ) : null}
-
-            {/* Dark gradient overlay for readability */}
-            <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(18, 12, 6, 0.40)' }]} />
-
-            {/* Content */}
-            <HeroCardContent accentColor={theme.colors.accent} inverseColor={theme.colors.inverseText} />
-          </View>
-        </Pressable>
-
-        {/* Generate from closet */}
-        {closetReadiness ? (
-          <GenerateFromClosetButton
-            readiness={closetReadiness}
-            onPress={generateOutfits.open}
-            currentImageUrl={closetCurrentImageUrl}
-            isResolved={isClosetCarouselResolved}
-            accentColor={theme.colors.accent}
-            inverseColor={theme.colors.inverseText}
-          />
-        ) : null}
-        <GenerateOutfitsModal hook={generateOutfits} />
-
-        {/* Ask a Stylist — the separate, conversational way to build an
-            outfit. Does not replace either hero card above. */}
-        <AskStylistCard onPress={() => router.push('/stylist-outfit')} />
-
-        {/* Weather section */}
-        <View style={{ gap: spacing.md }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
-            Current Context
-          </AppText>
-          <WeatherCard
-            weather={weather}
-            isLoading={weatherLoading}
-            errorMessage={weatherError}
-          />
-          <Pressable
-            onPress={() => void trendReport.open()}
-            style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs, justifyContent: 'center', paddingVertical: spacing.xs }}>
-            <View>
-              <AppIcon color={theme.colors.accent} name="sparkles" size={16} />
-              {trendReport.isNewReport ? (
-                <View
-                  style={{
-                    backgroundColor: theme.colors.accent,
-                    borderRadius: 999,
-                    height: 6,
-                    position: 'absolute',
-                    right: -2,
-                    top: -2,
-                    width: 6,
-                  }}
+            </>
+          ) : (
+            <>
+              <ScrollView
+                ref={heroScrollRef}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                scrollEventThrottle={16}
+                onScroll={handleHeroScroll}
+                style={StyleSheet.absoluteFillObject}>
+                {heroSlides.map((outfit) => {
+                  return (
+                    <View key={outfit.id} style={{ width: heroWidth || undefined, height: heroHeight }}>
+                      {outfit.sketchImageUrl ? (
+                        <PressableScale
+                          scaleOnPress={false}
+                          accessibilityRole="imagebutton"
+                          accessibilityLabel={`View "${outfit.title}" full screen`}
+                          containerStyle={StyleSheet.absoluteFillObject}
+                          style={StyleSheet.absoluteFillObject}
+                          onPress={() => {
+                            const index = heroLooks.findIndex((look) => look.id === outfit.id);
+                            viewer.open({
+                              looks: heroLooks,
+                              initialIndex: Math.max(0, index),
+                              onIndexChange: (i) => {
+                                setCarouselIndex(i);
+                                heroScrollRef.current?.scrollTo({ x: i * heroWidth, animated: false });
+                              },
+                            });
+                          }}>
+                          <Image contentFit="cover" source={{ uri: outfit.sketchImageUrl }} style={StyleSheet.absoluteFillObject} />
+                        </PressableScale>
+                      ) : (
+                        <Image
+                          contentFit="cover"
+                          source={profile.gender === 'woman' ? require('../../assets/images/defaultoutfit-female.jpg') : require('../../assets/images/defaultoutfit.png')}
+                          style={StyleSheet.absoluteFillObject}
+                        />
+                      )}
+                    </View>
+                  );
+                })}
+              </ScrollView>
+              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.colors.imageScrim }]} pointerEvents="none" />
+              {heroSlides.length > 1 ? (
+                <View style={{ position: 'absolute', top: spacing.md, right: spacing.md, flexDirection: 'row', gap: spacing.xs }}>
+                  {heroSlides.map((outfit, i) => (
+                    <View
+                      key={outfit.id}
+                      style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.onImageText, opacity: i === carouselIndex ? 0.95 : 0.4 }}
+                    />
+                  ))}
+                </View>
+              ) : null}
+              {currentSlide ? (
+                <HomeOutfitHeroContent
+                  dateLabel={slideDateLabel(currentSlide)}
+                  weatherLabel={slideWeatherLabel(currentSlide)}
+                  onWeatherPress={() => setForecastVisible(true)}
+                  title={currentSlide.title}
+                  detailHref={currentSlide.detailHref}
+                  onWearThis={() => handleSlidePrimary(currentSlide)}
+                  primaryActionLabel={slidePrimaryLabel(currentSlide)}
+                  onSecondaryAction={() => handleSlideSecondary(currentSlide)}
+                  secondaryActionLabel={slideSecondaryLabel(currentSlide)}
                 />
               ) : null}
-            </View>
-            <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
-              Fashion Trend Report
-            </AppText>
-          </Pressable>
+            </>
+          )}
         </View>
+
+        {/* Weather-driven styling note — a concise editorial line, not a
+            card (DESIGN.md: weather should provide context, never dominate
+            the interface). shouldShowStylingHint (lib/home-weather-hint.ts)
+            gates this on genuinely notable weather (precipitation, a real
+            temperature outlier) — weather.stylingHint itself is always
+            non-empty (it also feeds outfit-generation prompt context) but
+            was showing a generic seasonal truism every single day, a real
+            physical-device report. Full forecast detail stays a tap away
+            via the hero's own date/weather line. "Build From My Closet"
+            and "Ask a Stylist" live in the global Create sheet now, not as
+            cards here. */}
+        {!weatherLoading && weather?.stylingHint && shouldShowStylingHint(weather) ? (
+          <View style={{ borderLeftColor: theme.colors.border, borderLeftWidth: 2, paddingLeft: spacing.md }}>
+            <AppText tone="muted" style={{ fontFamily: fontFamilies.italic }}>
+              &quot;{weather.stylingHint}&quot;
+            </AppText>
+          </View>
+        ) : !weatherLoading && !weather && weatherError ? (
+          <AppText variant="secondaryBody" tone="subtle">{weatherError}</AppText>
+        ) : null}
+
+        {/* "Coming up" lived here until the planned carousel (Item 3) — the
+            hero now IS the week's planned outfits, with full imagery, dates
+            and actions, so the read-only two-row preview would only
+            duplicate the carousel's slides in a lesser form. Removed, not
+            kept alongside. */}
+        <PressableScale
+          scaleOnPress={false}
+          accessibilityRole="button"
+          accessibilityLabel="Fashion trend report"
+          accessibilityHint={trendReport.isNewReport ? 'New report available' : undefined}
+          onPress={() => void trendReport.open()}
+          hitSlop={7}
+          style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs, justifyContent: 'center', paddingVertical: spacing.xs }}>
+          {trendReport.isNewReport ? (
+            <View style={{ backgroundColor: theme.colors.accent, borderRadius: 3, height: 6, width: 6 }} />
+          ) : null}
+          <AppText variant="label" style={{ color: theme.colors.accent }}>
+            Fashion trend report
+          </AppText>
+        </PressableScale>
 
         {/* Footer */}
         <View style={{ alignItems: 'center', gap: spacing.sm, paddingTop: spacing.sm }}>
           <View style={{ width: 1, height: 40, backgroundColor: theme.colors.border }} />
-          <AppText variant="eyebrow" tone="subtle" style={{ letterSpacing: 2 }}>
+          <AppText variant="metadata" tone="subtle">
             Est. 2026
           </AppText>
         </View>
@@ -200,6 +406,17 @@ export function HomeScreen() {
         colors={trendReport.colors}
         colorsError={trendReport.colorsError}
         onSetColorFeedback={trendReport.setColorFeedback}
+      />
+
+      <WeatherForecastModal
+        visible={forecastVisible}
+        onClose={() => setForecastVisible(false)}
+      />
+
+      <WeekPickerModal
+        visible={Boolean(weekPickerCandidate)}
+        onClose={() => setWeekPickerCandidate(null)}
+        onSelectDay={handleAssignToWeek}
       />
     </AppScreen>
   );

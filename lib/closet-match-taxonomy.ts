@@ -30,7 +30,7 @@ export const GARMENT_GROUPS: Record<string, readonly string[]> = {
   // knitwear: garment-type words only — NOT material terms like merino/cashmere/lambswool.
   // Those are materials (already in MATERIAL_GROUPS.wool) and must not cause "black merino
   // wool tie" to classify as knitwear instead of tie.
-  knitwear:     ['sweater', 'knitwear', 'crewneck', 'jumper', 'pullover', 'cable knit', 'ribbed knit'],
+  knitwear:     ['sweater', 'knitwear', 'crewneck', 'jumper', 'pullover', 'cable knit', 'ribbed knit', 'turtleneck', 'turtle neck', 'mock neck', 'mockneck', 'roll neck', 'rollneck'],
   cardigan:     ['cardigan'],
   hoodie:       ['hoodie', 'sweatshirt'],
   blazer:       ['blazer', 'sports jacket', 'sport coat', 'sport jacket', 'sportcoat'],
@@ -130,12 +130,23 @@ export const RELATED_GROUP_SETS: ReadonlyArray<ReadonlySet<string>> = [
 ];
 
 // ── Color families ─────────────────────────────────────────────────────────────
-
+// Precision matters here: two colours in the same family score as a colour
+// MATCH (+22 structured). The old `stone` and `grey` buckets were too coarse
+// — tan vs beige and charcoal vs grey are visibly different colours, not
+// interchangeable neutrals — so they are split into their own families.
+// `stone` and `grey` remain as the generic members of their old buckets
+// (see COARSE_FAMILY_MEMBERS in closet-match-scoring.ts: a stored
+// colorFamily of 'stone'/'grey' is ambiguous about the fine shade, so a
+// fine-family piece against it scores 0, not a mismatch, unless the item's
+// own title confirms a different shade).
 export const COLOR_FAMILIES: Record<string, readonly string[]> = {
   white:    ['white', 'cream', 'ivory', 'ecru', 'off-white', 'chalk', 'bone', 'milk', 'optical white'],
-  stone:    ['stone', 'khaki', 'beige', 'sand', 'tan', 'oatmeal', 'wheat', 'natural', 'linen', 'taupe', 'putty', 'parchment'],
+  stone:    ['stone', 'khaki', 'taupe'],
+  tan:      ['tan', 'sand', 'wheat', 'natural'],
+  beige:    ['beige', 'oatmeal', 'linen', 'parchment', 'putty'],
   camel:    ['camel', 'caramel', 'biscuit'],
-  grey:     ['grey', 'gray', 'silver', 'heather', 'slate', 'ash', 'charcoal', 'graphite', 'marl', 'steel', 'stainless', 'gunmetal'],
+  grey:     ['grey', 'gray', 'silver', 'heather', 'slate', 'ash', 'marl', 'steel', 'stainless'],
+  charcoal: ['charcoal', 'graphite', 'gunmetal'],
   black:    ['black', 'onyx', 'jet', 'ebony'],
   navy:     ['navy', 'midnight blue', 'ink blue', 'naval'],
   blue:     ['blue', 'cobalt', 'royal blue', 'sky blue', 'powder blue', 'cerulean', 'electric blue', 'light blue'],

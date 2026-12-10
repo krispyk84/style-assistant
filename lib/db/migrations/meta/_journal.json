@@ -1,0 +1,48 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796492064986,
+      "tag": "0000_mighty_abomination",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796558328166,
+      "tag": "0001_add_profile_headshot",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796732633578,
+      "tag": "0002_closet_analysis_fingerprints",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796790626465,
+      "tag": "0003_shocking_karma",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796817834813,
+      "tag": "0004_wardrobe_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796858633216,
+      "tag": "0005_wardrobe_collections",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,8 +1,9 @@
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { useTheme } from '@/contexts/theme-context';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 
 type PillPickerProps<T extends string> = {
   label: string;
@@ -15,7 +16,7 @@ export function PillPicker<T extends string>({ label, options, value, onChange }
   const { theme } = useTheme();
   return (
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>
+      <AppText variant="label" tone="muted">
         {label}
       </AppText>
       <ScrollView
@@ -25,21 +26,21 @@ export function PillPicker<T extends string>({ label, options, value, onChange }
         {options.map((opt) => {
           const active = value === opt.value;
           return (
-            <Pressable
+            <PressableScale
               key={opt.value}
               onPress={() => onChange(active ? undefined : opt.value)}
               style={{
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 borderWidth: 1,
                 paddingHorizontal: spacing.md,
                 paddingVertical: spacing.xs,
                 backgroundColor: active ? theme.colors.accent : theme.colors.surface,
                 borderColor: active ? theme.colors.accent : theme.colors.border,
               }}>
-              <AppText style={{ fontSize: 13, color: active ? theme.colors.inverseText : theme.colors.text }}>
+              <AppText variant="label" style={{ color: active ? theme.colors.inverseText : theme.colors.text }}>
                 {opt.label}
               </AppText>
-            </Pressable>
+            </PressableScale>
           );
         })}
       </ScrollView>

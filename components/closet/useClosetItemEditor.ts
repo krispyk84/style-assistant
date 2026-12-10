@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { closetService } from '@/services/closet';
 import type { ClosetItem, ClosetItemColorFamily, ClosetItemFitStatus, ClosetItemFrameColor, ClosetItemLensShape, ClosetItemSilhouette } from '@/types/closet';
@@ -62,6 +62,10 @@ export function useClosetItemEditor({ item, startInEditMode = false }: { item: C
   const [frameColor, setFrameColor] = useState<ClosetItemFrameColor | undefined>();
 
   // Seed all fields from item; reset editing/confirmDelete/error when a different item opens
+  // (not on the initial mount — resetting on mount would defeat
+  // startInEditMode, which is how a newly created item opens straight into
+  // the edit form instead of a dead-end read-only screen).
+  const prevItemIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!item) return;
     setTitle(item.title);
@@ -81,9 +85,12 @@ export function useClosetItemEditor({ item, startInEditMode = false }: { item: C
     setNotes(item.notes ?? '');
     setLensShape((item.lensShape as ClosetItemLensShape) ?? undefined);
     setFrameColor((item.frameColor as ClosetItemFrameColor) ?? undefined);
-    setIsEditing(false);
-    setError(null);
-    setConfirmDelete(false);
+    if (prevItemIdRef.current !== null && prevItemIdRef.current !== item.id) {
+      setIsEditing(false);
+      setError(null);
+      setConfirmDelete(false);
+    }
+    prevItemIdRef.current = item.id;
   }, [item]);
 
   async function handleAIAutofill() {

@@ -15,6 +15,7 @@ export const W = {
   // Subcategory (Jaccard token similarity against piece description)
   SUBCATEGORY_HIGH:     25,  // Jaccard ≥ 0.50
   SUBCATEGORY_MED:      12,  // Jaccard ≥ 0.28
+  SUBCATEGORY_MISMATCH: -15, // both sides state a subtype and Jaccard is low — a real mismatch, not just an absence
 
   // Color
   COLOR_STRUCTURED:     22,  // item.colorFamily (authoritative) matches piece color family
@@ -31,6 +32,7 @@ export const W = {
 
   // Silhouette (item.silhouette vs piece description keywords)
   SILHOUETTE_MATCH:      8,
+  SILHOUETTE_MISMATCH:  -8,  // piece states a different silhouette than the item has
 
   // Title fuzzy — tie-breaker only
   TITLE_HIGH:           11,  // Jaccard ≥ 0.50
@@ -44,7 +46,16 @@ export const W = {
 // Minimum score for a match to be shown.
 // Category alone (70 structured / 55 inferred) always passes.
 // Related-category (30) requires at least one supporting signal.
+//
+// Legacy raw-score floor. No longer the default threshold: see
+// thresholdForSensitivity in lib/closet-match.ts — the default is the
+// sensitivity-50 value (85), so one sensitivity setting governs every
+// screen instead of some screens using 50 and others 85.
 export const THRESHOLD = 50;
+
+/** Default match sensitivity (0–100) when the user has not changed it in
+ * Settings. The default threshold is the sensitivity-50 value. */
+export const DEFAULT_SENSITIVITY = 50;
 
 /**
  * Practical maximum score for a well-matched item.

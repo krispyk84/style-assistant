@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { ClosetPickerModal } from '@/components/closet/closet-picker-modal';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { spacing, theme } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
 import { evaluateClosetReadiness } from '@/lib/closet-readiness';
 import { STYLISTS } from '@/lib/stylists';
 import { AnchorItemCard } from './AnchorItemCard';
@@ -24,6 +26,7 @@ export type StylistOutfitFormViewProps = {
 };
 
 export function StylistOutfitFormView({ anchorForm, stylistForm, isSubmitting, submitError, onGenerate }: StylistOutfitFormViewProps) {
+  const { theme } = useTheme();
   const {
     anchorItems,
     anchorError,
@@ -53,7 +56,7 @@ export function StylistOutfitFormView({ anchorForm, stylistForm, isSubmitting, s
           the stylist is being asked to build around. */}
       <View style={{ gap: spacing.md }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>Starting Pieces</AppText>
+          <AppText variant="eyebrow" tone="muted">Starting Pieces</AppText>
           <AppText variant="eyebrow" tone="subtle">{anchorItems.length}/5 Items</AppText>
         </View>
 
@@ -74,26 +77,26 @@ export function StylistOutfitFormView({ anchorForm, stylistForm, isSubmitting, s
 
         {anchorError ? <AppText style={{ color: theme.colors.danger }}>{anchorError}</AppText> : null}
 
-        <Pressable
+        <PressableScale
           disabled={anchorItems.length >= 5}
           onPress={addAnchorItem}
+          containerStyle={anchorItems.length >= 5 ? { opacity: 0.5 } : undefined}
           style={{
             alignItems: 'center',
             borderColor: theme.colors.border,
-            borderRadius: 999,
+            borderRadius: radius.pill,
             borderStyle: 'dashed',
             borderWidth: 1,
             flexDirection: 'row',
             gap: spacing.xs,
             justifyContent: 'center',
-            opacity: anchorItems.length >= 5 ? 0.5 : 1,
             paddingVertical: spacing.md,
           }}>
           <AppIcon color={theme.colors.mutedText} name="add" size={16} />
           <AppText tone="muted">
             {anchorItems.length >= 5 ? 'Maximum of 5 items reached' : 'Add Item'}
           </AppText>
-        </Pressable>
+        </PressableScale>
       </View>
 
       <ClosetPickerModal
@@ -105,7 +108,7 @@ export function StylistOutfitFormView({ anchorForm, stylistForm, isSubmitting, s
 
       {/* Choose Your Stylist */}
       <View style={{ gap: spacing.md }}>
-        <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>Choose Your Stylist</AppText>
+        <AppText variant="eyebrow" tone="muted">Choose Your Stylist</AppText>
         <StylistPicker selectedId={stylistId} onSelect={selectStylist} />
         {stylistError ? <AppText style={{ color: theme.colors.danger }}>{stylistError}</AppText> : null}
       </View>
@@ -122,11 +125,11 @@ export function StylistOutfitFormView({ anchorForm, stylistForm, isSubmitting, s
           offered once the wardrobe is generative-ready. */}
       {isClosetReady ? (
         <View style={{ gap: spacing.md }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>From Your Closet</AppText>
+          <AppText variant="eyebrow" tone="muted">From Your Closet</AppText>
           <View style={{
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
-            borderRadius: 18,
+            borderRadius: radius.lg,
             borderWidth: 1,
             padding: spacing.md,
           }}>

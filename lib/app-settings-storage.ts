@@ -1,5 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import type { LookTierSlug } from '@/types/look-request';
+import type { ClosetAuditMode } from '@/domain/closet/closet-audit';
+
 const STORAGE_KEY = 'style-assistant/app-settings';
 
 export type AppSettings = {
@@ -13,12 +16,59 @@ export type AppSettings = {
   lastUsedSize?: string;
   /** Appearance mode: 'light', 'dark', or 'system'. Default: 'system'. */
   appearanceMode?: 'light' | 'dark' | 'system';
+  /**
+   * BYOK model configuration overrides (lib/ai/model-config.ts) -- OpenAI's
+   * model catalog changes over time and varies by account, so a hardcoded
+   * default baked into the app can go stale (confirmed directly: the
+   * shipped default for closet item sketches, 'gpt-image-1-mini', turned
+   * out to already be retired by the time a real device hit it). Each
+   * field empty/unset means "use the app's built-in default." See
+   * model-config.ts for the actual defaults and resolution logic.
+   */
+  garmentSketchModelOverride?: string;
+  garmentSketchQualityOverride?: ImageQuality;
+  outfitSketchModelOverride?: string;
+  outfitSketchQualityOverride?: ImageQuality;
+  textModelOverride?: string;
+  /** Comma-separated, tried in order after the primary model when it's reported retired/unavailable. */
+  imageModelFallbacksOverride?: string;
+  /**
+   * Closet grid density preference (Craft Pass 08, WP3): 2 = detailed
+   * editorial, 3 = everyday (default), 4 = rapid scanning. Stored as a
+   * plain number — it is untrusted persisted data, so readers must coerce
+   * it through `coerceClosetDensity` (`app/(app)/closet-grid-utils.ts`)
+   * before use; anything outside 2/3/4 falls back to 3.
+   */
+  closetDensity?: number;
+  /**
+   * Remembered from the last time the "Style a piece" brief was submitted —
+   * DESIGN.md's "intelligent defaults" rule (a styling brief shouldn't make
+   * the user re-declare the same formality/closet-only choice every time).
+   * Defaults to Smart Casual / off on first use (see DEFAULT_SETTINGS).
+   */
+  lastStylingFormality?: LookTierSlug[];
+  lastStylingClosetOnly?: boolean;
+  /**
+   * Wardrobe audit mode (Item 2 P1): 'unset' until Karim picks —
+   * analysis may fill the review queue, but nothing is ever applied to
+   * closet_items while unset. 'auto-apply' writes sanitized suggestions
+   * straight to the item rows; 'review-queue' leaves them pending for
+   * per-item approval. Defaults to 'unset'.
+   */
+  closetAuditMode?: ClosetAuditMode;
 };
+
+/** OpenAI's current Images API quality tiers (gpt-image-2.5/2.6 models). */
+export type ImageQuality = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'auto';
 
 const DEFAULT_SETTINGS: AppSettings = {
   closetMatchSensitivity: 50,
   trendiness: 50,
   fragranceVariety: 50,
+  closetDensity: 3,
+  lastStylingFormality: ['smart-casual'],
+  lastStylingClosetOnly: false,
+  closetAuditMode: 'unset',
 };
 
 export async function loadAppSettings(): Promise<AppSettings> {

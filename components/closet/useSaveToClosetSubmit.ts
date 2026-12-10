@@ -47,7 +47,11 @@ export function useSaveToClosetSubmit({ onSaveSuccess }: UseSaveToClosetSubmitPa
           setIsGeneratingSketch(false);
           setSketchJobId(null);
         } else if (response.data.sketchStatus === 'failed') {
-          setSketchError('Sketch generation failed. You can still save without it.');
+          // Local-first (BYOK) only -- response.data.sketchErrorMessage carries the
+          // real failure reason (e.g. a missing/invalid API key, or a model-access
+          // error) instead of this generic fallback, so it's distinguishable from a
+          // transient failure.
+          setSketchError(response.data.sketchErrorMessage ?? 'Sketch generation failed. You can still save without it.');
           setIsGeneratingSketch(false);
           setSketchJobId(null);
         }

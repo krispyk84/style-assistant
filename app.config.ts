@@ -1,4 +1,25 @@
+import { execSync } from 'node:child_process';
+
 import type { ExpoConfig } from 'expo/config';
+
+// Build provenance (Project Swiss, Phase 02): the frontend Git revision and
+// build date are captured at prebuild time and surfaced in Settings → Build
+// Information, so the exact build on a physical iPhone can be identified.
+// Both resolve to 'unknown' rather than throwing when git is unavailable
+// (e.g. a CI tarball checkout) — provenance degrading is acceptable;
+// breaking prebuild over a missing label is not.
+function resolveBuildGitRevision(): string {
+  try {
+    const revision = execSync('git rev-parse HEAD', {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5000,
+    }).trim();
+    return /^[0-9a-f]{40}$/.test(revision) ? revision : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 
 // Side-by-side build variants. Set APP_VARIANT=development to produce a
 // Vesture Dev build that installs alongside the App Store / production
@@ -44,6 +65,21 @@ const config: ExpoConfig = {
     './plugins/with-development-team',
     './plugins/with-closet-share-extension',
     'expo-router',
+    'expo-sqlite',
+    'expo-secure-store',
+    [
+      'expo-font',
+      {
+        fonts: [
+          './assets/fonts/switzer/Switzer-Light.otf',
+          './assets/fonts/switzer/Switzer-Regular.otf',
+          './assets/fonts/switzer/Switzer-Italic.otf',
+          './assets/fonts/switzer/Switzer-Medium.otf',
+          './assets/fonts/switzer/Switzer-Semibold.otf',
+          './assets/fonts/switzer/Switzer-Bold.otf',
+        ],
+      },
+    ],
     '@react-native-firebase/app',
     '@react-native-firebase/crashlytics',
     'expo-apple-authentication',
@@ -92,16 +128,23 @@ const config: ExpoConfig = {
     [
       'expo-splash-screen',
       {
-        image: './logo.png',
-        // Matches BrandSplash's rendered logo size exactly (height:220,
-        // maxWidth:220, same 990:415 source aspect ratio resolves to an
-        // effective 220-wide render) and the app's real background colour
-        // (theme.colors.background) — any mismatch between the native
-        // launch splash and the JS BrandSplash it hands off to shows up as
-        // a visible pop/flicker at that handoff instant.
-        imageWidth: 220,
+        // Generated wordmark asset (domain/ai-prompts doesn't apply here --
+        // see the repo-root generation script this was produced with:
+        // Helvetica Neue Medium "vesture.", rendered at 3x for retina
+        // crispness) -- the native OS-level launch screen can't render the
+        // Wordmark component directly (it draws before any JS loads), so
+        // this is the one place the wordmark still needs a static image.
+        image: './assets/images/splash-wordmark.png',
+        // imageWidth chosen so the rendered text width matches BrandSplash's
+        // live Wordmark at SPLASH_WORDMARK_SIZE (32) as closely as possible
+        // (944x372 source, text occupies ~74.6% of that canvas width,
+        // "vesture." at fontSize 32 measures ~117pt wide -> 117 / 0.746) --
+        // any mismatch between the native launch splash and the JS
+        // BrandSplash it hands off to shows up as a visible pop/flicker at
+        // that handoff instant.
+        imageWidth: 157,
         resizeMode: 'contain',
-        backgroundColor: '#FAF6EF',
+        backgroundColor: '#FFFFFF',
       },
     ],
   ],
@@ -117,6 +160,11 @@ const config: ExpoConfig = {
     // Surfaces the variant flag to JS via expo-constants if needed for
     // labelling, debug overlays, or analytics tagging in future work.
     appVariant: IS_DEV ? 'development' : 'production',
+    // Build provenance — see resolveBuildGitRevision above. Evaluated at
+    // prebuild time (both deploy scripts run `expo prebuild --clean`),
+    // so these describe the exact checkout the binary was built from.
+    buildGitRevision: resolveBuildGitRevision(),
+    buildDate: new Date().toISOString(),
   },
 };
 

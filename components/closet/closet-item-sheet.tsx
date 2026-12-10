@@ -1,12 +1,16 @@
 import { Image } from 'expo-image';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { useTheme } from '@/contexts/theme-context';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
+import type { MatchTier } from '@/lib/closet-match';
 import type { ClosetItem } from '@/types/closet';
 
 type ClosetItemSheetProps = {
@@ -24,12 +28,24 @@ type ClosetItemSheetProps = {
   onThumbsDown?: () => void;
   /** 0–100 confidence score for this match. Shown above thumbs when provided. */
   confidencePercent?: number;
+  /** Gate-based tier of the fuzzy match ('exact' | 'close' | 'alternative') — drives the caption under "Matching for". Null for a direct reference or when the local scorer did not tier the pair. */
+  matchTier?: MatchTier | null;
+  /** True when this is a direct wardrobe reference (not a fuzzy closet-match) — adds a short explanatory caption clarifying why a non-direct match was chosen. */
+  isDirectReference?: boolean;
 };
 
 /**
  * Read-only bottom sheet for previewing a matched closet item.
  * Includes per-match thumbs feedback when callbacks are provided.
  * Stays open during rematch — shows a spinner while loading, then the new item.
+ *
+ * Presented through the shared BottomSheetModal (Phase 02A contract), which
+ * owns the motion tokens, Reduce Motion, drag-to-dismiss, safe-area insets
+ * and backdrop. The parent mounts this component only while the sheet is
+ * open and unmounts it in `onClose`, so the sheet keeps a local `visible`
+ * flag and reports `onClose` only from `onDismissed` — after the exit
+ * animation — rather than being torn down mid-slide (the
+ * WeekDayActionsSheet pattern).
  */
 export function ClosetItemSheet({
   item,
@@ -40,36 +56,18 @@ export function ClosetItemSheet({
   onThumbsUp,
   onThumbsDown,
   confidencePercent,
+  matchTier = null,
+  isDirectReference = true,
 }: ClosetItemSheetProps) {
   const { theme } = useTheme();
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const sheetTranslateY = useRef(new Animated.Value(800)).current;
   const [localThumb, setLocalThumb] = useState<'up' | 'down' | null>(thumbsFeedback);
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, {
-        toValue: 0,
-        duration: 300,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [backdropOpacity, sheetTranslateY]);
+  const [visible, setVisible] = useState(true);
 
   // Reset thumbs state when the matched item changes (e.g. after a rematch)
   useEffect(() => {
     setLocalThumb(thumbsFeedback ?? null);
   // item?.id changing means a new item was slotted in
   }, [item?.id, thumbsFeedback]);
-
-  function dismissAndClose() {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, { toValue: 0, duration: 180, useNativeDriver: true }),
-      Animated.timing(sheetTranslateY, { toValue: 800, duration: 240, useNativeDriver: true }),
-    ]).start(() => onClose());
-  }
 
   function handleThumbsUp() {
     const next = localThumb === 'up' ? null : 'up';
@@ -88,200 +86,203 @@ export function ClosetItemSheet({
   const showConfidence = confidencePercent !== undefined && !isRematching && item !== null;
 
   return (
-    <Modal animationType="none" transparent visible onRequestClose={dismissAndClose}>
-      {/* Backdrop — opacity only, never slides */}
-      <Animated.View
-        pointerEvents="none"
-        style={{
-          backgroundColor: 'rgba(24, 18, 14, 0.52)',
-          bottom: 0,
-          left: 0,
-          opacity: backdropOpacity,
-          position: 'absolute',
-          right: 0,
-          top: 0,
-        }}
-      />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Animated.View
+    <BottomSheetModal
+      visible={visible}
+      onClose={() => setVisible(false)}
+      onDismissed={onClose}
+      maxHeight="80%"
+      accessibilityLabel="Closet item match">
+      <ScrollView
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ gap: spacing.lg, padding: spacing.lg, paddingBottom: spacing.xl * 2 }}>
+
+        {/* Header */}
+        <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
+            <AppIcon color={theme.colors.accent} name="check-circle" size={16} />
+            <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>
+              In Your Closet
+            </AppText>
+          </View>
+          <PressableScale
+            scaleOnPress={false}
+            hitSlop={11}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            onPress={() => setVisible(false)}
+            style={{ alignItems: 'center', height: 44, justifyContent: 'center', width: 44 }}>
+            <AppIcon color={theme.colors.mutedText} name="close" size={22} />
+          </PressableScale>
+        </View>
+
+        {/* What this item is matching against */}
+        <View style={{ gap: 2 }}>
+          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>
+            Matching for
+          </AppText>
+          <AppText variant="secondaryBody">{suggestion}</AppText>
+          {!isDirectReference && !isRematching && item !== null ? (
+            <AppText variant="metadata" tone="subtle">
+              {matchTier === 'exact'
+                ? 'Exact match from your closet.'
+                : matchTier === 'close'
+                  ? 'Close match from your closet.'
+                  : matchTier === 'alternative'
+                    ? 'Alternative from your closet.'
+                    : 'The highest-ranked match from your closet.'}
+            </AppText>
+          ) : null}
+        </View>
+
+        {/* Item image / loading / no-match */}
+        <View
           style={{
-            backgroundColor: theme.colors.surface,
-            borderTopLeftRadius: 28,
-            borderTopRightRadius: 28,
-            maxHeight: '80%',
+            alignItems: 'center',
+            backgroundColor: theme.colors.card,
+            borderRadius: radius.lg,
+            height: 240,
+            justifyContent: 'center',
             overflow: 'hidden',
-            transform: [{ translateY: sheetTranslateY }],
           }}>
-          <ScrollView
-            bounces={false}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ gap: spacing.lg, padding: spacing.lg, paddingBottom: spacing.xl * 2 }}>
-
-            {/* Header */}
-            <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-              <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
-                <AppIcon color={theme.colors.accent} name="check-circle" size={16} />
-                <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
-                  In Your Closet
-                </AppText>
-              </View>
-              <Pressable hitSlop={8} onPress={dismissAndClose}>
-                <AppIcon color={theme.colors.mutedText} name="close" size={22} />
-              </Pressable>
-            </View>
-
-            {/* What this item is matching against */}
-            <View style={{ gap: 2 }}>
-              <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>
-                Matching for
+          {isRematching ? (
+            <View style={{ alignItems: 'center', gap: spacing.sm }}>
+              <VestureOrbit size="standard" accessibilityLabel="Finding a better match" />
+              <AppText variant="metadata" tone="muted" style={{ textAlign: 'center' }}>
+                Finding a better match...
               </AppText>
-              <AppText style={{ color: theme.colors.text, fontSize: 14 }}>{suggestion}</AppText>
             </View>
+          ) : item === null ? (
+            <View style={{ alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg }}>
+              <AppIcon color={theme.colors.subtleText} name="search" size={32} />
+              <AppText variant="secondaryBody" tone="muted" style={{ textAlign: 'center' }}>
+                No suitable match could be found.
+              </AppText>
+            </View>
+          ) : (() => {
+            const primaryUri = item.sketchImageUrl ?? item.uploadedImageUrl ?? null;
+            if (primaryUri) {
+              return (
+                <Image
+                  contentFit="contain"
+                  source={{ uri: primaryUri }}
+                  style={{ height: '100%', width: '100%' }}
+                />
+              );
+            }
+            if (item.sketchStatus === 'pending') {
+              return (
+                <View style={{ alignItems: 'center', gap: spacing.sm }}>
+                  <AppIcon color={theme.colors.subtleText} name="clock" size={32} />
+                  <AppText variant="metadata" tone="muted" style={{ textAlign: 'center' }}>
+                    Sketch generating...
+                  </AppText>
+                </View>
+              );
+            }
+            return <AppIcon color={theme.colors.subtleText} name="shirt" size={40} />;
+          })()}
+        </View>
 
-            {/* Item image / loading / no-match */}
-            <View
+        {/* Item details — hidden while rematching or when no match */}
+        {!isRematching && item !== null ? (
+          <View style={{ gap: spacing.md }}>
+            <LabelRow label="Title" value={item.title} />
+            <LabelRow label="Category" value={item.category} />
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              <View style={{ flex: 1 }}>
+                <LabelRow label="Brand" value={item.brand || '—'} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <LabelRow label="Size" value={item.size || '—'} />
+              </View>
+            </View>
+          </View>
+        ) : null}
+
+        {/* Match Confidence Score — shown above thumbs when available */}
+        {showConfidence ? (
+          <View style={{ gap: spacing.xs }}>
+            <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+              <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>
+                Match Confidence Score
+              </AppText>
+              <AppText variant="label">
+                {confidencePercent}%
+              </AppText>
+            </View>
+            <View style={{ backgroundColor: theme.colors.border, borderRadius: radius.sm, height: 6, overflow: 'hidden' }}>
+              <View
+                style={{
+                  backgroundColor: confidencePercent! >= 70 ? theme.colors.accent : confidencePercent! >= 40 ? theme.colors.mutedText : theme.colors.danger,
+                  borderRadius: radius.sm,
+                  height: '100%',
+                  width: `${confidencePercent}%`,
+                }}
+              />
+            </View>
+          </View>
+        ) : null}
+
+        {/* Per-match thumbs feedback — only shown when callbacks are provided and not rematching */}
+        {hasFeedback && !isRematching && item !== null ? (
+          <View style={{
+            alignItems: 'center',
+            flexDirection: 'row',
+            gap: spacing.sm,
+            paddingTop: spacing.xs,
+            borderTopWidth: 1,
+            borderTopColor: theme.colors.border,
+          }}>
+            <AppText variant="label" tone="muted" style={{ flex: 1 }}>Was this a good match?</AppText>
+            <PressableScale
+              scaleOnPress={false}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Good match"
+              accessibilityState={{ selected: localThumb === 'up' }}
+              onPress={handleThumbsUp}
               style={{
                 alignItems: 'center',
-                backgroundColor: theme.colors.card,
-                borderRadius: 20,
-                height: 240,
-                justifyContent: 'center',
-                overflow: 'hidden',
+                backgroundColor: localThumb === 'up' ? theme.colors.card : 'transparent',
+                borderColor: localThumb === 'up' ? theme.colors.accent : theme.colors.border,
+                borderRadius: radius.pill,
+                borderWidth: 1,
+                paddingHorizontal: spacing.sm,
+                paddingVertical: spacing.xs,
               }}>
-              {isRematching ? (
-                <View style={{ alignItems: 'center', gap: spacing.sm }}>
-                  <ActivityIndicator color={theme.colors.accent} size="large" />
-                  <AppText tone="muted" style={{ fontSize: 12, textAlign: 'center' }}>
-                    Finding a better match...
-                  </AppText>
-                </View>
-              ) : item === null ? (
-                <View style={{ alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg }}>
-                  <AppIcon color={theme.colors.subtleText} name="search" size={32} />
-                  <AppText tone="muted" style={{ fontSize: 13, textAlign: 'center' }}>
-                    No suitable match could be found.
-                  </AppText>
-                </View>
-              ) : (() => {
-                const primaryUri = item.sketchImageUrl ?? item.uploadedImageUrl ?? null;
-                if (primaryUri) {
-                  return (
-                    <Image
-                      contentFit="contain"
-                      source={{ uri: primaryUri }}
-                      style={{ height: '100%', width: '100%' }}
-                    />
-                  );
-                }
-                if (item.sketchStatus === 'pending') {
-                  return (
-                    <View style={{ alignItems: 'center', gap: spacing.sm }}>
-                      <AppIcon color={theme.colors.subtleText} name="clock" size={32} />
-                      <AppText tone="muted" style={{ fontSize: 12, textAlign: 'center' }}>
-                        Sketch generating...
-                      </AppText>
-                    </View>
-                  );
-                }
-                return <AppIcon color={theme.colors.subtleText} name="shirt" size={40} />;
-              })()}
-            </View>
-
-            {/* Item details — hidden while rematching or when no match */}
-            {!isRematching && item !== null ? (
-              <View style={{ gap: spacing.md }}>
-                <LabelRow label="Title" value={item.title} />
-                <LabelRow label="Category" value={item.category} />
-                <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                  <View style={{ flex: 1 }}>
-                    <LabelRow label="Brand" value={item.brand || '—'} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <LabelRow label="Size" value={item.size || '—'} />
-                  </View>
-                </View>
-              </View>
-            ) : null}
-
-            {/* Match Confidence Score — shown above thumbs when available */}
-            {showConfidence ? (
-              <View style={{ gap: spacing.xs }}>
-                <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>
-                    Match Confidence Score
-                  </AppText>
-                  <AppText style={{ color: theme.colors.text, fontSize: 13, fontWeight: '600' }}>
-                    {confidencePercent}%
-                  </AppText>
-                </View>
-                <View style={{ backgroundColor: theme.colors.border, borderRadius: 4, height: 6, overflow: 'hidden' }}>
-                  <View
-                    style={{
-                      backgroundColor: confidencePercent! >= 70 ? theme.colors.accent : confidencePercent! >= 40 ? '#C97B2A' : theme.colors.danger,
-                      borderRadius: 4,
-                      height: '100%',
-                      width: `${confidencePercent}%`,
-                    }}
-                  />
-                </View>
-              </View>
-            ) : null}
-
-            {/* Per-match thumbs feedback — only shown when callbacks are provided and not rematching */}
-            {hasFeedback && !isRematching && item !== null ? (
-              <View style={{
+              <AppIcon
+                color={localThumb === 'up' ? theme.colors.accent : theme.colors.mutedText}
+                name="thumbs-up"
+                size={16}
+              />
+            </PressableScale>
+            <PressableScale
+              scaleOnPress={false}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Not a good match"
+              accessibilityState={{ selected: localThumb === 'down' }}
+              onPress={handleThumbsDown}
+              style={{
                 alignItems: 'center',
-                flexDirection: 'row',
-                gap: spacing.sm,
-                paddingTop: spacing.xs,
-                borderTopWidth: 1,
-                borderTopColor: theme.colors.border,
+                backgroundColor: localThumb === 'down' ? theme.colors.dangerSurface : 'transparent',
+                borderColor: localThumb === 'down' ? theme.colors.danger : theme.colors.border,
+                borderRadius: radius.pill,
+                borderWidth: 1,
+                paddingHorizontal: spacing.sm,
+                paddingVertical: spacing.xs,
               }}>
-                <AppText tone="muted" style={{ flex: 1, fontSize: 13 }}>Was this a good match?</AppText>
-                <Pressable
-                  hitSlop={8}
-                  onPress={handleThumbsUp}
-                  style={{
-                    alignItems: 'center',
-                    backgroundColor: localThumb === 'up' ? theme.colors.card : 'transparent',
-                    borderColor: localThumb === 'up' ? theme.colors.accent : theme.colors.border,
-                    borderRadius: 999,
-                    borderWidth: 1,
-                    paddingHorizontal: spacing.sm,
-                    paddingVertical: spacing.xs,
-                  }}>
-                  <AppIcon
-                    color={localThumb === 'up' ? theme.colors.accent : theme.colors.mutedText}
-                    name="thumbs-up"
-                    size={16}
-                  />
-                </Pressable>
-                <Pressable
-                  hitSlop={8}
-                  onPress={handleThumbsDown}
-                  style={{
-                    alignItems: 'center',
-                    backgroundColor: localThumb === 'down' ? theme.colors.dangerSurface : 'transparent',
-                    borderColor: localThumb === 'down' ? theme.colors.danger : theme.colors.border,
-                    borderRadius: 999,
-                    borderWidth: 1,
-                    paddingHorizontal: spacing.sm,
-                    paddingVertical: spacing.xs,
-                  }}>
-                  <AppIcon
-                    color={localThumb === 'down' ? theme.colors.danger : theme.colors.mutedText}
-                    name="thumbs-down"
-                    size={16}
-                  />
-                </Pressable>
-              </View>
-            ) : null}
-          </ScrollView>
-        </Animated.View>
-      </KeyboardAvoidingView>
-    </Modal>
+              <AppIcon
+                color={localThumb === 'down' ? theme.colors.danger : theme.colors.mutedText}
+                name="thumbs-down"
+                size={16}
+              />
+            </PressableScale>
+          </View>
+        ) : null}
+      </ScrollView>
+    </BottomSheetModal>
   );
 }
 
@@ -289,10 +290,10 @@ function LabelRow({ label, value }: { label: string; value: string }) {
   const { theme } = useTheme();
   return (
     <View style={{ gap: 4 }}>
-      <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>
+      <AppText variant="eyebrow" style={{ color: theme.colors.mutedText }}>
         {label}
       </AppText>
-      <AppText style={{ color: theme.colors.text, fontFamily: theme.fonts.sans, fontSize: 15 }}>
+      <AppText variant="body">
         {value}
       </AppText>
     </View>

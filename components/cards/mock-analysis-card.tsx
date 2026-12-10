@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 
-import { spacing, theme } from '@/constants/theme';
+import { radius, spacing, theme } from '@/constants/theme';
 import type { AnalysisResponse, FidelityLabel, StrengthLabel } from '@/types/api';
 import { AppText } from '@/components/ui/app-text';
 
@@ -9,25 +9,27 @@ type MockAnalysisCardProps = {
   response: AnalysisResponse;
 };
 
+// Monochrome by design (see DESIGN.md) -- strength/fidelity is conveyed by
+// ink weight (darker = stronger), not hue.
 const STRENGTH_COLOR: Record<StrengthLabel, string> = {
-  Strong:   '#C5A46D',
-  Moderate: '#D8C39A',
-  Weak:     '#D26A5C',
+  Strong:   theme.colors.text,
+  Moderate: theme.colors.mutedText,
+  Weak:     theme.colors.subtleText,
 };
 
 const FIDELITY_COLOR: Record<FidelityLabel, string> = {
-  Close:    '#C5A46D',
-  Adjusted: '#D8C39A',
-  Different:'#D26A5C',
+  Close:    theme.colors.text,
+  Adjusted: theme.colors.mutedText,
+  Different:theme.colors.subtleText,
 };
 
 export function MockAnalysisCard({ title, response }: MockAnalysisCardProps) {
   const verdictColor =
     response.verdict === 'Works great'
-      ? '#C5A46D'
+      ? theme.colors.text
       : response.verdict === 'Works okay'
-        ? '#D8C39A'
-        : '#D26A5C';
+        ? theme.colors.mutedText
+        : theme.colors.subtleText;
 
   // ── new structured layout ────────────────────────────
   const hasNewCompatibility = response.itemMatch != null || response.outfitFit != null;
@@ -39,13 +41,13 @@ export function MockAnalysisCard({ title, response }: MockAnalysisCardProps) {
         style={{
           backgroundColor: theme.colors.surface,
           borderColor: theme.colors.border,
-          borderRadius: 28,
+          borderRadius: radius.lg,
           borderWidth: 1,
           gap: spacing.lg,
           padding: spacing.lg,
         }}>
         <View style={{ gap: spacing.xs }}>
-          <AppText variant="sectionTitle">{title}</AppText>
+          <AppText variant="sectionHeading">{title}</AppText>
           <AppText style={{ color: verdictColor }}>{response.verdict}</AppText>
         </View>
         {response.summary ? <BodySection title="Summary" body={response.summary} /> : null}
@@ -97,13 +99,13 @@ export function MockAnalysisCard({ title, response }: MockAnalysisCardProps) {
       style={{
         backgroundColor: theme.colors.surface,
         borderColor: theme.colors.border,
-        borderRadius: 28,
+        borderRadius: radius.lg,
         borderWidth: 1,
         gap: spacing.lg,
         padding: spacing.lg,
       }}>
       <View style={{ gap: spacing.xs }}>
-        <AppText variant="sectionTitle">{title}</AppText>
+        <AppText variant="sectionHeading">{title}</AppText>
         <AppText style={{ color: verdictColor }}>{response.verdict}</AppText>
       </View>
       {response.explanation ? <BodySection title="Explanation" body={response.explanation} /> : null}
@@ -123,8 +125,8 @@ export function MockAnalysisCard({ title, response }: MockAnalysisCardProps) {
 function ScoreRow({ label, value, color }: { label: string; value: string; color: string }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-      <AppText tone="muted" style={{ fontSize: 13 }}>{label}</AppText>
-      <AppText style={{ color, fontSize: 13, fontFamily: theme.fonts.sansMedium }}>{value}</AppText>
+      <AppText variant="label" tone="muted">{label}</AppText>
+      <AppText variant="label" style={{ color }}>{value}</AppText>
     </View>
   );
 }
@@ -132,7 +134,7 @@ function ScoreRow({ label, value, color }: { label: string; value: string; color
 function BodySection({ title, body }: { title: string; body: string }) {
   return (
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="sectionTitle">{title}</AppText>
+      <AppText variant="sectionHeading">{title}</AppText>
       <AppText tone="muted">{body}</AppText>
     </View>
   );
@@ -141,7 +143,7 @@ function BodySection({ title, body }: { title: string; body: string }) {
 function Section({ title, items }: { title: string; items: string[] }) {
   return (
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="sectionTitle">{title}</AppText>
+      <AppText variant="sectionHeading">{title}</AppText>
       {items.map((item) => (
         <AppText key={item} tone="muted">
           • {item}

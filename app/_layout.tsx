@@ -8,12 +8,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ToastProvider } from '@/components/ui/toast-provider';
 import { AuthProvider } from '@/contexts/auth-context';
+import { ImmersiveViewerProvider } from '@/contexts/immersive-viewer-context';
+import { WardrobeProvider } from '@/hooks/use-wardrobes';
 import { AppThemeProvider, useTheme } from '@/contexts/theme-context';
 import { buildNavTheme } from '@/constants/themes';
+import { fontFamilies } from '@/constants/theme';
 import { AppSessionProvider } from '@/contexts/app-session-provider';
 import { useAppSession } from '@/hooks/use-app-session';
 import { ScreenTracker } from '@/lib/analytics';
 import { installShareHandoffListener, useShareHandoffRouter } from '@/lib/share-handoff';
+import { useVestureMigrations } from '@/lib/db/useVestureMigrations';
 
 // Subscribe to incoming share-handoff URLs once per JS instance. The listener
 // also handles the cold-start URL via Linking.getInitialURL.
@@ -74,7 +78,16 @@ function AppNavigation() {
       <ScreenTracker />
       <Stack
         screenOptions={{
-          animation: 'fade',
+          // Native platform push/pop (slide-from-right on iOS) -- the
+          // correct default for "going deeper into the hierarchy" (DESIGN.md's
+          // Motion & Interaction section). This also restores the native
+          // interactive swipe-back gesture's natural feel: it's tuned against
+          // this exact transition, and visibly fights a 'fade' animation
+          // instead of dragging it. 'fade'/'none' stay as deliberate per-
+          // screen overrides below (the splash/auth handoff, which shows the
+          // same-looking content either side of the transition) -- this
+          // default only reaches genuine "push into a new screen" routes.
+          animation: 'default',
           contentStyle: { backgroundColor: navTheme.colors.background },
           headerBackButtonDisplayMode: 'minimal',
           headerTitleAlign: 'center',
@@ -82,7 +95,7 @@ function AppNavigation() {
           headerStyle: { backgroundColor: navTheme.colors.background },
           headerTintColor: navTheme.colors.text,
           headerTitleStyle: {
-            fontFamily: 'AvenirNext-DemiBold',
+            fontFamily: fontFamilies.semibold,
             fontSize: 16,
           },
         }}>
@@ -95,12 +108,13 @@ function AppNavigation() {
         <Stack.Screen name="index" options={{ headerShown: false, animation: 'none' }} />
         <Stack.Screen name="auth" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
-        <Stack.Screen name="check-piece" options={{ headerShown: false }} />
         <Stack.Screen name="closet-fit-check" options={{ headerShown: false }} />
         <Stack.Screen name="selfie-review" options={{ headerShown: false }} />
         <Stack.Screen name="outfit-chat" options={{ headerShown: false }} />
+        <Stack.Screen name="outfit-chat-details" options={{ headerShown: false }} />
         <Stack.Screen name="trip-day-variants" options={{ headerShown: false }} />
         <Stack.Screen name="results/[requestId]" options={{ headerShown: false }} />
+        <Stack.Screen name="compare" options={{ headerShown: false }} />
         <Stack.Screen name="tier/[tier]" options={{ headerShown: false }} />
         <Stack.Screen name="create-look" options={{ headerShown: false }} />
         <Stack.Screen name="stylist-outfit" options={{ headerShown: false }} />
@@ -110,6 +124,10 @@ function AppNavigation() {
         <Stack.Screen name="packing-list" options={{ headerShown: false }} />
         <Stack.Screen name="camera-capture" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
         <Stack.Screen name="generate-outfits" options={{ headerShown: false }} />
+        {/* CP03B visual-review aid — no tab entry, reachable only at
+            `/icon-specimen`. Remove with the screen once the visual pass is
+            accepted. */}
+        <Stack.Screen name="icon-specimen" options={{ headerShown: false }} />
         {/* Same reasoning as "index" — the handoff from index's BrandSplash
             into this group's own BrandSplash (shown while !isHydrated) is
             visually identical content, so it should never fade. */}
@@ -172,13 +190,35 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => voi
 export default function RootLayout() {
   // [BOOT-DIAG] First render — providers are about to mount.
   console.log('[BOOT] RootLayout rendering');
+
+  // Local-first migration: applies lib/db/migrations/*.sql to the on-device
+  // SQLite database on first launch (and any time a new migration ships).
+  // Gated here, before anything else mounts, because every screen now
+  // reads/writes through lib/db — a screen querying before the schema
+  // exists would just fail. A failure here throws, which the ErrorBoundary
+  // above already catches and displays; there's no sensible way to run
+  // this app with a local database that failed to initialize, so this is
+  // not treated as a soft/ignorable failure the way e.g. Firebase's
+  // dev-variant init failure is.
+  const migrations = useVestureMigrations();
+  if (migrations.error) {
+    throw migrations.error;
+  }
+  if (!migrations.success) {
+    return null; // keeps the native splash screen up (see NativeSplashController) until ready
+  }
+
   return (
     <AppThemeProvider>
       <AuthProvider>
         <AppSessionProvider>
           <ToastProvider>
-            <NativeSplashController />
-            <AppNavigation />
+            <ImmersiveViewerProvider>
+              <WardrobeProvider>
+                <NativeSplashController />
+                <AppNavigation />
+              </WardrobeProvider>
+            </ImmersiveViewerProvider>
           </ToastProvider>
         </AppSessionProvider>
       </AuthProvider>

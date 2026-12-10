@@ -1,34 +1,64 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ScrollView, Text, TextInput, View } from 'react-native';
 
-import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
-import { AppText } from '@/components/ui/app-text';
+import { AppIcon } from '@/components/ui/app-icon';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { spacing, theme } from '@/constants/theme';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { WardrobeManagerSheet } from '@/components/closet/WardrobeManagerSheet';
+import { WardrobePickerSheet } from '@/components/closet/WardrobePickerSheet';
+import { WardrobeSelector } from '@/components/closet/WardrobeSelector';
+import { radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
+import { useWardrobes } from '@/hooks/use-wardrobes';
 import { buildGenerateOutfitsHref } from '@/lib/closet-outfits-route';
 import { formatTierLabel } from '@/lib/outfit-utils';
-import { LOOK_TIER_OPTIONS, type LookTierSlug } from '@/types/look-request';
+import { LOOK_TIER_OPTIONS } from '@/types/look-request';
 import type { useGenerateOutfits } from './useGenerateOutfits';
 
-const FORMALITY_ICONS: Record<LookTierSlug, AppIconName> = {
-  business: 'briefcase',
-  'smart-casual': 'sparkles',
-  casual: 'sun',
-};
+// The preferences field's text takes the `body` role's family/size, the
+// same pattern the shared TextInput uses. The shared TextInput itself is
+// single-line shaped (row layout, no minHeight), so the multiline 88pt
+// preferences field keeps the bare RN TextInput with role-derived sizing.
+const INPUT_TEXT = textRoleStyle('body');
+
+// ── Build from closet — configuration ────────────────────────────────────────
+//
+// The Wardrobe Edit, Part I.2: a refined, native-feeling bottom sheet —
+// plain selection rows with a discreet checkmark (not oversized rounded
+// cards with decorative icons), a compact segmented count selector, and a
+// collapsible preferences field shown only when the user wants it.
+//
+// Presented through the shared BottomSheetModal (Phase 02A contract), which
+// owns the motion tokens, Reduce Motion, drag-to-dismiss, safe-area insets,
+// keyboard avoidance and backdrop. Navigation runs immediately after
+// `close()`, exactly as the old centered dialog did — the destination is a
+// pushed screen, not a modal stacked over this sheet, so there is no
+// stacking risk to defer around (the CreateSheet deferral exists for its
+// modal destination). The old centered dialog's 440pt maxWidth is gone;
+// the canonical sheet is full-width.
 
 type GenerateOutfitsModalProps = {
   hook: ReturnType<typeof useGenerateOutfits>;
 };
 
 export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
-  const { height: screenHeight } = useWindowDimensions();
-  const { isOpen, close, formality, setFormality, additionalDetails, setAdditionalDetails } = hook;
-  const [isDetailsExpanded, setIsDetailsExpanded] = useState(false);
+  const { theme } = useTheme();
+  const { isOpen, close, formality, setFormality, count, setCount, additionalDetails, setAdditionalDetails, collectionId, setCollectionId } = hook;
+  const [isPreferencesExpanded, setIsPreferencesExpanded] = useState(false);
+
+  // Wardrobe picker (C04) — the hook owns the choice, this modal owns the
+  // sheet state.
+  const { wardrobes, isLoading: wardrobesLoading } = useWardrobes();
+  const [pickerVisible, setPickerVisible] = useState(false);
+  const [managerVisible, setManagerVisible] = useState(false);
 
   function handleGenerate() {
     close();
-    router.push(buildGenerateOutfitsHref(formality, additionalDetails));
+    router.push(buildGenerateOutfitsHref(formality, additionalDetails, count, collectionId));
   }
 
   // Cross-link into Build Around a Piece — pre-sets closetOnly so that flow's
@@ -44,158 +74,148 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
   }
 
   return (
-    <Modal animationType="fade" transparent visible={isOpen} onRequestClose={close}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-      <Pressable
-        onPress={close}
-        style={{
-          alignItems: 'center',
-          backgroundColor: 'rgba(24, 18, 14, 0.5)',
-          flex: 1,
-          justifyContent: 'center',
-          padding: spacing.lg,
-        }}>
-        <Pressable
-          onPress={() => undefined}
-          style={{
-            backgroundColor: theme.colors.surface,
-            borderRadius: 28,
-            maxHeight: screenHeight * 0.88,
-            maxWidth: 440,
-            overflow: 'hidden',
-            width: '100%',
-          }}>
-          <ScrollView
-            bounces={false}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ gap: spacing.lg, padding: spacing.lg }}>
-            <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-              <View style={{ gap: 2 }}>
-                <AppText variant="sectionTitle">Generate 5 Outfits</AppText>
-                <AppText tone="muted" style={{ fontSize: 13 }}>Built entirely from your closet</AppText>
-              </View>
-              <Pressable hitSlop={8} onPress={close}>
-                <AppIcon color={theme.colors.mutedText} name="close" size={22} />
-              </Pressable>
-            </View>
+    <>
+    <BottomSheetModal
+      visible={isOpen}
+      onClose={close}
+      maxHeight="88%"
+      accessibilityLabel="Build from closet">
+      <ScrollView
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ gap: spacing.lg, padding: spacing.lg }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+          <AppText variant="itemTitle">Build from closet.</AppText>
+          <PressableScale
+            scaleOnPress={false}
+            hitSlop={11}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            onPress={close}
+            style={{ alignItems: 'center', height: 44, justifyContent: 'center', width: 44 }}>
+            <AppIcon color={theme.colors.mutedText} name="close" size={22} />
+          </PressableScale>
+        </View>
 
-            <View style={{ gap: spacing.sm }}>
-              <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>
-                Index to which formality?
-              </AppText>
-              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                {LOOK_TIER_OPTIONS.map((tier) => {
-                  const isSelected = formality === tier;
-                  return (
-                    <Pressable
-                      key={tier}
-                      onPress={() => setFormality(tier)}
-                      style={{
-                        alignItems: 'center',
-                        backgroundColor: isSelected ? theme.colors.card : theme.colors.background,
-                        borderColor: isSelected ? theme.colors.accent : theme.colors.border,
-                        borderRadius: 20,
-                        borderWidth: isSelected ? 2 : 1,
-                        flex: 1,
-                        gap: spacing.xs,
-                        paddingHorizontal: spacing.sm,
-                        paddingVertical: spacing.md,
-                      }}>
-                      <AppIcon color={isSelected ? theme.colors.accent : theme.colors.mutedText} name={FORMALITY_ICONS[tier]} size={22} />
-                      <AppText style={{ fontSize: 13, fontFamily: theme.fonts.sansMedium, textAlign: 'center' }}>
-                        {formatTierLabel(tier)}
-                      </AppText>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* Additional Details — collapsible, mirrors the Create-a-New-Look form */}
-            <View style={{ gap: spacing.md }}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: isDetailsExpanded }}
-                accessibilityLabel={isDetailsExpanded ? 'Collapse Additional Details' : 'Expand Additional Details'}
-                onPress={() => setIsDetailsExpanded((v) => !v)}
-                style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-                <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
-                  <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>Additional Details</AppText>
-                  {additionalDetails.trim() && !isDetailsExpanded ? (
-                    <View
-                      style={{
-                        backgroundColor: theme.colors.accent,
-                        borderRadius: 999,
-                        paddingHorizontal: spacing.sm,
-                        paddingVertical: 2,
-                      }}>
-                      <AppText variant="eyebrow" style={{ color: theme.colors.inverseText, letterSpacing: 1 }}>Added</AppText>
-                    </View>
-                  ) : null}
-                </View>
-                <View
+        {/* Formality — plain selection rows, a discreet checkmark on the selected value */}
+        <View style={{ gap: spacing.xs }}>
+          <AppText variant="label" tone="muted">Formality</AppText>
+          <View>
+            {LOOK_TIER_OPTIONS.map((tier, index) => {
+              const isSelected = formality === tier;
+              return (
+                <PressableScale
+                  key={tier}
+                  scaleOnPress={false}
+                  accessibilityRole="button"
+                  accessibilityLabel={formatTierLabel(tier)}
+                  accessibilityState={{ selected: isSelected }}
+                  onPress={() => setFormality(tier)}
                   style={{
                     alignItems: 'center',
-                    backgroundColor: theme.colors.background,
-                    borderColor: theme.colors.border,
-                    borderRadius: 999,
-                    borderWidth: 1,
-                    height: 28,
-                    justifyContent: 'center',
-                    width: 28,
+                    borderTopColor: theme.colors.border,
+                    borderTopWidth: index === 0 ? 0 : 1,
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    paddingVertical: spacing.md,
                   }}>
-                  <AppIcon
-                    color={theme.colors.text}
-                    name={isDetailsExpanded ? 'chevron-up' : 'chevron-down'}
-                    size={14}
-                  />
-                </View>
-              </Pressable>
-              {isDetailsExpanded ? (
-                <View style={{ gap: spacing.md }}>
-                  <AppText tone="muted">Steer these outfits toward a look or event — occasion, style direction, things to avoid.</AppText>
-                  <AppText tone="muted" style={{ fontSize: 13, lineHeight: 19 }}>
-                    Want to start with a specific item you own? Try{' '}
-                    <Text
-                      accessibilityRole="link"
-                      onPress={handleBuildAroundPiece}
-                      style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, textDecorationLine: 'underline' }}>
-                      Build Around a Piece
-                    </Text>{' '}
-                    and keep the outfit entirely from your closet.
-                  </AppText>
-                  <TextInput
-                    multiline
-                    autoCapitalize="sentences"
-                    onChangeText={setAdditionalDetails}
-                    placeholder="e.g. black-tie gala, prefer to skip black"
-                    placeholderTextColor={theme.colors.subtleText}
-                    maxLength={500}
-                    style={{
-                      backgroundColor: theme.colors.background,
-                      borderColor: theme.colors.border,
-                      borderRadius: 18,
-                      borderWidth: 1,
-                      color: theme.colors.text,
-                      fontFamily: theme.fonts.sans,
-                      fontSize: 16,
-                      minHeight: 100,
-                      paddingHorizontal: spacing.md,
-                      paddingTop: spacing.md,
-                      textAlignVertical: 'top',
-                    }}
-                    value={additionalDetails}
-                  />
-                </View>
+                  <AppText>{formatTierLabel(tier)}</AppText>
+                  {isSelected ? <AppIcon color={theme.colors.accent} name="check" size={18} /> : null}
+                </PressableScale>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* Number of looks */}
+        <View style={{ gap: spacing.xs }}>
+          <AppText variant="label" tone="muted">Number of looks</AppText>
+          <SegmentedControl options={['1', '3', '5']} value={String(count)} onChange={(v) => setCount(Number(v) as 1 | 3 | 5)} />
+        </View>
+
+        {/* Wardrobe scope (C04) — which pieces the looks are built from. */}
+        <WardrobeSelector
+          label="Use pieces from"
+          value={collectionId ?? null}
+          wardrobes={wardrobes}
+          isLoading={wardrobesLoading}
+          onPress={() => setPickerVisible(true)}
+        />
+
+        {/* Preferences — collapsible, optional */}
+        <View style={{ gap: spacing.md }}>
+          <PressableScale
+            scaleOnPress={false}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: isPreferencesExpanded }}
+            accessibilityLabel={isPreferencesExpanded ? 'Collapse preferences' : 'Expand preferences'}
+            onPress={() => setIsPreferencesExpanded((v) => !v)}
+            style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
+              <AppText variant="label" tone="muted">Preferences</AppText>
+              {additionalDetails.trim() && !isPreferencesExpanded ? (
+                <View style={{ backgroundColor: theme.colors.accent, borderRadius: radius.pill, height: 6, width: 6 }} />
               ) : null}
             </View>
+            <AppIcon color={theme.colors.subtleText} name={isPreferencesExpanded ? 'chevron-up' : 'chevron-down'} size={16} />
+          </PressableScale>
+          {isPreferencesExpanded ? (
+            <View style={{ gap: spacing.sm }}>
+              <AppText variant="secondaryBody" tone="muted">
+                e.g. include a sport coat, avoid suede, something for a client lunch.{' '}
+                <Text
+                  accessibilityRole="link"
+                  onPress={handleBuildAroundPiece}
+                  style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, textDecorationLine: 'underline' }}>
+                  Start with a specific piece
+                </Text>{' '}
+                instead.
+              </AppText>
+              <TextInput
+                multiline
+                autoCapitalize="sentences"
+                onChangeText={setAdditionalDetails}
+                placeholder="e.g. no necktie"
+                placeholderTextColor={theme.colors.subtleText}
+                maxLength={500}
+                style={{
+                  backgroundColor: theme.colors.background,
+                  borderColor: theme.colors.border,
+                  borderRadius: radius.sm,
+                  borderWidth: 1,
+                  color: theme.colors.text,
+                  fontFamily: INPUT_TEXT.fontFamily,
+                  fontSize: INPUT_TEXT.fontSize,
+                  minHeight: 88,
+                  paddingHorizontal: spacing.md,
+                  paddingTop: spacing.md,
+                  textAlignVertical: 'top',
+                }}
+                value={additionalDetails}
+              />
+            </View>
+          ) : null}
+        </View>
 
-            <PrimaryButton label="Generate" onPress={handleGenerate} />
-          </ScrollView>
-        </Pressable>
-      </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+        <PrimaryButton label={`Create ${count} look${count === 1 ? '' : 's'}`} onPress={handleGenerate} />
+      </ScrollView>
+    </BottomSheetModal>
+    {/* Picker/manager sheets are siblings of the parent modal, not children
+        of its scroll content — each is its own native Modal window, and a
+        child would unmount with the parent mid-presentation. */}
+    {pickerVisible ? (
+      <WardrobePickerSheet
+        mode="browse"
+        value={collectionId ?? null}
+        onSelect={(id) => setCollectionId(id)}
+        onClose={() => setPickerVisible(false)}
+        onManageWardrobes={() => { setPickerVisible(false); setManagerVisible(true); }}
+      />
+    ) : null}
+    {managerVisible ? (
+      <WardrobeManagerSheet onClose={() => setManagerVisible(false)} />
+    ) : null}
+    </>
   );
 }

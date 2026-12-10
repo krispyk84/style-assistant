@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 
@@ -7,8 +7,12 @@ import { TripDayCard } from '@/components/cards/trip-day-card';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { FloatingBackButton } from '@/components/ui/floating-back-button';
+import { GenerationLoader } from '@/components/ui/generation-loader';
 import { LoadingState } from '@/components/ui/loading-state';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { PrimaryButton } from '@/components/ui/primary-button';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { buildPackingListHref } from '@/lib/trip-route';
 import { useTripResultsActions, type PersistDayFn } from './useTripResultsActions';
@@ -38,6 +42,7 @@ export function TripResultsScreen() {
     progressDay,
     totalProgressDays,
     closetItems,
+    stopGeneration,
   } = useTripResultsData({ tripId, savedTripId, isProgressive });
   // Bridges useTripResultsActions' persistDay into useTripSketchPolling
   // without either hook importing the other (useTripSketchPolling is
@@ -96,6 +101,41 @@ export function TripResultsScreen() {
   const isSaved = savedDbId !== null;
   const isStillGenerating = isProgressive && totalProgressDays > 0 && !isLoading;
 
+  if (isLoading) {
+    // Canonical generation presentation (GEN_CONSOLIDATION): the initial
+    // trip-plan wait renders the shared GenerationLoader, not the generic
+    // LoadingState — the same Orbit, typography, positioning, and wit as
+    // every other full-screen generation gate. The status is a single line:
+    // the real day progress while the progressive loop runs ("Styling day
+    // N of M."), the plain travel-wardrobe line while a saved plan loads.
+    // Cancel stops the progressive loop (days already generated are kept
+    // and the trip stays resumable) and returns to the planner.
+    // Trip days are not outfit "looks", so the day line is built here
+    // rather than through buildGenerationStatusLine (which is for looks).
+    const tripStatusLine =
+      isProgressive && totalProgressDays > 0
+        ? `Styling day ${progressDay + 1} of ${totalProgressDays}.`
+        : 'Building your travel wardrobe.';
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top', 'bottom']}>
+        <View style={{ flex: 1, justifyContent: 'center', padding: spacing.lg }}>
+          <GenerationLoader status={tripStatusLine} />
+          <View style={{ alignItems: 'center', marginTop: spacing.md }}>
+            <PrimaryButton
+              variant="secondary"
+              size="compact"
+              label="Cancel generation"
+              onPress={() => {
+                stopGeneration();
+                router.back();
+              }}
+            />
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top', 'bottom']}>
       <ScrollView
@@ -107,20 +147,20 @@ export function TripResultsScreen() {
         {/* Header */}
         <View style={{ gap: spacing.sm }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-            <Pressable
-              onPress={() => router.back()}
-              style={{ padding: spacing.xs }}>
+            <PressableScale accessibilityLabel="Back" accessibilityRole="button" hitSlop={11} onPress={() => router.back()} style={{ padding: spacing.xs }}>
               <AppIcon name="arrow-left" color={theme.colors.text} size={20} />
-            </Pressable>
+            </PressableScale>
             <View style={{ flex: 1, gap: 2 }}>
-              <AppText variant="heroSmall">Trip Outfit Plan</AppText>
+              <AppText variant="pageTitle">Trip Outfit Plan</AppText>
               <AppText tone="muted">{destination ?? plan?.destination ?? 'Your trip'}</AppText>
             </View>
           </View>
 
           {/* Save trip button — below title */}
           {showContent && (
-            <Pressable
+            <PressableScale
+              accessibilityLabel={isSaved ? 'Saved' : 'Save Trip'}
+              accessibilityRole="button"
               onPress={isSaved ? undefined : () => void handleSaveTrip()}
               disabled={isSaving}
               style={{
@@ -129,12 +169,12 @@ export function TripResultsScreen() {
                 alignItems: 'center',
                 gap: spacing.xs,
                 backgroundColor: isSaved ? theme.colors.subtleSurface : theme.colors.text,
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 paddingHorizontal: spacing.md,
                 paddingVertical: spacing.sm - 1,
               }}>
               {isSaving ? (
-                <ActivityIndicator size="small" color={theme.colors.inverseText} />
+                <VestureOrbit size="small" color={theme.colors.inverseText} accessibilityLabel="Saving trip" />
               ) : (
                 <AppIcon
                   name={isSaved ? 'bookmark-filled' : 'bookmark'}
@@ -142,26 +182,19 @@ export function TripResultsScreen() {
                   size={13}
                 />
               )}
-              <AppText style={{
-                color: isSaved ? theme.colors.mutedText : theme.colors.inverseText,
-                fontFamily: theme.fonts.sansMedium,
-                fontSize: 12,
-                letterSpacing: 0.4,
-              }}>
-                {isSaving ? 'Saving…' : isSaved ? 'Saved' : 'Save Trip'}
+              <AppText
+                variant="metadata"
+                style={{
+                  color: isSaved ? theme.colors.mutedText : theme.colors.inverseText,
+                  fontFamily: theme.fonts.sansMedium,
+                }}>
+                {isSaving ? 'Saving' : isSaved ? 'Saved' : 'Save Trip'}
               </AppText>
-            </Pressable>
+            </PressableScale>
           )}
         </View>
 
-        {isLoading ? (
-          <View style={{ paddingVertical: spacing.md }}>
-            <LoadingState
-              label="Building your travel wardrobe…"
-              progress={isProgressive && totalProgressDays > 0 ? { current: progressDay, total: totalProgressDays } : undefined}
-            />
-          </View>
-        ) : errorMessage ? (
+        {errorMessage ? (
           <AppText tone="muted" style={{ textAlign: 'center', paddingVertical: spacing.xl }}>
             {errorMessage}
           </AppText>
@@ -210,28 +243,11 @@ export function TripResultsScreen() {
             borderTopWidth: 1,
             borderTopColor: theme.colors.border,
           }}>
-          <Pressable
+          <PrimaryButton
+            label="Packing list"
+            icon="suitcase"
             onPress={handleOpenPackingList}
-            style={{
-              backgroundColor: theme.colors.text,
-              borderRadius: 999,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: spacing.sm,
-              paddingVertical: spacing.md,
-            }}>
-            <AppIcon name="suitcase" color={theme.colors.inverseText} size={16} />
-            <AppText style={{
-              color: theme.colors.inverseText,
-              fontFamily: theme.fonts.sansMedium,
-              fontSize: 14,
-              letterSpacing: 0.6,
-              textTransform: 'uppercase',
-            }}>
-              Packing List
-            </AppText>
-          </Pressable>
+          />
         </View>
       )}
 

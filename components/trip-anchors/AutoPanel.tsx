@@ -1,8 +1,10 @@
-import { ActivityIndicator, Image, Pressable, View } from 'react-native';
+import { Image, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { SelectedAnchor } from '@/app/trip-anchors-types';
 
@@ -28,8 +30,8 @@ export function AutoPanel({
   if (loadState === 'loading') {
     return (
       <View style={{ alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.md }}>
-        <ActivityIndicator color={theme.colors.accent} />
-        <AppText style={{ color: theme.colors.mutedText, fontSize: 13 }}>
+        <VestureOrbit size="standard" accessibilityLabel="Selecting anchors from your closet" />
+        <AppText tone="muted" variant="secondaryBody">
           Selecting anchors from your closet…
         </AppText>
       </View>
@@ -40,13 +42,13 @@ export function AutoPanel({
     return (
       <View style={{
         backgroundColor: theme.colors.subtleSurface,
-        borderRadius: 16,
+        borderRadius: radius.lg,
         padding: spacing.lg,
         gap: spacing.sm,
         alignItems: 'center',
       }}>
         <AppIcon name="closet" color={theme.colors.subtleText} size={24} />
-        <AppText style={{ color: theme.colors.mutedText, fontSize: 13, textAlign: 'center' }}>
+        <AppText tone="muted" variant="secondaryBody" style={{ textAlign: 'center' }}>
           No closet items available yet. Switch to Guided or Manual mode to pick anchors manually.
         </AppText>
       </View>
@@ -57,14 +59,14 @@ export function AutoPanel({
     <View style={{ gap: spacing.md }}>
       <View style={{
         backgroundColor: theme.colors.subtleSurface,
-        borderRadius: 14,
+        borderRadius: radius.lg,
         padding: spacing.md,
         flexDirection: 'row',
         alignItems: 'flex-start',
         gap: spacing.sm,
       }}>
         <AppIcon name="sparkles" color={theme.colors.accent} size={13} />
-        <AppText style={{ flex: 1, color: theme.colors.mutedText, fontSize: 12, lineHeight: 18 }}>
+        <AppText tone="muted" variant="metadata" style={{ flex: 1 }}>
           We will build your outfits around these core pieces. Use Try something else to swap any anchor.
         </AppText>
       </View>
@@ -80,7 +82,7 @@ export function AutoPanel({
             style={{
               backgroundColor: theme.colors.surface,
               borderColor: theme.colors.border,
-              borderRadius: 20,
+              borderRadius: radius.lg,
               borderWidth: 1,
               overflow: 'hidden',
             }}>
@@ -95,32 +97,37 @@ export function AutoPanel({
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
                 <View style={{
                   backgroundColor: theme.colors.subtleSurface,
-                  borderRadius: 999,
+                  borderRadius: radius.pill,
                   paddingHorizontal: spacing.sm,
                   paddingVertical: 2,
                 }}>
-                  <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 10, letterSpacing: 0.8, textTransform: 'uppercase' }}>
+                  <AppText variant="eyebrow" tone="muted">
                     {anchor.category}
                   </AppText>
                 </View>
               </View>
               {/* Slot guidance — what Vesture was looking for */}
               {anchor.slotLabel && (
-                <AppText style={{ color: theme.colors.mutedText, fontSize: 12, lineHeight: 17 }}>
+                <AppText tone="muted" variant="metadata">
                   Looking for: {anchor.slotLabel}
                 </AppText>
               )}
-              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
+              <AppText variant="secondaryBody" style={{ fontFamily: theme.fonts.sansMedium }}>
                 {anchor.source === 'ai_suggested' ? anchor.label : anchor.closetItemTitle ?? anchor.label}
               </AppText>
               {anchor.rationale && (
-                <AppText style={{ color: theme.colors.mutedText, fontSize: 12, lineHeight: 17 }}>
+                <AppText tone="muted" variant="metadata">
                   {anchor.rationale}
                 </AppText>
               )}
               <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs }}>
-                <Pressable
-                  onPress={() => hasAlts ? onRetry(anchor) : undefined}
+                <PressableScale
+                  accessibilityLabel={hasAlts ? 'Try something else' : 'Only match'}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !hasAlts }}
+                  disabled={!hasAlts}
+                  onPress={() => onRetry(anchor)}
+                  containerStyle={{ flex: 1, opacity: hasAlts ? 1 : 0.4 }}
                   style={{
                     flex: 1,
                     flexDirection: 'row',
@@ -129,23 +136,26 @@ export function AutoPanel({
                     gap: 5,
                     backgroundColor: theme.colors.subtleSurface,
                     borderColor: hasAlts ? theme.colors.accent : theme.colors.border,
-                    borderRadius: 14,
+                    borderRadius: radius.lg,
                     borderWidth: 1,
                     paddingHorizontal: spacing.sm,
                     paddingVertical: spacing.sm,
-                    opacity: hasAlts ? 1 : 0.4,
                   }}>
                   <AppIcon name="refresh" color={hasAlts ? theme.colors.accent : theme.colors.subtleText} size={12} />
-                  <AppText style={{
-                    color: hasAlts ? theme.colors.accent : theme.colors.subtleText,
-                    fontFamily: theme.fonts.sansMedium,
-                    fontSize: 12,
-                  }}>
+                  <AppText
+                    variant="metadata"
+                    style={{
+                      color: hasAlts ? theme.colors.accent : theme.colors.subtleText,
+                      fontFamily: theme.fonts.sansMedium,
+                    }}>
                     {hasAlts ? 'Try something else' : 'Only match'}
                   </AppText>
-                </Pressable>
-                <Pressable
+                </PressableScale>
+                <PressableScale
+                  accessibilityLabel="Replace manually"
+                  accessibilityRole="button"
                   onPress={() => onReplace(anchor)}
+                  containerStyle={{ flex: 1 }}
                   style={{
                     flex: 1,
                     flexDirection: 'row',
@@ -154,20 +164,18 @@ export function AutoPanel({
                     gap: 5,
                     backgroundColor: theme.colors.subtleSurface,
                     borderColor: theme.colors.border,
-                    borderRadius: 10,
+                    borderRadius: radius.lg,
                     borderWidth: 1,
                     paddingHorizontal: spacing.sm,
                     paddingVertical: spacing.sm,
                   }}>
                   <AppIcon name="swap" color={theme.colors.text} size={12} />
-                  <AppText style={{
-                    color: theme.colors.text,
-                    fontFamily: theme.fonts.sansMedium,
-                    fontSize: 12,
-                  }}>
+                  <AppText
+                    variant="metadata"
+                    style={{ color: theme.colors.text, fontFamily: theme.fonts.sansMedium }}>
                     Replace manually
                   </AppText>
-                </Pressable>
+                </PressableScale>
               </View>
             </View>
           </View>
@@ -176,7 +184,9 @@ export function AutoPanel({
 
       {/* Add extra anchor piece */}
       {anchors.length < numDays + 3 && (
-        <Pressable
+        <PressableScale
+          accessibilityLabel="Add anchor piece"
+          accessibilityRole="button"
           onPress={onAddAnchor}
           style={{
             flexDirection: 'row',
@@ -184,17 +194,17 @@ export function AutoPanel({
             justifyContent: 'center',
             gap: spacing.sm,
             backgroundColor: theme.colors.subtleSurface,
-            borderRadius: 14,
+            borderRadius: radius.lg,
             borderColor: theme.colors.border,
             borderWidth: 1,
             borderStyle: 'dashed',
             paddingVertical: spacing.md,
           }}>
           <AppIcon name="add" color={theme.colors.mutedText} size={14} />
-          <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+          <AppText tone="muted" variant="label">
             Add anchor piece
           </AppText>
-        </Pressable>
+        </PressableScale>
       )}
     </View>
   );

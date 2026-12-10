@@ -57,6 +57,13 @@ export type TripDraft = {
   // Anchors saved just before progressive generation starts
   pendingAnchors?: PendingAnchorInput[];
   pendingAnchorMode?: 'guided' | 'auto' | 'manual' | 'fullCloset';
+  /**
+   * Wardrobe (collection) the fullCloset trip generation is constrained to
+   * (C04) — set on TripModeScreen when "From My Closet" is chosen with a
+   * "Use pieces from" selection. Null/absent means All my closet. Carried
+   * onto the stored trip plan so regenerate/variants keep the same scope.
+   */
+  collectionId?: string | null;
   // Meta
   createdAt: string;
 };

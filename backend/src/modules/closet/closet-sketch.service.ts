@@ -10,6 +10,7 @@ import { openAiClient } from '../../ai/openai-client.js';
 import { describeError } from '../../lib/http-error.js';
 import { buildClosetItemSketchPrompt } from '../../ai/prompts/closet-item-sketch.prompts.js';
 import type { ClosetItemSketchInput } from '../../ai/prompts/closet-item-sketch.prompts.js';
+import { detectEdgeClipping, EDGE_CLIPPING_CORRECTIVE_INSTRUCTION } from '../../ai/image-composition-check.js';
 import {
   FOOTWEAR_DESCRIPTION_INSTRUCTIONS,
   FOOTWEAR_DESCRIPTION_JSON_SCHEMA,
@@ -24,8 +25,8 @@ import { enhancedGarmentDescriptionSchema, footwearDescriptionSchema } from './c
 // ─────────────────────────────────────────────────────────────────────────────
 // ROUTING
 //
-//   generateClosetItemSketch  →  OpenAI gpt-image-1-mini  (this file)
-//   generateOutfitSketch      →  OpenAI gpt-image-1-mini  (tier-sketch.service.ts)
+//   generateClosetItemSketch  →  env.OPENAI_GARMENT_SKETCH_MODEL  (this file)
+//   generateOutfitSketch      →  env.OPENAI_OUTFIT_SKETCH_MODEL   (tier-sketch.service.ts)
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── Category routing keywords ─────────────────────────────────────────────────
@@ -248,16 +249,45 @@ async function generateClosetItemSketch(
   const prompt = buildClosetItemSketchPrompt(sketchInput);
   logger.debug({ jobId, promptLength: prompt.length, mustPreserveCount: sketchInput.mustPreserve?.length ?? 0 }, 'Closet sketch: prompt built');
 
-  const generatedImage = await openAiClient.generateImage({
+  let generatedImage = await openAiClient.generateImage({
     prompt,
-    model: env.OPENAI_OUTFIT_SKETCH_MODEL,
+    model: env.OPENAI_GARMENT_SKETCH_MODEL,
     size,
-    quality: env.OPENAI_OUTFIT_SKETCH_QUALITY,
+    quality: env.OPENAI_GARMENT_SKETCH_QUALITY,
     outputFormat: 'jpeg',
     supabaseUserId,
     feature: 'closet-sketch',
     logContext: { jobId },
   });
+
+  // Edge-clipping guardrail — one bounded retry, never a hard gate (a
+  // heuristic false positive must never fail a generation that would
+  // otherwise have succeeded). See image-composition-check.ts's header
+  // comment for what this does and doesn't detect.
+  const clippingCheck = await detectEdgeClipping(generatedImage.data);
+  if (clippingCheck?.clipped) {
+    logger.warn({ jobId, ...clippingCheck }, 'Closet sketch: edge-clipping heuristic flagged the render — regenerating once with reinforced framing');
+    try {
+      const retryImage = await openAiClient.generateImage({
+        prompt: `${prompt}\n\n${EDGE_CLIPPING_CORRECTIVE_INSTRUCTION}`,
+        model: env.OPENAI_GARMENT_SKETCH_MODEL,
+        size,
+        quality: env.OPENAI_GARMENT_SKETCH_QUALITY,
+        outputFormat: 'jpeg',
+        supabaseUserId,
+        feature: 'closet-sketch',
+        logContext: { jobId, retryReason: 'edge-clipping' },
+      });
+      const retryCheck = await detectEdgeClipping(retryImage.data);
+      logger.info({ jobId, ...retryCheck }, 'Closet sketch: edge-clipping retry result');
+      // Use the retry regardless of its own check result — a bounded single
+      // retry, not an unbounded loop; the reinforced prompt is very likely
+      // at least as good, and never worse in a way this heuristic can see.
+      generatedImage = retryImage;
+    } catch (retryError) {
+      logger.warn({ jobId, error: retryError }, 'Closet sketch: edge-clipping retry generation failed — keeping the original render');
+    }
+  }
 
   // Store image data in DB only (not on the ephemeral filesystem) so sketches
   // survive server restarts. The /media/closet-sketch/:filename handler serves

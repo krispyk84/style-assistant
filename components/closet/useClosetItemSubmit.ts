@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useUndoableRemove } from '@/hooks/use-undoable-remove';
 import { closetService } from '@/services/closet';
@@ -20,6 +20,67 @@ type Params = {
 export function useClosetItemSubmit({ item, setError, setIsEditing, onSaved, onDeleted, onRestore }: Params) {
   const [isSaving, setIsSaving] = useState(false);
   const { performRemove } = useUndoableRemove();
+
+  // ── Sketch generation / regeneration (edit mode) ──────────────────────────
+  // Mirrors useSaveToClosetSubmit.ts's job/poll handling for the create flow,
+  // with one addition: on success here, the new sketch is immediately
+  // persisted via updateItem (the create flow instead folds sketchImageUrl
+  // into its own initial saveItem call) -- there's no separate "Save" step
+  // gating a regenerated sketch the way there is for a brand-new item.
+  const [isGeneratingSketch, setIsGeneratingSketch] = useState(false);
+  const [sketchJobId, setSketchJobId] = useState<string | null>(null);
+  const [sketchError, setSketchError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!sketchJobId) return;
+    const interval = setInterval(() => {
+      void closetService.getItemSketch(sketchJobId).then(async (response) => {
+        if (!response.success || !response.data) return;
+        if (response.data.sketchStatus === 'ready' && response.data.sketchImageUrl) {
+          setIsGeneratingSketch(false);
+          setSketchJobId(null);
+          if (!item) return;
+          const updateResult = await closetService.updateItem({ id: item.id, sketchImageUrl: response.data.sketchImageUrl });
+          if (updateResult.success && updateResult.data) {
+            onSaved(updateResult.data);
+          } else {
+            setSketchError('Sketch generated, but could not be saved. Try again.');
+          }
+        } else if (response.data.sketchStatus === 'failed') {
+          setSketchError(response.data.sketchErrorMessage ?? 'Sketch generation failed. Please try again.');
+          setIsGeneratingSketch(false);
+          setSketchJobId(null);
+        }
+      });
+    }, 3000);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sketchJobId]);
+
+  async function handleGenerateSketch(fields: ClosetEditFields) {
+    if (!item?.uploadedImageUrl) return;
+    setSketchError(null);
+    setIsGeneratingSketch(true);
+
+    const response = await closetService.generateItemSketch({
+      uploadedImageUrl: item.uploadedImageUrl,
+      title: fields.title,
+      category: fields.category,
+      lensShape: fields.lensShape,
+      frameColor: fields.frameColor,
+    });
+
+    if (response.success && response.data) {
+      setSketchJobId(response.data.jobId);
+    } else {
+      setSketchError(response.error?.message ?? 'Sketch generation is not available right now.');
+      setIsGeneratingSketch(false);
+    }
+  }
+
+  function clearSketchError() {
+    setSketchError(null);
+  }
 
   async function handleSave(fields: ClosetEditFields) {
     if (!item || !fields.title.trim()) return;
@@ -66,5 +127,13 @@ export function useClosetItemSubmit({ item, setError, setIsEditing, onSaved, onD
     });
   }
 
-  return { isSaving, handleSave, handleDelete };
+  return {
+    isSaving,
+    handleSave,
+    handleDelete,
+    isGeneratingSketch,
+    sketchError,
+    handleGenerateSketch,
+    clearSketchError,
+  };
 }

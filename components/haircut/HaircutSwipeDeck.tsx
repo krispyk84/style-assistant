@@ -3,7 +3,8 @@ import { Dimensions, View } from 'react-native';
 import Swiper from 'react-native-deck-swiper';
 
 import { AppText } from '@/components/ui/app-text';
-import { spacing, theme } from '@/constants/theme';
+import { fontFamilies, radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
 import { hapticSwipeDiscard, hapticSwipeLike } from '@/lib/haptics';
 import type { HaircutOption } from '@/types/api';
 
@@ -36,6 +37,7 @@ const CARD_FOOTER_HEIGHT = 110;
 const CARD_IMAGE_HEIGHT = CARD_HEIGHT - CARD_FOOTER_HEIGHT;
 
 export function HaircutSwipeDeck({ options, onSwipedRight, onSwipedLeft, onSwipedAll }: HaircutSwipeDeckProps) {
+  const { theme } = useTheme();
   return (
     <View style={{ height: CARD_HEIGHT + 40, marginHorizontal: -spacing.lg }}>
       <Swiper
@@ -46,7 +48,7 @@ export function HaircutSwipeDeck({ options, onSwipedRight, onSwipedLeft, onSwipe
             style={{
               backgroundColor: theme.colors.surface,
               borderColor: theme.colors.border,
-              borderRadius: 24,
+              borderRadius: radius.lg,
               borderWidth: 1,
               height: CARD_HEIGHT,
               overflow: 'hidden',
@@ -62,8 +64,8 @@ export function HaircutSwipeDeck({ options, onSwipedRight, onSwipedLeft, onSwipe
               ) : null}
             </View>
             <View style={{ backgroundColor: theme.colors.surface, height: CARD_FOOTER_HEIGHT, gap: 4, padding: spacing.md }}>
-              <AppText variant="sectionTitle" numberOfLines={1}>{option.styleLabel}</AppText>
-              <AppText tone="muted" style={{ fontSize: 13, lineHeight: 18 }} numberOfLines={2}>{option.styleSummary}</AppText>
+              <AppText variant="itemTitle" numberOfLines={1}>{option.styleLabel}</AppText>
+              <AppText variant="secondaryBody" tone="muted" numberOfLines={2}>{option.styleSummary}</AppText>
             </View>
           </View>
         )}
@@ -80,14 +82,18 @@ export function HaircutSwipeDeck({ options, onSwipedRight, onSwipedLeft, onSwipe
         disableTopSwipe
         disableBottomSwipe
         backgroundColor="transparent"
+        // The PASS/LIKE overlay stamps are rendered by react-native-deck-swiper
+        // itself, not by AppText, so their 26pt Bold stamp style is a
+        // deliberate exception to the role table — no role fits a stamp. The
+        // colours still come from the theme so dark mode works.
         overlayLabels={{
           left: {
             title: 'PASS',
-            style: { label: { color: theme.colors.danger, fontSize: 26, fontWeight: '700' }, wrapper: { alignItems: 'flex-end', justifyContent: 'flex-start', marginTop: 30, marginLeft: -30 } },
+            style: { label: { color: theme.colors.danger, fontFamily: fontFamilies.bold, fontSize: 26 }, wrapper: { alignItems: 'flex-end', justifyContent: 'flex-start', marginTop: 30, marginLeft: -30 } },
           },
           right: {
             title: 'LIKE',
-            style: { label: { color: theme.colors.accent, fontSize: 26, fontWeight: '700' }, wrapper: { alignItems: 'flex-start', justifyContent: 'flex-start', marginTop: 30, marginLeft: 30 } },
+            style: { label: { color: theme.colors.accent, fontFamily: fontFamilies.bold, fontSize: 26 }, wrapper: { alignItems: 'flex-start', justifyContent: 'flex-start', marginTop: 30, marginLeft: 30 } },
           },
         }}
       />

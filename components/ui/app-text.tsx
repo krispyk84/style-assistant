@@ -1,76 +1,265 @@
 import { PropsWithChildren } from 'react';
 import { StyleProp, Text, TextProps, TextStyle } from 'react-native';
 
-import { theme } from '@/constants/theme';
+import { fontFamilies } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
-type TextVariant = 'body' | 'eyebrow' | 'hero' | 'heroSmall' | 'display' | 'title' | 'sectionTitle' | 'meta' | 'link';
+// Vesture's centralized typography system (DESIGN.md's Typography
+// section) -- every custom text surface in the app renders through one of
+// these roles rather than ad hoc fontFamily/fontSize/lineHeight at the
+// call site. Values are Switzer-specific starting points from the design
+// brief, refined against Switzer's real metrics on-device; a role's
+// numbers change here, in one place, not at 100 call sites.
+//
+// Semantic role vocabulary (Phase 02A) -> the variant that implements it.
+// These are documentation names, not extra variants -- most already existed
+// under a repo-specific name, and only `label` and `numeric` are new:
+//   Display    -> editorialDisplay
+//   Heading    -> pageTitle (screen) / sectionHeading (section) / subheading
+//   Title      -> itemTitle (an outfit/garment/look name)
+//   Body       -> body
+//   Supporting -> secondaryBody
+//   Metadata   -> metadata (brand/category/dates/attributes; eyebrow for a
+//                 restricted uppercase category tag)
+//   Label      -> label (inputs/controls); typography.button for buttons,
+//                 typography.navigation for tab labels
+//   Numeric    -> numeric (calendar dates, measurements, scores in a row)
+//   Quote      -> quote (Sartorial Wit quotations — Switzer Italic, see
+//                 DESIGN.md's "Sartorial Wit" subsection; the one role
+//                 that uses the italic file)
+//   Caption    -> caption (dense 2-3-column grid captions under a
+//                 thumbnail; added in the 02B Closet gallery pilot --
+//                 see DESIGN.md's Typography section)
+// NB: the legacy aliases `display` and `title` do NOT mean Display/Title --
+// both resolve to sectionHeading (see legacyAliases below).
+type TextVariant =
+  | 'editorialDisplay'
+  | 'pageTitle'
+  | 'sectionHeading'
+  | 'subheading'
+  | 'itemTitle'
+  | 'body'
+  | 'secondaryBody'
+  | 'metadata'
+  | 'link'
+  | 'label'
+  | 'numeric'
+  | 'caption'
+  | 'quote'
+  | 'eyebrow'
+  // Legacy aliases, kept so the existing call sites across the app
+  // keep compiling and rendering correctly without a mechanical rename --
+  // new code should prefer the semantic names above.
+  | 'hero'
+  | 'heroSmall'
+  | 'display'
+  | 'title'
+  | 'sectionTitle'
+  | 'meta';
+
 type TextTone = 'default' | 'muted' | 'subtle';
 
 type AppTextProps = PropsWithChildren<{
   variant?: TextVariant;
   tone?: TextTone;
   style?: StyleProp<TextStyle>;
+  /**
+   * Accessibility role for the text itself (e.g. 'header' for a section
+   * heading). Most text needs none -- the role belongs on the control
+   * around it -- but a heading that IS the label for a section takes it
+   * directly instead of forcing a wrapping View to carry it.
+   */
+  accessibilityRole?: TextProps['accessibilityRole'];
+  /**
+   * Caps Dynamic Type scaling for dense captions (e.g. a 3-column grid
+   * caption that truncates into nothing at accessibility sizes). Only
+   * set where the layout genuinely cannot grow -- never as a way to
+   * dodge a real Dynamic Type reflow.
+   */
+  maxFontSizeMultiplier?: TextProps['maxFontSizeMultiplier'];
+  ellipsizeMode?: TextProps['ellipsizeMode'];
+  accessible?: TextProps['accessible'];
+  testID?: TextProps['testID'];
 }> &
   Pick<TextProps, 'numberOfLines'>;
 
-// Variant styles don't change between themes (only fonts used, no colors)
-const variantStyles: Record<TextVariant, TextStyle> = {
-  body: {
-    fontFamily: theme.fonts.sans,
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  eyebrow: {
-    fontFamily: theme.fonts.sansMedium,
-    fontSize: 11,
-    letterSpacing: 1.8,
-    textTransform: 'uppercase',
-  },
-  hero: {
-    fontFamily: theme.fonts.serif,
+// Font weight is never carried by `fontWeight` on top of these -- each
+// role points at the exact Switzer static file for its weight (synthetic
+// bolding/italicizing a custom font is unreliable and explicitly avoided
+// per DESIGN.md). Letter-spacing is reserved for the two largest roles
+// (a subtle tightening at display scale, the opposite of the old
+// uppercase+tracked "dashboard" eyebrow look) and the one deliberately
+// restricted eyebrow exception -- never applied to ordinary body text,
+// buttons, or navigation labels.
+const roleStyles: Record<
+  | 'editorialDisplay' | 'pageTitle' | 'sectionHeading' | 'subheading' | 'itemTitle'
+  | 'body' | 'secondaryBody' | 'metadata' | 'link' | 'label' | 'numeric' | 'caption' | 'quote' | 'eyebrow',
+  TextStyle
+> = {
+  // Home's outfit title, a screen-level editorial statement. Light weight
+  // at this size is Switzer's own suggestion for "large editorial
+  // headings" -- confident through scale and restraint, not boldness.
+  editorialDisplay: {
+    fontFamily: fontFamilies.light,
     fontSize: 40,
     lineHeight: 44,
+    letterSpacing: -0.4,
   },
-  heroSmall: {
-    fontFamily: theme.fonts.serif,
-    fontSize: 28,
-    lineHeight: 32,
+  // Secondary screen header (Settings, Your Week, ...).
+  pageTitle: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 32,
+    lineHeight: 36,
+    letterSpacing: -0.3,
   },
-  // Editorial "look title" scale — a serif sub-heading pairing with an
-  // `eyebrow` category label above it (result card, tier detail, saved
-  // cards). Smaller than `hero`/`heroSmall`, which are screen-level
-  // headers — this reads as a card heading, not a page title.
-  display: {
-    fontFamily: theme.fonts.serif,
-    fontSize: 22,
+  // Card/section heading -- pairs with an `eyebrow` label above it where
+  // a genuine category tag is warranted.
+  sectionHeading: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 24,
+    lineHeight: 30,
+    letterSpacing: -0.2,
+  },
+  // Between a section heading and an item title -- available for screens
+  // that need a third tier (e.g. a modal's own heading inside a larger
+  // screen); not every screen needs to use it.
+  subheading: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 20,
     lineHeight: 26,
   },
-  title: {
-    fontFamily: theme.fonts.sansMedium,
-    fontSize: 22,
-    lineHeight: 28,
-  },
-  sectionTitle: {
-    fontFamily: theme.fonts.sansMedium,
-    fontSize: 16,
+  // A single item's name -- a garment, an outfit, a saved look, a
+  // sub-section label within a screen.
+  itemTitle: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 17,
     lineHeight: 22,
   },
-  meta: {
-    fontFamily: theme.fonts.sansMedium,
+  // Default reading text.
+  body: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 16,
+    lineHeight: 23,
+  },
+  // Supporting copy -- hints, descriptions, secondary rows.
+  secondaryBody: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  // Small factual text -- counts, timestamps, fine print. Plain, not an
+  // uppercase caption -- see `eyebrow` for the one role that still is.
+  metadata: {
+    fontFamily: fontFamilies.regular,
     fontSize: 12,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
+    lineHeight: 16,
   },
   link: {
-    fontFamily: theme.fonts.sansMedium,
+    fontFamily: fontFamilies.medium,
     fontSize: 15,
     lineHeight: 22,
     textDecorationLine: 'underline',
   },
+  // A control's own text -- a chip/segment/option label, an input's field
+  // label, a compact text action inside a row or panel. 13pt is the single
+  // most common raw size in the app (~170 literals, nearly all control
+  // labels), which is why it earns a role rather than being forced to 12 or
+  // 14. Selection controls keep this one role for both states and signal
+  // "selected" with fill/border/colour, not a weight swap. Full-size button
+  // labels use `typography.button` (15/20) instead.
+  label: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  // A number that is the content itself -- a calendar date numeral, a
+  // measurement, a score in a row. Switzer's default figures are already
+  // tabular (every digit is 576 units wide; the font has no `tnum`
+  // feature), so columns of these align without a fontVariant. A headline
+  // score that needs DESIGN.md's reserved Semibold emphasis names
+  // `fontFamilies.semibold` explicitly -- it is not this role.
+  numeric: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 22,
+    lineHeight: 26,
+  },
+  // A dense 2-3-column grid caption under a thumbnail (a garment tile's
+  // name, and its brand line in `tone="muted"` -- one role, not a family
+  // of sizes: the brand does not earn a second, smaller role). Added in
+  // the 02B Closet gallery pilot, which was where the deferred `caption`
+  // decision landed (DESIGN.md's Typography section). 11/14 keeps the
+  // ~1.27 size/line-height ratio of `metadata` (12/16) and `label`
+  // (13/18). Medium, because a caption at this size in Regular reads
+  // washed out against its thumbnail. Never a standalone section header.
+  // Merge note (02B, Dec 7): the Outfit Details pilot defined its own
+  // `caption` at 11/14 Regular for the GarmentTile provenance/anchor
+  // lines and the fragrance reason line; the merge keeps this single
+  // Medium definition for both pilots' uses — one role, one definition.
+  // Those lines now render Medium; their distinction stays the colour
+  // (e.g. the anchor caption's `brandAccent`), not the weight.
+  caption: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  // A Sartorial Wit quotation (DESIGN.md's "Sartorial Wit" subsection) —
+  // the one role that uses the real Switzer Italic file (never a
+  // synthesized fontStyle override). 14/20: secondaryBody's metrics in
+  // italic, so a two-line quotation is 40 pt tall and the pinned
+  // container in components/ui/sartorial-wit.tsx can size against it.
+  quote: {
+    fontFamily: fontFamilies.italic,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  // The one deliberate uppercase exception (DESIGN.md's "Uppercase
+  // discipline") -- a genuine category/taxonomy tag directly beside its
+  // subject, never a standalone section header.
+  eyebrow: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 11,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
 };
 
-export function AppText({ children, variant = 'body', tone = 'default', style, numberOfLines }: AppTextProps) {
+// Legacy name -> current role, so old call sites render the new values
+// without an app-wide prop rename.
+const legacyAliases: Record<'hero' | 'heroSmall' | 'display' | 'title' | 'sectionTitle' | 'meta', keyof typeof roleStyles> = {
+  hero: 'editorialDisplay',
+  heroSmall: 'pageTitle',
+  display: 'sectionHeading',
+  title: 'sectionHeading',
+  sectionTitle: 'itemTitle',
+  meta: 'metadata',
+};
+
+function resolveRole(variant: TextVariant): keyof typeof roleStyles {
+  return variant in legacyAliases ? legacyAliases[variant as keyof typeof legacyAliases] : (variant as keyof typeof roleStyles);
+}
+
+// For a text surface that can't be an AppText -- a native `TextInput`'s own
+// typed text -- so it still takes its numbers from this one table instead
+// of restating fontFamily/fontSize/lineHeight locally. Colour is the
+// caller's (no tone is applied).
+export function textRoleStyle(variant: TextVariant): TextStyle {
+  return roleStyles[resolveRole(variant)];
+}
+
+export type { TextVariant };
+
+export function AppText({
+  children,
+  variant = 'body',
+  tone = 'default',
+  style,
+  numberOfLines,
+  accessibilityRole,
+  maxFontSizeMultiplier,
+  ellipsizeMode,
+  accessible,
+  testID,
+}: AppTextProps) {
   const { theme: t } = useTheme();
   const toneStyle: TextStyle =
     tone === 'muted' ? { color: t.colors.mutedText }
@@ -78,7 +267,14 @@ export function AppText({ children, variant = 'body', tone = 'default', style, n
     : { color: t.colors.text };
 
   return (
-    <Text numberOfLines={numberOfLines} style={[variantStyles[variant], toneStyle, style]}>
+    <Text
+      numberOfLines={numberOfLines}
+      accessibilityRole={accessibilityRole}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
+      ellipsizeMode={ellipsizeMode}
+      accessible={accessible}
+      testID={testID}
+      style={[roleStyles[resolveRole(variant)], toneStyle, style]}>
       {children}
     </Text>
   );

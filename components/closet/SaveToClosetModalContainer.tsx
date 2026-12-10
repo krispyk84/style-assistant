@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { Modal, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useUploadedImage } from '@/hooks/use-uploaded-image';
@@ -104,6 +106,18 @@ export function SaveToClosetModalContainer({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveUploadedImage?.id]);
 
+  // Item-first flow: AI autofill fires the moment a photo is ready, not on a
+  // separate manual tap — by the time the user reaches the review step,
+  // fields are already filled in. Reuses the exact same existing call
+  // (formHook.handleAIAutofill), just moves WHEN it fires; no new AI request
+  // is added. Harmless to also fire while the item later turns out to be a
+  // fragrance (a separate form/fields entirely) since garment fields simply
+  // go unused in that case.
+  useEffect(() => {
+    if (effectiveUploadedImage) void formHook.handleAIAutofill();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveUploadedImage?.id]);
+
   // ── Dismissal cleanup ──────────────────────────────────────────────────────
   useEffect(() => {
     if (!visible) {
@@ -170,6 +184,20 @@ export function SaveToClosetModalContainer({
     }
   }
 
+  // ── Coordinator: import from a pasted product URL ───────────────────────────
+  // formHook.handleImportFromUrl() fetches the page, autofills its own text
+  // fields directly, and hands back the downloaded photo's local URI (if
+  // any) -- image state lives here in the container (useUploadedImage), not
+  // in the form hook, so wiring it into the same setImage/uploadImage path
+  // a picked Library/Camera photo goes through happens here.
+  async function handleImportFromUrl() {
+    const downloaded = await formHook.handleImportFromUrl();
+    if (!downloaded) return;
+    const asset: LocalImageAsset = { uri: downloaded.uri, mimeType: downloaded.mimeType };
+    setImage(asset);
+    await uploadImage(asset);
+  }
+
   // ── Coordinator: reset (trash button) ─────────────────────────────────────
   function handleReset() {
     removeImage();
@@ -192,24 +220,17 @@ export function SaveToClosetModalContainer({
 
   const hasBothImages = Boolean(submitHook.sketchImageUrl) && Boolean(displayImageUri);
 
+  // A real, safe-area-aware full-screen native flow, not a centered floating
+  // card (DESIGN.md's wardrobe capture redesign) — still presented through
+  // RN's core Modal (every existing call site keeps its own setVisible/
+  // onSaved prop contract unchanged), but it now opens its own native window
+  // on iOS, so a nested SafeAreaProvider is required for useSafeAreaInsets
+  // (read by SafeAreaView below) to return real insets for THIS presentation
+  // — same pattern already established for the Immersive Outfit Viewer.
   return (
-    <Modal animationType="fade" transparent visible={visible} onRequestClose={handleClose}>
-      {/* Backdrop — absolute so it never competes with ScrollView or PanResponder inside the card */}
-      <Pressable onPress={handleClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-        <View pointerEvents="none" style={{ flex: 1, backgroundColor: theme.colors.overlay }} />
-      </Pressable>
-
-      {/* Centering shell — pointerEvents="box-none" so taps pass through to the backdrop above */}
-      <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg }}>
-        <View
-          style={{
-            backgroundColor: theme.colors.surface,
-            borderRadius: 28,
-            maxWidth: 420,
-            width: '100%',
-            overflow: 'hidden',
-            maxHeight: '92%',
-          }}>
+    <Modal animationType="slide" transparent={false} visible={visible} onRequestClose={handleClose}>
+      <SafeAreaProvider>
+        <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top', 'left', 'right', 'bottom']}>
           {itemKindDetection.itemKind === 'fragrance' ? (
             <SaveFragranceForm
               // Image area
@@ -267,17 +288,21 @@ export function SaveToClosetModalContainer({
             />
           ) : (
             <>
-              {/* Manual mode switch — kept outside SaveToClosetForm so the garment form's own JSX stays untouched. Reachable regardless of detection state; wording adapts when a confident (but not auto-switched) fragrance guess exists. */}
-              <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg }}>
-                <Pressable onPress={() => itemKindDetection.setItemKind('fragrance')} hitSlop={6}>
-                  <AppText tone="muted" style={{ fontSize: 12, textDecorationLine: 'underline' }}>
-                    {itemKindDetection.detected?.kind === 'fragrance'
-                      ? 'Looks like a fragrance bottle — tap to switch'
-                      : 'Adding a fragrance instead?'}
-                  </AppText>
-                </Pressable>
-              </View>
+              {/* Post-capture correction only — the deliberate pre-capture choice
+                  now lives inside SaveToClosetForm's own capture state ("Add a
+                  fragrance instead" row). This banner only shows once a photo
+                  comes back a confident-but-not-auto-switched fragrance guess. */}
+              {itemKindDetection.detected?.kind === 'fragrance' ? (
+                <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm }}>
+                  <PressableScale accessibilityLabel="Looks like a fragrance bottle — tap to switch" accessibilityRole="button" onPress={() => itemKindDetection.setItemKind('fragrance')} hitSlop={6} scaleOnPress={false}>
+                    <AppText tone="muted" variant="metadata" style={{ textDecorationLine: 'underline' }}>
+                      Looks like a fragrance bottle — tap to switch
+                    </AppText>
+                  </PressableScale>
+                </View>
+              ) : null}
               <SaveToClosetForm
+              visible={visible}
               // Image area
               displayImageUri={displayImageUri}
               cellWidth={cellWidth}
@@ -328,17 +353,27 @@ export function SaveToClosetModalContainer({
               onPickFromLibrary={() => void handlePickFromLibrary()}
               onCapturePhoto={() => void capturePhoto()}
               onReset={handleReset}
+              // Product URL import
+              isUrlInputVisible={formHook.isUrlInputVisible}
+              setIsUrlInputVisible={formHook.setIsUrlInputVisible}
+              productUrl={formHook.productUrl}
+              setProductUrl={formHook.setProductUrl}
+              isImportingFromUrl={formHook.isImportingFromUrl}
+              importUrlError={formHook.importUrlError}
+              photoWarning={formHook.photoWarning}
+              onImportFromUrl={() => void handleImportFromUrl()}
               onAIAutofill={() => void formHook.handleAIAutofill()}
               onGenerateSketch={() => {
                 if (effectiveUploadedImage) void submitHook.handleGenerateSketch(effectiveUploadedImage, formHook.fields);
               }}
               onSave={() => void submitHook.handleSave(formHook.fields, effectiveUploadedImage)}
               onClose={handleClose}
+              onSwitchToFragrance={() => itemKindDetection.setItemKind('fragrance')}
               />
             </>
           )}
-        </View>
-      </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }

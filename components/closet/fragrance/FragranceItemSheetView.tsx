@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Image } from 'expo-image';
-import { Keyboard, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Keyboard, ScrollView, TextInput, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { AppText } from '@/components/ui/app-text';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import {
   FRAGRANCE_CONCENTRATION_OPTIONS,
@@ -28,6 +30,12 @@ export type FragranceItemSheetViewProps = {
   onDeleted: (id: string) => void;
 };
 
+// The edit inputs are bare RN TextInputs (their eyebrow labels and 48pt
+// bordered shape are this sheet's own design, not the shared TextInput's
+// labelled field) — their text still comes from the role table, the same
+// pattern the shared TextInput uses.
+const INPUT_TEXT = textRoleStyle('body');
+
 export function FragranceItemSheetView({ item, onClose, onSaved, onDeleted }: FragranceItemSheetViewProps) {
   if (!item) return null;
   return <FragranceItemSheetInner item={item} onClose={onClose} onSaved={onSaved} onDeleted={onDeleted} />;
@@ -48,57 +56,49 @@ function FragranceItemSheetInner({ item, onClose, onSaved, onDeleted }: Required
   const vibeLabel = FRAGRANCE_VIBE_OPTIONS.find((v) => v.value === item.fragrance.primaryVibe)?.label;
   const accordNames = item.fragrance.mainAccords?.map((a) => a.name) ?? [];
 
+  // Centered fade dialog -> canonical BottomSheetModal (the StylistChooserModal
+  // conversion, 05B): the sheet owns motion, Reduce Motion, drag-to-dismiss,
+  // safe-area insets, keyboard avoidance and backdrop. The parent mounts this
+  // conditionally and unmounts in onClose.
   return (
-    <Modal animationType="fade" transparent visible onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-        <View pointerEvents="none" style={{ flex: 1, backgroundColor: theme.colors.overlay }} />
-      </Pressable>
+    <BottomSheetModal visible maxHeight="92%" onClose={onClose} accessibilityLabel="Fragrance details">
+      <ScrollView
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ gap: spacing.lg, padding: spacing.lg, paddingBottom: 280 }}>
 
-      <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg }}>
-        <View
-          style={{
-            backgroundColor: theme.colors.surface,
-            borderRadius: 28,
-            maxWidth: 420,
-            width: '100%',
-            overflow: 'hidden',
-            maxHeight: '92%',
-          }}>
-          <ScrollView
-            bounces={false}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ gap: spacing.lg, padding: spacing.lg, paddingBottom: 280 }}>
-
-            <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-              <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
-                <AppIcon color={theme.colors.accent} name="tag" size={18} />
-                <AppText variant="eyebrow" style={{ letterSpacing: 1.8, color: theme.colors.mutedText }}>
-                  {isEditing ? 'Edit Fragrance' : 'Fragrance'}
-                </AppText>
-              </View>
-              <View style={{ flexDirection: 'row', gap: spacing.md }}>
-                {!isEditing ? (
-                  <Pressable hitSlop={8} onPress={() => setIsEditing(true)}>
-                    <AppIcon color={theme.colors.mutedText} name="pencil" size={18} />
-                  </Pressable>
-                ) : null}
-                <Pressable hitSlop={8} onPress={onClose}>
-                  <AppIcon color={theme.colors.mutedText} name="close" size={22} />
-                </Pressable>
-              </View>
-            </View>
-
-            {thumbnailUri ? (
-              <View style={{ aspectRatio: 3 / 4, backgroundColor: theme.colors.card, borderRadius: 18, overflow: 'hidden' }}>
-                <Image contentFit="cover" source={{ uri: thumbnailUri }} style={{ height: '100%', width: '100%' }} />
-              </View>
+        <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
+            <AppIcon color={theme.colors.accent} name="tag" size={18} />
+            <AppText variant="eyebrow" tone="muted">
+              {isEditing ? 'Edit Fragrance' : 'Fragrance'}
+            </AppText>
+          </View>
+          <View style={{ flexDirection: 'row', gap: spacing.md }}>
+            {!isEditing ? (
+              <PressableScale accessibilityLabel="Edit fragrance" accessibilityRole="button" hitSlop={13} onPress={() => setIsEditing(true)}>
+                <AppIcon color={theme.colors.mutedText} name="pencil" size={18} />
+              </PressableScale>
             ) : null}
+            <PressableScale accessibilityLabel="Close" accessibilityRole="button" hitSlop={11} onPress={onClose}>
+              <AppIcon color={theme.colors.mutedText} name="close" size={22} />
+            </PressableScale>
+          </View>
+        </View>
 
-            <View style={{ gap: 2 }}>
-              <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 18 }}>{item.fragrance.brand}</AppText>
-              <AppText tone="muted" style={{ fontSize: 15 }}>{item.fragrance.name}</AppText>
-            </View>
+        {thumbnailUri ? (
+          // `contain`, not `cover` -- a single item's own sketch, same
+          // full-visibility convention as ClosetItemSheetView.
+          <View style={{ aspectRatio: 3 / 4, alignItems: 'center', backgroundColor: theme.colors.card, borderRadius: radius.lg, justifyContent: 'center', overflow: 'hidden' }}>
+            <Image contentFit="contain" source={{ uri: thumbnailUri }} style={{ height: '100%', width: '100%' }} />
+          </View>
+        ) : null}
+
+        <View style={{ gap: 2 }}>
+          <AppText variant="itemTitle">{item.fragrance.brand}</AppText>
+          <AppText tone="muted" variant="secondaryBody">{item.fragrance.name}</AppText>
+        </View>
 
             {!isEditing ? (
               <View style={{ gap: spacing.md }}>
@@ -112,7 +112,7 @@ function FragranceItemSheetInner({ item, onClose, onSaved, onDeleted }: Required
                 {item.isSignature ? (
                   <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
                     <AppIcon color={theme.colors.accent} name="star" size={14} />
-                    <AppText tone="muted" style={{ fontSize: 13 }}>Signature fragrance</AppText>
+                    <AppText tone="muted" variant="secondaryBody">Signature fragrance</AppText>
                   </View>
                 ) : null}
               </View>
@@ -126,13 +126,16 @@ function FragranceItemSheetInner({ item, onClose, onSaved, onDeleted }: Required
                 <MultiPillPicker label="Best Time" options={FRAGRANCE_DAY_NIGHT_OPTIONS} value={editor.fields.dayNight} onChange={editor.setters.setDayNight} />
                 <MultiPillPicker label="Formality" options={FRAGRANCE_FORMALITY_OPTIONS} value={editor.fields.formalityTags} onChange={editor.setters.setFormalityTags} />
 
-                <Pressable
+                <PressableScale
+                  accessibilityLabel="Signature fragrance"
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: editor.fields.isSignature }}
                   onPress={() => editor.setters.setIsSignature(!editor.fields.isSignature)}
                   style={{
                     alignItems: 'center',
                     backgroundColor: editor.fields.isSignature ? theme.colors.accent : theme.colors.surface,
                     borderColor: editor.fields.isSignature ? theme.colors.accent : theme.colors.border,
-                    borderRadius: 14,
+                    borderRadius: radius.lg,
                     borderWidth: 1,
                     flexDirection: 'row',
                     gap: spacing.sm,
@@ -140,13 +143,13 @@ function FragranceItemSheetInner({ item, onClose, onSaved, onDeleted }: Required
                     paddingVertical: spacing.sm,
                   }}>
                   <AppIcon color={editor.fields.isSignature ? theme.colors.inverseText : theme.colors.mutedText} name="star" size={16} />
-                  <AppText style={{ color: editor.fields.isSignature ? theme.colors.inverseText : theme.colors.text, fontSize: 14 }}>
+                  <AppText variant="secondaryBody" style={{ color: editor.fields.isSignature ? theme.colors.inverseText : theme.colors.text }}>
                     Signature fragrance
                   </AppText>
-                </Pressable>
+                </PressableScale>
 
                 <View style={{ gap: spacing.xs }}>
-                  <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Bottle Size Left (ml)</AppText>
+                  <AppText variant="eyebrow" tone="muted">Bottle Size Left (ml)</AppText>
                   <TextInput
                     value={editor.fields.currentVolumeMl}
                     onChangeText={editor.setters.setCurrentVolumeMl}
@@ -158,11 +161,11 @@ function FragranceItemSheetInner({ item, onClose, onSaved, onDeleted }: Required
                     style={{
                       backgroundColor: theme.colors.surface,
                       borderColor: theme.colors.border,
-                      borderRadius: 14,
+                      borderRadius: radius.lg,
                       borderWidth: 1,
                       color: theme.colors.text,
-                      fontFamily: theme.fonts.sans,
-                      fontSize: 15,
+                      fontFamily: INPUT_TEXT.fontFamily,
+                      fontSize: INPUT_TEXT.fontSize,
                       minHeight: 48,
                       paddingHorizontal: spacing.md,
                     }}
@@ -170,7 +173,7 @@ function FragranceItemSheetInner({ item, onClose, onSaved, onDeleted }: Required
                 </View>
 
                 <View style={{ gap: spacing.xs }}>
-                  <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Notes</AppText>
+                  <AppText variant="eyebrow" tone="muted">Notes</AppText>
                   <TextInput
                     value={editor.fields.userNotes}
                     onChangeText={editor.setters.setUserNotes}
@@ -181,11 +184,11 @@ function FragranceItemSheetInner({ item, onClose, onSaved, onDeleted }: Required
                     style={{
                       backgroundColor: theme.colors.surface,
                       borderColor: theme.colors.border,
-                      borderRadius: 14,
+                      borderRadius: radius.lg,
                       borderWidth: 1,
                       color: theme.colors.text,
-                      fontFamily: theme.fonts.sans,
-                      fontSize: 15,
+                      fontFamily: INPUT_TEXT.fontFamily,
+                      fontSize: INPUT_TEXT.fontSize,
                       minHeight: 80,
                       paddingHorizontal: spacing.md,
                       paddingTop: spacing.sm,
@@ -194,10 +197,11 @@ function FragranceItemSheetInner({ item, onClose, onSaved, onDeleted }: Required
                   />
                 </View>
 
-                {submit.saveError ? <AppText style={{ color: theme.colors.danger, fontSize: 13 }}>{submit.saveError}</AppText> : null}
+                {submit.saveError ? <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>{submit.saveError}</AppText> : null}
 
                 <PrimaryButton
-                  label={submit.isSaving ? 'Saving...' : 'Save Changes'}
+                  label={submit.isSaving ? 'Saving' : 'Save Changes'}
+                  loading={submit.isSaving}
                   onPress={() => void submit.handleSave(item, editor.getFields())}
                   disabled={submit.isSaving}
                 />
@@ -208,37 +212,34 @@ function FragranceItemSheetInner({ item, onClose, onSaved, onDeleted }: Required
             {!isEditing ? (
               confirmingDelete ? (
                 <View style={{ gap: spacing.sm }}>
-                  {submit.deleteError ? <AppText style={{ color: theme.colors.danger, fontSize: 13 }}>{submit.deleteError}</AppText> : null}
-                  <AppText tone="muted" style={{ fontSize: 13 }}>
+                  {submit.deleteError ? <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>{submit.deleteError}</AppText> : null}
+                  <AppText tone="muted" variant="secondaryBody">
                     Remove this fragrance from your closet? It will no longer be recommended with outfits.
                   </AppText>
                   <PrimaryButton
-                    label={submit.isDeleting ? 'Removing...' : 'Remove from Closet'}
+                    label={submit.isDeleting ? 'Removing' : 'Remove from Closet'}
                     onPress={() => void submit.handleDelete(item)}
-                    disabled={submit.isDeleting}
-                    variant="secondary"
+                    loading={submit.isDeleting}
+                    variant="danger"
                   />
                   <PrimaryButton label="Cancel" onPress={() => setConfirmingDelete(false)} variant="secondary" />
                 </View>
               ) : (
-                <Pressable onPress={() => setConfirmingDelete(true)} hitSlop={6}>
-                  <AppText style={{ color: theme.colors.danger, fontSize: 13, textAlign: 'center' }}>Remove from Closet</AppText>
-                </Pressable>
+                <PressableScale accessibilityLabel="Remove from closet" accessibilityRole="button" onPress={() => setConfirmingDelete(true)} hitSlop={6} scaleOnPress={false}>
+                  <AppText variant="secondaryBody" style={{ color: theme.colors.danger, textAlign: 'center' }}>Remove from Closet</AppText>
+                </PressableScale>
               )
             ) : null}
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
+      </ScrollView>
+    </BottomSheetModal>
   );
 }
 
 function DetailRow({ label, value }: { label: string; value: string }) {
-  const { theme } = useTheme();
   return (
     <View style={{ gap: 2 }}>
-      <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6, fontSize: 11 }}>{label}</AppText>
-      <AppText style={{ fontSize: 14 }}>{value}</AppText>
+      <AppText variant="eyebrow" tone="muted">{label}</AppText>
+      <AppText variant="secondaryBody">{value}</AppText>
     </View>
   );
 }

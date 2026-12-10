@@ -302,6 +302,19 @@ export const outfitsRepository = {
     return true;
   },
 
+  /**
+   * Phase 01B (D1): owner lookup for the sketch endpoint's authorization
+   * check. Returns null when no request exists; the caller maps that to 404.
+   * A null supabaseUserId is a legacy ownerless row — the caller allows it
+   * (see lib/ownership.ts), never reassigns it here.
+   */
+  async findOutfitRequestOwner(requestId: string): Promise<{ supabaseUserId: string | null } | null> {
+    return prisma.outfitRequest.findUnique({
+      where: { id: requestId },
+      select: { supabaseUserId: true },
+    });
+  },
+
   /** requestIds for this user's history beyond the most recent `keep`, oldest first. */
   async findHistoryRequestIdsBeyondLimit(supabaseUserId: string, keep: number): Promise<string[]> {
     const rows = await prisma.outfitResult.findMany({

@@ -180,7 +180,18 @@ export function useHaircutPlanner() {
               // First-ever batch fully failed — a hard dead end. A "more" batch that
               // fully failed just returns to the choice screen with existing favorites intact.
               if (currentSwipedIds.size === 0) {
-                setError('None of the haircuts could be generated. Please try a different photo.');
+                // Surface the real per-option failure reason when every option in the
+                // batch recorded the same one (a content-policy block, an invalid
+                // param, a timeout) -- a generic "try a different photo" message hides
+                // the actual cause, which this specific photo's failure mode needs.
+                const failedOptions = response.data!.options.filter((option) => option.status === 'failed');
+                const distinctReasons = new Set(failedOptions.map((option) => option.errorMessage).filter(Boolean));
+                const realReason = distinctReasons.size === 1 ? [...distinctReasons][0] : null;
+                setError(
+                  realReason
+                    ? `None of the haircuts could be generated: ${realReason}`
+                    : 'None of the haircuts could be generated. Please try a different photo.',
+                );
                 setStage('error');
               } else {
                 setError('Those didn\'t come through. Try again, or review your favorites.');

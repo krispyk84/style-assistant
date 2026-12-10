@@ -1,32 +1,99 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import {
-  ActivityIndicator, Animated, FlatList, LayoutAnimation, Platform, Pressable, SectionList, TextInput, View,
+  FlatList, Platform, SectionList, TextInput, View, type ViewToken,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { AppText } from '@/components/ui/app-text';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
 import { CategoryFilterModal } from '@/components/closet/CategoryFilterModal';
 import { ClosetGridRow, ClosetGridRowSeparator } from '@/components/closet/ClosetGrid';
+import { ClosetToolsMenu } from '@/components/closet/ClosetToolsMenu';
+import { ClosetViewOptions } from '@/components/closet/ClosetViewOptions';
+import { WardrobeSelector } from '@/components/closet/WardrobeSelector';
+import type { WardrobeCollection } from '@/hooks/use-wardrobes';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { PrimaryButton } from '@/components/ui/primary-button';
 import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
-import { spacing } from '@/constants/theme';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { SkeletonGrid } from '@/components/ui/skeleton';
+import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { ClosetItem } from '@/types/closet';
+import { primaryImageUrlForTile } from '@/lib/closet-item-images';
 import {
-  type CategoryEntry, type ClosetRow, type ClosetSection,
+  locateItemInRows, locateItemInSections, rowKeyForIndex,
+  type CategoryEntry, type ClosetDensity, type ClosetRow, type ClosetSection,
 } from './closet-grid-utils';
 import type { ClosetSortMode } from './useClosetNavigation';
 
+// ── Collection (Clothing / Fragrances) ────────────────────────────────────────
+// The top-level split. Rendered inside this view's header, directly under
+// the "Closet." heading — the heading is the first thing on screen, the
+// collection selector follows it (ChatGPT spec §2 hierarchy).
+
+export const CLOSET_COLLECTION_OPTIONS = ['Clothing', 'Fragrances'] as const;
+export type ClosetCollection = (typeof CLOSET_COLLECTION_OPTIONS)[number];
+
 // ── Props ─────────────────────────────────────────────────────────────────────
+
+// The search field types at the `body` role's family/size (no lineHeight on
+// a single-line TextInput -- see components/ui/text-input.tsx).
+const SEARCH_TEXT = textRoleStyle('body');
 
 export type ClosetScreenViewProps = {
   // Data
   isLoading: boolean;
+  /** F4 — the closet load failed (useClosetData surfaces it, no longer
+   * swallowed). Shown as a distinct failed state with a retry, only
+   * when there is nothing on screen to show. */
+  loadError: string | null;
+  onRetryLoad: () => void;
+  /** Pieces in the current view — the active wardrobe's members when one is selected, else the whole closet. */
   itemCount: number;
+  /** Whole-closet size — the tools menu gates on the full closet, not the scoped view. */
+  fullItemCount: number;
   eligibleItemCount: number;
   categories: CategoryEntry[];
   sections: ClosetSection[];
+  // Wardrobes (C02/C03) — scoped browsing + bulk assignment
+  activeWardrobeId: string | null;
+  wardrobes: WardrobeCollection[];
+  /** True while the shared wardrobe store is still loading its first
+   * list — the selector renders a neutral placeholder for a non-null id
+   * it hasn't seen yet, never the false "All my closet" fallback. */
+  wardrobesLoading: boolean;
+  onWardrobePress: () => void;
+  /** Tools-menu entry: bulk-add into the active wardrobe, or pick a target first. */
+  onAddToWardrobePress: () => void;
+  /** Scoped-empty state action: enter bulk mode targeting the active wardrobe. */
+  onAddItemsToWardrobe: () => void;
+  isBulkSelectMode: boolean;
+  bulkSelectedIds: string[];
+  onToggleBulkItemSelected: (item: ClosetItem) => void;
+  bulkTargetWardrobeName: string | null;
+  /** Current members of the bulk target wardrobe (F2) — marked
+   * "Already in <wardrobe>" and non-selectable in bulk mode. Null while
+   * still loading (treated as no known members). */
+  bulkMemberItemIds: Set<string> | null;
+  /** F3 — select-all / deselect-all primitives, scoped by the view to
+   * the current filtered/category/search result set. */
+  onAddBulkItems: (ids: string[]) => void;
+  onRemoveBulkItems: (ids: string[]) => void;
+  onCommitBulk: () => void;
+  onExitBulkSelectMode: () => void;
+  isCommittingBulk: boolean;
+  bulkError: string | null;
+  // Collection (Clothing / Fragrances)
+  closetSection: ClosetCollection;
+  onSectionChange: (section: ClosetCollection) => void;
+  // Density (Craft Pass 08)
+  density: ClosetDensity;
+  effectiveDensity: ClosetDensity;
+  isFourAllowed: boolean;
+  onDensityChange: (density: ClosetDensity) => void;
   // Navigation / filter
   selectedCategory: string | null;
   filteredRows: ClosetRow[];
@@ -43,11 +110,12 @@ export type ClosetScreenViewProps = {
   onAddPress: () => void;
   onAddModalClose: () => void;
   onNewItemSaved: (item: ClosetItem) => void;
-  // Help Me Pick
-  onHelpMePickPress: () => void;
-  // Closet Analyser
+  // Styling — canonical home is Create; these rows open the same workflows
+  onStyleAPiecePress: () => void;
+  // Wardrobe intelligence — the unified destination (WP4); navigates to
+  // /wardrobe-intelligence. Opening it never triggers paid AI analysis.
   onAnalysePress: () => void;
-  // Generate 5 Outfits
+  // Build from closet — the same canonical config Create opens
   onGenerateOutfitsPress: () => void;
   // Closet Fit Check ("Does this work in my closet?")
   onFitCheckPress: () => void;
@@ -60,10 +128,12 @@ export type ClosetScreenViewProps = {
   // Grid
   cellWidth: number;
   onPressItem: (item: ClosetItem) => void;
+  /** Opens the item sheet in edit mode — the tile long-press menu's Edit row (CP04). */
+  onEditItem: (item: ClosetItem) => void;
+  /** Enters pair-select mode with the item already selected — the tile long-press menu's Pair row (CP04). */
+  onStartPairWithItem: (item: ClosetItem) => void;
   flatListRef: React.RefObject<FlatList<ClosetRow> | null>;
   sectionListRef: React.RefObject<SectionList<ClosetRow> | null>;
-  // Animation
-  translateX: Animated.Value;
   // Pair 2 items into a new combined closet item (e.g. blazer + trousers -> suit)
   isPairSelectMode: boolean;
   onTogglePairSelectMode: () => void;
@@ -78,10 +148,36 @@ export type ClosetScreenViewProps = {
 
 export function ClosetScreenView({
   isLoading,
+  loadError,
+  onRetryLoad,
   itemCount,
+  fullItemCount,
   eligibleItemCount,
   categories,
   sections,
+  activeWardrobeId,
+  wardrobes,
+  wardrobesLoading,
+  onWardrobePress,
+  onAddToWardrobePress,
+  onAddItemsToWardrobe,
+  isBulkSelectMode,
+  bulkSelectedIds,
+  onToggleBulkItemSelected,
+  bulkTargetWardrobeName,
+  bulkMemberItemIds,
+  onAddBulkItems,
+  onRemoveBulkItems,
+  onCommitBulk,
+  onExitBulkSelectMode,
+  isCommittingBulk,
+  bulkError,
+  closetSection,
+  onSectionChange,
+  density,
+  effectiveDensity,
+  isFourAllowed,
+  onDensityChange,
   selectedCategory,
   filteredRows,
   filterModalVisible,
@@ -95,7 +191,7 @@ export function ClosetScreenView({
   onAddPress,
   onAddModalClose,
   onNewItemSaved,
-  onHelpMePickPress,
+  onStyleAPiecePress,
   onAnalysePress,
   onGenerateOutfitsPress,
   onFitCheckPress,
@@ -106,9 +202,10 @@ export function ClosetScreenView({
   onSearchQueryChange,
   cellWidth,
   onPressItem,
+  onEditItem,
+  onStartPairWithItem,
   flatListRef,
   sectionListRef,
-  translateX,
   isPairSelectMode,
   onTogglePairSelectMode,
   pairSelectedIds,
@@ -118,76 +215,160 @@ export function ClosetScreenView({
   pairError,
 }: ClosetScreenViewProps) {
   const { theme } = useTheme();
-  const insets = useSafeAreaInsets();
-  const activeLabel = selectedCategory ?? 'All Items';
+  const activeLabel = selectedCategory ?? 'All items';
   const pairSelectedIdSet = React.useMemo(() => new Set(pairSelectedIds), [pairSelectedIds]);
-  // Extra bottom room so the fixed pairing action bar doesn't cover the last grid row.
-  const pairBarSpace = isPairSelectMode ? 96 : 0;
+  const bulkSelectedIdSet = React.useMemo(() => new Set(bulkSelectedIds), [bulkSelectedIds]);
+  // Destination members in bulk mode (F2) — a stable empty set while
+  // still loading, so the marking never flickers on a null.
+  const bulkMemberIdSet = React.useMemo(() => bulkMemberItemIds ?? new Set<string>(), [bulkMemberItemIds]);
+  const memberLabel = bulkTargetWardrobeName ? `Already in ${bulkTargetWardrobeName}` : 'Already in this wardrobe';
+  // F4 — the browsing scope's name, for the wardrobe-empty state. Null
+  // while the store is still loading and the id hasn't resolved yet.
+  const activeWardrobeName = activeWardrobeId ? (wardrobes.find((w) => w.id === activeWardrobeId)?.name ?? null) : null;
+  // The pairing action bar's real height, measured on layout -- the list's
+  // bottom padding follows it, so the last grid row is never covered by the
+  // bar (a hardcoded estimate was wrong whenever the error line appeared).
+  // The tab bar sits in-flow below this scene, so no home-indicator inset
+  // is added here: the bar already ends above the tab bar.
+  const [pairBarHeight, setPairBarHeight] = useState(0);
+  const pairBarSpace = isPairSelectMode ? pairBarHeight : 0;
+  // The bulk-assignment bar measures the same way — only one bar is ever
+  // visible (pair and bulk modes are mutually exclusive), so the list's
+  // bottom padding is the sum of the two spaces.
+  const [bulkBarHeight, setBulkBarHeight] = useState(0);
+  const bulkBarSpace = isBulkSelectMode ? bulkBarHeight : 0;
 
-  // ── Floating add button — appears once header scrolls out of view ────────────
-  const [fabVisible, setFabVisible] = useState(false);
+  // ── Tools + View menus ────────────────────────────────────────────────────
+  const [toolsMenuVisible, setToolsMenuVisible] = useState(false);
+  const [viewOptionsVisible, setViewOptionsVisible] = useState(false);
 
-  const handleScroll = useCallback(
-    (e: { nativeEvent: { contentOffset: { y: number } } }) => {
-      setFabVisible(e.nativeEvent.contentOffset.y > 80);
+  // ── Scroll-position preservation across density changes ───────────────────
+  // Changing density re-chunks the rows, so a raw scroll offset would land
+  // on a different garment. The view instead remembers the first visible
+  // garment (via onViewableItemsChanged on both grid lists) and restores
+  // to it — the approximate visible garment plus the current category, not
+  // the raw offset (ChatGPT advisory, adopted). If nothing was ever tracked
+  // (the menu was opened before the first scroll event), the fallback is
+  // the first garment in the current view — the top of the wardrobe.
+  const firstVisibleItemIdRef = useRef<string | null>(null);
+  const prevDensityRef = useRef(effectiveDensity);
+  const viewabilityConfigRef = useRef({ itemVisiblePercentThreshold: 50 });
+  const onViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+      const first = viewableItems[0]?.item?.[0] as ClosetItem | undefined;
+      if (first) firstVisibleItemIdRef.current = first.id;
     },
-    [],
-  );
+  ).current;
 
-  // ── Options accordion ────────────────────────────────────────────────────────
-  const [optionsOpen, setOptionsOpen] = useState(false);
-  const chevronAnim = useRef(new Animated.Value(0)).current;
-  const chevronRotate = chevronAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '90deg'] });
+  useEffect(() => {
+    if (prevDensityRef.current === effectiveDensity) return;
+    prevDensityRef.current = effectiveDensity;
+    if (searchOpen || isPairSelectMode || isBulkSelectMode) return;
+    const fallbackId =
+      filteredRows[0]?.[0]?.id ?? sections[0]?.data[0]?.[0]?.id ?? null;
+    const anchorId = firstVisibleItemIdRef.current ?? fallbackId;
+    if (!anchorId) return;
+    // The new chunking renders in the same commit as the density change;
+    // a short delay lets the list lay out before scrolling to the anchor.
+    const timeout = setTimeout(() => {
+      if (useFlatList) {
+        const pos = locateItemInRows(anchorId, filteredRows);
+        // Guarded exactly like the scrollToLocation branch below:
+        // scrollToIndex throws for an out-of-range index, and the anchor's
+        // row can go stale if the rows re-chunked again between the locate
+        // and the scroll (the density-4 crash's own shape).
+        if (pos && pos.rowIndex >= 0 && pos.rowIndex < filteredRows.length) {
+          try {
+            flatListRef.current?.scrollToIndex({
+              index: pos.rowIndex,
+              animated: false,
+              viewPosition: 0,
+              viewOffset: spacing.md,
+            });
+          } catch {
+            // scrollToIndex can throw for unrendered items — ignore, same
+            // as the section branch; onScrollToIndexFailed covers the rest.
+          }
+        }
+      } else {
+        const pos = locateItemInSections(anchorId, sections);
+        if (pos && pos.kind === 'section') {
+          try {
+            sectionListRef.current?.scrollToLocation({
+              sectionIndex: pos.sectionIndex,
+              itemIndex: pos.rowIndex,
+              animated: false,
+              viewPosition: 0,
+              viewOffset: spacing.md,
+            });
+          } catch {
+            // scrollToLocation can throw for unrendered items — ignore
+          }
+        }
+      }
+    }, 100);
+    return () => clearTimeout(timeout);
+  }, [effectiveDensity, searchOpen, isPairSelectMode, isBulkSelectMode, useFlatList, filteredRows, sections, flatListRef, sectionListRef]);
 
-  function toggleOptions() {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    const next = !optionsOpen;
-    setOptionsOpen(next);
-    Animated.timing(chevronAnim, { toValue: next ? 1 : 0, duration: 200, useNativeDriver: true }).start();
-  }
-
-  // renderItem is stable unless cellWidth, onPressItem, or pair-select state changes
+  // renderItem is stable unless cellWidth, onPressItem, or select state changes.
+  // A non-array row (e.g. a stale viewability token after a density
+  // re-chunk) renders nothing instead of throwing inside ClosetGridRow's
+  // row.map — the same undefined-row shape that crashed the keyExtractor.
+  // Pair and bulk selection share the tile-level selection props
+  // (ClosetGridRow's generic isSelectMode / selectedItemIds /
+  // onToggleSelect); the modes are mutually exclusive, so exactly one
+  // id set and one toggle are live at a time. This threads the props
+  // through renderRow only — the rowKeyExtractor/viewability wiring
+  // below is untouched.
   const renderRow = useCallback(
-    ({ item: row }: { item: ClosetRow }) => (
-      <ClosetGridRow
-        row={row}
-        cellWidth={cellWidth}
-        onPressItem={onPressItem}
-        isSelectMode={isPairSelectMode}
-        selectedItemIds={pairSelectedIdSet}
-        onToggleSelect={onTogglePairItemSelected}
-      />
-    ),
-    [cellWidth, onPressItem, isPairSelectMode, pairSelectedIdSet, onTogglePairItemSelected],
+    ({ item: row }: { item: ClosetRow }) => {
+      if (!Array.isArray(row)) return null;
+      return (
+        <ClosetGridRow
+          row={row}
+          cellWidth={cellWidth}
+          columnCount={effectiveDensity}
+          onPressItem={onPressItem}
+          onEditItem={onEditItem}
+          onPairItem={onStartPairWithItem}
+          isSelectMode={isPairSelectMode || isBulkSelectMode}
+          selectedItemIds={isBulkSelectMode ? bulkSelectedIdSet : pairSelectedIdSet}
+          onToggleSelect={isBulkSelectMode ? onToggleBulkItemSelected : onTogglePairItemSelected}
+          memberItemIds={isBulkSelectMode ? bulkMemberIdSet : undefined}
+          memberLabel={memberLabel}
+          isBulkSelectMode={isBulkSelectMode}
+          bulkTargetWardrobeName={bulkTargetWardrobeName}
+        />
+      );
+    },
+    [cellWidth, effectiveDensity, onPressItem, onEditItem, onStartPairWithItem, isPairSelectMode, isBulkSelectMode, pairSelectedIdSet, bulkSelectedIdSet, onTogglePairItemSelected, onToggleBulkItemSelected, bulkMemberIdSet, memberLabel, bulkTargetWardrobeName],
   );
 
-  const pillStyle = {
-    alignItems: 'center',
-    backgroundColor: theme.colors.surface,
-    borderColor: theme.colors.border,
-    borderRadius: 999,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  } as const;
-
-  const sortSegments: { value: ClosetSortMode; label: string }[] = [
-    { value: 'recent', label: 'Recently Added' },
-    { value: 'category', label: 'Type' },
-  ];
+  // Concise count line under the heading: the total, or the filtered count
+  // when a category is active.
+  const displayCount = filteredRows.reduce((n, row) => n + (Array.isArray(row) ? row.length : 0), 0);
+  const countLine = selectedCategory
+    ? `${displayCount} of ${itemCount} · ${selectedCategory}`
+    : `${itemCount} piece${itemCount === 1 ? '' : 's'}`;
 
   const listHeaderContent = (
-    <View style={{ gap: spacing.xl, paddingBottom: spacing.xs }}>
-      {/* Title + search/add buttons (original position) */}
+    <View style={{ gap: spacing.md, paddingBottom: spacing.xs }}>
+      {/* Heading + compact toolbar: one prominent "Closet." heading, the
+          count line, and the actions as stable header buttons -- search,
+          add, view options, tools. The Add action lives here, not in a
+          floating pill overlapping the imagery (WP3). View/tools act on
+          the grid, so they hide while searching or pairing. */}
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginTop: spacing.sm }}>
-        <View style={{ flex: 1 }}>
-          <AppText variant="heroSmall">My Closet</AppText>
+        <View style={{ flex: 1, gap: 2 }}>
+          <AppText variant="pageTitle">Closet.</AppText>
+          {itemCount > 0 ? (
+            <AppText variant="metadata" tone="muted">{countLine}</AppText>
+          ) : null}
         </View>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           {itemCount > 0 && !isPairSelectMode ? (
-            <Pressable
+            <PressableScale
+              scaleOnPress={false}
               accessibilityRole="button"
               accessibilityLabel={searchOpen ? 'Close search' : 'Search closet'}
               hitSlop={8}
@@ -196,34 +377,104 @@ export function ClosetScreenView({
                 alignItems: 'center',
                 backgroundColor: searchOpen ? theme.colors.accent : theme.colors.surface,
                 borderColor: searchOpen ? theme.colors.accent : theme.colors.border,
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 borderWidth: 1,
                 height: 40,
                 justifyContent: 'center',
                 width: 40,
               }}>
               <AppIcon
-                color={searchOpen ? '#FFF' : theme.colors.text}
+                color={searchOpen ? theme.colors.inverseText : theme.colors.text}
                 name={searchOpen ? 'close' : 'search'}
                 size={18}
               />
-            </Pressable>
+            </PressableScale>
           ) : null}
-          <Pressable
-            hitSlop={8}
-            onPress={onAddPress}
-            style={{
-              alignItems: 'center',
-              backgroundColor: theme.colors.accent,
-              borderRadius: 999,
-              height: 40,
-              justifyContent: 'center',
-              width: 40,
-            }}>
-            <AppIcon color="#FFF" name="add" size={22} />
-          </Pressable>
+          {!isPairSelectMode ? (
+            <PressableScale
+              scaleOnPress={false}
+              accessibilityRole="button"
+              accessibilityLabel="Add a piece"
+              hitSlop={8}
+              onPress={onAddPress}
+              style={{
+                alignItems: 'center',
+                backgroundColor: theme.colors.accent,
+                borderRadius: radius.pill,
+                height: 40,
+                justifyContent: 'center',
+                width: 40,
+              }}>
+              <AppIcon color={theme.colors.inverseText} name="add" size={22} />
+            </PressableScale>
+          ) : null}
+          {itemCount > 0 && !searchOpen && !isPairSelectMode ? (
+            <>
+              <PressableScale
+                scaleOnPress={false}
+                accessibilityRole="button"
+                accessibilityLabel="View options"
+                hitSlop={8}
+                onPress={() => setViewOptionsVisible(true)}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.border,
+                  borderRadius: radius.pill,
+                  borderWidth: 1,
+                  height: 40,
+                  justifyContent: 'center',
+                  width: 40,
+                }}>
+                <AppIcon color={theme.colors.text} name="layers" size={18} />
+              </PressableScale>
+              <PressableScale
+                scaleOnPress={false}
+                accessibilityRole="button"
+                accessibilityLabel="Closet tools"
+                hitSlop={8}
+                onPress={() => setToolsMenuVisible(true)}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.border,
+                  borderRadius: radius.pill,
+                  borderWidth: 1,
+                  height: 40,
+                  justifyContent: 'center',
+                  width: 40,
+                }}>
+                <AppIcon color={theme.colors.text} name="more-horizontal" size={18} />
+              </PressableScale>
+            </>
+          ) : null}
         </View>
       </View>
+
+      {/* Collection — Clothing / Fragrances, directly under the heading */}
+      <SegmentedControl
+        options={CLOSET_COLLECTION_OPTIONS}
+        value={closetSection}
+        onChange={onSectionChange}
+      />
+
+      {/* Wardrobe — which slice of the closet this grid shows. One hairline
+          row, not a card or pill row (C03). This view IS the Clothing tab —
+          Fragrances returns early in closet.tsx — so the row is clothing-only.
+          In bulk mode the browsing scope is replaced by the mode banner:
+          the grid is the full inventory and the destination is fixed, so
+          the banner states both (F1) instead of showing a scope that no
+          longer describes what is on screen. */}
+      {isBulkSelectMode ? (
+        <View style={{ gap: 2, paddingVertical: spacing.sm }}>
+          <AppText variant="itemTitle">Choose pieces.</AppText>
+          <AppText variant="secondaryBody" tone="muted">
+            {bulkTargetWardrobeName ? `Adding to ${bulkTargetWardrobeName}.` : 'Adding to a wardrobe.'}
+          </AppText>
+        </View>
+      ) : (
+        <WardrobeSelector value={activeWardrobeId} wardrobes={wardrobes} isLoading={wardrobesLoading} onPress={onWardrobePress} />
+      )}
 
       {/* Search input — appears when search is toggled, autoFocuses to open the keyboard */}
       {searchOpen && !isPairSelectMode ? (
@@ -232,7 +483,7 @@ export function ClosetScreenView({
             alignItems: 'center',
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
-            borderRadius: 999,
+            borderRadius: radius.sm,
             borderWidth: 1,
             flexDirection: 'row',
             gap: spacing.sm,
@@ -252,294 +503,85 @@ export function ClosetScreenView({
             style={{
               color: theme.colors.text,
               flex: 1,
-              fontFamily: theme.fonts.sans,
-              fontSize: 15,
+              fontFamily: SEARCH_TEXT.fontFamily,
+              fontSize: SEARCH_TEXT.fontSize,
               paddingVertical: spacing.xs,
             }}
           />
           {searchQuery.length > 0 ? (
-            <Pressable hitSlop={8} onPress={() => onSearchQueryChange('')}>
+            <PressableScale
+              scaleOnPress={false}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              hitSlop={14}
+              onPress={() => onSearchQueryChange('')}>
               <AppIcon color={theme.colors.mutedText} name="close" size={16} />
-            </Pressable>
+            </PressableScale>
           ) : null}
         </View>
       ) : null}
 
-      {/* Loading bar */}
-      {isLoading ? (
-        <View
-          style={{
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
-            borderRadius: 28,
-            borderWidth: 1,
-            padding: spacing.xl,
-            gap: spacing.md,
-            alignItems: 'center',
-          }}>
-          <View
-            style={{
-              backgroundColor: theme.colors.border,
-              borderRadius: 999,
-              height: 10,
-              overflow: 'hidden',
-              width: '100%',
-            }}>
-            <Animated.View
-              style={{
-                backgroundColor: theme.colors.accent,
-                borderRadius: 999,
-                height: '100%',
-                transform: [{ translateX }],
-                width: 140,
-              }}
-            />
-          </View>
-          <AppText tone="muted">Loading your wardrobe...</AppText>
-        </View>
+      {/* Closet loading — neutral, grid-shaped skeleton placeholders (DESIGN.md's
+          loading hierarchy: "Closet loading -> neutral skeleton placeholders"),
+          matching ClosetGridItem's own aspect ratio/radius so nothing shifts
+          when real thumbnails arrive. Caption lines are sketched too, so the
+          rows don't grow when the real titles land. */}
+      {isLoading && cellWidth > 0 ? (
+        <SkeletonGrid columns={effectiveDensity} rows={2} cellWidth={cellWidth} />
       ) : null}
 
-      {/* Sort segmented control + (when grouping by Type) the type filter pill */}
-      {!isLoading && itemCount > 0 ? (
-        <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-          <View
-            style={{
-              alignSelf: 'flex-start',
-              backgroundColor: theme.colors.subtleSurface,
-              borderColor: theme.colors.border,
-              borderRadius: 999,
-              borderWidth: 1,
-              flexDirection: 'row',
-              padding: 3,
-            }}>
-            {sortSegments.map((seg) => {
-              const selected = sortMode === seg.value;
-              return (
-                <Pressable
-                  key={seg.value}
-                  onPress={() => {
-                    if (sortMode !== seg.value) onToggleSort();
-                  }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  style={{
-                    alignItems: 'center',
-                    backgroundColor: selected ? theme.colors.surface : 'transparent',
-                    borderRadius: 999,
-                    flexDirection: 'row',
-                    gap: spacing.xs,
-                    paddingHorizontal: spacing.md,
-                    paddingVertical: spacing.xs + 2,
-                    shadowColor: selected ? '#000' : 'transparent',
-                    shadowOffset: { width: 0, height: 1 },
-                    shadowOpacity: selected ? 0.08 : 0,
-                    shadowRadius: selected ? 2 : 0,
-                  }}>
-                  <AppIcon
-                    color={selected ? theme.colors.text : theme.colors.mutedText}
-                    name={seg.value === 'recent' ? 'clock' : 'layers'}
-                    size={13}
-                  />
-                  <AppText
-                    variant="eyebrow"
-                    style={{
-                      color: selected ? theme.colors.text : theme.colors.mutedText,
-                      letterSpacing: 1.2,
-                    }}>
-                    {seg.label}
-                  </AppText>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {sortMode === 'category' ? (
-            <Pressable onPress={onFilterPress} style={[pillStyle, { alignSelf: 'flex-start' }]}>
-              <AppText variant="eyebrow" style={{ letterSpacing: 1.4 }}>{activeLabel}</AppText>
-              <AppIcon color={theme.colors.mutedText} name="chevron-down" size={14} />
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
-
-      {/* Options accordion */}
-      {!isLoading && itemCount > 0 ? (
-        <>
-          <Pressable
-            hitSlop={8}
-            onPress={toggleOptions}
-            style={{
-              alignItems: 'center',
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              paddingVertical: spacing.xs,
-            }}>
-            <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
-              Options
-            </AppText>
-            <Animated.View style={{ transform: [{ rotate: chevronRotate }] }}>
-              <AppIcon color={theme.colors.mutedText} name="chevron-right" size={14} />
-            </Animated.View>
-          </Pressable>
-
-          {optionsOpen ? (
-            <View style={{ gap: spacing.md }}>
-              {eligibleItemCount >= 10 ? (
-                <>
-                  <Pressable
-                    onPress={onHelpMePickPress}
-                    style={{
-                      alignItems: 'center',
-                      backgroundColor: theme.colors.surface,
-                      borderColor: theme.colors.border,
-                      borderRadius: 16,
-                      borderWidth: 1,
-                      flexDirection: 'row',
-                      gap: spacing.sm,
-                      paddingHorizontal: spacing.lg,
-                      paddingVertical: spacing.md,
-                    }}>
-                    <AppIcon color={theme.colors.accent} name="sparkles" size={18} />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium }}>Help me pick an anchor</AppText>
-                      <AppText tone="muted" style={{ fontSize: 12 }}>Let a stylist choose your starting piece</AppText>
-                    </View>
-                    <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
-                  </Pressable>
-
-                  <Pressable
-                    onPress={onAnalysePress}
-                    style={{
-                      alignItems: 'center',
-                      backgroundColor: theme.colors.surface,
-                      borderColor: theme.colors.border,
-                      borderRadius: 16,
-                      borderWidth: 1,
-                      flexDirection: 'row',
-                      gap: spacing.sm,
-                      paddingHorizontal: spacing.lg,
-                      paddingVertical: spacing.md,
-                    }}>
-                    <AppIcon color={theme.colors.accent} name="layers" size={18} />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium }}>Analyse My Closet</AppText>
-                      <AppText tone="muted" style={{ fontSize: 12 }}>See how complete and versatile your wardrobe is</AppText>
-                    </View>
-                    <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
-                  </Pressable>
-
-                  <Pressable
-                    onPress={onGenerateOutfitsPress}
-                    style={{
-                      alignItems: 'center',
-                      backgroundColor: theme.colors.surface,
-                      borderColor: theme.colors.border,
-                      borderRadius: 16,
-                      borderWidth: 1,
-                      flexDirection: 'row',
-                      gap: spacing.sm,
-                      paddingHorizontal: spacing.lg,
-                      paddingVertical: spacing.md,
-                    }}>
-                    <AppIcon color={theme.colors.accent} name="magic-wand" size={18} />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium }}>Generate 5 Outfits</AppText>
-                      <AppText tone="muted" style={{ fontSize: 12 }}>Built entirely from what you already own</AppText>
-                    </View>
-                    <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
-                  </Pressable>
-                </>
-              ) : eligibleItemCount > 0 ? (
-                <AppText tone="muted" style={{ fontSize: 12 }}>
-                  Add {10 - eligibleItemCount} more top{10 - eligibleItemCount === 1 ? '' : 's'}, bottom{10 - eligibleItemCount === 1 ? '' : 's'}, or outerwear to unlock Help Me Pick and Analyse My Closet.
-                </AppText>
-              ) : null}
-
-              {/* Closet Fit Check — available as soon as the closet has any items,
-                  so the user can sanity-check purchases before bulking up the wardrobe. */}
-              <Pressable
-                onPress={onFitCheckPress}
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.border,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  flexDirection: 'row',
-                  gap: spacing.sm,
-                  paddingHorizontal: spacing.lg,
-                  paddingVertical: spacing.md,
-                }}>
-                <AppIcon color={theme.colors.accent} name="search" size={18} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium }}>Does this work in my closet?</AppText>
-                  <AppText tone="muted" style={{ fontSize: 12 }}>Check a piece you&apos;re considering against your wardrobe</AppText>
-                </View>
-                <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
-              </Pressable>
-
-              {/* Pair 2 items (e.g. a blazer + trousers) into a new combined closet item */}
-              {itemCount >= 2 ? (
-                <Pressable
-                  onPress={onTogglePairSelectMode}
-                  style={{
-                    alignItems: 'center',
-                    backgroundColor: isPairSelectMode ? theme.colors.subtleSurface : theme.colors.surface,
-                    borderColor: isPairSelectMode ? theme.colors.accent : theme.colors.border,
-                    borderRadius: 16,
-                    borderWidth: 1,
-                    flexDirection: 'row',
-                    gap: spacing.sm,
-                    paddingHorizontal: spacing.lg,
-                    paddingVertical: spacing.md,
-                  }}>
-                  <AppIcon color={theme.colors.accent} name={isPairSelectMode ? 'close' : 'add-circle'} size={18} />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <AppText style={{ fontSize: 14, fontFamily: theme.fonts.sansMedium }}>
-                      {isPairSelectMode ? 'Cancel pairing' : 'Pair two items'}
-                    </AppText>
-                    <AppText tone="muted" style={{ fontSize: 12 }}>
-                      {isPairSelectMode ? 'Tap two items below, or cancel' : 'Combine e.g. a blazer + trousers into a suit'}
-                    </AppText>
-                  </View>
-                  {!isPairSelectMode ? <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} /> : null}
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
-        </>
-      ) : null}
-
-      {/* Empty state */}
-      {!isLoading && itemCount === 0 ? (
-        <View
-          style={{
-            alignItems: 'center',
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
-            borderRadius: 28,
-            borderWidth: 1,
-            gap: spacing.md,
-            padding: spacing.xl,
-          }}>
-          <AppIcon color={theme.colors.subtleText} name="shirt" size={40} />
-          <View style={{ alignItems: 'center', gap: spacing.xs }}>
-            <AppText variant="sectionTitle">Your closet is empty</AppText>
-            <AppText tone="muted" style={{ textAlign: 'center' }}>
-              Save pieces from your outfit reviews or piece checks to start cataloguing your wardrobe.
-            </AppText>
-          </View>
-        </View>
+      {/* F4 — five distinct empty states; never collapsed into one
+          "This wardrobe is empty." Loading is the skeleton above. The
+          failed state needs a retry (and only renders when there is
+          nothing on screen — a background refresh failing with items
+          visible is not an empty state). The wardrobe-empty state names
+          the wardrobe and its 0-piece count. The filtered no-match lives
+          in the list's ListEmptyComponent below, gated on itemCount > 0.
+          In bulk mode the browsing empty state is suppressed entirely —
+          the grid shows the full inventory there, so an empty grid means
+          the whole closet is empty. */}
+      {!isLoading && loadError !== null && fullItemCount === 0 ? (
+        <EmptyState
+          title="Couldn't load your closet"
+          message="Check your connection and try again."
+          actionLabel="Try again"
+          onAction={onRetryLoad}
+        />
+      ) : !isLoading && loadError === null && fullItemCount === 0 ? (
+        <EmptyState
+          title="Your closet is empty"
+          message="Add your first pieces to start cataloguing your wardrobe."
+          actionLabel="Add a piece"
+          onAction={onAddPress}
+        />
+      ) : !isLoading && !isBulkSelectMode && activeWardrobeId !== null && activeWardrobeName !== null && itemCount === 0 && fullItemCount > 0 ? (
+        <EmptyState
+          title={`${activeWardrobeName} wardrobe`}
+          message="0 pieces. Choose from my closet."
+          actionLabel="Add items"
+          onAction={onAddItemsToWardrobe}
+        />
       ) : null}
     </View>
   );
 
   // Search results renderer — single column list, thumbnail + brand + title.
+  // Search stays available in bulk mode (unlike pair mode, which suppresses
+  // it): in bulk mode a tap toggles the row's selection instead of opening
+  // the item, so pieces found by search can be added to a wardrobe too.
   const renderSearchResult = useCallback(
     ({ item }: { item: ClosetItem }) => (
-      <ClosetSearchResultRow item={item} onPress={onPressItem} />
+      <ClosetSearchResultRow
+        item={item}
+        onPress={onPressItem}
+        isSelectMode={isBulkSelectMode}
+        isSelected={bulkSelectedIdSet.has(item.id)}
+        onToggleSelect={onToggleBulkItemSelected}
+        isMember={isBulkSelectMode && bulkMemberIdSet.has(item.id)}
+        memberLabel={memberLabel}
+      />
     ),
-    [onPressItem],
+    [onPressItem, isBulkSelectMode, bulkSelectedIdSet, onToggleBulkItemSelected, bulkMemberIdSet, memberLabel],
   );
 
   // While the search bar is open, render a single-column search-results FlatList
@@ -548,20 +590,43 @@ export function ClosetScreenView({
   // remount the list — which would unmount and re-`autoFocus` the TextInput, causing
   // the keyboard to flicker and the user to accidentally tap rows underneath.
   const trimmedQuery = searchQuery.trim();
+  // ── Select-all scope (F3) ─────────────────────────────────────────────
+  // Select-all acts ONLY on the current view: the search results while
+  // searching with a query, otherwise the current category/filter's rows
+  // — never the whole closet regardless of filter. Existing members are
+  // excluded (they are non-selectable, F2). The button toggles to
+  // "Deselect all" once every visible selectable piece is selected, and
+  // that deselect is scoped the same way (other categories' selections
+  // are preserved).
+  const visibleSelectableIds = React.useMemo(() => {
+    const source = searchOpen && trimmedQuery ? searchResults : filteredRows.flat();
+    return source.filter((item) => !bulkMemberIdSet.has(item.id)).map((item) => item.id);
+  }, [searchOpen, trimmedQuery, searchResults, filteredRows, bulkMemberIdSet]);
+  const allVisibleSelected =
+    visibleSelectableIds.length > 0 && visibleSelectableIds.every((id) => bulkSelectedIdSet.has(id));
+  // Rows are keyed by their joined item ids: a row's identity follows its
+  // contents, so a sketch finishing (or any poll update that keeps the same
+  // items) never remounts the row or re-decodes its images. Insert/delete
+  // still rechunks the rows and re-keys the ones after the change -- true
+  // per-item stability would need a single-item list with numColumns, which
+  // is a larger refactor recorded in PILOT_NOTES.md. rowKeyForIndex guards
+  // the crash: an undefined/non-array row (stale viewability token after a
+  // density re-chunk, or a section-header token) gets a stable `row-<index>`
+  // fallback key instead of throwing `undefined is not a function`.
+  const rowKeyExtractor = useCallback((row: ClosetRow, index: number) => rowKeyForIndex(row, index), []);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['left', 'right']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top', 'left', 'right']}>
       {searchOpen && !isPairSelectMode ? (
         <FlatList<ClosetItem>
           data={trimmedQuery ? searchResults : []}
           keyExtractor={(item) => item.id}
           renderItem={renderSearchResult}
           ListHeaderComponent={listHeaderContent}
-          ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
+          ItemSeparatorComponent={ClosetSearchSeparator}
           ListEmptyComponent={
-            <View style={{ alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl }}>
-              <AppIcon color={theme.colors.subtleText} name="search" size={20} />
-              <AppText tone="muted">
+            <View style={{ paddingVertical: spacing.xl }}>
+              <AppText variant="secondaryBody" tone="muted">
                 {trimmedQuery
                   ? `No items match "${trimmedQuery}".`
                   : 'Type to search by brand or description.'}
@@ -569,6 +634,9 @@ export function ClosetScreenView({
             </View>
           }
           contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl }}
+          windowSize={5}
+          maxToRenderPerBatch={5}
+          initialNumToRender={6}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
@@ -577,27 +645,33 @@ export function ClosetScreenView({
         <FlatList<ClosetRow>
           ref={flatListRef}
           data={filteredRows}
-          keyExtractor={(row, i) => row[0]?.id ?? String(i)}
+          keyExtractor={rowKeyExtractor}
           renderItem={renderRow}
           ListHeaderComponent={listHeaderContent}
           ItemSeparatorComponent={ClosetGridRowSeparator}
           ListEmptyComponent={
-            !isLoading ? (
-              <AppText tone="muted" style={{ textAlign: 'center', paddingVertical: spacing.lg }}>
-                No items in this category.
-              </AppText>
+            // F4 — filtered no-matches only: the list is empty because the
+            // current category/filter matches nothing, while the scope
+            // itself has pieces. When the scope is empty the header's
+            // empty state (above) speaks instead — never both.
+            !isLoading && itemCount > 0 ? (
+              <View style={{ paddingVertical: spacing.lg }}>
+                <AppText variant="secondaryBody" tone="muted">
+                  No items in this category.
+                </AppText>
+              </View>
             ) : null
           }
-          contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl + pairBarSpace }}
+          contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl + pairBarSpace + bulkBarSpace }}
           windowSize={5}
           maxToRenderPerBatch={5}
-          initialNumToRender={9}
+          initialNumToRender={6}
           removeClippedSubviews={Platform.OS === 'android'}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
-          scrollEventThrottle={16}
-          onScroll={handleScroll}
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={viewabilityConfigRef.current}
           onScrollToIndexFailed={(info) => {
             flatListRef.current?.scrollToOffset({
               offset: info.averageItemLength * info.index,
@@ -609,106 +683,144 @@ export function ClosetScreenView({
         <SectionList<ClosetRow>
           ref={sectionListRef}
           sections={sections}
-          keyExtractor={(row, i) => row[0]?.id ?? String(i)}
+          keyExtractor={rowKeyExtractor}
           renderItem={renderRow}
           renderSectionHeader={({ section: { title } }) => (
-            <View style={{ paddingBottom: spacing.md, paddingTop: spacing.xl }}>
-              <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.8 }}>
+            <View accessibilityRole="header" style={{ paddingBottom: spacing.md, paddingTop: spacing.xl }}>
+              <AppText variant="itemTitle" tone="muted">
                 {title}
               </AppText>
             </View>
           )}
           ListHeaderComponent={listHeaderContent}
           ItemSeparatorComponent={ClosetGridRowSeparator}
+          ListEmptyComponent={
+            // F4 — same filtered no-match as the FlatList branch: the
+            // SectionList previously had no empty component at all, so a
+            // filtered-to-nothing category rendered a bare header.
+            !isLoading && itemCount > 0 ? (
+              <View style={{ paddingVertical: spacing.lg }}>
+                <AppText variant="secondaryBody" tone="muted">
+                  No items in this category.
+                </AppText>
+              </View>
+            ) : null
+          }
           stickySectionHeadersEnabled={false}
-          contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl + pairBarSpace }}
+          contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl + pairBarSpace + bulkBarSpace }}
           windowSize={5}
           maxToRenderPerBatch={5}
-          initialNumToRender={9}
+          initialNumToRender={6}
           removeClippedSubviews={Platform.OS === 'android'}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
-          scrollEventThrottle={16}
-          onScroll={handleScroll}
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={viewabilityConfigRef.current}
           onScrollToIndexFailed={() => undefined}
         />
       )}
 
-      {/* Floating add button — appears over content once header scrolls off screen,
-          mirrors the AppScreen floatingBack pattern exactly */}
-      {fabVisible ? (
-        <Pressable
-          hitSlop={8}
-          onPress={onAddPress}
-          style={{
-            alignItems: 'center',
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
-            borderRadius: 999,
-            borderWidth: 1,
-            elevation: 4,
-            flexDirection: 'row',
-            gap: spacing.xs,
-            paddingHorizontal: spacing.md,
-            paddingVertical: spacing.sm,
-            position: 'absolute',
-            right: spacing.lg,
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.1,
-            shadowRadius: 8,
-            top: spacing.md,
-          }}>
-          <AppIcon color={theme.colors.text} name="add" size={16} />
-          <AppText style={{ fontSize: 14 }}>Add</AppText>
-        </Pressable>
-      ) : null}
-
       {/* Pairing action bar — fixed at the bottom while select mode is active */}
       {isPairSelectMode ? (
         <View
+          onLayout={(e) => setPairBarHeight(e.nativeEvent.layout.height)}
           style={{
             backgroundColor: theme.colors.surface,
             borderTopColor: theme.colors.border,
             borderTopWidth: 1,
             bottom: 0,
             left: 0,
-            paddingBottom: insets.bottom + spacing.md,
+            paddingBottom: spacing.md,
             paddingHorizontal: spacing.lg,
             paddingTop: spacing.md,
             position: 'absolute',
             right: 0,
           }}>
           {pairError ? (
-            <AppText style={{ color: theme.colors.danger, fontSize: 13, paddingBottom: spacing.sm }}>{pairError}</AppText>
+            <AppText variant="secondaryBody" style={{ color: theme.colors.danger, paddingBottom: spacing.sm }}>{pairError}</AppText>
           ) : null}
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.md, justifyContent: 'space-between' }}>
-            <AppText tone="muted" style={{ fontSize: 13 }}>
+          <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, justifyContent: 'space-between' }}>
+            <AppText variant="metadata" tone="muted">
               {pairSelectedIds.length}/2 selected
             </AppText>
-            <Pressable
-              disabled={pairSelectedIds.length !== 2 || isCreatingPair}
+            <PrimaryButton
+              label={isCreatingPair ? 'Creating' : 'Create pair'}
+              icon="add-circle"
+              size="compact"
+              variant="primary"
+              loading={isCreatingPair}
+              disabled={pairSelectedIds.length !== 2}
               onPress={onCreatePair}
-              style={{
-                alignItems: 'center',
-                backgroundColor: pairSelectedIds.length === 2 ? theme.colors.text : theme.colors.border,
-                borderRadius: 999,
-                flexDirection: 'row',
-                gap: spacing.xs,
-                justifyContent: 'center',
-                minHeight: 46,
-                paddingHorizontal: spacing.lg,
-              }}>
-              {isCreatingPair ? (
-                <ActivityIndicator color={theme.colors.inverseText} size="small" />
-              ) : (
-                <AppIcon color={pairSelectedIds.length === 2 ? theme.colors.inverseText : theme.colors.subtleText} name="add-circle" size={16} />
-              )}
-              <AppText style={{ color: pairSelectedIds.length === 2 ? theme.colors.inverseText : theme.colors.subtleText, fontSize: 14 }}>
-                {isCreatingPair ? 'Creating...' : 'Create Pair'}
+            />
+          </View>
+        </View>
+      ) : null}
+
+      {/* Bulk-assignment action bar — fixed at the bottom while bulk select
+          mode is active. Mirrors the pairing bar: measured height, count,
+          commit action, and a Cancel exit. The commit label names the target
+          wardrobe; the button stays disabled until at least one piece is
+          selected. Select-all (F3) sits on its own row above the count:
+          it acts only on the current view (category/search) and toggles to
+          "Deselect all" once every visible selectable piece is selected.
+          Cancel exits WITHOUT committing — membership is untouched. */}
+      {isBulkSelectMode ? (
+        <View
+          onLayout={(e) => setBulkBarHeight(e.nativeEvent.layout.height)}
+          style={{
+            backgroundColor: theme.colors.surface,
+            borderTopColor: theme.colors.border,
+            borderTopWidth: 1,
+            bottom: 0,
+            left: 0,
+            paddingBottom: spacing.md,
+            paddingHorizontal: spacing.lg,
+            paddingTop: spacing.md,
+            position: 'absolute',
+            right: 0,
+          }}>
+          {bulkError ? (
+            <AppText variant="secondaryBody" style={{ color: theme.colors.danger, paddingBottom: spacing.sm }}>{bulkError}</AppText>
+          ) : null}
+          <View style={{ gap: spacing.sm }}>
+            {visibleSelectableIds.length > 0 ? (
+              <View style={{ alignItems: 'flex-start' }}>
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel={allVisibleSelected ? 'Deselect all visible pieces' : 'Select all visible pieces'}
+                  hitSlop={8}
+                  onPress={() =>
+                    allVisibleSelected
+                      ? onRemoveBulkItems(visibleSelectableIds)
+                      : onAddBulkItems(visibleSelectableIds)
+                  }>
+                  <AppText variant="secondaryBody">{allVisibleSelected ? 'Deselect all' : 'Select all'}</AppText>
+                </PressableScale>
+              </View>
+            ) : null}
+            <View style={{ alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, justifyContent: 'space-between' }}>
+              <AppText variant="metadata" tone="muted">
+                {bulkSelectedIds.length} selected
               </AppText>
-            </Pressable>
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <PrimaryButton
+                  label="Cancel"
+                  size="compact"
+                  variant="secondary"
+                  onPress={onExitBulkSelectMode}
+                />
+                <PrimaryButton
+                  label={isCommittingBulk ? 'Adding…' : bulkTargetWardrobeName ? `Add ${bulkSelectedIds.length} to ${bulkTargetWardrobeName}` : 'Add to wardrobe'}
+                  icon="add-circle"
+                  size="compact"
+                  variant="primary"
+                  loading={isCommittingBulk}
+                  disabled={bulkSelectedIds.length === 0}
+                  onPress={onCommitBulk}
+                />
+              </View>
+            </View>
           </View>
         </View>
       ) : null}
@@ -726,64 +838,143 @@ export function ClosetScreenView({
         onSelect={onCategorySelect}
         onClose={onFilterModalClose}
       />
+
+      <ClosetToolsMenu
+        visible={toolsMenuVisible}
+        onClose={() => setToolsMenuVisible(false)}
+        eligibleItemCount={eligibleItemCount}
+        itemCount={fullItemCount}
+        isPairSelectMode={isPairSelectMode}
+        isBulkSelectMode={isBulkSelectMode}
+        onStyleAPiece={onStyleAPiecePress}
+        onBuildFromCloset={onGenerateOutfitsPress}
+        onWardrobeIntelligence={onAnalysePress}
+        onFitCheck={onFitCheckPress}
+        onTogglePairSelectMode={onTogglePairSelectMode}
+        onAddToWardrobe={onAddToWardrobePress}
+        onExitBulkSelectMode={onExitBulkSelectMode}
+      />
+
+      <ClosetViewOptions
+        visible={viewOptionsVisible}
+        onClose={() => setViewOptionsVisible(false)}
+        density={density}
+        effectiveDensity={effectiveDensity}
+        isFourAllowed={isFourAllowed}
+        sortMode={sortMode}
+        onToggleSort={onToggleSort}
+        onDensityChange={onDensityChange}
+        selectedCategory={selectedCategory}
+        onFilterPress={onFilterPress}
+      />
     </SafeAreaView>
   );
 }
 
+// ── Search separator ─────────────────────────────────────────────────────────
+
+const ClosetSearchSeparator = () => <View style={{ height: spacing.sm }} />;
+
 // ── Search result row ────────────────────────────────────────────────────────
 // Compact, single-column row used in the search results list — thumbnail + brand + title only.
+// A hairline row, not a card (DESIGN.md → Lists); opacity-only press feedback.
 
 const ClosetSearchResultRow = React.memo(function ClosetSearchResultRow({
   item,
   onPress,
+  isSelectMode = false,
+  isSelected = false,
+  onToggleSelect,
+  isMember = false,
+  memberLabel,
 }: {
   item: ClosetItem;
   onPress: (item: ClosetItem) => void;
+  /** Bulk mode: a tap toggles selection instead of opening the item. */
+  isSelectMode?: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (item: ClosetItem) => void;
+  /** F2 — an existing member of the bulk destination: marked and
+   * non-selectable; tapping does nothing. */
+  isMember?: boolean;
+  memberLabel?: string;
 }) {
   const { theme } = useTheme();
-  const imageUri = item.sketchImageUrl ?? item.uploadedImageUrl ?? null;
+  // Search rows render the 400px thumbnail when one exists, else the
+  // full-resolution image (lib/closet-item-images.ts) — same preference
+  // order as the grid tile's first page.
+  const imageUri = primaryImageUrlForTile(item);
+  const accessibilityLabel = isMember && memberLabel
+    ? item.brand
+      ? `${item.title}, ${item.brand}, ${memberLabel}`
+      : `${item.title}, ${memberLabel}`
+    : item.brand
+      ? `${item.title}, ${item.brand}`
+      : item.title;
   return (
-    <Pressable
-      onPress={() => onPress(item)}
+    <PressableScale
+      scaleOnPress={false}
+      onPress={() => {
+        // F2 — a member is non-selectable in bulk mode.
+        if (isSelectMode && isMember) return;
+        if (isSelectMode) onToggleSelect?.(item);
+        else onPress(item);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={isSelectMode && isMember && memberLabel ? `${memberLabel}. Not selectable.` : undefined}
       style={{
         alignItems: 'center',
-        backgroundColor: theme.colors.surface,
-        borderColor: theme.colors.border,
-        borderRadius: 20,
-        borderWidth: 1,
         flexDirection: 'row',
         gap: spacing.md,
-        paddingHorizontal: spacing.md,
         paddingVertical: spacing.sm,
       }}>
       <View
         style={{
           alignItems: 'center',
           backgroundColor: theme.colors.card,
-          borderRadius: 14,
+          borderRadius: radius.md,
           height: 56,
           justifyContent: 'center',
           overflow: 'hidden',
           width: 56,
         }}>
         {imageUri ? (
-          <Image contentFit="cover" source={{ uri: imageUri }} style={{ height: '100%', width: '100%' }} />
+          <Image contentFit="cover" source={{ uri: imageUri }} transition={motion.duration.crossfade} style={{ height: '100%', width: '100%' }} />
         ) : (
           <AppIcon color={theme.colors.subtleText} name="shirt" size={20} />
         )}
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <AppText
-          numberOfLines={2}
-          style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
+        <AppText variant="itemTitle" numberOfLines={2}>
           {item.title}
         </AppText>
         {item.brand ? (
-          <AppText tone="muted" numberOfLines={1} style={{ fontSize: 12 }}>
+          <AppText variant="metadata" tone="muted" numberOfLines={1}>
             {item.brand}
           </AppText>
         ) : null}
+        {isMember && memberLabel ? (
+          <AppText variant="metadata" tone="muted" numberOfLines={1}>
+            {memberLabel}
+          </AppText>
+        ) : null}
       </View>
-    </Pressable>
+      {isSelectMode && !isMember ? (
+        <View
+          style={{
+            alignItems: 'center',
+            backgroundColor: isSelected ? theme.colors.text : 'transparent',
+            borderColor: isSelected ? theme.colors.text : theme.colors.border,
+            borderRadius: radius.pill,
+            borderWidth: 1,
+            height: 24,
+            justifyContent: 'center',
+            width: 24,
+          }}>
+          {isSelected ? <AppIcon color={theme.colors.inverseText} name="check" size={14} /> : null}
+        </View>
+      ) : null}
+    </PressableScale>
   );
 });

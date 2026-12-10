@@ -1,5 +1,5 @@
 import { type SelectorOption } from '@/components/ui/selector-grid';
-import { theme } from '@/constants/theme';
+import type { AppTheme } from '@/constants/themes';
 import {
   BODY_TYPE_OPTIONS,
   BUDGET_OPTIONS,
@@ -78,15 +78,22 @@ export function buildBodyTypeOptions(
 
 // ── Gender-independent option lists ───────────────────────────────────────────
 
-export const HAIR_OPTIONS: SelectorOption<Profile['hairColor']>[] = HAIR_COLOR_OPTIONS.map((v) => ({
-  value: v,
-  thumbnailContent: colorSwatch(HAIR_SWATCHES[v] ?? theme.colors.border),
-}));
+// Built per render from the active theme (not module-level consts): the
+// swatch fallback colour is a theme token, so a light-only value baked at
+// import time would be wrong in dark mode.
+export function buildHairOptions(theme: AppTheme): SelectorOption<Profile['hairColor']>[] {
+  return HAIR_COLOR_OPTIONS.map((v) => ({
+    value: v,
+    thumbnailContent: colorSwatch(HAIR_SWATCHES[v] ?? theme.colors.border),
+  }));
+}
 
-export const SKIN_OPTIONS: SelectorOption<Profile['skinTone']>[] = SKIN_TONE_OPTIONS.map((v) => ({
-  value: v,
-  thumbnailContent: colorSwatch(SKIN_SWATCHES[v] ?? theme.colors.border),
-}));
+export function buildSkinOptions(theme: AppTheme): SelectorOption<Profile['skinTone']>[] {
+  return SKIN_TONE_OPTIONS.map((v) => ({
+    value: v,
+    thumbnailContent: colorSwatch(SKIN_SWATCHES[v] ?? theme.colors.border),
+  }));
+}
 
 export const SUMMER_OPTIONS: SelectorOption<Profile['summerBottomPreference']>[] = [
   { value: 'shorts-ok', label: 'Shorts OK', image: BOTTOMS_IMAGES_MEN['shorts-ok'] },

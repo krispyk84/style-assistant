@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { STYLISTS, type StylistId } from '@/lib/stylists';
 
@@ -30,26 +31,26 @@ export function StylistPicker({ selectedId, onSelect }: StylistPickerProps) {
       {STYLISTS.map((stylist) => {
         const isSelected = selectedId === stylist.id;
         return (
-          <Pressable
+          <PressableScale
             key={stylist.id}
             accessibilityRole="button"
             accessibilityState={{ selected: isSelected }}
             accessibilityLabel={`Choose ${stylist.name}`}
             onPress={() => onSelect(stylist.id)}
+            containerStyle={{ flex: 1 }}
             style={{
               alignItems: 'center',
               backgroundColor: isSelected ? theme.colors.card : theme.colors.surface,
               borderColor: isSelected ? theme.colors.accent : theme.colors.border,
-              borderRadius: 22,
+              borderRadius: radius.lg,
               borderWidth: isSelected ? 2 : 1,
-              flex: 1,
               gap: spacing.sm,
               padding: spacing.md,
             }}>
             <View
               style={{
                 borderColor: isSelected ? theme.colors.accent : theme.colors.border,
-                borderRadius: 44,
+                borderRadius: radius.pill,
                 borderWidth: 2,
                 height: 88,
                 overflow: 'hidden',
@@ -58,10 +59,10 @@ export function StylistPicker({ selectedId, onSelect }: StylistPickerProps) {
               <Image contentFit="cover" contentPosition="top" source={stylist.image} style={{ height: '100%', width: '100%' }} />
             </View>
 
-            <AppText variant="sectionTitle" style={{ textAlign: 'center' }}>
+            <AppText variant="itemTitle" style={{ textAlign: 'center' }}>
               {stylist.name}
             </AppText>
-            <AppText tone="subtle" style={{ fontSize: 12, lineHeight: 16, textAlign: 'center' }}>
+            <AppText variant="metadata" tone="subtle" style={{ textAlign: 'center' }}>
               {stylist.description}
             </AppText>
 
@@ -70,7 +71,7 @@ export function StylistPicker({ selectedId, onSelect }: StylistPickerProps) {
             ) : (
               <AppIcon color={theme.colors.border} name="circle" size={18} />
             )}
-          </Pressable>
+          </PressableScale>
         );
       })}
     </View>

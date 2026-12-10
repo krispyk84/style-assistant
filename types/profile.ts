@@ -40,6 +40,16 @@ export type Profile = {
   bodyType?: BodyType | FemaleBodyType;
   weightDistribution?: WeightDistribution;
   fitTendency?: FitTendency;
+  /**
+   * A reference photo of the user — shown as the Home avatar, and (once
+   * saved) usable as an identity reference for personalized outfit
+   * visualization (domain/ai-prompts/identity-reference.ts). A freshly
+   * picked image is a local file:// URI until `useProfileForm`'s upload
+   * flow resolves it to a real https:// URL — only that uploaded form is
+   * ever persisted to the profile or sent to the backend (see
+   * api-profile-service.ts's explicit https:// guard).
+   */
+  headshotImageUrl?: string | null;
 };
 
 export type PersistedSession = {

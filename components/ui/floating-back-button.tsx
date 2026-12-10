@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from './app-icon';
 import { AppText } from './app-text';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 type FloatingBackButtonProps = {
@@ -32,7 +32,7 @@ export function FloatingBackButton({ onPress }: FloatingBackButtonProps) {
         alignItems: 'center',
         backgroundColor: theme.colors.surface,
         borderColor: theme.colors.border,
-        borderRadius: 999,
+        borderRadius: radius.pill,
         borderWidth: 1,
         elevation: 4,
         flexDirection: 'row',
@@ -48,7 +48,7 @@ export function FloatingBackButton({ onPress }: FloatingBackButtonProps) {
         shadowRadius: 8,
       }}>
       <AppIcon color={theme.colors.text} name="arrow-left" size={16} />
-      <AppText style={{ fontSize: 14 }}>Back</AppText>
+      <AppText variant="secondaryBody">Back</AppText>
     </Pressable>
   );
 }

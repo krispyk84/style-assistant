@@ -18,6 +18,13 @@ export type StoredTripPlan = {
   purposes: string[];
   activities?: string;
   dressCode?: string;
+  /**
+   * Wardrobe (collection) this trip's fullCloset generation is constrained
+   * to (C04) — copied from the trip draft at generation time. Regenerate
+   * and variants read it from here (the draft is cleared once generation
+   * completes). Null/absent means All my closet.
+   */
+  collectionId?: string | null;
   days: TripOutfitDay[];
   generatedAt: string;
 };
@@ -43,7 +50,16 @@ export const tripOutfitsStorage = {
     const map: Record<string, StoredTripPlan> = JSON.parse(raw);
     const plan = map[tripId];
     if (!plan) return;
-    plan.days = plan.days.map((d) => (d.id === updatedDay.id ? updatedDay : d));
+    // Match by id first; fall back to dayIndex so an edit is never silently
+    // dropped when the id changed (a regenerated day used to get a new id).
+    // If neither matches, append — the edit is real, losing it is worse
+    // than an extra entry.
+    const hasIdMatch = plan.days.some((d) => d.id === updatedDay.id);
+    const matches = (d: TripOutfitDay) =>
+      hasIdMatch ? d.id === updatedDay.id : d.dayIndex === updatedDay.dayIndex;
+    plan.days = plan.days.some(matches)
+      ? plan.days.map((d) => (matches(d) ? updatedDay : d))
+      : [...plan.days, updatedDay];
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(map));
   },
 

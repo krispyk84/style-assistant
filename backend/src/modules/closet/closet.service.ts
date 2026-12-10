@@ -11,6 +11,7 @@ import { analyseCloset as analyseClosetWardrobe } from './closet-wardrobe-analys
 import { openAiClient } from '../../ai/openai-client.js';
 import { buildHelpMePickSystemPrompt, buildHelpMePickUserPrompt } from '../../ai/prompts/help-me-pick.prompts.js';
 import { buildClosetItemPairSketchPrompt, type ClosetItemPairPiece } from '../../ai/prompts/closet-item-pair-sketch.prompts.js';
+import { detectEdgeClipping, EDGE_CLIPPING_CORRECTIVE_INSTRUCTION } from '../../ai/image-composition-check.js';
 import {
   HELP_ME_PICK_JSON_SCHEMA,
   helpMePickResponseSchema,
@@ -349,17 +350,43 @@ async function generatePairedItemSketch(
       matchColor: options?.matchColor,
     });
 
-    const generatedImage = await openAiClient.generateImage({
+    let generatedImage = await openAiClient.generateImage({
       prompt,
-      model: env.OPENAI_OUTFIT_SKETCH_MODEL,
+      model: env.OPENAI_GARMENT_SKETCH_MODEL,
       size: '1024x1536',
-      quality: env.OPENAI_OUTFIT_SKETCH_QUALITY,
+      quality: env.OPENAI_GARMENT_SKETCH_QUALITY,
       outputFormat: 'jpeg',
       supabaseUserId,
       feature: 'closet-sketch',
       styleRefImageUrls: styleRefImageUrls.length > 0 ? styleRefImageUrls : undefined,
       logContext: { itemId },
     });
+
+    // Edge-clipping guardrail — see closet-sketch.service.ts's identical
+    // single-item version and image-composition-check.ts's header comment.
+    // One bounded retry, never a hard gate.
+    const clippingCheck = await detectEdgeClipping(generatedImage.data);
+    if (clippingCheck?.clipped) {
+      logger.warn({ itemId, ...clippingCheck }, 'Closet pair sketch: edge-clipping heuristic flagged the render — regenerating once with reinforced framing');
+      try {
+        const retryImage = await openAiClient.generateImage({
+          prompt: `${prompt}\n\n${EDGE_CLIPPING_CORRECTIVE_INSTRUCTION}`,
+          model: env.OPENAI_GARMENT_SKETCH_MODEL,
+          size: '1024x1536',
+          quality: env.OPENAI_GARMENT_SKETCH_QUALITY,
+          outputFormat: 'jpeg',
+          supabaseUserId,
+          feature: 'closet-sketch',
+          styleRefImageUrls: styleRefImageUrls.length > 0 ? styleRefImageUrls : undefined,
+          logContext: { itemId, retryReason: 'edge-clipping' },
+        });
+        const retryCheck = await detectEdgeClipping(retryImage.data);
+        logger.info({ itemId, ...retryCheck }, 'Closet pair sketch: edge-clipping retry result');
+        generatedImage = retryImage;
+      } catch (retryError) {
+        logger.warn({ itemId, error: retryError }, 'Closet pair sketch: edge-clipping retry generation failed — keeping the original render');
+      }
+    }
 
     // Persisted as a DB blob (ClosetSketchJob), not via storageProvider's
     // disk-backed writes — mirrors closet-sketch.service.ts's single-item

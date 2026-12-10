@@ -1,8 +1,9 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { countryFlag, formatTripDateRange } from '@/lib/saved-style-preview';
 import type { SavedTripSummary } from '@/services/saved-trips';
@@ -18,12 +19,14 @@ export function SavedTripCard({ trip, onPress, onDelete }: Props) {
   const flag = countryFlag(trip.country);
 
   return (
-    <Pressable
+    <PressableScale
+      accessibilityLabel={`${trip.destination}, ${formatTripDateRange(trip.departureDate, trip.returnDate)}`}
+      accessibilityRole="button"
       onPress={onPress}
       style={{
         backgroundColor: theme.colors.surface,
         borderColor: theme.colors.border,
-        borderRadius: 20,
+        borderRadius: radius.lg,
         borderWidth: 1,
         overflow: 'hidden',
       }}>
@@ -34,51 +37,53 @@ export function SavedTripCard({ trip, onPress, onDelete }: Props) {
         {/* Top row: destination + delete */}
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
           <View style={{ flex: 1, gap: 3, paddingRight: spacing.md }}>
-            <AppText variant="sectionTitle" style={{ fontSize: 17 }}>
+            <AppText variant="itemTitle">
               {flag ? `${flag} ` : ''}{trip.destination}
             </AppText>
-            <AppText tone="muted" style={{ fontSize: 13 }}>
+            <AppText tone="muted" variant="secondaryBody">
               {formatTripDateRange(trip.departureDate, trip.returnDate)}
             </AppText>
           </View>
-          <Pressable
+          <PressableScale
+            accessibilityLabel={`Delete ${trip.destination} trip`}
+            accessibilityRole="button"
             onPress={onDelete}
-            hitSlop={8}
+            hitSlop={11}
             style={{ padding: 4 }}>
             <AppIcon name="trash" color={theme.colors.subtleText} size={16} />
-          </Pressable>
+          </PressableScale>
         </View>
 
         {/* Meta pills */}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
           <View style={{
             backgroundColor: theme.colors.subtleSurface,
-            borderRadius: 999,
+            borderRadius: radius.pill,
             paddingHorizontal: spacing.sm,
             paddingVertical: 3,
           }}>
-            <AppText style={{ color: theme.colors.mutedText, fontSize: 11, fontFamily: theme.fonts.sansMedium }}>
+            <AppText tone="muted" variant="caption">
               {trip.travelParty}
             </AppText>
           </View>
           <View style={{
             backgroundColor: theme.colors.subtleSurface,
-            borderRadius: 999,
+            borderRadius: radius.pill,
             paddingHorizontal: spacing.sm,
             paddingVertical: 3,
           }}>
-            <AppText style={{ color: theme.colors.mutedText, fontSize: 11, fontFamily: theme.fonts.sansMedium }}>
+            <AppText tone="muted" variant="caption">
               {trip.dayCount} {trip.dayCount === 1 ? 'day' : 'days'}
             </AppText>
           </View>
           {trip.climateLabel ? (
             <View style={{
               backgroundColor: theme.colors.subtleSurface,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               paddingHorizontal: spacing.sm,
               paddingVertical: 3,
             }}>
-              <AppText style={{ color: theme.colors.mutedText, fontSize: 11, fontFamily: theme.fonts.sansMedium }}>
+              <AppText tone="muted" variant="caption">
                 {trip.climateLabel}
               </AppText>
             </View>
@@ -90,6 +95,6 @@ export function SavedTripCard({ trip, onPress, onDelete }: Props) {
           <AppIcon name="arrow-right" color={theme.colors.subtleText} size={14} />
         </View>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }

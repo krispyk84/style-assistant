@@ -14,9 +14,6 @@ export const EVENTS = {
   CREATE_LOOK_FAILED: 'create_look_failed',
   ASK_STYLIST_STARTED: 'ask_stylist_started',
   ASK_STYLIST_VOICE_USED: 'ask_stylist_voice_used',
-  CHECK_PIECE_STARTED: 'check_piece_started',
-  CHECK_PIECE_COMPLETED: 'check_piece_completed',
-  CHECK_PIECE_FAILED: 'check_piece_failed',
   SECOND_OPINION_REQUESTED: 'second_opinion_requested',
   CLOSET_MATCH_SHOWN: 'closet_match_shown',
   CLOSET_MATCH_THUMB_UP: 'closet_match_thumb_up',
@@ -66,18 +63,6 @@ export function trackCreateLookCompleted(params: { tier_count: number }) {
 
 export function trackCreateLookFailed(params?: { error?: string }) {
   trackEvent(EVENTS.CREATE_LOOK_FAILED, params);
-}
-
-export function trackCheckPieceStarted(params: { source: 'photo' | 'closet' }) {
-  trackEvent(EVENTS.CHECK_PIECE_STARTED, params);
-}
-
-export function trackCheckPieceCompleted(params: { verdict: string }) {
-  trackEvent(EVENTS.CHECK_PIECE_COMPLETED, params);
-}
-
-export function trackCheckPieceFailed() {
-  trackEvent(EVENTS.CHECK_PIECE_FAILED);
 }
 
 export function trackSecondOpinionRequested(params: { stylist_id: string }) {

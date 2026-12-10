@@ -181,3 +181,127 @@ describe('useTripResultsData — progressive generation resume behavior', () => 
     await waitFor(() => expect(result.current.days.length).toBeGreaterThan(0));
   });
 });
+
+describe('useTripResultsData — progressive loop guards against wrong-day responses (Item 1b)', () => {
+  it('a service that keeps returning day 0 never duplicates it: mismatch is retried once, then skipped', async () => {
+    // The old loop trusted result.days[0] blindly, so a model that returned
+    // day 0 on a later iteration pushed a second copy of day 0 — same id,
+    // same content — and TripResultsScreen rendered duplicate cards.
+    generateTripOutfitsMock.mockImplementation(async () => ({ days: [fakeDay('day-0', 0)] }));
+
+    const { result } = renderHook(() => useTripResultsData({ tripId: 'trip-1', isProgressive: true }));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => expect(generateTripOutfitsMock).toHaveBeenCalledTimes(5));
+
+    // Index 0 matched and was kept; indexes 1 and 2 each retried once and
+    // skipped, leaving a gap the resume point re-attempts on the next run.
+    expect(result.current.days.map((d) => d.id)).toEqual(['day-0']);
+    expect(result.current.days.map((d) => d.dayIndex)).toEqual([0]);
+    expect(tripOutfitsStorageMock.appendDay).toHaveBeenCalledTimes(1);
+    expect(tripOutfitsStorageMock.appendDay).toHaveBeenCalledWith('trip-1', expect.objectContaining({ id: 'day-0' }));
+    expect(recordErrorMock).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('dayIndex 1') }),
+      'trip_progressive_generation_day_mismatch',
+    );
+    // A skipped day is a gap, not a trip-ending error: no user-facing error.
+    expect(result.current.errorMessage).toBeNull();
+  });
+
+  it('a multi-day response keeps only the requested index, not days[0]', async () => {
+    generateTripOutfitsMock.mockImplementation(async (params: { generateOnlyDayIndex: number }) => {
+      const index = params.generateOnlyDayIndex;
+      if (index === 0) {
+        // Model returned the whole week, newest-first — the old code would
+        // have taken days[0] (day 2) for the day-0 slot.
+        return { days: [fakeDay('day-2', 2), fakeDay('day-1', 1), fakeDay('day-0', 0)] };
+      }
+      return { days: [fakeDay(`day-${index}`, index)] };
+    });
+
+    const { result } = renderHook(() => useTripResultsData({ tripId: 'trip-1', isProgressive: true }));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => expect(result.current.days).toHaveLength(3));
+
+    expect(result.current.days.map((d) => d.dayIndex)).toEqual([0, 1, 2]);
+    expect(result.current.days.map((d) => d.id)).toEqual(['day-0', 'day-1', 'day-2']);
+    expect(tripOutfitsStorageMock.appendDay).toHaveBeenCalledTimes(3);
+    expect(tripOutfitsStorageMock.appendDay).toHaveBeenNthCalledWith(
+      1, 'trip-1', expect.objectContaining({ id: 'day-0', dayIndex: 0 }),
+    );
+  });
+
+  it('a resumed run with a gap re-attempts the gap instead of resuming past it', async () => {
+    // Previous run left days 0 and 2 (day 1 was skipped after a mismatch).
+    tripOutfitsStorageMock.load.mockResolvedValue(fakePlan('trip-1', [fakeDay('day-0', 0), fakeDay('day-2', 2)]));
+    generateTripOutfitsMock.mockImplementation(async (params: { generateOnlyDayIndex: number }) => ({
+      days: [fakeDay(`day-${params.generateOnlyDayIndex}`, params.generateOnlyDayIndex)],
+    }));
+
+    const { result } = renderHook(() => useTripResultsData({ tripId: 'trip-1', isProgressive: true }));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => expect(result.current.days).toHaveLength(3));
+
+    // Only the gap (day 1) was generated; day 2 was not regenerated.
+    expect(generateTripOutfitsMock).toHaveBeenCalledTimes(1);
+    expect(generateTripOutfitsMock.mock.calls[0]![0].generateOnlyDayIndex).toBe(1);
+    expect(result.current.days.map((d) => d.dayIndex)).toEqual([0, 1, 2]);
+  });
+});
+
+describe('useTripResultsData — stop affordance (GEN_CONSOLIDATION)', () => {
+  it('stopGeneration stops the loop after the in-flight day: no further day is started, completed days are kept, and the draft is preserved for resume', async () => {
+    let resolveDay1: (value: { days: TripOutfitDay[] }) => void;
+    const day1Pending = new Promise<{ days: TripOutfitDay[] }>((resolve) => {
+      resolveDay1 = resolve;
+    });
+    generateTripOutfitsMock.mockImplementation(async (params: { generateOnlyDayIndex: number }) => {
+      if (params.generateOnlyDayIndex === 1) return day1Pending;
+      return { days: [fakeDay(`day-${params.generateOnlyDayIndex}`, params.generateOnlyDayIndex)] };
+    });
+
+    const { result } = renderHook(() => useTripResultsData({ tripId: 'trip-1', isProgressive: true }));
+
+    // Day 0 completes; day 1 is in flight.
+    await waitFor(() => expect(result.current.days).toHaveLength(1));
+    expect(generateTripOutfitsMock).toHaveBeenCalledTimes(2); // day 0 done, day 1 started
+
+    act(() => {
+      result.current.stopGeneration();
+    });
+
+    // The in-flight day finishes and is kept (it was already paid for);
+    // day 2 is never started.
+    await act(async () => {
+      resolveDay1!({ days: [fakeDay('day-1', 1)] });
+      await day1Pending;
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(generateTripOutfitsMock).toHaveBeenCalledTimes(2);
+    expect(result.current.days.map((d) => d.dayIndex)).toEqual([0, 1]);
+    expect(result.current.errorMessage).toBeNull();
+    // The draft is preserved so the trip can be resumed from day 2.
+    expect(tripDraftStorageMock.clear).not.toHaveBeenCalled();
+    // Both completed days were persisted.
+    expect(tripOutfitsStorageMock.appendDay).toHaveBeenCalledTimes(2);
+  });
+
+  it('stopGeneration is a no-op when no generation is running', async () => {
+    generateTripOutfitsMock.mockImplementation(async (params: { generateOnlyDayIndex: number }) => ({
+      days: [fakeDay(`day-${params.generateOnlyDayIndex}`, params.generateOnlyDayIndex)],
+    }));
+
+    const { result } = renderHook(() => useTripResultsData({ tripId: 'trip-1', isProgressive: true }));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => expect(result.current.days).toHaveLength(3));
+
+    act(() => {
+      result.current.stopGeneration();
+    });
+    expect(result.current.days).toHaveLength(3);
+    expect(result.current.errorMessage).toBeNull();
+  });
+});

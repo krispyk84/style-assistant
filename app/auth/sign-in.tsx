@@ -1,10 +1,12 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { PrimaryButton } from '@/components/ui/primary-button';
 import { TextInput } from '@/components/ui/text-input';
 import { spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
@@ -57,16 +59,21 @@ export default function SignInScreen() {
       <View style={{ gap: spacing.xl, paddingBottom: spacing.xl }}>
 
         {/* Back */}
-        <Pressable onPress={() => router.back()} hitSlop={12} style={{ alignSelf: 'flex-start', paddingTop: spacing.md }}>
+        <PressableScale
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={10}
+          containerStyle={{ alignSelf: 'flex-start', paddingTop: spacing.md }}>
           <AppIcon name="chevron-left" size={24} color={theme.colors.text} />
-        </Pressable>
+        </PressableScale>
 
         {/* Header */}
         <View style={{ gap: spacing.xs }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.accent, letterSpacing: 2 }}>
+          <AppText variant="eyebrow">
             Welcome back
           </AppText>
-          <AppText variant="heroSmall">Sign in to{'\n'}your account.</AppText>
+          <AppText variant="pageTitle">Sign in to{'\n'}your account.</AppText>
         </View>
 
         {/* Form */}
@@ -98,65 +105,56 @@ export default function SignInScreen() {
 
         {/* Forgot password */}
         <View style={{ alignItems: 'flex-end' }}>
-          <Pressable onPress={() => router.push('/auth/forgot-password')} hitSlop={8}>
-            <AppText style={{ color: theme.colors.accent, fontSize: 14 }}>
+          <PressableScale
+            onPress={() => router.push('/auth/forgot-password')}
+            accessibilityRole="button"
+            accessibilityLabel="Forgot password?"
+            hitSlop={8}>
+            <AppText variant="secondaryBody" style={{ color: theme.colors.accent }}>
               Forgot password?
             </AppText>
-          </Pressable>
+          </PressableScale>
         </View>
 
         {/* General error */}
         {errors.general ? (
-          <AppText style={{ color: theme.colors.danger, fontSize: 13 }}>
+          <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>
             {errors.general}
           </AppText>
         ) : null}
 
         {/* Submit */}
-        <Pressable
-          disabled={isLoading}
+        <PrimaryButton
+          label={isLoading ? 'Signing in' : 'Sign In'}
+          loading={isLoading}
           onPress={handleSubmit}
-          style={{
-            alignItems: 'center',
-            backgroundColor: theme.colors.text,
-            borderRadius: 999,
-            justifyContent: 'center',
-            minHeight: 54,
-            opacity: isLoading ? 0.6 : 1,
-            paddingHorizontal: spacing.lg,
-          }}>
-          {isLoading ? (
-            <ActivityIndicator color={theme.colors.inverseText} />
-          ) : (
-            <AppText style={{
-              color: theme.colors.inverseText,
-              fontFamily: theme.fonts.sansMedium,
-              fontSize: 14,
-              letterSpacing: 0.8,
-              textTransform: 'uppercase',
-            }}>
-              Sign In
-            </AppText>
-          )}
-        </Pressable>
+        />
 
         {/* Sign-up link */}
         <View style={{ alignItems: 'center' }}>
-          <Pressable onPress={() => router.replace('/auth/sign-up')} hitSlop={8}>
-            <AppText tone="muted" style={{ fontSize: 14 }}>
+          <PressableScale
+            onPress={() => router.replace('/auth/sign-up')}
+            accessibilityRole="button"
+            accessibilityLabel="No account yet? Create one"
+            hitSlop={8}>
+            <AppText variant="secondaryBody" tone="muted">
               No account yet?{' '}
-              <AppText style={{ color: theme.colors.accent, fontSize: 14 }}>Create one</AppText>
+              <AppText variant="secondaryBody" style={{ color: theme.colors.accent }}>Create one</AppText>
             </AppText>
-          </Pressable>
+          </PressableScale>
         </View>
 
         {/* Back to welcome */}
         <View style={{ alignItems: 'center' }}>
-          <Pressable onPress={() => router.replace('/auth')} hitSlop={8}>
-            <AppText tone="subtle" style={{ fontSize: 13 }}>
+          <PressableScale
+            onPress={() => router.replace('/auth')}
+            accessibilityRole="button"
+            accessibilityLabel="Other sign-in options"
+            hitSlop={8}>
+            <AppText variant="label" tone="subtle">
               Other sign-in options
             </AppText>
-          </Pressable>
+          </PressableScale>
         </View>
 
       </View>

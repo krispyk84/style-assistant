@@ -4,6 +4,7 @@ import type { LocalImageAsset, UploadedImageAsset } from '@/types/media';
 import type { PersistedSession, Profile, SkinTone } from '@/types/profile';
 import type { Hemisphere, WeatherContext } from '@/types/weather';
 import type { FragranceRecommendationDto } from '@/types/fragrance';
+import type { AnalysisBreakdown, ClosetComposition } from '@/domain/closet/closet-analysis-stats';
 
 export type ApiError = {
   code: string;
@@ -138,6 +139,20 @@ export type AnalyzeClosetItemResponse = {
   frameColor?: string | null;
 };
 
+export type ImportProductFromUrlRequest = {
+  url: string;
+};
+
+export type ImportProductFromUrlResponse = {
+  fields: AnalyzeClosetItemResponse;
+  /** A local file:// URI of the downloaded product photo, ready to hand to the same pickMultipleFromLibrary/takePhoto -> uploadImage flow a picked photo goes through. Null if the page had no usable image (the scraped fields can still autofill the form). */
+  localImageUri: string | null;
+  /** The downloaded photo's real mime type (png/webp/jpeg, detected from the source URL) -- uploadImage defaults to image/jpeg when unset, so this must be threaded through rather than dropped. Null when localImageUri is null. */
+  localImageMimeType: string | null;
+  /** Non-fatal: set when fields imported successfully but no photo came with it, so the UI can explain the gap rather than leaving it silent. */
+  photoWarning: string | null;
+};
+
 export type ClassifyItemKindRequest = {
   uploadedImageId?: string;
   uploadedImageUrl?: string;
@@ -217,6 +232,23 @@ export type GenerateClosetSketchResponse = {
 export type GetClosetSketchResponse = {
   sketchStatus: 'pending' | 'ready' | 'failed';
   sketchImageUrl: string | null;
+  /** Local-first (BYOK) only -- the real failure reason, surfaced instead of a generic message so a BYOK problem (missing/invalid key, model access, rate limit) is distinguishable from a transient failure. */
+  sketchErrorMessage?: string;
+};
+
+/**
+ * Tier-illustration poll response (Corrective Pass Phase 2, P1 decoupling).
+ * Same shape as GetClosetSketchResponse plus 'cancelled': a cancelled
+ * illustration is a real terminal state for tier sketches, and the results
+ * screens poll it by jobId. Kept separate from GetClosetSketchResponse on
+ * purpose — widening the shared closet response type cascades 'cancelled'
+ * into every closet UI surface (ClosetGeneratedOutfit, gallery tiles,
+ * GeneratedSketchPanel), none of which can produce a cancellation today.
+ */
+export type GetOutfitSketchResponse = {
+  sketchStatus: 'pending' | 'ready' | 'failed' | 'cancelled';
+  sketchImageUrl: string | null;
+  sketchErrorMessage?: string;
 };
 
 export type SecondOpinionRequest = {
@@ -312,6 +344,8 @@ export type HaircutOption = {
   styleSummary: string;
   status: HaircutOptionStatus;
   imageUrl: string | null;
+  /** Set only when status is 'failed' -- the real underlying failure reason (e.g. a content-policy block, an invalid size/param, a timeout), surfaced instead of a generic fallback when every option in a batch fails. */
+  errorMessage?: string | null;
 };
 
 export type CreateHaircutSessionRequest = {
@@ -422,6 +456,12 @@ export type ClosetGeneratedOutfit = {
 
 export type GenerateClosetOutfitsRequest = {
   formality: LookTierSlug;
+  /**
+   * Wardrobe (collection) the generation is constrained to (C04).
+   * Null/absent means All my closet. Threaded from the Build-from-closet
+   * "Use pieces from" selector via the /generate-outfits route params.
+   */
+  collectionId?: string | null;
   weatherContext?: WeatherContext | null;
   trendiness?: number;
   /** Fragrance best-fit ↔ variety 0–100 from app settings — see CreateLookInput.fragranceVariety. */
@@ -431,6 +471,8 @@ export type GenerateClosetOutfitsRequest = {
   region?: string;
   /** Freeform steering guidance — occasion, style direction, things to avoid. */
   additionalDetails?: string;
+  /** How many outfits to generate — defaults to 5 when omitted. */
+  count?: 1 | 3 | 5;
 };
 
 export type GenerateClosetOutfitVariationsRequest = {
@@ -444,6 +486,12 @@ export type GenerateClosetOutfitVariationsRequest = {
   baseItemIds: string[];
   /** Item ids to actually swap (1-2) — every other base item is kept unchanged across all 5 variations. */
   swapItemIds: string[];
+  /**
+   * Wardrobe (collection) the variation swaps are constrained to (C04).
+   * Carried from the outfit's own generation scope; swap candidates come
+   * from inside this wardrobe only. Null/absent means All my closet.
+   */
+  collectionId?: string | null;
 };
 
 /** Partial update: current full item list + desired hat/bag state — the server adds/removes just those slots, leaving everything else (and the title/rationale) untouched. */
@@ -594,6 +642,8 @@ export type ClosetAnalyseRecommendation = {
   reason: string;
   versatility_tags: string[];
   impact_score: number;
+  /** WP1b: the stylist may flag an addition as low priority when the wardrobe is already sufficiently complete here — a nice-to-have, not a gap. */
+  low_priority?: boolean;
 };
 
 export type ClosetAnalyseStylist = {
@@ -605,6 +655,12 @@ export type ClosetAnalyseStylist = {
   no_gap_message: string;
   /** Exactly 5 category-level recommendations (or 0 if has_recommendations=false). */
   recommendations: ClosetAnalyseRecommendation[];
+};
+
+/** The cached AI interpretation for one analysis: both stylists' advice, as persisted in closet_analysis_snapshots.stylist_advice. */
+export type ClosetAnalyseStylistAdvice = {
+  vittorio: ClosetAnalyseStylist;
+  alessandra: ClosetAnalyseStylist;
 };
 
 export type ClosetAnalyseDelta = {
@@ -631,12 +687,50 @@ export type ClosetAnalyseResponse = {
   deficient_category: string;
   /** Short label naming the single most overrepresented category, e.g. "casual sneakers". */
   excess_category: string;
-  vittorio: ClosetAnalyseStylist;
-  alessandra: ClosetAnalyseStylist;
+  /**
+   * WP1b: the AI interpretation is cached and may be null — offline with no
+   * snapshot yet, the deterministic score/stats still return but there is no
+   * stylist advice to show. The modal renders a placeholder in that case.
+   */
+  vittorio: ClosetAnalyseStylist | null;
+  alessandra: ClosetAnalyseStylist | null;
   /** Delta vs the previous persisted closet snapshot. */
   delta: ClosetAnalyseDelta;
   /** Stable signature of the closet composition this analysis was scored against. */
   closet_hash: string;
+  /**
+   * WP1b: true when the cached interpretation was computed against an older
+   * wardrobe/preferences/prompt than the current one — the score and stats
+   * are fresh, the stylist text is stale. The modal shows a "last updated"
+   * note and a retry; only an explicit refresh re-runs the AI call.
+   */
+  interpretationStale?: boolean;
+  /** ISO timestamp of the snapshot the cached interpretation came from (null when there is none). */
+  interpretationUpdatedAt?: string | null;
+  /**
+   * WP4: the deterministic inventory composition this analysis was computed
+   * against (category/colour/season/formality counts, layering, most/least
+   * used) — the Wardrobe intelligence destination renders it directly, so
+   * it never computes a second set of numbers. Absent on responses produced
+   * before WP4 (e.g. the retired backend's).
+   */
+  composition?: ClosetComposition | null;
+  /**
+   * WP4: the five breakdown dimensions of the previous persisted snapshot
+   * (null on the first analysis) — the destination diffs them against the
+   * current sub_scores to name which dimensions moved, instead of only
+   * reporting the total-score delta.
+   */
+  previous_sub_scores?: AnalysisBreakdown | null;
+  /** WP4: the scoring methodology that produced this score (e.g. 'deterministic-1.0.0'). */
+  methodology_version?: string;
+  /**
+   * WP4: the methodology that produced the previous snapshot's score (null
+   * on the first analysis). When it differs from methodology_version the
+   * destination discloses the methodology change instead of presenting the
+   * delta as a wardrobe change.
+   */
+  previous_methodology_version?: string | null;
 };
 
 // ── Closet Fit Check (Does this work in my closet?) ──────────────────────────

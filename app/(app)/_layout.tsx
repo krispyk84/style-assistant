@@ -1,19 +1,27 @@
 import { Redirect, router, Tabs } from 'expo-router';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Animated, Easing, Image, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { MoreBottomSheet } from '@/components/more/more-bottom-sheet';
+import { CreateSheet } from '@/components/create/CreateSheet';
+import { GenerateOutfitsModal } from '@/components/closet/GenerateOutfitsModal';
+import { useGenerateOutfits } from '@/components/closet/useGenerateOutfits';
+import { ProfileMenuSheet } from '@/components/profile/profile-menu-sheet';
 import { AppIcon } from '@/components/ui/app-icon';
 import { BrandSplash } from '@/components/ui/brand-splash';
 import { AppText } from '@/components/ui/app-text';
-import { HOME_HEADER_LOGO_RECT_CONSTANTS } from '@/app/(app)/home-header-logo-constants';
-import { spacing, theme as staticTheme } from '@/constants/theme';
+import { PrimaryButton } from '@/components/ui/primary-button';
+import { HOME_HEADER_WORDMARK_CONSTANTS, SPLASH_WORDMARK_SIZE } from '@/app/(app)/home-header-logo-constants';
+import { fontFamilies, radius, spacing, typography } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/contexts/theme-context';
 import { useAppSession } from '@/hooks/use-app-session';
+import { evaluateClosetReadiness, type ClosetReadiness } from '@/lib/closet-readiness';
+import { recordError } from '@/lib/crashlytics';
 import { homeReadiness } from '@/lib/home-readiness';
+import { registerProfileMenuHandler } from '@/lib/profile-menu-bridge';
 import { splashShrinkOverlay } from '@/lib/splash-shrink-overlay';
+import { closetService } from '@/services/closet';
 import { useLogout } from './useLogout';
 
 // Upper bound on how long the splash overlay waits for Home's own data
@@ -21,12 +29,14 @@ import { useLogout } from './useLogout';
 // network shouldn't be able to trap the user on the splash screen forever.
 const HOME_READY_TIMEOUT_MS = 8000;
 const SPLASH_FADE_OUT_MS = 900;
-// The splash logo's own box: BrandSplash centers it (height 220, capped at
-// maxWidth 220) in the middle of the screen.
-const SPLASH_LOGO_SIZE = 220;
-const SPLASH_LOGO_HORIZONTAL_PADDING = spacing.xl;
 
 const TAB_ICON_SIZE = 22;
+
+// CP03B: AppIcon renders on a 24×24 grid now (was 14×14), so the tuned
+// stroke weights below are the old 14-grid values rescaled by 24/14 —
+// 1.6 → 2.7 focused, 1.1 → 1.9 unfocused, 1.8 → 3.1 for the Create button.
+// The rescale preserves the exact on-screen stroke thickness the tab bar
+// shipped with; the ratio (and the focused/unfocused contrast) is unchanged.
 
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => void }) {
   const { theme } = useTheme();
@@ -46,35 +56,21 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => voi
         <AppText tone="muted" style={{ textAlign: 'center' }} numberOfLines={4}>
           {error.message || 'An unexpected error occurred. Please try again.'}
         </AppText>
-        <View
-          onTouchEnd={retry}
-          style={{
-            backgroundColor: theme.colors.text,
-            borderRadius: 999,
-            paddingHorizontal: spacing.lg,
-            paddingVertical: spacing.sm,
-          }}>
-          <AppText style={{ color: theme.colors.inverseText, fontSize: 14, letterSpacing: 0.8, textTransform: 'uppercase' }}>
-            Retry
-          </AppText>
-        </View>
+        <PrimaryButton label="Retry" onPress={retry} />
       </View>
     </SafeAreaView>
   );
 }
-
-const SPLASH_MESSAGES = [
-  'Loading your Vesture workspace.',
-  'Checking your saved profile.',
-  'Preparing your styling tools.',
-];
 
 export default function AppTabsLayout() {
   const { hasCompletedOnboarding, isHydrated } = useAppSession();
   const { user } = useAuth();
   const { theme } = useTheme();
   const { handleLogout } = useLogout();
-  const [moreSheetVisible, setMoreSheetVisible] = useState(false);
+  const [profileMenuVisible, setProfileMenuVisible] = useState(false);
+  const [createSheetVisible, setCreateSheetVisible] = useState(false);
+  const [closetReadiness, setClosetReadiness] = useState<ClosetReadiness | null>(null);
+  const generateOutfits = useGenerateOutfits();
   const isHomeReady = useSyncExternalStore(homeReadiness.subscribe, homeReadiness.getSnapshot);
   const [homeReadyTimedOut, setHomeReadyTimedOut] = useState(false);
   const insets = useSafeAreaInsets();
@@ -95,26 +91,43 @@ export default function AppTabsLayout() {
   // landing spot always exactly matches HomeScreen's actual header layout by
   // construction — a cross-component runtime measurement here previously
   // landed the animation in the wrong place.
-  const splashLogoSize = Math.min(SPLASH_LOGO_SIZE, windowWidth - SPLASH_LOGO_HORIZONTAL_PADDING * 2);
-  const splashLogoRect = {
-    x: (windowWidth - splashLogoSize) / 2,
-    y: (windowHeight - splashLogoSize) / 2,
-    width: splashLogoSize,
-    height: splashLogoSize,
-  };
-  const homeLogoRect = {
-    x: (windowWidth - HOME_HEADER_LOGO_RECT_CONSTANTS.width) / 2,
-    y: insets.top + HOME_HEADER_LOGO_RECT_CONSTANTS.topPadding
-      + (HOME_HEADER_LOGO_RECT_CONSTANTS.rowHeight - HOME_HEADER_LOGO_RECT_CONSTANTS.height) / 2,
-    width: HOME_HEADER_LOGO_RECT_CONSTANTS.width,
-    height: HOME_HEADER_LOGO_RECT_CONSTANTS.height,
-  };
+  //
+  // Text-based (not an image rect) since the Wordmark component replaced
+  // the old gold crest logo.png -- both the splash and the Home header
+  // center the wordmark horizontally within a symmetrically-padded full-
+  // width container, so the horizontal center is windowWidth/2 at BOTH
+  // endpoints and needs no interpolation at all. Only fontSize and the
+  // vertical center move; "box height" below is a generous line-height
+  // allowance so the animated container can vertically center the text
+  // via flexbox rather than computing glyph metrics by hand.
+  const splashCenterY = windowHeight / 2;
+  const splashBoxHeight = SPLASH_WORDMARK_SIZE * 1.4;
+  const splashTop = splashCenterY - splashBoxHeight / 2;
+  const homeCenterY = insets.top + HOME_HEADER_WORDMARK_CONSTANTS.topPadding + HOME_HEADER_WORDMARK_CONSTANTS.rowHeight / 2;
+  const homeBoxHeight = HOME_HEADER_WORDMARK_CONSTANTS.fontSize * 1.4;
+  const homeTop = homeCenterY - homeBoxHeight / 2;
 
   useEffect(() => {
     if (!user) {
       router.replace('/auth');
     }
   }, [user]);
+
+  // Opened from Home's header button via a sibling-screen bridge — see
+  // lib/profile-menu-bridge.ts.
+  useEffect(() => registerProfileMenuHandler(() => setProfileMenuVisible(true)), []);
+
+  const refreshClosetReadiness = useCallback(() => {
+    void closetService.getItems().then((response) => {
+      if (response.success && response.data) {
+        setClosetReadiness(evaluateClosetReadiness(response.data.items));
+      }
+    }).catch((error) => recordError(error, 'closet_readiness_refresh'));
+  }, []);
+
+  useEffect(() => {
+    refreshClosetReadiness();
+  }, [refreshClosetReadiness]);
 
   // Starts counting only once we actually begin waiting on Home, so a slow
   // session hydration doesn't eat into this budget.
@@ -161,7 +174,7 @@ export default function AppTabsLayout() {
   }, [showSplashOverlay]);
 
   if (!isHydrated) {
-    return <BrandSplash messages={SPLASH_MESSAGES} />;
+    return <BrandSplash />;
   }
 
   if (!hasCompletedOnboarding) {
@@ -175,12 +188,21 @@ export default function AppTabsLayout() {
 
   return (
     <View style={{ flex: 1 }}>
-      {moreSheetVisible ? (
-        <MoreBottomSheet
-          onClose={() => setMoreSheetVisible(false)}
+      {profileMenuVisible ? (
+        <ProfileMenuSheet
+          onClose={() => setProfileMenuVisible(false)}
           onSignOut={handleLogout}
         />
       ) : null}
+      {createSheetVisible ? (
+        <CreateSheet
+          onClose={() => setCreateSheetVisible(false)}
+          onBuildFromCloset={generateOutfits.open}
+          isClosetReady={closetReadiness?.ready ?? true}
+          closetReadinessHint={closetReadiness && !closetReadiness.ready ? `Add ${closetReadiness.missing[0]} to unlock` : null}
+        />
+      ) : null}
+      <GenerateOutfitsModal hook={generateOutfits} />
       <Tabs
         screenOptions={{
           headerShown: false,
@@ -194,12 +216,7 @@ export default function AppTabsLayout() {
             paddingBottom: 20,
             paddingTop: 8,
           },
-          tabBarLabelStyle: {
-            fontFamily: staticTheme.fonts.sansMedium,
-            fontSize: 10,
-            letterSpacing: 0.3,
-            textTransform: 'uppercase',
-          },
+          tabBarLabelStyle: typography.navigation,
           sceneStyle: {
             backgroundColor: theme.colors.background,
           },
@@ -209,7 +226,7 @@ export default function AppTabsLayout() {
           options={{
             title: 'Home',
             tabBarIcon: ({ color, focused }) => (
-              <AppIcon name="home" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 1.6 : 1.1} />
+              <AppIcon name="home" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 2.7 : 1.9} />
             ),
           }}
         />
@@ -218,8 +235,36 @@ export default function AppTabsLayout() {
           options={{
             title: 'Week',
             tabBarIcon: ({ color, focused }) => (
-              <AppIcon name="calendar" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 1.6 : 1.1} />
+              <AppIcon name="calendar" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 2.7 : 1.9} />
             ),
+          }}
+        />
+        <Tabs.Screen
+          name="create"
+          options={{
+            title: 'Create',
+            tabBarIcon: ({ focused }) => (
+              <View
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: theme.colors.text,
+                  borderRadius: radius.pill,
+                  height: 44,
+                  justifyContent: 'center',
+                  marginTop: -20,
+                  opacity: focused ? 0.85 : 1,
+                  width: 44,
+                }}>
+                <AppIcon name="add" color={theme.colors.inverseText} size={22} strokeWidth={3.1} />
+              </View>
+            ),
+          }}
+          listeners={{
+            tabPress: (e) => {
+              e.preventDefault();
+              refreshClosetReadiness();
+              setCreateSheetVisible(true);
+            },
           }}
         />
         <Tabs.Screen
@@ -227,7 +272,7 @@ export default function AppTabsLayout() {
           options={{
             title: 'Looks',
             tabBarIcon: ({ color, focused }) => (
-              <AppIcon name="clothes-pattern" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 1.6 : 1.1} />
+              <AppIcon name="clothes-pattern" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 2.7 : 1.9} />
             ),
           }}
         />
@@ -236,31 +281,15 @@ export default function AppTabsLayout() {
           options={{
             title: 'Closet',
             tabBarIcon: ({ color, focused }) => (
-              <AppIcon name="closet" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 1.6 : 1.1} />
+              <AppIcon name="closet" color={color} size={TAB_ICON_SIZE} strokeWidth={focused ? 2.7 : 1.9} />
             ),
-          }}
-        />
-        <Tabs.Screen
-          name="more"
-          options={{
-            title: 'More',
-            tabBarIcon: ({ color }) => (
-              <AppIcon name="nav-menu-vertical" color={color} size={TAB_ICON_SIZE} />
-            ),
-          }}
-          listeners={{
-            tabPress: (e) => {
-              e.preventDefault();
-              setMoreSheetVisible(true);
-            },
           }}
         />
         <Tabs.Screen name="travel-planner"       options={{ href: null }} />
         <Tabs.Screen name="travel-planner-new-trip" options={{ href: null }} />
         <Tabs.Screen name="haircut-planner"      options={{ href: null }} />
-        <Tabs.Screen name="wardrobe-score"       options={{ href: null }} />
-        <Tabs.Screen name="TripAnchorsScreen"    options={{ href: null }} />
-        <Tabs.Screen name="WardrobeScoreScreen"  options={{ href: null }} />
+        <Tabs.Screen name="wardrobe-intelligence"      options={{ href: null }} />
+        <Tabs.Screen name="WardrobeIntelligenceScreen" options={{ href: null }} />
         <Tabs.Screen name="settings"            options={{ href: null }} />
         <Tabs.Screen name="profile"             options={{ href: null }} />
         {/* ── Hidden: modularization artifacts — not tabs ──────────────── */}
@@ -270,7 +299,6 @@ export default function AppTabsLayout() {
         <Tabs.Screen name="WeekScreen"          options={{ href: null }} />
         <Tabs.Screen name="useClosetData"       options={{ href: null }} />
         <Tabs.Screen name="useClosetNavigation" options={{ href: null }} />
-        <Tabs.Screen name="useClosetAnimations" options={{ href: null }} />
         <Tabs.Screen name="closet-grid-utils"   options={{ href: null }} />
         <Tabs.Screen name="useFavouritesData"   options={{ href: null }} />
         <Tabs.Screen name="useHistoryData"      options={{ href: null }} />
@@ -288,7 +316,7 @@ export default function AppTabsLayout() {
         {/* ── Hidden: session refactor artifacts ──────────────────────── */}
         <Tabs.Screen name="HomeScreen"                options={{ href: null }} />
         <Tabs.Screen name="LooksFavouritesTab"        options={{ href: null }} />
-        <Tabs.Screen name="LooksFilterPills"          options={{ href: null }} />
+        <Tabs.Screen name="LooksFilterControl"        options={{ href: null }} />
         <Tabs.Screen name="LooksHistoryTab"           options={{ href: null }} />
         <Tabs.Screen name="TravelPlannerScreen"       options={{ href: null }} />
         <Tabs.Screen name="TravelPlannerNewTripScreen" options={{ href: null }} />
@@ -302,13 +330,20 @@ export default function AppTabsLayout() {
         {/* ── Hidden: fragrance closet artifacts — not tabs ───────────────── */}
         <Tabs.Screen name="FragranceClosetSection"    options={{ href: null }} />
         <Tabs.Screen name="useFragranceClosetData"    options={{ href: null }} />
+        {/* ── Hidden: settings artifacts — not tabs ───────────────────────── */}
+        <Tabs.Screen name="BuildInfoSection"           options={{ href: null }} />
+        <Tabs.Screen name="useBuildInfo"               options={{ href: null }} />
+        <Tabs.Screen name="useClosetExport"           options={{ href: null }} />
+        <Tabs.Screen name="useMigrateCloset"          options={{ href: null }} />
+        <Tabs.Screen name="useMigrateFavouritesAndWeekPlan" options={{ href: null }} />
+        <Tabs.Screen name="useMigrateProfile"         options={{ href: null }} />
       </Tabs>
 
       {isSplashMounted ? (
         <Animated.View
           pointerEvents={showSplashOverlay ? 'auto' : 'none'}
           style={[StyleSheet.absoluteFillObject, { opacity: splashOpacity }]}>
-          <BrandSplash messages={SPLASH_MESSAGES} hideLogo={isShrinkingIntoHome} />
+          <BrandSplash hideLogo={isShrinkingIntoHome} />
         </Animated.View>
       ) : null}
 
@@ -317,12 +352,22 @@ export default function AppTabsLayout() {
           pointerEvents="none"
           style={{
             position: 'absolute',
-            left: shrinkProgress.interpolate({ inputRange: [0, 1], outputRange: [splashLogoRect.x, homeLogoRect.x] }),
-            top: shrinkProgress.interpolate({ inputRange: [0, 1], outputRange: [splashLogoRect.y, homeLogoRect.y] }),
-            width: shrinkProgress.interpolate({ inputRange: [0, 1], outputRange: [splashLogoRect.width, homeLogoRect.width] }),
-            height: shrinkProgress.interpolate({ inputRange: [0, 1], outputRange: [splashLogoRect.height, homeLogoRect.height] }),
+            left: 0,
+            right: 0,
+            alignItems: 'center',
+            justifyContent: 'center',
+            top: shrinkProgress.interpolate({ inputRange: [0, 1], outputRange: [splashTop, homeTop] }),
+            height: shrinkProgress.interpolate({ inputRange: [0, 1], outputRange: [splashBoxHeight, homeBoxHeight] }),
           }}>
-          <Image fadeDuration={0} source={require('../../logo.png')} style={{ height: '100%', resizeMode: 'contain', width: '100%' }} />
+          <Animated.Text
+            style={{
+              color: theme.colors.text,
+              fontFamily: fontFamilies.medium,
+              fontSize: shrinkProgress.interpolate({ inputRange: [0, 1], outputRange: [SPLASH_WORDMARK_SIZE, HOME_HEADER_WORDMARK_CONSTANTS.fontSize] }),
+            }}>
+            vesture
+            <Text style={{ color: theme.colors.brandAccent }}>.</Text>
+          </Animated.Text>
         </Animated.View>
       ) : null}
     </View>

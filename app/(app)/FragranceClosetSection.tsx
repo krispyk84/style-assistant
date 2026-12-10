@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, useWindowDimensions, View } from 'react-native';
+import { FlatList, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { FragranceCard } from '@/components/cards/fragrance-card';
 import { SaveToClosetModal } from '@/components/closet/save-to-closet-modal';
 import { FragranceItemSheetView } from '@/components/closet/fragrance/FragranceItemSheetView';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { UserFragrance } from '@/types/fragrance';
 import { useFragranceClosetData } from './useFragranceClosetData';
@@ -55,25 +57,29 @@ export function FragranceClosetSection() {
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
         ListHeaderComponent={
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: spacing.xl }}>
-            <AppText variant="heroSmall">My Fragrances</AppText>
-            <Pressable
-              hitSlop={8}
+            <AppText variant="pageTitle">My Fragrances</AppText>
+            <PressableScale
+              accessibilityLabel="Add a fragrance"
+              accessibilityRole="button"
+              hitSlop={2}
               onPress={() => setAddModalVisible(true)}
               style={{
                 alignItems: 'center',
                 backgroundColor: theme.colors.accent,
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 height: 40,
                 justifyContent: 'center',
                 width: 40,
               }}>
-              <AppIcon color="#FFF" name="add" size={22} />
-            </Pressable>
+              <AppIcon color={theme.colors.inverseText} name="add" size={22} />
+            </PressableScale>
           </View>
         }
         ListEmptyComponent={
           isLoading ? (
-            <ActivityIndicator color={theme.colors.accent} style={{ marginTop: spacing.xxl }} />
+            <View style={{ alignItems: 'center', marginTop: spacing.xxl }}>
+              <VestureOrbit size="standard" accessibilityLabel="Loading fragrances" />
+            </View>
           ) : (
             <View style={{ alignItems: 'center', gap: spacing.sm, paddingTop: spacing.xxl }}>
               <AppIcon color={theme.colors.subtleText} name="tag" size={28} />

@@ -1,116 +1,107 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+// Local-first migration: week-planned "Create a Look" (tier/trip-generation)
+// outfits now live in lib/db's weekPlanItems table (source='create-a-look'),
+// not AsyncStorage -- this file keeps its exact public function
+// names/signatures so every existing call site (WeekScreen.tsx,
+// useWeekPlan.ts, useWeekPlanActions.ts, useHistoryActions.ts,
+// app/results/result-actions.ts, week-picker-modal.tsx) needed zero changes
+// beyond this file's own internals.
+//
+// The old dual-write/reconciliation machinery (markActive/markDeleted, the
+// fire-and-forget reconcileWeekPlan() trigger, the "reconciliation-only"
+// single-record helpers) is gone -- this database IS the source of truth
+// now, there is no remote copy left to reconcile against for this domain
+// (see lib/db/schema.ts's header comment, point #4).
 
-import { appConfig } from '@/constants/config';
-import { recordError } from '@/lib/crashlytics';
+import { db } from '@/lib/db/client';
+import {
+  getWeekPlanItemsBySource,
+  upsertWeekPlanItemForDay,
+  removeWeekPlanItemByDayKey,
+} from '@/lib/db/repositories/week-plan-items.repository';
+import type { WeekPlanItemRow } from '@/lib/db/repositories/week-plan-items.repository';
+import { imageUriFor } from '@/lib/images/local-image-store';
+import { resolveSavedSketchImageUrl } from '@/lib/outfit-sketch-url';
+import { randomUuid } from '@/lib/uuid';
 import { stripLegacySketchImageData } from '@/lib/outfit-utils';
-import { markActive, markDeleted } from '@/lib/sync-metadata-storage';
+import { getLocalDayKey, getNextSevenDays } from '@/lib/week-days';
 import type { CreateLookInput, LookRecommendation } from '@/types/look-request';
 import type { WeekPlannedOutfit } from '@/types/style';
 
-const STORAGE_KEY = 'style-assistant/week-plan';
+const SOURCE = 'create-a-look';
 
-function getLocalDayKey(date: Date) {
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, '0');
-  const day = `${date.getDate()}`.padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
+// getLocalDayKey/getNextSevenDays/parseDayKey/formatWeekRange now live in
+// lib/week-days.ts (a pure, DB-free module, so the date math itself can be
+// unit-tested without expo-sqlite) — re-exported here so every existing
+// import of this file keeps working unchanged.
+export { getLocalDayKey, getNextSevenDays };
 
-/**
- * Exported for lib/week-plan-reconciliation.ts (Phase 3A2): the retention-
- * window filter every reconciliation identity must pass through, not just
- * loadWeekPlan's own local list. Without this, a day that has rolled out of
- * the window (removed from local storage below purely as housekeeping, see
- * loadWeekPlan's own comment) but that the server or a leftover metadata
- * entry still remembers would look like plain internal drift to the
- * decision engine's Case M/Case A — and get silently re-downloaded forever,
- * even though nothing will ever display it again. The window only ever
- * moves forward, so an id this rejects can never become relevant again.
- */
 export function isFutureWeekDay(dayKey: string) {
   const validDayKeys = new Set(getNextSevenDays().map((day) => day.dayKey));
   return validDayKeys.has(dayKey);
 }
 
-function buildStableSketchUri(requestId: string, tier: LookRecommendation['tier']) {
-  if (appConfig.useMockServices || !appConfig.apiBaseUrl) {
-    return null;
+function normalizeWeekPlannedOutfit(item: WeekPlannedOutfit): WeekPlannedOutfit {
+  // A sketch that is not ready yet has no stable URL to build — keep
+  // whatever the row already had, exactly as before.
+  if (item.recommendation.sketchStatus !== 'ready') {
+    return {
+      ...item,
+      recommendation: {
+        ...stripLegacySketchImageData(item.recommendation),
+        sketchImageUrl: item.recommendation.sketchImageUrl ?? null,
+      },
+    };
   }
 
-  return `${appConfig.apiBaseUrl}/outfits/${requestId}/sketch/${tier}`;
-}
+  // R4-D: resolveSavedSketchImageUrl prefers a stored local sketch over the
+  // backend tier-sketch URL, so a read heals a row whose stored JSON still
+  // carries a local pointer (sketchImagePath, or a file:// sketchImageUrl)
+  // that an earlier assign overwrote with the backend URL.
+  const resolved = resolveSavedSketchImageUrl(
+    item.recommendation,
+    item.requestId,
+    item.recommendation.tier,
+    imageUriFor,
+  );
 
-function normalizeWeekPlannedOutfit(item: WeekPlannedOutfit): WeekPlannedOutfit {
   return {
     ...item,
     recommendation: {
       ...stripLegacySketchImageData(item.recommendation),
-      sketchImageUrl:
-        item.recommendation.sketchStatus === 'ready'
-          ? buildStableSketchUri(item.requestId, item.recommendation.tier)
-          : item.recommendation.sketchImageUrl ?? null,
+      sketchImageUrl: resolved.sketchImageUrl,
+      sketchImagePath: resolved.sketchImagePath,
     },
   };
 }
 
-export function getNextSevenDays() {
-  const baseDate = new Date();
-  const days = [];
-
-  for (let offset = 0; offset <= 7; offset += 1) {
-    const date = new Date(baseDate);
-    date.setDate(baseDate.getDate() + offset);
-
-    days.push({
-      dayKey: getLocalDayKey(date),
-      dayLabel: date.toLocaleDateString(undefined, {
-        weekday: 'long',
-        month: 'short',
-        day: 'numeric',
-      }),
-    });
-  }
-
-  return days;
+function toFrontend(row: WeekPlanItemRow): WeekPlannedOutfit {
+  return normalizeWeekPlannedOutfit({
+    dayKey: row.dayKey,
+    dayLabel: row.dayLabel,
+    requestId: row.requestId,
+    assignedAt: row.assignedAt.toISOString(),
+    input: row.input as CreateLookInput,
+    recommendation: row.recommendation as LookRecommendation,
+  });
 }
 
+
 export async function loadWeekPlan(): Promise<WeekPlannedOutfit[]> {
-  const rawValue = await AsyncStorage.getItem(STORAGE_KEY);
+  const rows = await getWeekPlanItemsBySource(SOURCE, db);
 
-  if (!rawValue) {
-    return [];
+  // Housekeeping prune, not a user action -- matches the old AsyncStorage
+  // behavior of silently persisting the pruned list back on every load.
+  // Scoped to THIS source only: a full-table prune would also delete any
+  // in-window closet-only row this call never touched.
+  const staleDayKeys = rows.map((row) => row.dayKey).filter((dayKey) => !isFutureWeekDay(dayKey));
+  for (const dayKey of staleDayKeys) {
+    await removeWeekPlanItemByDayKey(dayKey, db);
   }
 
-  try {
-    const parsed = JSON.parse(rawValue);
-
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-
-    const normalizedItems = parsed
-      .filter(
-        (item): item is WeekPlannedOutfit =>
-          typeof item === 'object' &&
-          item !== null &&
-          typeof item.dayKey === 'string' &&
-          typeof item.dayLabel === 'string' &&
-          typeof item.requestId === 'string' &&
-          typeof item.assignedAt === 'string' &&
-          typeof item.input === 'object' &&
-          item.input !== null &&
-          typeof item.recommendation === 'object' &&
-          item.recommendation !== null
-      )
-      .map(normalizeWeekPlannedOutfit)
-      .filter((item) => isFutureWeekDay(item.dayKey))
-      .sort((left, right) => left.dayKey.localeCompare(right.dayKey));
-
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(normalizedItems));
-    return normalizedItems;
-  } catch {
-    return [];
-  }
+  return rows
+    .map(toFrontend)
+    .filter((item) => isFutureWeekDay(item.dayKey))
+    .sort((left, right) => left.dayKey.localeCompare(right.dayKey));
 }
 
 export async function assignOutfitToWeekDay(
@@ -120,7 +111,6 @@ export async function assignOutfitToWeekDay(
   recommendation: LookRecommendation,
   requestId: string
 ) {
-  const currentItems = await loadWeekPlan();
   const nextItem = normalizeWeekPlannedOutfit({
     dayKey,
     dayLabel,
@@ -129,100 +119,53 @@ export async function assignOutfitToWeekDay(
     input,
     recommendation,
   });
-  const nextItems = [nextItem, ...currentItems.filter((item) => item.dayKey !== dayKey)];
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(nextItems));
-  // Phase 1B.1: awaited, not fire-and-forget, and not caught here — see
-  // saved-outfits-storage.ts's saveSavedOutfit for why (reliably clears a
-  // stale tombstone on the deliberate reassign-after-removeWeekPlan case;
-  // surfaces a genuine failure instead of silently diverging). Not touched
-  // by loadWeekPlan's automatic day-rollover pruning above — that's
-  // staleness, not an intentional deletion, and must never create a
-  // tombstone.
-  await markActive('week-plan', dayKey);
-  // Phase 3A2: week-plan's ONLY server mutation architecture is now the
-  // version-aware reconciliation engine/executor (this is the load-bearing
-  // UPDATE_SERVER/REACTIVATE_SERVER case Phase 3A1's document-like
-  // saved-outfits pilot never exercised — reassigning an already-synced day
-  // is a normal, reachable action here). The legacy unconditional
-  // upsertWeekPlanItemToSupabase call that used to run here is gone — running
-  // both would be the uncoordinated dual write §M.1 forbids. Best-effort,
-  // never awaited, never blocks the assignment; failure leaves isDirty=true
-  // (already durable from markActive above) for the next reconciliation pass.
-  // Dynamic import avoids a real module cycle: week-plan-reconciliation ->
-  // reconciliation-adapters -> this file.
-  void import('@/lib/week-plan-reconciliation')
-    .then(({ reconcileWeekPlan }) => reconcileWeekPlan())
-    .catch((error) => recordError(error, 'week_plan_reconcile_after_assign'));
+
+  await upsertWeekPlanItemForDay(
+    {
+      id: randomUuid(),
+      dayKey,
+      dayLabel,
+      source: SOURCE,
+      requestId,
+      input,
+      recommendation: nextItem.recommendation,
+      assignedAt: new Date(nextItem.assignedAt),
+      deletedAt: null,
+    },
+    db,
+  );
+
   return nextItem;
 }
 
 export async function removeWeekPlan(dayKey: string) {
-  // Phase 1B.1: tombstone persisted FIRST, awaited, uncaught — see
-  // saved-outfits-storage.ts's deleteSavedOutfit for the full rationale.
-  await markDeleted('week-plan', dayKey);
-
-  const currentItems = await loadWeekPlan();
-  const nextItems = currentItems.filter((item) => item.dayKey !== dayKey);
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(nextItems));
-  // Phase 3A2: same replacement as assignOutfitToWeekDay above — the legacy
-  // unconditional physical deleteWeekPlanItemFromSupabase call is gone; the
-  // version-aware reconciliation engine/executor now owns server-side
-  // deletion (CAS soft delete for acknowledged days, compatibility-era
-  // deferral for unknown-ancestry legacy ones). This is a genuine, deliberate
-  // user clear — distinct from loadWeekPlan's automatic day-rollover pruning
-  // above, which never calls markDeleted and must never reach this function.
-  void import('@/lib/week-plan-reconciliation')
-    .then(({ reconcileWeekPlan }) => reconcileWeekPlan())
-    .catch((error) => recordError(error, 'week_plan_reconcile_after_remove'));
-  return nextItems;
+  await removeWeekPlanItemByDayKey(dayKey, db);
+  return loadWeekPlan();
 }
 
+/**
+ * Bulk-persists an already-loaded, already-mutated list -- used only for
+ * useWeekPlan.ts's "refresh each outfit's latest sketch/recommendation"
+ * background refresh, not for any reconciliation/cloud-pull purpose (that
+ * whole pattern is gone, see this file's header comment).
+ */
 export async function replaceWeekPlan(items: WeekPlannedOutfit[]) {
-  const normalizedItems = items.map(normalizeWeekPlannedOutfit).filter((item) => isFutureWeekDay(item.dayKey));
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(normalizedItems));
-  return normalizedItems;
-}
-
-// ── Phase 2B2 reconciliation-only single-record helpers ────────────────
-// See saved-outfits-storage.ts's equivalent block for the rationale: pure
-// local read-modify-write only, no legacy cloud write, no metadata touch.
-// Deliberately skips isFutureWeekDay filtering — reconciliation must be
-// able to read/write/remove any dayKey the server knows about, not just
-// ones inside the display window (that filtering is a UI-list concern
-// specific to loadWeekPlan). No current caller.
-
-export async function readOneWeekPlanItemLocal(dayKey: string): Promise<WeekPlannedOutfit | null> {
-  const rawValue = await AsyncStorage.getItem(STORAGE_KEY);
-  if (!rawValue) return null;
-  try {
-    const parsed = JSON.parse(rawValue);
-    if (!Array.isArray(parsed)) return null;
-    const match = parsed.find((item) => item && typeof item === 'object' && item.dayKey === dayKey);
-    return match ? normalizeWeekPlannedOutfit(match as WeekPlannedOutfit) : null;
-  } catch {
-    return null;
+  const normalized = items.map(normalizeWeekPlannedOutfit).filter((item) => isFutureWeekDay(item.dayKey));
+  for (const item of normalized) {
+    await upsertWeekPlanItemForDay(
+      {
+        id: randomUuid(),
+        dayKey: item.dayKey,
+        dayLabel: item.dayLabel,
+        source: SOURCE,
+        requestId: item.requestId,
+        input: item.input,
+        recommendation: item.recommendation,
+        assignedAt: new Date(item.assignedAt),
+        deletedAt: null,
+      },
+      db,
+    );
   }
-}
-
-async function readAllWeekPlanItemsRaw(): Promise<WeekPlannedOutfit[]> {
-  const rawValue = await AsyncStorage.getItem(STORAGE_KEY);
-  if (!rawValue) return [];
-  try {
-    const parsed = JSON.parse(rawValue);
-    return Array.isArray(parsed) ? (parsed as WeekPlannedOutfit[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-export async function writeOneWeekPlanItemLocal(content: WeekPlannedOutfit): Promise<void> {
-  const all = await readAllWeekPlanItemsRaw();
-  const next = [content, ...all.filter((item) => item.dayKey !== content.dayKey)];
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-}
-
-export async function removeOneWeekPlanItemLocal(dayKey: string): Promise<void> {
-  const all = await readAllWeekPlanItemsRaw();
-  const next = all.filter((item) => item.dayKey !== dayKey);
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  return normalized;
 }

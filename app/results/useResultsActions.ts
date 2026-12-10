@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 
-import { outfitsService } from '@/services/outfits';
 import type { GenerateOutfitsResponse } from '@/types/api';
 import { type LookTierSlug } from '@/types/look-request';
-import { buildSavedOutfitId, loadSavedOutfits } from '@/lib/saved-outfits-storage';
+import { loadSavedOutfits } from '@/lib/saved-outfits-storage';
 import { loadRecommendationFeedback } from '@/lib/recommendation-feedback-storage';
 import { useToast } from '@/components/ui/toast-provider';
 import { performSaveOutfit, performAssignToWeek, performOutfitFeedback } from './result-actions';
@@ -13,8 +12,6 @@ type UseResultsActionsParams = {
   response: GenerateOutfitsResponse | null;
   setResponse: Dispatch<SetStateAction<GenerateOutfitsResponse | null>>;
   tierGenerations: Partial<Record<LookTierSlug, number>>;
-  setTierGenerations: Dispatch<SetStateAction<Partial<Record<LookTierSlug, number>>>>;
-  setRegeneratingTiers: Dispatch<SetStateAction<LookTierSlug[]>>;
   setErrorMessage: Dispatch<SetStateAction<string | null>>;
 };
 
@@ -22,8 +19,6 @@ export function useResultsActions({
   response,
   setResponse,
   tierGenerations,
-  setTierGenerations,
-  setRegeneratingTiers,
   setErrorMessage,
 }: UseResultsActionsParams) {
   const [savedOutfitIds, setSavedOutfitIds] = useState<string[]>([]);
@@ -63,49 +58,6 @@ export function useResultsActions({
       isMounted = false;
     };
   }, [response?.requestId]);
-
-  async function handleRegenerate(tier: LookTierSlug) {
-    if (!response) return;
-
-    // Capture the current generation BEFORE incrementing so we can remove its save ID.
-    const currentGen = tierGenerations[tier] ?? 0;
-    const oldSaveId = buildSavedOutfitId(response.requestId, tier, currentGen);
-
-    setTierGenerations((prev) => ({ ...prev, [tier]: currentGen + 1 }));
-    setRegeneratingTiers((current) => (current.includes(tier) ? current : [...current, tier]));
-    // Clear feedback for this tier — the regenerated outfit is a new entity.
-    setOutfitFeedbackMap((prev) => { const next = { ...prev }; delete next[tier]; return next; });
-    setErrorMessage(null);
-    setResponse((current) =>
-      current
-        ? {
-            ...current,
-            recommendations: current.recommendations.map((item) =>
-              item.tier === tier
-                ? {
-                    ...item,
-                    sketchStatus: 'pending',
-                    sketchImageUrl: null,
-                  }
-                : item,
-            ),
-          }
-        : current,
-    );
-
-    const serviceResponse = await outfitsService.regenerateTier(response.requestId, tier);
-
-    if (!serviceResponse.success || !serviceResponse.data) {
-      setErrorMessage(serviceResponse.error?.message ?? 'Failed to regenerate this tier.');
-    } else {
-      const latestResponse = await outfitsService.getOutfitResult(response.requestId);
-      setResponse(latestResponse.success && latestResponse.data ? latestResponse.data : serviceResponse.data);
-      // Remove the old generation's save marker — the regenerated outfit is a new entity.
-      setSavedOutfitIds((current) => current.filter((id) => id !== oldSaveId));
-    }
-
-    setRegeneratingTiers((current) => current.filter((item) => item !== tier));
-  }
 
   async function handleSave(tier: LookTierSlug) {
     if (!response) return;
@@ -164,7 +116,6 @@ export function useResultsActions({
     secondOpinionTier,
     setSecondOpinionTier,
     outfitFeedbackMap,
-    handleRegenerate,
     handleSave,
     handleAssignToWeek,
     handleOutfitFeedback,

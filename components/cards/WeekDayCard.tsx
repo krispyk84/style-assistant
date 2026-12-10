@@ -1,24 +1,45 @@
-import { Pressable, View } from 'react-native';
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
 
 import { GeneratedSketchPanel } from '@/components/generated/GeneratedSketchPanel';
-import { AppIcon, weatherIcon } from '@/components/ui/app-icon';
+import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { buildTierHref } from '@/lib/look-route';
-import { formatTierLabel } from '@/lib/outfit-utils';
-import { formatTemperatureRange } from '@/lib/temperature-format';
+import { buildOutfitHeadline, formatTierLabel } from '@/lib/outfit-utils';
 import type { WeekForecastDay } from '@/services/weather/current-weather-service';
 import type { TemperatureUnit } from '@/types/profile';
 import type { WeekPlannedOutfit } from '@/types/style';
+import { WeekDayActionsSheet, type WeekDayAction } from './week-day-actions-sheet';
+import {
+  PLANNED_ROW_MIN_HEIGHT,
+  UNPLANNED_ROW_MIN_HEIGHT,
+  WEEK_CONTENT_COLUMN_STYLE,
+  WEEK_DATE_COLUMN_WRAPPER_STYLE,
+  WEEK_DAY_ROW_STYLE,
+  WEEK_THUMBNAIL_WIDTH,
+  WEEK_TRAILING_COLUMN_STYLE,
+  WeekDateColumn,
+  WeekWeatherBadge,
+  weekRowDividerStyle,
+} from './week-row-primitives';
 
-// ── Props ─────────────────────────────────────────────────────────────────────
-
-type WeekDay = { dayKey: string; dayLabel: string };
+// ── Row ───────────────────────────────────────────────────────────────────────
+// A disciplined editorial calendar row (DESIGN.md's Week brief): three fixed
+// regions — date, flexible content, imagery/actions — always horizontal,
+// never a stack. Unplanned days are a compact single line; planned days
+// grow only as much as their own content (title/tier/weather) needs.
+//
+// PressableScale only ever carries the hairline-divider style here — the
+// actual flex row is a separate, plain `<View>` nested as its single child
+// (see week-row-primitives.tsx's header comment for why).
 
 export type WeekDayCardProps = {
-  day: WeekDay;
+  day: { dayKey: string; dayLabel: string };
   assignment?: WeekPlannedOutfit;
   forecast?: WeekForecastDay;
   temperatureUnit: TemperatureUnit;
@@ -26,9 +47,9 @@ export type WeekDayCardProps = {
   isSaving: boolean;
   onSave: () => void;
   onRemove: () => void;
+  /** Opens the existing week-picker to reassign this planned outfit to a different day. */
+  onMove: () => void;
 };
-
-// ── Card ──────────────────────────────────────────────────────────────────────
 
 export function WeekDayCard({
   day,
@@ -39,156 +60,144 @@ export function WeekDayCard({
   isSaving,
   onSave,
   onRemove,
+  onMove,
 }: WeekDayCardProps) {
   const { theme } = useTheme();
+  const viewer = useImmersiveViewer();
+  const [menuVisible, setMenuVisible] = useState(false);
 
-  // ── Empty / unplanned state — simple bordered card with day label + weather ──
+  // ── Unplanned — compact row, tapping it opens the generic create flow ──
   if (!assignment) {
     return (
-      <View
-        style={{
-          backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.border,
-          borderRadius: 24,
-          borderWidth: 1,
-          gap: spacing.xs,
-          padding: spacing.lg,
-        }}>
-        <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-          <AppText variant="sectionTitle">{day.dayLabel}</AppText>
-          {forecast ? <WeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
-        </View>
-        <AppText tone="muted">Nothing planned yet.</AppText>
-      </View>
+      <Link href={{ pathname: '/create-look', params: { fresh: String(Date.now()) } }} asChild>
+        <PressableScale
+          scaleOnPress={false}
+          accessibilityRole="link"
+          accessibilityLabel={`${day.dayLabel}, unplanned. Plan an outfit.`}
+          style={weekRowDividerStyle(theme.colors.border)}>
+          <View style={[WEEK_DAY_ROW_STYLE, { minHeight: UNPLANNED_ROW_MIN_HEIGHT, paddingVertical: spacing.sm }]}>
+            <View style={WEEK_DATE_COLUMN_WRAPPER_STYLE}>
+              <WeekDateColumn dayKey={day.dayKey} />
+            </View>
+            <View style={[WEEK_CONTENT_COLUMN_STYLE, { flexDirection: 'row', alignItems: 'center' }]}>
+              <AppText tone="subtle" style={{ marginRight: spacing.sm }}>Unplanned</AppText>
+              {forecast ? <WeekWeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
+            </View>
+            <View style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
+              <AppIcon color={theme.colors.subtleText} name="add" size={18} />
+            </View>
+          </View>
+        </PressableScale>
+      </Link>
     );
   }
 
-  // ── Planned state — edge-to-edge sketch on top, header + title + action below ──
-  return (
-    <Link
-      href={buildTierHref(
-        assignment.recommendation.tier,
-        assignment.requestId,
-        assignment.input,
-        assignment.recommendation,
-      )}
-      asChild>
-      <Pressable
-        style={{
-          backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.border,
-          borderRadius: 24,
-          borderWidth: 1,
-          overflow: 'hidden',
-        }}>
-        <GeneratedSketchPanel
-          mode="compact"
-          status={assignment.recommendation.sketchStatus}
-          imageUrl={assignment.recommendation.sketchImageUrl}
-          aspectRatio={2 / 3}
-          resizeMode="cover"
-        />
-
-        <View style={{ gap: spacing.md, padding: spacing.lg }}>
-          {/* Day header + weather + remove */}
-          <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-            <View style={{ alignItems: 'center', flexDirection: 'row', flex: 1, gap: spacing.sm }}>
-              <AppText
-                style={{
-                  color: theme.colors.mutedText,
-                  fontFamily: theme.fonts.sansMedium,
-                  fontSize: 11,
-                  letterSpacing: 1.2,
-                  textTransform: 'uppercase',
-                }}>
-                {day.dayLabel}
-              </AppText>
-              {forecast ? <WeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
-            </View>
-            <Pressable
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Remove from this day"
-              onPress={(event) => {
-                event.stopPropagation();
-                onRemove();
-              }}
-              style={{
-                alignItems: 'center',
-                backgroundColor: theme.colors.subtleSurface,
-                borderRadius: 999,
-                height: 28,
-                justifyContent: 'center',
-                width: 28,
-              }}>
-              <AppIcon color={theme.colors.mutedText} name="close" size={14} />
-            </Pressable>
-          </View>
-
-          {/* Title + tier */}
-          <View style={{ gap: spacing.xs }}>
-            <AppText variant="sectionTitle">{assignment.recommendation.title}</AppText>
-            <AppText tone="muted">{formatTierLabel(assignment.recommendation.tier)}</AppText>
-          </View>
-
-          {/* Save action — small inline pill rather than full-width bar */}
-          <View style={{ flexDirection: 'row' }}>
-            <Pressable
-              disabled={isSaved}
-              accessibilityRole="button"
-              accessibilityLabel={isSaved ? 'Already saved to looks' : 'Save outfit to looks'}
-              onPress={(event) => {
-                event.stopPropagation();
-                if (!isSaved) onSave();
-              }}
-              style={{
-                alignItems: 'center',
-                backgroundColor: isSaved ? theme.colors.subtleSurface : theme.colors.card,
-                borderColor: theme.colors.border,
-                borderRadius: 999,
-                borderWidth: 1,
-                flexDirection: 'row',
-                gap: spacing.xs,
-                paddingHorizontal: spacing.md,
-                paddingVertical: spacing.xs + 1,
-              }}>
-              <AppIcon
-                color={isSaved ? theme.colors.mutedText : theme.colors.text}
-                name={isSaved ? 'bookmark-filled' : 'bookmark'}
-                size={14}
-              />
-              <AppText
-                style={{
-                  color: isSaved ? theme.colors.mutedText : theme.colors.text,
-                  fontFamily: theme.fonts.sansMedium,
-                  fontSize: 12,
-                }}>
-                {isSaved ? 'Saved' : isSaving ? 'Saving...' : 'Save outfit'}
-              </AppText>
-            </Pressable>
-          </View>
-        </View>
-      </Pressable>
-    </Link>
+  const detailHref = buildTierHref(
+    assignment.recommendation.tier,
+    assignment.requestId,
+    assignment.input,
+    assignment.recommendation,
   );
-}
+  const editorialTitle = buildOutfitHeadline(assignment.recommendation);
+  const hasSketch = Boolean(assignment.recommendation.sketchImageUrl);
 
-// ── WeatherBadge ──────────────────────────────────────────────────────────────
+  const actions: WeekDayAction[] = [
+    { key: 'view', label: 'View outfit', icon: 'eye', onPress: () => router.push(detailHref) },
+    { key: 'change', label: 'Change outfit', icon: 'shirt', onPress: () => router.push({ pathname: '/create-look', params: { fresh: String(Date.now()) } }) },
+    { key: 'move', label: 'Move to another day', icon: 'calendar', onPress: onMove },
+    ...(isSaved
+      ? []
+      : [{ key: 'save', label: isSaving ? 'Saving…' : 'Save to Looks', icon: 'bookmark' as const, onPress: onSave }]),
+    { key: 'remove', label: 'Remove from week', icon: 'trash', destructive: true, onPress: onRemove },
+  ];
 
-function WeatherBadge({
-  forecast,
-  temperatureUnit,
-}: {
-  forecast: WeekForecastDay;
-  temperatureUnit: TemperatureUnit;
-}) {
-  const { theme } = useTheme();
+  // ── Planned — thumbnail, title/tier/weather, a discreet ellipsis menu ──
   return (
-    <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
-      <AppIcon color={theme.colors.subtleText} name={weatherIcon(forecast.weatherCode)} size={14} />
-      <AppText style={{ color: theme.colors.mutedText, fontSize: 12 }}>
-        {formatTemperatureRange(forecast.highTempC, forecast.lowTempC, temperatureUnit)}
-      </AppText>
-    </View>
+    <>
+      <Link href={detailHref} asChild>
+        <PressableScale
+          scaleOnPress={false}
+          accessibilityRole="link"
+          accessibilityLabel={`${day.dayLabel}, ${editorialTitle}`}
+          accessibilityHint="Activate to view details. Long press for more actions."
+          onLongPress={() => setMenuVisible(true)}
+          style={weekRowDividerStyle(theme.colors.border)}>
+          <View style={[WEEK_DAY_ROW_STYLE, { minHeight: PLANNED_ROW_MIN_HEIGHT, paddingVertical: spacing.md }]}>
+            <View style={WEEK_DATE_COLUMN_WRAPPER_STYLE}>
+              <WeekDateColumn dayKey={day.dayKey} />
+            </View>
+
+            <View style={WEEK_CONTENT_COLUMN_STYLE}>
+              <AppText variant="itemTitle" numberOfLines={2} style={{ marginBottom: 2 }}>{editorialTitle}</AppText>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <AppText variant="metadata" tone="muted" style={{ marginRight: spacing.sm }}>{formatTierLabel(assignment.recommendation.tier)}</AppText>
+                {forecast ? <WeekWeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
+              </View>
+            </View>
+
+            <View style={WEEK_TRAILING_COLUMN_STYLE}>
+              <View
+                style={{
+                  alignItems: 'center',
+                  aspectRatio: 3 / 4,
+                  backgroundColor: theme.colors.subtleSurface,
+                  borderRadius: radius.sm,
+                  justifyContent: 'center',
+                  marginRight: spacing.sm,
+                  overflow: 'hidden',
+                  width: WEEK_THUMBNAIL_WIDTH,
+                }}>
+                <GeneratedSketchPanel
+                  mode="compact"
+                  status={assignment.recommendation.sketchStatus}
+                  imageUrl={assignment.recommendation.sketchImageUrl}
+                  aspectRatio={3 / 4}
+                  resizeMode="contain"
+                  imageAccessibilityLabel={editorialTitle}
+                  onPressImage={
+                    hasSketch
+                      ? () =>
+                          viewer.open({
+                            looks: [
+                              {
+                                id: assignment.requestId,
+                                imageUrl: assignment.recommendation.sketchImageUrl!,
+                                accessibilityLabel: editorialTitle,
+                                detail: {
+                                  title: editorialTitle,
+                                  subtitle: formatTierLabel(assignment.recommendation.tier),
+                                  whyItWorks: assignment.recommendation.whyItWorks,
+                                  fitNotes: assignment.recommendation.fitNotes,
+                                },
+                                detailHref,
+                              },
+                            ],
+                          })
+                      : undefined
+                  }
+                />
+              </View>
+
+              <PressableScale
+                scaleOnPress={false}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Outfit actions"
+                onPress={(event) => {
+                  event.stopPropagation();
+                  setMenuVisible(true);
+                }}
+                style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
+                <AppIcon color={theme.colors.mutedText} name="more-horizontal" size={18} />
+              </PressableScale>
+            </View>
+          </View>
+        </PressableScale>
+      </Link>
+
+      {menuVisible ? (
+        <WeekDayActionsSheet title={day.dayLabel} actions={actions} onClose={() => setMenuVisible(false)} />
+      ) : null}
+    </>
   );
 }

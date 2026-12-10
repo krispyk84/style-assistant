@@ -1,7 +1,7 @@
 import { ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { spacing } from '@/constants/theme';
+import { spacing, theme } from '@/constants/theme';
 import { AppText } from '@/components/ui/app-text';
 
 type FormFieldProps = {
@@ -21,7 +21,7 @@ export function FormField({ label, hint, error, children }: FormFieldProps) {
         </View>
       ) : null}
       {children}
-      {error ? <AppText style={{ color: '#D26A5C' }}>{error}</AppText> : null}
+      {error ? <AppText style={{ color: theme.colors.danger }}>{error}</AppText> : null}
     </View>
   );
 }

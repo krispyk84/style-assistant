@@ -1,8 +1,10 @@
 import { createContext, PropsWithChildren, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, View } from 'react-native';
+import { Animated, Easing, View } from 'react-native';
 
-import { spacing, theme } from '@/constants/theme';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { motion, radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
 
 type ToastTone = 'success' | 'error';
 type ToastAction = { label: string; onPress: () => void };
@@ -19,6 +21,7 @@ const DEFAULT_DURATION_MS = 2000;
 const ACTION_DURATION_MS = 4000;
 
 export function ToastProvider({ children }: PropsWithChildren) {
+  const { theme } = useTheme();
   const [toast, setToast] = useState<{ message: string; tone: ToastTone; action?: ToastAction } | null>(null);
   const opacity = useRef(new Animated.Value(0)).current;
   const animationRef = useRef<Animated.CompositeAnimation | null>(null);
@@ -27,7 +30,7 @@ export function ToastProvider({ children }: PropsWithChildren) {
     animationRef.current?.stop();
     Animated.timing(opacity, {
       toValue: 0,
-      duration: 150,
+      duration: motion.duration.small,
       easing: Easing.in(Easing.ease),
       useNativeDriver: true,
     }).start(() => setToast(null));
@@ -42,14 +45,14 @@ export function ToastProvider({ children }: PropsWithChildren) {
         const sequence = Animated.sequence([
           Animated.timing(opacity, {
             toValue: 1,
-            duration: 180,
+            duration: motion.duration.crossfade,
             easing: Easing.out(Easing.ease),
             useNativeDriver: true,
           }),
           Animated.delay(action ? ACTION_DURATION_MS : DEFAULT_DURATION_MS),
           Animated.timing(opacity, {
             toValue: 0,
-            duration: 180,
+            duration: motion.duration.crossfade,
             easing: Easing.in(Easing.ease),
             useNativeDriver: true,
           }),
@@ -88,7 +91,7 @@ export function ToastProvider({ children }: PropsWithChildren) {
               justifyContent: 'space-between',
               backgroundColor: toast.tone === 'success' ? theme.colors.card : theme.colors.danger,
               borderColor: theme.colors.border,
-              borderRadius: 18,
+              borderRadius: radius.lg,
               borderWidth: 1,
               paddingHorizontal: spacing.lg,
               paddingVertical: spacing.md,
@@ -103,7 +106,7 @@ export function ToastProvider({ children }: PropsWithChildren) {
               {toast.message}
             </AppText>
             {toast.action ? (
-              <Pressable
+              <PressableScale
                 hitSlop={10}
                 onPress={() => {
                   const action = toast.action;
@@ -111,16 +114,11 @@ export function ToastProvider({ children }: PropsWithChildren) {
                   action?.onPress();
                 }}>
                 <AppText
-                  style={{
-                    color: toast.tone === 'success' ? theme.colors.accent : theme.colors.surface,
-                    fontFamily: theme.fonts.sansMedium,
-                    fontSize: 13,
-                    letterSpacing: 0.5,
-                    textTransform: 'uppercase',
-                  }}>
+                  variant="label"
+                  style={{ color: toast.tone === 'success' ? theme.colors.accent : theme.colors.surface }}>
                   {toast.action.label}
                 </AppText>
-              </Pressable>
+              </PressableScale>
             ) : null}
           </Animated.View>
         </View>

@@ -1,9 +1,11 @@
 import { prisma } from '../../db/prisma.js';
 import type { TrendSketchInput } from '../../ai/prompts/trend-sketch.prompts.js';
-
-function normalizeTrendKey(name: string): string {
-  return name.trim().toLowerCase();
-}
+// Relocated to domain/seasonal/trend-key.ts during the local-first migration
+// (Phase 1) -- it's a pure one-line function that had no real reason to
+// live on this Prisma-backed repository object; re-exported as
+// trendSketchRepository.normalizeTrendKey below so every existing caller is
+// unaffected.
+import { normalizeTrendKey } from '@vesture/domain/seasonal/trend-key.js';
 
 export const trendSketchRepository = {
   normalizeTrendKey,

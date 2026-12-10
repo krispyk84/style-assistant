@@ -1,238 +1,178 @@
-import { Image } from 'expo-image';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Link } from 'expo-router';
+import type { Href } from 'expo-router';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { ClosetReadinessTracker, joinWithAnd } from '@/components/closet/ClosetReadinessTracker';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing, typography } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
-import type { ClosetReadiness } from '@/lib/closet-readiness';
-import { STYLISTS } from '@/lib/stylists';
 
-// ── Home's two entry cards ───────────────────────────────────────────────────
+// ── Home's hero content ──────────────────────────────────────────────────────
 //
-// Split out of HomeScreen.tsx so these — the exact copy shown to users for
-// Vesture's two outfit-generation flows ("Build Around a Piece" / "Build
-// From My Closet") — can be unit-tested without also pulling in HomeScreen's
-// heavier surrounding machinery (static image requires, carousel data
-// loading, splash-overlay sync).
+// Split out of HomeScreen.tsx so these can be unit-tested without also
+// pulling in HomeScreen's heavier surrounding machinery (static image
+// requires, carousel data loading, splash-overlay sync). "Build From My
+// Closet" and "Ask a Stylist" moved into the global Create sheet
+// (components/create/CreateSheet.tsx) and no longer live here as separate
+// promotional cards.
+//
+// On-image colours: the hero sits over a darkened photograph, so all type
+// and chrome here uses the fixed `onImage*` theme tokens (same value in
+// both appearances), never the theme-relative `inverseText`/`text` pair --
+// those invert the wrong way in dark mode (black title on a dark photo).
 
-export function GenerateFromClosetButton({
-  readiness,
-  onPress,
-  currentImageUrl,
-  isResolved,
-  accentColor,
-  inverseColor,
-}: {
-  readiness: ClosetReadiness;
-  onPress: () => void;
-  currentImageUrl: string | null;
-  isResolved: boolean;
-  accentColor: string;
-  inverseColor: string;
-}) {
+/**
+ * Placeholder hero content — shown when there's no plan for today and no
+ * saved outfit clears the selection bar (lib/home-outfit-selection.ts).
+ * Repurposes the original generic "Build around a piece" CTA, which used
+ * to be the hero's ONLY content regardless of what was behind it — now it's
+ * specifically the empty-state fallback rather than the default.
+ */
+export function HomePlaceholderHeroContent({ onPress }: { onPress: () => void }) {
   const { theme } = useTheme();
-
-  if (!readiness.ready) {
-    return (
-      <View
-        style={{
-          backgroundColor: theme.colors.subtleSurface,
-          borderColor: theme.colors.border,
-          borderRadius: 20,
-          borderWidth: 1,
-          gap: spacing.md,
-          padding: spacing.lg,
-        }}>
-        <View style={{ gap: spacing.xs }}>
-          <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
-            <AppIcon color={theme.colors.subtleText} name="closet" size={18} />
-            <AppText tone="subtle" style={{ fontFamily: theme.fonts.sansMedium, fontSize: 15 }}>
-              Build From My Closet needs a wider variety first
-            </AppText>
-          </View>
-          <AppText tone="subtle" style={{ fontSize: 12, lineHeight: 17 }}>
-            Unlike Build Around a Piece above — which can suggest new pieces too — this builds looks entirely from what&apos;s already in
-            your closet, so it needs enough to mix and match. You&apos;re missing {joinWithAnd(readiness.missing)}.
-          </AppText>
-        </View>
-        <ClosetReadinessTracker progress={readiness.progress} />
-      </View>
-    );
-  }
-
-  // Mirrors the "Build Around a Piece" hero card above — same size, same dark
-  // base + gradient-over-photo treatment, same carousel behavior (shuffled
-  // order, prefetch-then-swap, CAROUSEL_INTERVAL_MS cadence) — just sourced
-  // from closet item photos instead of saved-outfit sketches.
   return (
-    <Pressable onPress={onPress} style={{ borderRadius: 24, overflow: 'hidden' }}>
-      <View style={{ minHeight: 320 }}>
-        <View style={[StyleSheet.absoluteFillObject, { backgroundColor: '#2A1F14' }]} />
-
-        {isResolved && currentImageUrl ? (
-          <Image
-            contentFit="cover"
-            source={{ uri: currentImageUrl }}
-            style={StyleSheet.absoluteFillObject}
-            transition={600}
-          />
-        ) : null}
-
-        <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(18, 12, 6, 0.40)' }]} />
-
-        <View
-          style={{
-            flex: 1,
-            justifyContent: 'flex-end',
-            minHeight: 320,
-            padding: spacing.lg,
-            gap: spacing.md,
-          }}>
-          <View style={{ gap: spacing.xs }}>
-            <AppText variant="eyebrow" style={{ color: 'rgba(255,255,255,0.7)', letterSpacing: 2 }}>
-              From your wardrobe
-            </AppText>
-            <AppText variant="hero" style={{ color: '#FFFFFF' }}>
-              Build From{'\n'}My Closet
-            </AppText>
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-            <AppText style={{ color: 'rgba(255,255,255,0.72)', fontSize: 14, lineHeight: 20, maxWidth: '65%' }}>
-              Create complete looks entirely from pieces you already own.
-            </AppText>
-            <View
-              style={{
-                alignItems: 'center',
-                backgroundColor: accentColor,
-                borderRadius: 999,
-                height: 48,
-                justifyContent: 'center',
-                width: 48,
-              }}>
-              <AppIcon color={inverseColor} name="arrow-right" size={20} />
-            </View>
-          </View>
-        </View>
-      </View>
-    </Pressable>
-  );
-}
-
-export function HeroCardContent({ accentColor, inverseColor }: { accentColor: string; inverseColor: string }) {
-  return (
-    <View
-      style={{
-        flex: 1,
-        justifyContent: 'flex-end',
-        minHeight: 320,
-        padding: spacing.lg,
-        gap: spacing.md,
-      }}>
+    <PressableScale
+      scaleOnPress={false}
+      accessibilityRole="button"
+      accessibilityLabel="Build around a piece"
+      onPress={onPress}
+      containerStyle={{ flex: 1 }}
+      style={{ flex: 1, justifyContent: 'flex-end', padding: spacing.lg, gap: spacing.md }}>
       <View style={{ gap: spacing.xs }}>
-        <AppText variant="eyebrow" style={{ color: 'rgba(255,255,255,0.7)', letterSpacing: 2 }}>
-          Start your journey
+        <AppText variant="metadata" style={{ color: theme.colors.onImageMutedText }}>
+          Nothing planned for today
         </AppText>
-        <AppText variant="hero" style={{ color: '#FFFFFF' }}>
-          Build Around{'\n'}a Piece
+        <AppText variant="editorialDisplay" style={{ color: theme.colors.onImageText }}>
+          Build around a piece
         </AppText>
       </View>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'flex-end',
-          justifyContent: 'space-between',
-        }}>
-        <AppText
-          style={{
-            color: 'rgba(255,255,255,0.72)',
-            fontSize: 14,
-            lineHeight: 20,
-            maxWidth: '65%',
-          }}>
-          Start with something you own and create complete looks around it.
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+        <AppText variant="secondaryBody" style={{ color: theme.colors.onImageMutedText, maxWidth: '65%' }}>
+          Save a few favorite looks and I&apos;ll surface the best match for your day automatically.
         </AppText>
         <View
           style={{
             alignItems: 'center',
-            backgroundColor: accentColor,
-            borderRadius: 999,
+            backgroundColor: theme.colors.onImageText,
+            borderRadius: radius.pill,
             height: 48,
             justifyContent: 'center',
             width: 48,
           }}>
-          <AppIcon color={inverseColor} name="arrow-right" size={20} />
+          <AppIcon color={theme.colors.onImageInk} name="arrow-right" size={20} />
         </View>
       </View>
-    </View>
+    </PressableScale>
   );
 }
 
 /**
- * "Ask a Stylist" — the separate, conversational way to build an outfit.
- * A distinct third entry point, not a variant of the two hero cards above:
- * compact rather than full-bleed, using the two stylist portraits (the same
- * imagery/data already used by the Second Opinion feature — no new artwork)
- * as its visual identity instead of a photo carousel.
+ * Outfit-specific hero content — the "planned" and "carousel" states from
+ * lib/home-outfit-selection.ts. Unlike the old HeroCardContent (generic
+ * marketing copy regardless of what image was behind it), this shows the
+ * actual selected outfit's title/reasoning, per DESIGN.md's Home screen brief.
  */
-export function AskStylistCard({ onPress }: { onPress: () => void }) {
+export function HomeOutfitHeroContent({
+  dateLabel,
+  weatherLabel,
+  onWeatherPress,
+  title,
+  detailHref,
+  onWearThis,
+  primaryActionLabel = 'Wear this',
+  onSecondaryAction,
+  secondaryActionLabel,
+}: {
+  /** Today's date, e.g. "Monday, December 7" -- minimal date/occasion typography per DESIGN.md's Home screen brief. */
+  dateLabel: string;
+  /** e.g. "3°C · Partly cloudy" -- omitted when weather hasn't resolved. */
+  weatherLabel?: string | null;
+  /** Opens the full forecast -- only meaningful when weatherLabel is present. */
+  onWeatherPress?: () => void;
+  title: string;
+  /** Link into the existing tier-detail screen for garments + the stylist's reasoning (progressive disclosure) -- null for closet-only outfits, which have no detail route. */
+  detailHref?: Href | null;
+  onWearThis: () => void;
+  /** Primary button label — "Wear this" for today/curated slides, "View outfit" for upcoming planned slides. */
+  primaryActionLabel?: string;
+  onSecondaryAction: () => void;
+  secondaryActionLabel: string;
+}) {
   const { theme } = useTheme();
-  const [vittorio, alessandra] = STYLISTS;
+  const dateWeatherRow = (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start' }}>
+      <AppText variant="metadata" style={{ color: theme.colors.onImageMutedText }}>{dateLabel}</AppText>
+      {weatherLabel ? (
+        <>
+          <View style={{ width: 3, height: 3, borderRadius: 1.5, backgroundColor: theme.colors.onImageBorder }} />
+          <AppText variant="metadata" style={{ color: theme.colors.onImageMutedText }}>{weatherLabel}</AppText>
+        </>
+      ) : null}
+    </View>
+  );
+  const titleBlock = (
+    <View style={{ padding: spacing.lg, gap: spacing.xs }}>
+      {weatherLabel && onWeatherPress ? (
+        <PressableScale
+          scaleOnPress={false}
+          accessibilityRole="button"
+          accessibilityLabel={`Weather forecast: ${dateLabel}, ${weatherLabel}`}
+          onPress={onWeatherPress}
+          containerStyle={{ alignSelf: 'flex-start' }}
+          hitSlop={14}>
+          {dateWeatherRow}
+        </PressableScale>
+      ) : (
+        dateWeatherRow
+      )}
+      {/* Styling commentary (whyItWorks) deliberately does not render here —
+          Project Swiss, Phase 02B physical-device follow-up: Home's
+          retained hierarchy is date/weather, a concise title, the image,
+          and the two actions. The full reasoning stays one tap away in
+          canonical Outfit Details via detailHref / the viewer's own
+          detail sheet, which already receives it separately. */}
+      <AppText variant="editorialDisplay" numberOfLines={2} style={{ color: theme.colors.onImageText }}>
+        {title}
+      </AppText>
+    </View>
+  );
 
   return (
-    <Pressable
-      onPress={onPress}
-      style={{
-        alignItems: 'center',
-        backgroundColor: theme.colors.card,
-        borderColor: theme.colors.border,
-        borderRadius: 24,
-        borderWidth: 1,
-        flexDirection: 'row',
-        gap: spacing.md,
-        padding: spacing.md,
-      }}>
-      <View style={{ flexDirection: 'row' }}>
-        {vittorio ? (
-          <View
-            style={{
-              backgroundColor: theme.colors.background,
-              borderColor: theme.colors.border,
-              borderRadius: 28,
-              borderWidth: 2,
-              height: 56,
-              overflow: 'hidden',
-              width: 56,
-            }}>
-            <Image contentFit="cover" contentPosition="top" source={vittorio.image} style={{ height: '100%', width: '100%' }} />
-          </View>
-        ) : null}
-        {alessandra ? (
-          <View
-            style={{
-              backgroundColor: theme.colors.background,
-              borderColor: theme.colors.border,
-              borderRadius: 28,
-              borderWidth: 2,
-              height: 56,
-              marginLeft: -20,
-              overflow: 'hidden',
-              width: 56,
-            }}>
-            <Image contentFit="cover" contentPosition="top" source={alessandra.image} style={{ height: '100%', width: '100%' }} />
-          </View>
-        ) : null}
+    <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+      {detailHref ? (
+        <Link href={detailHref} asChild>
+          <PressableScale
+            scaleOnPress={false}
+            accessibilityRole="link"
+            accessibilityLabel={title}
+            accessibilityHint="See garments and styling notes">
+            {titleBlock}
+          </PressableScale>
+        </Link>
+      ) : (
+        titleBlock
+      )}
+      <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, flexDirection: 'row', gap: spacing.sm }}>
+        <PressableScale
+          onPress={onWearThis}
+          accessibilityRole="button"
+          containerStyle={{ flex: 1 }}
+          style={{ height: 48, borderRadius: radius.sm, backgroundColor: theme.colors.onImageText, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md }}>
+          <AppText numberOfLines={1} style={[typography.button, { color: theme.colors.onImageInk }]}>
+            {primaryActionLabel}
+          </AppText>
+        </PressableScale>
+        <PressableScale
+          onPress={onSecondaryAction}
+          accessibilityRole="button"
+          containerStyle={{ flex: 1 }}
+          style={{ height: 48, borderRadius: radius.sm, borderWidth: 1, borderColor: theme.colors.onImageBorder, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md }}>
+          <AppText numberOfLines={1} style={[typography.button, { color: theme.colors.onImageText }]}>
+            {secondaryActionLabel}
+          </AppText>
+        </PressableScale>
       </View>
-
-      <View style={{ flex: 1, gap: 2 }}>
-        <AppText variant="sectionTitle">Ask a Stylist</AppText>
-        <AppText tone="muted" style={{ fontSize: 13, lineHeight: 18 }}>
-          Describe what you need and let Vittorio or Alessandra build the look.
-        </AppText>
-      </View>
-
-      <AppIcon color={theme.colors.subtleText} name="chevron-right" size={18} />
-    </Pressable>
+    </View>
   );
 }

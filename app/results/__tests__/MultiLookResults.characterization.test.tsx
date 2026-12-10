@@ -50,14 +50,18 @@ vi.mock('expo-router', () => ({ router: { push: routerPush, dismissTo: routerDis
 const LookResultCardMock = vi.fn((_props: Record<string, unknown>) => null);
 vi.mock('@/components/cards/look-result-card', () => ({ LookResultCard: (props: unknown) => LookResultCardMock(props as Record<string, unknown>) }));
 
-vi.mock('@/components/cards/look-request-review-card', () => ({ LookRequestReviewCard: () => null }));
 
 vi.mock('@/components/closet/save-to-closet-modal', () => ({ SaveToClosetModal: () => null }));
 
 vi.mock('@/components/ui/app-screen', () => ({ AppScreen: (props: { children?: unknown }) => props.children ?? null }));
 vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => props.children ?? null }));
+// CP06: MultiLookResults now imports AppIcon for Compare mode's selection
+// rows; the real module pulls in react-native-svg source this runner cannot
+// parse, so it is mocked at the boundary like every other leaf UI import.
+vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
 vi.mock('@/components/ui/error-state', () => ({ ErrorState: () => null }));
 vi.mock('@/components/ui/loading-state', () => ({ LoadingState: () => null, extendedFashionLoadingMessages: [] }));
+vi.mock('@/components/ui/generation-loader', () => ({ GenerationLoader: () => null }));
 vi.mock('@/components/ui/primary-button', () => ({ PrimaryButton: () => null }));
 vi.mock('@/components/ui/screen-header', () => ({ ScreenHeader: () => null }));
 vi.mock('@/components/second-opinion/stylist-chooser-modal', () => ({ StylistChooserModal: () => null }));
@@ -66,7 +70,19 @@ const WeekPickerModalMock = vi.fn((_props: Record<string, unknown>) => null);
 vi.mock('@/components/week/week-picker-modal', () => ({ WeekPickerModal: (props: unknown) => WeekPickerModalMock(props as Record<string, unknown>) }));
 
 vi.mock('@/contexts/theme-context', () => ({ useTheme: () => ({ theme: { colors: { mutedText: '#000' } } }) }));
+// The Immersive Outfit Viewer (components/ui/immersive-outfit-viewer.tsx)
+// transitively imports react-native-gesture-handler/react-native-reanimated
+// -- real source this vitest setup has never transformed (every existing
+// consumer of either is always mocked at the test boundary). Mocked here
+// the same way react-native-svg was for VestureOrbit: this screen's own
+// handler closures (what matters for this characterization test) don't
+// depend on the viewer's internals, only on calling open() with the right
+// args, which isn't asserted by this file.
+vi.mock('@/contexts/immersive-viewer-context', () => ({ useImmersiveViewer: () => ({ open: vi.fn() }) }));
 vi.mock('@/hooks/use-trendiness', () => ({ useTrendiness: () => 50 }));
+// C04: the results label resolves wardrobe names through the hook; stub
+// it at the boundary — the DB-backed hook cannot load in this test env.
+vi.mock('@/hooks/use-wardrobes', () => ({ useWardrobes: () => ({ wardrobes: [], getName: () => null }) }));
 
 const showToast = vi.fn();
 vi.mock('@/components/ui/toast-provider', () => ({ useToast: () => ({ showToast }) }));
@@ -580,12 +596,17 @@ describe('MultiLookResults — sketch polling data behavior', () => {
     renderScreen();
     await waitFor(() => lastCallFor(LookResultCardMock, 'req-primary'));
 
+    // The mount's single persisted-result read (the no-regeneration
+    // short-circuit) is not a poll request — it happens exactly once.
+    expect(getOutfitResult).toHaveBeenCalledTimes(1);
+    expect(getOutfitResult).toHaveBeenCalledWith('req-primary');
+
     vi.useFakeTimers();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(20000);
     });
 
-    expect(getOutfitResult).not.toHaveBeenCalled();
+    expect(getOutfitResult).toHaveBeenCalledTimes(1);
   });
 
   it('E: polling stops after unmount — no further poll requests after the component is gone', async () => {
@@ -828,21 +849,37 @@ describe('MultiLookResults — polling error handling (Phase R3A fix, regression
 // test above) exercises the untouched "Your Looks" branch throughout this
 // whole file. These two tests isolate the new branch specifically.
 
-describe('MultiLookResults — stylist attribution heading', () => {
-  it('shows the stylist-attributed heading when parsedInput.stylistId is set', async () => {
+// The page-level "Your Looks" / "<Stylist>'s Looks" heading (and the
+// introductory LookRequestReviewCard beneath it) was removed outright —
+// DESIGN.md's "lead with the result" rule: the screen no longer repeats a
+// summary of the request the user just submitted. Stylist attribution now
+// surfaces only where it's actually useful — the card's own stylistName
+// prop (shown as "— Alessandra" on the stylist's note) — never as a page
+// heading.
+describe('MultiLookResults — no legacy introductory heading or review card', () => {
+  it('never renders a page-level "Looks" heading, with or without a named stylist', async () => {
     const input = { ...BASE_INPUT, stylistId: 'alessandra' } as CreateLookInput;
     const { container } = render(
       <MultiLookResults primaryRequestId="req-primary" variantRequestIds={[]} parsedInput={input} addAnchorToCloset={false} />,
     );
     await waitFor(() => lastCallFor(LookResultCardMock, 'req-primary'));
-    expect(container.textContent).toContain("Alessandra's Looks");
+    expect(container.textContent).not.toContain("Alessandra's Looks");
     expect(container.textContent).not.toContain('Your Looks');
   });
 
-  it('keeps the original generic heading when stylistId is absent (the original flow, unchanged)', async () => {
+  it('still passes stylistName through to the card itself, for its own attribution line', async () => {
+    const input = { ...BASE_INPUT, stylistId: 'alessandra' } as CreateLookInput;
+    render(
+      <MultiLookResults primaryRequestId="req-primary" variantRequestIds={[]} parsedInput={input} addAnchorToCloset={false} />,
+    );
+    const props = await waitFor(() => lastCallFor(LookResultCardMock, 'req-primary'));
+    expect(props.stylistName).toBe('Alessandra');
+  });
+
+  it('does not render the legacy "distinct styling directions" summary line', async () => {
     const { container } = renderScreen();
     await waitFor(() => lastCallFor(LookResultCardMock, 'req-primary'));
-    expect(container.textContent).toContain('Your Looks');
+    expect(container.textContent).not.toContain('distinct styling directions');
   });
 });
 

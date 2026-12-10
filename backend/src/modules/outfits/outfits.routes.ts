@@ -12,6 +12,15 @@ export const outfitsRouter = Router();
 
 outfitsRouter.get(
   '/outfits/:id/sketch/:tier',
+  // Phase 01B (D1): sketches were served to anyone with the URL, with a
+  // public immutable cache header. Now authenticated + ownership-checked (see
+  // outfitsService.getTierSketch), and cached privately only.
+  // NOTE (app companion change, same branch): the app renders sketches via
+  // expo-image with no Authorization header by default, so the image source
+  // now carries the session bearer <redacted> for backend-hosted sketch URLs —
+  // see lib/api/authenticated-image-source.ts. Without it, Favourites / Week
+  // sketch images 401 and fall back to "Sketch unavailable".
+  requireAuth,
   asyncHandler(async (request, response) => {
     const requestId = Array.isArray(request.params.id) ? request.params.id[0] : request.params.id;
     const tier = Array.isArray(request.params.tier) ? request.params.tier[0] : request.params.tier;
@@ -24,14 +33,14 @@ outfitsRouter.get(
       throw new HttpError(400, 'INVALID_TIER', 'The provided outfit tier is not supported.');
     }
 
-    const sketch = await outfitsService.getTierSketch(requestId, tier);
+    const sketch = await outfitsService.getTierSketch(requestId, tier, request.userId!);
 
     if ('redirectUrl' in sketch) {
       return response.redirect(sketch.redirectUrl ?? '/');
     }
 
     response.setHeader('Content-Type', sketch.mimeType);
-    response.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    response.setHeader('Cache-Control', 'private, max-age=3600');
     return response.send(sketch.data);
   })
 );

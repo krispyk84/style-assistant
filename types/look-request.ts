@@ -38,6 +38,14 @@ export type OutfitPieceMeta = {
   color: string;
   material?: string | null;
   formality: OutfitPieceFormality;
+  /**
+   * The real wardrobe item id this piece IS, when the piece was synthesized
+   * from a resolved ClosetItem (closet-only generation, Build from closet)
+   * — never a fuzzy-match guess. Lets the display layer resolve the piece
+   * by direct id instead of re-matching by title. Absent for free-text AI
+   * pieces, which keep fuzzy matching.
+   */
+  closetItemId?: string | null;
 };
 
 export type OutfitPiece = {
@@ -105,6 +113,8 @@ export type LookAnchorItem = {
   image: LocalImageAsset | null;
   uploadedImage: UploadedImageAsset | null;
   fitStatus?: ClosetItemFitStatus;
+  /** Set only when this piece was selected from the closet (a real, owned garment) — shown alongside its name in the Starting Pieces grid. */
+  brand?: string;
 };
 
 export type CreateLookInput = {
@@ -137,6 +147,21 @@ export type CreateLookInput = {
   fragranceVariety?: number;
   /** User opted to constrain every recommendation to real items already in their closet. */
   closetOnly?: boolean;
+  /**
+   * Wardrobe (collection) the generation is constrained to — "Use pieces
+   * from" (C04). Null/absent means All my closet. A collectionId implies
+   * closetOnly; the form turns closetOnly on when a wardrobe is picked.
+   * Recorded here so saved outfits and week-plan rows carry their
+   * generation provenance (SavedOutfit.input / WeekPlannedOutfit.input).
+   */
+  collectionId?: string | null;
+  /**
+   * Response-only provenance (C04): true when the starting piece was a
+   * closet item outside the chosen wardrobe and was allowed as an explicit
+   * exception — complements still came from inside the wardrobe. Set by
+   * the generation service on the stored response; never set by a form.
+   */
+  anchorOutsideCollection?: boolean;
   /** Set only by the "Ask a Stylist" conversational flow — absent for the original structured-form flow. */
   stylistId?: StylistId;
 };
@@ -163,8 +188,27 @@ export type LookRecommendation = {
   detailNotes: string[];
   sketchStatus?: 'pending' | 'ready' | 'failed';
   sketchImageUrl?: string | null;
+  /**
+   * Corrective Pass Phase 2 (P1 decoupling): the sketch job this
+   * recommendation's illustration is registered under in the shared
+   * sketch-job registry. Persisted with the recommendation so a pending
+   * sketch survives remount and a re-opened/polling screen can re-attach
+   * it via getOutfitSketch(jobId) instead of orphaning it. Absent/null for
+   * recommendations generated before this field existed.
+   */
+  sketchJobId?: string | null;
+  /**
+   * Relative local-image-store key (e.g. `tier-sketch/<requestId>-<tier>-<variantIndex>.jpg`)
+   * when the sketch was generated on-device — resolved to a file:// URI at read time
+   * (lib/outfit-sketch-url.ts). Absent/null for legacy cloud sketches, which only ever
+   * had sketchImageUrl. Saved/week-plan rows persist this so a local sketch is never
+   * overwritten with the backend tier-sketch route (R4-D).
+   */
+  sketchImagePath?: string | null;
   sketchStorageKey?: string | null;
   sketchMimeType?: string | null;
+  /** Set only when sketchStatus is 'failed' -- the real underlying failure reason, surfaced in the UI instead of a generic message. */
+  sketchErrorMessage?: string | null;
   /** Set only when the request was closetOnly — real closet item ids this recommendation's pieces resolve to. */
   closetItemIds?: string[];
   /** Set only when the request was closetOnly — the enforced framework's slot breakdown. */

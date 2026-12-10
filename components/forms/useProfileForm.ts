@@ -1,5 +1,6 @@
 import { type Dispatch, type SetStateAction, useEffect, useMemo, useState } from 'react';
 
+import { useUploadedImage } from '@/hooks/use-uploaded-image';
 import { defaultProfile } from '@/lib/default-profile';
 import type { Profile, ProfileValidationErrors } from '@/types/profile';
 import {
@@ -8,9 +9,12 @@ import {
   FEMALE_BODY_TYPE_OPTIONS,
   FIT_PREFERENCE_OPTIONS,
   FIT_TENDENCY_OPTIONS,
+  GENDER_OPTIONS,
   HAIR_COLOR_OPTIONS,
   SKIN_TONE_OPTIONS,
   STYLE_PREFERENCE_OPTIONS,
+  SUMMER_BOTTOM_OPTIONS,
+  TEMPERATURE_UNIT_OPTIONS,
   WEIGHT_DISTRIBUTION_OPTIONS,
 } from '@/types/profile';
 import {
@@ -27,6 +31,7 @@ import {
 // ── Picker field keys ──────────────────────────────────────────────────────────
 
 export type PickerFieldKey =
+  | 'gender'
   | 'bodyType'
   | 'weightDistribution'
   | 'fitTendency'
@@ -34,7 +39,9 @@ export type PickerFieldKey =
   | 'stylePreference'
   | 'budget'
   | 'hairColor'
-  | 'skinTone';
+  | 'skinTone'
+  | 'summerBottomPreference'
+  | 'temperatureUnit';
 
 export type PickerConfig = {
   label: string;
@@ -43,12 +50,24 @@ export type PickerConfig = {
   onChange: (value: string) => void;
   /** Optional display labels mapping raw option values to human-readable strings. */
   displayLabels?: Record<string, string>;
+  /** Shown once, under the picker modal's title, only for fields whose purpose isn't obvious from the label alone (progressive disclosure -- not shown inline on the row itself). */
+  description?: string;
 };
 
 const FIT_TENDENCY_DISPLAY_LABELS: Record<string, string> = {
   fits_well: 'Fits well throughout',
   tight_chest_loose_below: 'Tight in chest / shoulders, loose through midsection',
   loose_chest_tight_below: 'Loose in chest, tight at belly / waist',
+};
+
+const SUMMER_BOTTOM_DISPLAY_LABELS: Record<string, string> = {
+  'shorts-ok': 'Shorts OK',
+  'prefer-trousers': 'Trousers preferred',
+};
+
+const TEMPERATURE_UNIT_DISPLAY_LABELS: Record<string, string> = {
+  celsius: 'Celsius',
+  fahrenheit: 'Fahrenheit',
 };
 
 // ── Hook ───────────────────────────────────────────────────────────────────────
@@ -63,6 +82,11 @@ export function useProfileForm(initialValue: Profile = defaultProfile) {
   const [errors, setErrors] = useState<ProfileValidationErrors>({});
   const [pickerField, setPickerField] = useState<PickerFieldKey | null>(null);
 
+  const headshotUpload = useUploadedImage(
+    'headshot',
+    initialValue.headshotImageUrl ? { uri: initialValue.headshotImageUrl } : null,
+  );
+
   // Reset all form state when the authoritative initialValue changes (e.g. profile
   // reloaded from server).
   useEffect(() => {
@@ -72,7 +96,27 @@ export function useProfileForm(initialValue: Profile = defaultProfile) {
     setHeightInches('');
     setWeightUnit('kg');
     setWeightValue(initialWeightValue(initialValue.weightKg));
+    headshotUpload.setImage(initialValue.headshotImageUrl ? { uri: initialValue.headshotImageUrl } : null);
+    headshotUpload.setUploadedImage(null);
+    // headshotUpload's own functions are stable setState dispatchers underneath;
+    // only initialValue should retrigger this reset.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialValue]);
+
+  // A freshly uploaded headshot becomes part of the submitted profile payload
+  // the same way every other field does -- there's no separate "attach the
+  // photo" step on save.
+  useEffect(() => {
+    if (headshotUpload.uploadedImage) {
+      updateField('headshotImageUrl', headshotUpload.uploadedImage.publicUrl);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [headshotUpload.uploadedImage]);
+
+  function removeHeadshot() {
+    void headshotUpload.removeImage();
+    updateField('headshotImageUrl', null);
+  }
 
   function updateField<K extends keyof Profile>(key: K, value: Profile[K]) {
     setProfile((current) => ({ ...current, [key]: value }));
@@ -121,17 +165,25 @@ export function useProfileForm(initialValue: Profile = defaultProfile) {
 
   const pickerConfigs: Record<PickerFieldKey, PickerConfig> = useMemo(
     () => ({
+      gender: {
+        label: 'Gender',
+        options: GENDER_OPTIONS,
+        value: profile.gender,
+        onChange: (value) => updateField('gender', value as Profile['gender']),
+      },
       bodyType: {
         label: 'Body type',
         options: profile.gender === 'woman' ? FEMALE_BODY_TYPE_OPTIONS : BODY_TYPE_OPTIONS,
         value: profile.bodyType ?? '',
         onChange: (value) => updateField('bodyType', value as Profile['bodyType']),
+        description: 'Used to personalize outfit sketches.',
       },
       weightDistribution: {
         label: 'Weight distribution',
         options: WEIGHT_DISTRIBUTION_OPTIONS,
         value: profile.weightDistribution ?? '',
         onChange: (value) => updateField('weightDistribution', value as Profile['weightDistribution']),
+        description: 'Where you tend to carry weight on your body.',
       },
       fitTendency: {
         label: 'How clothes typically fit',
@@ -139,6 +191,7 @@ export function useProfileForm(initialValue: Profile = defaultProfile) {
         value: profile.fitTendency ?? '',
         onChange: (value) => updateField('fitTendency', value as Profile['fitTendency']),
         displayLabels: FIT_TENDENCY_DISPLAY_LABELS,
+        description: 'Helps us recommend the right cuts and note alterations.',
       },
       fitPreference: {
         label: 'Fit preference',
@@ -170,6 +223,21 @@ export function useProfileForm(initialValue: Profile = defaultProfile) {
         value: profile.skinTone,
         onChange: (value) => updateField('skinTone', value as Profile['skinTone']),
       },
+      summerBottomPreference: {
+        label: 'Warm-weather bottoms',
+        options: SUMMER_BOTTOM_OPTIONS,
+        value: profile.summerBottomPreference,
+        onChange: (value) => updateField('summerBottomPreference', value as Profile['summerBottomPreference']),
+        displayLabels: SUMMER_BOTTOM_DISPLAY_LABELS,
+        description: 'Whether summer looks can include shorts or should stay with longer bottoms.',
+      },
+      temperatureUnit: {
+        label: 'Temperature',
+        options: TEMPERATURE_UNIT_OPTIONS,
+        value: profile.temperatureUnit,
+        onChange: (value) => updateField('temperatureUnit', value as Profile['temperatureUnit']),
+        displayLabels: TEMPERATURE_UNIT_DISPLAY_LABELS,
+      },
     }),
     [profile],
   );
@@ -192,5 +260,12 @@ export function useProfileForm(initialValue: Profile = defaultProfile) {
     handleHeightUnitChange,
     handleWeightUnitChange,
     pickerConfigs,
+    headshotImage: headshotUpload.image,
+    isPickingHeadshot: headshotUpload.isPicking,
+    isUploadingHeadshot: headshotUpload.isUploading,
+    headshotError: headshotUpload.error,
+    pickHeadshotFromLibrary: headshotUpload.pickFromLibrary,
+    takeHeadshotPhoto: headshotUpload.takePhoto,
+    removeHeadshot,
   };
 }

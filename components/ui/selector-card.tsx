@@ -1,8 +1,10 @@
 import { type ReactNode } from 'react';
-import { Image, type ImageSourcePropType, Pressable, View } from 'react-native';
+import { Image, type ImageSourcePropType, View } from 'react-native';
 
-import { spacing, theme } from '@/constants/theme';
+import { fontFamilies, radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 
 type SelectorCardProps = {
   label: string;
@@ -27,13 +29,22 @@ export function SelectorCard({
   thumbnailContent,
   thumbnailHeight = 110,
 }: SelectorCardProps) {
+  const { theme } = useTheme();
+  const displayLabel = label.replaceAll('-', ' ');
   return (
-    <Pressable
+    // An image-led option tile -- gets the full scale + opacity feedback.
+    // `flex: 1` sits on both nodes: the outer Pressable shares its paired
+    // row with the neighbouring cell, the inner bordered surface fills it.
+    <PressableScale
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={displayLabel}
+      accessibilityState={{ selected }}
+      containerStyle={{ flex: 1 }}
       style={{
         backgroundColor: selected ? theme.colors.subtleSurface : theme.colors.surface,
         borderColor: selected ? theme.colors.accent : theme.colors.border,
-        borderRadius: 20,
+        borderRadius: radius.lg,
         borderWidth: selected ? 2 : 1,
         flex: 1,
         overflow: 'hidden',
@@ -57,26 +68,28 @@ export function SelectorCard({
       {/* Label */}
       <View style={{ alignItems: 'center', paddingHorizontal: spacing.xs, paddingVertical: spacing.sm }}>
         <AppText
+          variant="label"
           style={{
             color: selected ? theme.colors.accent : theme.colors.text,
-            fontFamily: selected ? theme.fonts.sansMedium : theme.fonts.sans,
-            fontSize: 13,
             textAlign: 'center',
             textTransform: 'capitalize',
           }}>
-          {label.replaceAll('-', ' ')}
+          {displayLabel}
         </AppText>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 
 function DefaultPlaceholder({ label }: { label: string }) {
+  const { theme } = useTheme();
+  // A decorative initial — a 36pt Bold single letter at 0.4 opacity, not
+  // text in any role. No role fits it, so it keeps its literal size.
   return (
     <AppText
       style={{
         color: theme.colors.subtleText,
-        fontFamily: theme.fonts.serif,
+        fontFamily: fontFamilies.bold,
         fontSize: 36,
         opacity: 0.4,
         textTransform: 'uppercase',

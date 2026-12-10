@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -192,8 +193,11 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
           />
         ) : null}
         {/* Day circle */}
-        <Pressable
+        <PressableScale
           disabled={isDisabled}
+          accessibilityLabel={formatDisplayDate(cellDate)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: isSelected, disabled: isDisabled }}
           hitSlop={4}
           onPress={() => handleDayPress(cellDate)}
           style={{
@@ -205,8 +209,8 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
             justifyContent: 'center',
           }}>
           <AppText
+            variant="label"
             style={{
-              fontSize: 13,
               color: textColor,
               fontFamily: isSelected ? theme.fonts.sansMedium : theme.fonts.sans,
             }}>
@@ -225,7 +229,7 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
               }}
             />
           ) : null}
-        </Pressable>
+        </PressableScale>
       </View>
     );
   }
@@ -236,13 +240,15 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
     <View style={{ gap: spacing.sm }}>
 
       {/* Single compact date-range control — replaces the separate Departure/Return cards */}
-      <Pressable
+      <PressableScale
+        accessibilityLabel={dep ? `Dates: ${formatDisplayDate(dep)} to ${ret ? formatDisplayDate(ret) : 'select return'}` : 'Select dates'}
+        accessibilityRole="button"
         onPress={() => openFor(dep && !ret ? 'return' : 'departure')}
         style={{
           alignItems: 'center',
           backgroundColor: isOpen ? theme.colors.subtleSurface : theme.colors.surface,
           borderColor: isOpen ? theme.colors.accent : theme.colors.border,
-          borderRadius: 16,
+          borderRadius: radius.lg,
           borderWidth: 1,
           flexDirection: 'row',
           justifyContent: 'space-between',
@@ -250,24 +256,24 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
           paddingVertical: spacing.sm + 4,
         }}>
         <AppText
+          variant="secondaryBody"
           style={{
             color: dep ? theme.colors.text : theme.colors.subtleText,
             fontFamily: dep ? theme.fonts.sansMedium : theme.fonts.sans,
-            fontSize: 14,
           }}>
           {dep ? formatDisplayDate(dep) : 'Select dates'}
           {dep ? `  →  ${ret ? formatDisplayDate(ret) : 'Select return'}` : ''}
         </AppText>
         {hasBothEnds ? (
-          <AppText style={{ color: theme.colors.mutedText, fontSize: 12 }}>{nightsLabel(dep!, ret!)}</AppText>
+          <AppText tone="muted" variant="metadata">{nightsLabel(dep!, ret!)}</AppText>
         ) : (
           <AppIcon color={theme.colors.subtleText} name="chevron-right" size={14} />
         )}
-      </Pressable>
+      </PressableScale>
 
       {/* Return mode: show max return date hint */}
       {isOpen && mode === 'return' && dep && (
-        <AppText style={{ color: theme.colors.subtleText, fontSize: 11, textAlign: 'center' }}>
+        <AppText tone="subtle" variant="caption" style={{ textAlign: 'center' }}>
           Max return: {formatDisplayDate(maxReturnDate(dep))} · Trips up to {MAX_TRIP_DAYS} days
         </AppText>
       )}
@@ -278,7 +284,7 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
           style={{
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
-            borderRadius: 20,
+            borderRadius: radius.lg,
             borderWidth: 1,
             paddingHorizontal: spacing.sm,
             paddingBottom: spacing.md,
@@ -287,48 +293,38 @@ export function TravelDatePicker({ departureDate, returnDate, onDepartureChange,
 
           {/* Mode label */}
           <AppText
+            variant="itemTitle"
             style={{
-              color: theme.colors.accent,
-              fontFamily: theme.fonts.sansMedium,
-              fontSize: 10,
-              letterSpacing: 1.6,
               marginBottom: spacing.sm,
               textAlign: 'center',
-              textTransform: 'uppercase',
             }}>
             {mode === 'departure' ? 'Choose departure' : 'Choose return'}
           </AppText>
 
           {/* Month navigation */}
           <View style={{ alignItems: 'center', flexDirection: 'row', marginBottom: spacing.xs }}>
-            <Pressable hitSlop={12} onPress={prevMonth} style={{ padding: spacing.xs }}>
+            <PressableScale accessibilityLabel="Previous month" accessibilityRole="button" hitSlop={12} onPress={prevMonth} style={{ padding: spacing.xs }}>
               <AppIcon color={theme.colors.text} name="chevron-left" size={18} />
-            </Pressable>
+            </PressableScale>
             <AppText
+              variant="body"
               style={{
                 flex: 1,
                 fontFamily: theme.fonts.sansMedium,
-                fontSize: 15,
                 textAlign: 'center',
               }}>
               {formatMonthYear(viewYear, viewMonth)}
             </AppText>
-            <Pressable hitSlop={12} onPress={nextMonth} style={{ padding: spacing.xs }}>
+            <PressableScale accessibilityLabel="Next month" accessibilityRole="button" hitSlop={12} onPress={nextMonth} style={{ padding: spacing.xs }}>
               <AppIcon color={theme.colors.text} name="chevron-right" size={18} />
-            </Pressable>
+            </PressableScale>
           </View>
 
           {/* Day-of-week headers */}
           <View style={{ flexDirection: 'row', marginBottom: 2 }}>
             {DAY_LABELS.map((label) => (
               <View key={label} style={{ flex: 1, alignItems: 'center', paddingVertical: 4 }}>
-                <AppText
-                  style={{
-                    color: theme.colors.subtleText,
-                    fontFamily: theme.fonts.sansMedium,
-                    fontSize: 11,
-                    letterSpacing: 0.4,
-                  }}>
+                <AppText variant="caption" tone="subtle">
                   {label}
                 </AppText>
               </View>

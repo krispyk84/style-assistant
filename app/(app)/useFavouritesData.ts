@@ -1,19 +1,15 @@
 import { useRef, useState } from 'react';
 
+import { appConfig } from '@/constants/config';
 import { useUndoableRemove } from '@/hooks/use-undoable-remove';
-import { logAuthEvent } from '@/lib/auth-event-log';
 import { deleteSavedClosetOutfit, loadSavedClosetOutfits, type SavedClosetOutfit } from '@/lib/closet-outfit-storage';
 import {
   deleteSavedOutfit,
   loadSavedOutfits,
   replaceSavedOutfits,
 } from '@/lib/saved-outfits-storage';
-import { fetchSavedOutfitsFromSupabase } from '@/lib/supabase-data';
-import { withTimeout } from '@/lib/with-timeout';
 import { outfitsService } from '@/services/outfits';
 import type { SavedOutfit } from '@/types/style';
-
-const CLOUD_FALLBACK_TIMEOUT_MS = 10000;
 
 // ── Hook ───────────────────────────────────────────────────────────────────────
 
@@ -39,28 +35,7 @@ export function useFavouritesData() {
 
     void (async () => {
       try {
-        let saved = await loadSavedOutfits();
-
-        // Local storage is only ever populated by the one-shot sync that
-        // runs on SIGNED_IN (lib/user-data-sync.ts) — if that attempt hit a
-        // transient network hiccup, local storage stays empty for the rest
-        // of the session with no other retry. Treat an empty local result
-        // as possibly stale rather than authoritative: fall back to asking
-        // the cloud directly, and self-heal local storage if it has data.
-        if (saved.length === 0) {
-          void logAuthEvent('favourites-load: local empty, trying cloud fallback', null);
-          try {
-            const cloudSaved = await withTimeout(fetchSavedOutfitsFromSupabase(), CLOUD_FALLBACK_TIMEOUT_MS, 'saved-outfits cloud fallback');
-            if (cloudSaved.length > 0) {
-              saved = await replaceSavedOutfits(cloudSaved);
-              void logAuthEvent(`favourites-load: cloud fallback pulled ${cloudSaved.length}`, null);
-            } else {
-              void logAuthEvent('favourites-load: cloud fallback returned 0', null);
-            }
-          } catch (error) {
-            void logAuthEvent(`favourites-load: cloud fallback ERROR — ${error instanceof Error ? error.message : String(error)}`, null);
-          }
-        }
+        const saved = await loadSavedOutfits();
 
         if (!isMounted) return;
         setFavourites(saved);
@@ -68,20 +43,39 @@ export function useFavouritesData() {
         setFavouritesLoading(false);
         hasLoadedOnceRef.current = true;
 
-        // Hydrate any outfits whose sketch was still pending at save time
+        // Hydrate any outfits whose sketch was still pending at save time,
+        // plus (R4-D) any ready outfit whose stored sketchImageUrl is still
+        // the backend tier-sketch route: a row saved before the fix had its
+        // local file:// pointer discarded at save time, but the local
+        // outfits table still holds sketchImagePath, so the live result can
+        // restore it. Self-terminating: once healed the URL is file:// and
+        // the outfit no longer qualifies. Only adopt when the live result
+        // actually has a local sketch; otherwise leave the row untouched.
         const hydrated = await Promise.all(
           saved.map(async (savedOutfit) => {
-            if (savedOutfit.recommendation.sketchStatus !== 'pending') return savedOutfit;
+            const stored = savedOutfit.recommendation;
+            const storedSketchIsBackendUrl =
+              !!appConfig.apiBaseUrl &&
+              !!stored.sketchImageUrl &&
+              stored.sketchImageUrl.startsWith(appConfig.apiBaseUrl);
+            const needsHydration =
+              stored.sketchStatus === 'pending' ||
+              (stored.sketchStatus === 'ready' && storedSketchIsBackendUrl);
+            if (!needsHydration) return savedOutfit;
             const res = await outfitsService.getOutfitResult(savedOutfit.requestId);
             if (!res.success || !res.data) return savedOutfit;
-            const live = res.data.recommendations.find((r) => r.tier === savedOutfit.recommendation.tier);
+            const live = res.data.recommendations.find((r) => r.tier === stored.tier);
             if (!live || live.sketchStatus !== 'ready') return savedOutfit;
+            const liveHasLocalSketch =
+              !!live.sketchImagePath || !!live.sketchImageUrl?.startsWith('file://');
+            if (stored.sketchStatus === 'ready' && !liveHasLocalSketch) return savedOutfit;
             return {
               ...savedOutfit,
               recommendation: {
-                ...savedOutfit.recommendation,
+                ...stored,
                 sketchStatus: live.sketchStatus,
                 sketchImageUrl: live.sketchImageUrl,
+                sketchImagePath: live.sketchImagePath ?? stored.sketchImagePath,
               },
             };
           })

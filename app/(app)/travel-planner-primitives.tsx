@@ -1,9 +1,15 @@
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 
-import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+
+// The inline "+ Add something else" entry types at the chips' own `label`
+// size so it reads as one more chip (family/size only -- no lineHeight on a
+// single-line TextInput).
+const CUSTOM_ENTRY_TEXT = textRoleStyle('label');
 
 // ── Card wrapper ──────────────────────────────────────────────────────────────
 
@@ -14,7 +20,7 @@ export function Card({ children }: { children: React.ReactNode }) {
       style={{
         backgroundColor: theme.colors.surface,
         borderColor: theme.colors.border,
-        borderRadius: 24,
+        borderRadius: radius.lg,
         borderWidth: 1,
         gap: spacing.lg,
         padding: spacing.lg,
@@ -27,11 +33,8 @@ export function Card({ children }: { children: React.ReactNode }) {
 // ── Field label ───────────────────────────────────────────────────────────────
 
 export function FieldLabel({ children }: { children: string }) {
-  const { theme } = useTheme();
   return (
-    <AppText
-      variant="eyebrow"
-      style={{ color: theme.colors.mutedText, letterSpacing: 1.6, marginBottom: spacing.xs }}>
+    <AppText variant="label" tone="muted" style={{ marginBottom: spacing.xs }}>
       {children}
     </AppText>
   );
@@ -73,24 +76,22 @@ export function ChipGrid({ options, values, onChange, onAddCustom }: ChipGridPro
       {[...options, ...customValues].map((opt) => {
         const active = values.includes(opt);
         return (
-          <Pressable
+          <PressableScale
             key={opt}
+            accessibilityLabel={opt}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
             onPress={() => onChange(opt)}
             style={{
               backgroundColor: active ? theme.colors.text : theme.colors.subtleSurface,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.sm - 2,
             }}>
-            <AppText
-              style={{
-                color: active ? theme.colors.inverseText : theme.colors.subtleText,
-                fontFamily: active ? theme.fonts.sansMedium : theme.fonts.sans,
-                fontSize: 13,
-              }}>
+            <AppText variant="label" style={{ color: active ? theme.colors.inverseText : theme.colors.subtleText }}>
               {opt}
             </AppText>
-          </Pressable>
+          </PressableScale>
         );
       })}
       {onAddCustom ? (
@@ -106,30 +107,32 @@ export function ChipGrid({ options, values, onChange, onAddCustom }: ChipGridPro
             returnKeyType="done"
             style={{
               backgroundColor: theme.colors.subtleSurface,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               color: theme.colors.text,
-              fontFamily: theme.fonts.sans,
-              fontSize: 13,
+              fontFamily: CUSTOM_ENTRY_TEXT.fontFamily,
+              fontSize: CUSTOM_ENTRY_TEXT.fontSize,
               minWidth: 160,
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.sm - 2,
             }}
           />
         ) : (
-          <Pressable
+          <PressableScale
+            accessibilityLabel="Add something else"
+            accessibilityRole="button"
             onPress={() => setIsAddingCustom(true)}
             style={{
               backgroundColor: 'transparent',
               borderColor: theme.colors.border,
-              borderRadius: 999,
+              borderRadius: radius.pill,
               borderWidth: 1,
               paddingHorizontal: spacing.md,
               paddingVertical: spacing.sm - 2,
             }}>
-            <AppText style={{ color: theme.colors.subtleText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
+            <AppText variant="label" tone="subtle">
               + Add something else
             </AppText>
-          </Pressable>
+          </PressableScale>
         )
       ) : null}
     </View>

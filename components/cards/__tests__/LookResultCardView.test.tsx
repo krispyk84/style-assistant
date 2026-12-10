@@ -5,16 +5,20 @@ import type { LookRecommendation } from '@/types/look-request';
 
 // ── Why this file exists ─────────────────────────────────────────────────────
 //
-// Feature: outfit-card UX (Save outfit / Add to week moved out of the
-// collapsible ACTIONS section, always visible below the sketch). Mirrors
-// MultiLookResults.characterization.test.tsx's established pattern for this
-// codebase: react-native itself can't be imported under vitest/rolldown
-// (Flow syntax), so it's mocked at the module boundary with real DOM
-// semantics (Pressable -> a real <button>, clickable via fireEvent) rather
-// than the pass-through-only mock MultiLookResults' test uses, since this
-// file specifically needs to prove onPress wiring, not just prop shapes.
-// OutfitActionsAccordion is left REAL (not mocked) so this file can prove
-// Save/Add-to-week render OUTSIDE it and stay visible while it's collapsed.
+// Feature: outfit-card UX — Save outfit / Add to week only render when the
+// caller actually provides a handler (a context with neither, e.g. Tier
+// Detail's already-planned outfit, gets no row at all rather than
+// permanently-disabled buttons), and every other action (Second opinion,
+// Love/Hate, Review my outfit) is always visible — no collapsible accordion
+// gates them anymore (DESIGN.md's "Canonical Outfit Details" — crisp,
+// always-visible compact action bar instead of a hidden-by-default one).
+// Mirrors MultiLookResults.characterization.test.tsx's established pattern
+// for this codebase: react-native itself can't be imported under
+// vitest/rolldown (Flow syntax), so it's mocked at the module boundary with
+// real DOM semantics (Pressable -> a real <button>, clickable via
+// fireEvent) rather than the pass-through-only mock MultiLookResults' test
+// uses, since this file specifically needs to prove onPress wiring, not
+// just prop shapes.
 
 vi.mock('react-native', () => ({
   View: (props: { children?: unknown }) => <div>{props.children as any}</div>,
@@ -31,8 +35,31 @@ vi.mock('react-native', () => ({
 
 vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => <>{props.children}</> }));
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
+// PrimaryButton / PressableScale are mocked at the boundary (their own
+// contract is pinned by components/ui/__tests__/primary-button.test.tsx
+// and pressable-scale.test.tsx): the mock renders a real <button> so this
+// file keeps proving onPress wiring and disabled state, not the
+// primitives' internals.
+vi.mock('@/components/ui/primary-button', () => ({
+  PrimaryButton: (props: { label: string; onPress?: () => void; disabled?: boolean; loading?: boolean }) => (
+    <button
+      onClick={props.disabled || props.loading ? undefined : props.onPress}
+      disabled={props.disabled || props.loading}>
+      {props.label}
+    </button>
+  ),
+}));
+vi.mock('@/components/ui/pressable-scale', () => ({
+  PressableScale: (props: { children?: unknown; onPress?: () => void; disabled?: boolean; accessibilityLabel?: string }) => (
+    <button
+      aria-label={props.accessibilityLabel}
+      onClick={props.disabled ? undefined : props.onPress}
+      disabled={props.disabled}>
+      {props.children as any}
+    </button>
+  ),
+}));
 vi.mock('@/components/generated/GeneratedSketchPanel', () => ({ GeneratedSketchPanel: () => <div data-testid="sketch-panel" /> }));
-vi.mock('@/components/cards/OutfitFrameworkView', () => ({ OutfitFrameworkView: () => null }));
 vi.mock('@/components/cards/FragranceRecommendationCard', () => ({
   FragranceRecommendationCard: (props: { recommendations: { brand: string; name: string }[] }) => (
     <div data-testid="fragrance-card">
@@ -41,6 +68,13 @@ vi.mock('@/components/cards/FragranceRecommendationCard', () => ({
   ),
 }));
 vi.mock('@/components/closet/closet-item-sheet', () => ({ ClosetItemSheet: () => null }));
+// PiecesGrid pulls in GarmentTile -> expo-image, whose real source (via
+// expo-modules-core) this vitest setup has never transformed (every other
+// expo-image consumer in this file is already mocked) -- mocked the same
+// way GeneratedSketchPanel is above. StylistsNote has no native deps but is
+// mocked too for a lighter, more targeted render tree.
+vi.mock('@/components/outfit-anatomy/PiecesGrid', () => ({ PiecesGrid: () => <div data-testid="pieces-grid" /> }));
+vi.mock('@/components/outfit-anatomy/StylistsNote', () => ({ StylistsNote: () => null }));
 vi.mock('@/contexts/theme-context', () => ({
   useTheme: () => ({
     theme: {
@@ -82,8 +116,8 @@ afterEach(() => {
   cleanup();
 });
 
-describe('LookResultCardView — Save outfit / Add to week always-visible placement', () => {
-  it('Save outfit is visible while ACTIONS is collapsed (the accordion\'s default state)', () => {
+describe('LookResultCardView — Save outfit / Add to week placement', () => {
+  it('Save outfit is visible when onSave is provided', () => {
     render(
       <LookResultCardView
         recommendation={fakeRecommendation()}
@@ -91,10 +125,10 @@ describe('LookResultCardView — Save outfit / Add to week always-visible placem
         onSave={vi.fn()}
       />,
     );
-    expect(screen.getByText('Save outfit')).toBeTruthy();
+    expect(screen.getByText('Save')).toBeTruthy();
   });
 
-  it('Add to week is visible while ACTIONS is collapsed', () => {
+  it('Add to week is visible when onAddToWeek is provided', () => {
     render(
       <LookResultCardView
         recommendation={fakeRecommendation()}
@@ -105,23 +139,13 @@ describe('LookResultCardView — Save outfit / Add to week always-visible placem
     expect(screen.getByText('Add to week')).toBeTruthy();
   });
 
-  it('Save outfit and Add to week are NOT inside the collapsible ACTIONS content — Selfie Check (an ACTIONS-only item) is not visible until expanded, while Save/Add already are', () => {
-    render(
-      <LookResultCardView
-        recommendation={fakeRecommendation()}
-        detailHref="/results/req-1"
-        onSave={vi.fn()}
-        onAddToWeek={vi.fn()}
-      />,
-    );
-    // ACTIONS starts collapsed — Selfie Check (moved nowhere, still inside) is not rendered yet.
-    expect(screen.queryByText('Selfie Check')).toBeNull();
-    // Save/Add to week are unaffected by that collapsed state.
-    expect(screen.getByText('Save outfit')).toBeTruthy();
-    expect(screen.getByText('Add to week')).toBeTruthy();
+  it('renders no Save/Add-to-week row at all when neither handler is provided (e.g. an already-planned outfit)', () => {
+    render(<LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" />);
+    expect(screen.queryByText('Save')).toBeNull();
+    expect(screen.queryByText('Add to week')).toBeNull();
   });
 
-  it('toggling ACTIONS open does not hide or duplicate the Save/Add row, and reveals only the secondary tools', () => {
+  it('every other action is always visible, with no accordion gating it', () => {
     render(
       <LookResultCardView
         recommendation={fakeRecommendation()}
@@ -129,15 +153,39 @@ describe('LookResultCardView — Save outfit / Add to week always-visible placem
         onSave={vi.fn()}
         onAddToWeek={vi.fn()}
         onSecondOpinion={vi.fn()}
+        onOutfitFeedback={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByLabelText('Expand actions'));
 
-    expect(screen.getAllByText('Save outfit')).toHaveLength(1); // not duplicated inside ACTIONS
+    expect(screen.getAllByText('Save')).toHaveLength(1);
     expect(screen.getAllByText('Add to week')).toHaveLength(1);
-    expect(screen.getByText('Selfie Check')).toBeTruthy();
-    expect(screen.getByText('Second Opinion')).toBeTruthy();
-    expect(screen.getByText('Ask Questions')).toBeTruthy();
+    expect(screen.getByText('Review my outfit')).toBeTruthy();
+    expect(screen.getByText('Second opinion')).toBeTruthy();
+    expect(screen.getByText('Ask about this look')).toBeTruthy();
+    expect(screen.getByText('Love it')).toBeTruthy();
+    expect(screen.getByText('Not for me')).toBeTruthy();
+  });
+
+  it('action bar still invokes its handlers (Love / Not for me / Second opinion) through the migrated controls', () => {
+    const onOutfitFeedback = vi.fn();
+    const onSecondOpinion = vi.fn();
+    render(
+      <LookResultCardView
+        recommendation={fakeRecommendation()}
+        detailHref="/results/req-1"
+        onSecondOpinion={onSecondOpinion}
+        onOutfitFeedback={onOutfitFeedback}
+      />,
+    );
+
+    fireEvent.click(screen.getByText('Love it'));
+    expect(onOutfitFeedback).toHaveBeenCalledWith('love');
+
+    fireEvent.click(screen.getByText('Not for me'));
+    expect(onOutfitFeedback).toHaveBeenCalledWith('hate');
+
+    fireEvent.click(screen.getByText('Second opinion'));
+    expect(onSecondOpinion).toHaveBeenCalledTimes(1);
   });
 
   it('Save outfit still invokes the existing onSave handler with no arguments (unchanged payload/behavior)', () => {
@@ -145,7 +193,7 @@ describe('LookResultCardView — Save outfit / Add to week always-visible placem
     render(
       <LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" onSave={onSave} />,
     );
-    fireEvent.click(screen.getByText('Save outfit'));
+    fireEvent.click(screen.getByText('Save'));
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 
@@ -158,7 +206,7 @@ describe('LookResultCardView — Save outfit / Add to week always-visible placem
     expect(onAddToWeek).toHaveBeenCalledTimes(1);
   });
 
-  it('Save outfit reflects saved/saving state exactly as before (disabled + label change)', () => {
+  it('Save outfit reflects saved/saving state (disabled + label change; no ellipsis once the Orbit shows)', () => {
     const onSave = vi.fn();
     const { rerender } = render(
       <LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" onSave={onSave} isSaved />,
@@ -170,7 +218,7 @@ describe('LookResultCardView — Save outfit / Add to week always-visible placem
     rerender(
       <LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" onSave={onSave} isSaving />,
     );
-    expect(screen.getByText('Saving...')).toBeTruthy();
+    expect(screen.getByText('Saving')).toBeTruthy();
   });
 
   it('multi-card isolation: two cards for two different recommendations each invoke their OWN onSave/onAddToWeek', () => {
@@ -196,7 +244,7 @@ describe('LookResultCardView — Save outfit / Add to week always-visible placem
       </>,
     );
 
-    const saveButtons = screen.getAllByText('Save outfit');
+    const saveButtons = screen.getAllByText('Save');
     const addButtons = screen.getAllByText('Add to week');
     expect(saveButtons).toHaveLength(2);
     expect(addButtons).toHaveLength(2);
@@ -212,6 +260,25 @@ describe('LookResultCardView — Save outfit / Add to week always-visible placem
 });
 
 describe('LookResultCardView — fragrance recommendation card', () => {
+  // 03.6 #10: the redundant textual outfit-framework breakdown
+  // ("<label> framework" + slot rows) was removed outright — the Pieces
+  // grid + stylist's note already carry the composition. A recommendation
+  // that still carries framework data (persisted for D8) must not render it.
+  it('never renders the outfit-framework breakdown, even when framework data is present', () => {
+    render(
+      <LookResultCardView
+        recommendation={fakeRecommendation({
+          framework: {
+            frameworkLabel: 'Smart Casual',
+            slots: [{ label: 'Top', items: [{ title: 'White shirt', closetItemId: 'shirt-1' }] }],
+          },
+        })}
+        detailHref="/results/req-1"
+      />,
+    );
+    expect(screen.queryByText('Smart Casual framework')).toBeNull();
+  });
+
   it('does not render the fragrance card when fragranceRecommendations is absent', () => {
     render(<LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" />);
     expect(screen.queryByTestId('fragrance-card')).toBeNull();

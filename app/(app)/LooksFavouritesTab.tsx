@@ -1,52 +1,139 @@
+import { useMemo } from 'react';
 import { View } from 'react-native';
+import { router } from 'expo-router';
 
-import { ClosetOutfitCard } from '@/components/cards/closet-outfit-card';
-import { OutfitResultCard } from '@/components/cards/outfit-result-card';
+import { LooksGalleryGrid, type LooksGalleryTile } from '@/components/cards/looks-gallery-grid';
 import { AppText } from '@/components/ui/app-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
-import { LoadingState } from '@/components/ui/loading-state';
+import { SkeletonOutfitCards } from '@/components/ui/skeleton';
 import { spacing } from '@/constants/theme';
-import type { LookTierSlug } from '@/types/look-request';
+import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
+import { buildLookRecommendationFromClosetOutfit } from '@/lib/closet-outfit-to-recommendation';
+import { applyLooksFilters, formatSeasonLabel, type LooksFilterState } from '@/lib/looks-filters';
+import { buildTierHref } from '@/lib/look-route';
+import { buildOutfitHeadline, formatTierLabel } from '@/lib/outfit-utils';
 import type { SavedOutfit } from '@/types/style';
-import type { WeatherSeason } from '@/types/weather';
 import type { useFavouritesData } from './useFavouritesData';
 
 // ── Props ─────────────────────────────────────────────────────────────────────
 
-type TierFilter = 'all' | LookTierSlug;
-type SeasonFilter = 'all' | WeatherSeason;
-
 type LooksFavouritesTabProps = {
   data: ReturnType<typeof useFavouritesData>;
-  tierFilter: TierFilter;
-  seasonFilter: SeasonFilter;
+  filters: LooksFilterState;
   onAddToWeek: (result: SavedOutfit) => void;
+  /** Called before navigating into Outfit Details so LooksScreen preserves the tab + gallery position on return. */
+  onNavigateToDetails: () => void;
 };
 
 // ── View ──────────────────────────────────────────────────────────────────────
 
-export function LooksFavouritesTab({ data, tierFilter, seasonFilter, onAddToWeek }: LooksFavouritesTabProps) {
+export function LooksFavouritesTab({ data, filters, onAddToWeek, onNavigateToDetails }: LooksFavouritesTabProps) {
   const {
     favourites, favouritesLoading, favouritesError, handleDelete,
     closetFavourites, handleDeleteClosetFavourite,
   } = data;
+  const viewer = useImmersiveViewer();
 
-  if (favouritesLoading) return <LoadingState label="Loading saved outfits..." />;
-  if (favouritesError) return <ErrorState title="Favourites unavailable" message={favouritesError} />;
-
-  const filtered = favourites.filter((r) => {
-    const tierMatch = tierFilter === 'all' || r.recommendation.tier === tierFilter;
-    const seasonMatch = seasonFilter === 'all' || r.input.weatherContext?.season === seasonFilter;
-    return tierMatch && seasonMatch;
-  });
-
-  // Closet-generated outfits don't carry a per-outfit season, so only the tier
-  // (formality) filter applies to them — a season filter neither includes nor
-  // excludes this section.
-  const filteredClosetOutfits = closetFavourites.filter(
-    (item) => tierFilter === 'all' || item.formality === tierFilter,
+  const filtered = useMemo(
+    () =>
+      applyLooksFilters(favourites, filters, {
+        tier: (result) => result.recommendation.tier,
+        season: (result) => result.input.weatherContext?.season ?? null,
+        date: (result) => result.savedAt,
+      }),
+    [favourites, filters],
   );
+
+  // Closet-generated outfits don't carry a per-outfit season, so a season
+  // filter neither includes nor excludes this section (the season
+  // accessor returns null — see lib/looks-filters.ts).
+  const filteredClosetOutfits = useMemo(
+    () =>
+      applyLooksFilters(closetFavourites, filters, {
+        tier: (item) => item.formality,
+        season: () => null,
+        date: (item) => item.savedAt,
+      }),
+    [closetFavourites, filters],
+  );
+
+  // Tap goes to the canonical Outfit Details (DESIGN.md → Looks) — the
+  // Immersive Viewer is NOT the gallery default. Secondary actions live
+  // in the tile's contextual menu, not on the tile itself.
+  const tiles: LooksGalleryTile[] = useMemo(
+    () =>
+      filtered.map((result) => {
+        const season = result.input.weatherContext?.season;
+        return {
+          id: result.id,
+          title: buildOutfitHeadline(result.recommendation),
+          metadata: [
+            formatTierLabel(result.recommendation.tier),
+            season ? formatSeasonLabel(season) : null,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          image: { kind: 'remote', uri: result.recommendation.sketchImageUrl ?? null },
+          onPress: () => {
+            onNavigateToDetails();
+            router.push(
+              buildTierHref(result.recommendation.tier, result.requestId, result.input, result.recommendation),
+            );
+          },
+          actions: [
+            { key: 'add-to-week', label: 'Add to week', icon: 'calendar', onPress: () => onAddToWeek(result) },
+            { key: 'remove', label: 'Remove from favourites', icon: 'trash', destructive: true, onPress: () => handleDelete(result.id) },
+          ],
+        };
+      }),
+    [filtered, onAddToWeek, handleDelete, onNavigateToDetails],
+  );
+
+  // Closet favourites have no Outfit Details route (the pieces ARE the
+  // real closet items already — DESIGN.md → Looks), so tapping a tile
+  // opens the Immersive Viewer directly, as before. Their menu offers
+  // only "Remove from favourites": no "Add to week", because no
+  // closet-plan assignment helper exists yet (the same documented gap
+  // the Week section records for moving closet days).
+  const closetTiles: LooksGalleryTile[] = useMemo(
+    () =>
+      filteredClosetOutfits.map((item) => {
+        const editorialTitle = buildOutfitHeadline(
+          buildLookRecommendationFromClosetOutfit(item.outfit, item.formality),
+        );
+        return {
+          id: item.id,
+          title: editorialTitle,
+          metadata: `${formatTierLabel(item.formality)} · from your closet`,
+          image: { kind: 'generated', uri: item.outfit.sketchImageUrl, status: item.outfit.sketchStatus },
+          onPress: () => {
+            if (!item.outfit.sketchImageUrl) return;
+            viewer.open({
+              looks: [
+                {
+                  id: item.outfit.id,
+                  imageUrl: item.outfit.sketchImageUrl,
+                  accessibilityLabel: editorialTitle,
+                  detail: {
+                    title: editorialTitle,
+                    subtitle: `${formatTierLabel(item.formality)} · from your closet`,
+                    whyItWorks: item.outfit.whyItWorks,
+                  },
+                },
+              ],
+            });
+          },
+          actions: [
+            { key: 'remove', label: 'Remove from favourites', icon: 'trash', destructive: true, onPress: () => handleDeleteClosetFavourite(item.id) },
+          ],
+        };
+      }),
+    [filteredClosetOutfits, handleDeleteClosetFavourite, viewer],
+  );
+
+  if (favouritesLoading) return <SkeletonOutfitCards />;
+  if (favouritesError) return <ErrorState title="Favourites unavailable" message={favouritesError} />;
 
   if (!filtered.length && !filteredClosetOutfits.length) {
     if (favourites.length || closetFavourites.length) {
@@ -69,26 +156,13 @@ export function LooksFavouritesTab({ data, tierFilter, seasonFilter, onAddToWeek
   }
 
   return (
-    <View style={{ gap: spacing.md }}>
-      {filtered.map((result) => (
-        <OutfitResultCard
-          key={result.id}
-          result={result}
-          onAddToWeek={() => onAddToWeek(result)}
-          onDelete={() => handleDelete(result.id)}
-        />
-      ))}
+    <View style={{ gap: spacing.xl }}>
+      {filtered.length ? <LooksGalleryGrid tiles={tiles} /> : null}
 
       {filteredClosetOutfits.length ? (
         <View style={{ gap: spacing.md }}>
-          <AppText variant="sectionTitle">From your closet</AppText>
-          {filteredClosetOutfits.map((item) => (
-            <ClosetOutfitCard
-              key={item.id}
-              outfit={item.outfit}
-              onDelete={() => handleDeleteClosetFavourite(item.id)}
-            />
-          ))}
+          <AppText variant="itemTitle">From your closet</AppText>
+          <LooksGalleryGrid tiles={closetTiles} />
         </View>
       ) : null}
     </View>

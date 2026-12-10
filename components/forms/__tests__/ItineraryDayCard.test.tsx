@@ -20,7 +20,23 @@ vi.mock('react-native', () => ({
   ),
 }));
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
-vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => <>{props.children}</> }));
+vi.mock('@/components/ui/app-text', () => ({
+  AppText: (props: { children?: unknown }) => <>{props.children}</>,
+  textRoleStyle: () => ({}),
+}));
+// The card reads the ACTIVE theme via useTheme(); the real theme-context
+// pulls in lib/crashlytics → @react-native-firebase (a native module
+// vitest cannot transform), so it is mocked at the test boundary like
+// every other component test that renders a useTheme() consumer does.
+vi.mock('@/contexts/theme-context', async () => {
+  const { lightTheme: t } = await import('@/constants/themes');
+  return { useTheme: () => ({ theme: t }) };
+});
+vi.mock('@/components/ui/pressable-scale', () => ({
+  PressableScale: (props: { children?: unknown; onPress?: () => void; disabled?: boolean }) => (
+    <button onClick={props.disabled ? undefined : props.onPress} disabled={props.disabled}>{props.children as any}</button>
+  ),
+}));
 
 const { ItineraryDayCard } = await import('@/components/forms/ItineraryDayCard');
 
@@ -57,7 +73,23 @@ describe('ItineraryDayCard', () => {
 
     fireEvent.change(getByDisplayValue('Conference all day'), { target: { value: 'Conference all day, dinner after' } });
 
-    expect(onChangeSummary).toHaveBeenCalledWith('Conference all day, dinner after');
+    expect(onChangeSummary).toHaveBeenCalledWith('2026-09-24', 'Conference all day, dinner after');
+  });
+
+  it('updates the displayed text when the parent replaces the summary', () => {
+    const onChangeSummary = vi.fn();
+    const { getByDisplayValue, rerender } = render(
+      <ItineraryDayCard date="2026-09-24" summary="Conference all day" onChangeSummary={onChangeSummary} onRemove={vi.fn()} />,
+    );
+    expect(getByDisplayValue('Conference all day')).toBeTruthy();
+
+    // A new PDF upload replaces the whole itinerary from the parent — the
+    // card's local text is initialised once from the prop, so without a
+    // prop→state sync it would keep showing the old text.
+    rerender(
+      <ItineraryDayCard date="2026-09-24" summary="Museum in the morning" onChangeSummary={onChangeSummary} onRemove={vi.fn()} />,
+    );
+    expect(getByDisplayValue('Museum in the morning')).toBeTruthy();
   });
 
   it('fires onRemove when the remove control is pressed', () => {

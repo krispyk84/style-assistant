@@ -1,25 +1,17 @@
 import { Image } from 'expo-image';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { useRef } from 'react';
-import { Animated, Keyboard, PanResponder, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, PanResponder, ScrollView, TextInput, View } from 'react-native';
 
-import { AppText } from '@/components/ui/app-text';
-import { FitStatusPicker } from '@/components/closet/fit-status-picker';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
 import { LoadingState } from '@/components/ui/loading-state';
-import { PillPicker } from '@/components/closet/pill-picker';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { SilhouettePicker } from '@/components/closet/silhouette-picker';
-import { spacing } from '@/constants/theme';
+import { WardrobePropertyList } from '@/components/closet/wardrobe/WardrobePropertyList';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import {
-  CLOSET_COLOR_FAMILY_OPTIONS,
-  CLOSET_FORMALITY_OPTIONS,
-  CLOSET_FRAME_COLOR_OPTIONS,
-  CLOSET_LENS_SHAPE_OPTIONS,
-  CLOSET_PATTERN_OPTIONS,
-  CLOSET_SEASON_OPTIONS,
-  CLOSET_WEIGHT_OPTIONS,
   type ClosetItemColorFamily,
   type ClosetItemFitStatus,
   type ClosetItemFrameColor,
@@ -29,9 +21,17 @@ import {
 import type { UploadedImageAsset } from '@/types/media';
 import type { ClosetFormFields } from './closet-form-mappers';
 
-// ── Props ─────────────────────────────────────────────────────────────────────
+// ── Add to closet — item-first capture, review, save ────────────────────────
+//
+// DESIGN.md's wardrobe capture redesign: capture (Library / Camera / Link)
+// -> review (image first, grouped editorial property rows) -> save, never a
+// form-first scroll of equally-weighted fields. See WardrobePropertyList for
+// the shared Essentials / Styling details / Personal details grouping this
+// shares with Closet Item Detail.
 
 export type SaveToClosetFormProps = {
+  /** Mirrors the container's own Modal visibility — resets this form's local "manual entry" choice once the sheet closes, so a later add starts fresh at the capture step. */
+  visible: boolean;
   // Image area
   displayImageUri: string | null;
   cellWidth: number;
@@ -92,11 +92,30 @@ export type SaveToClosetFormProps = {
   onGenerateSketch: () => void;
   onSave: () => void;
   onClose: () => void;
+
+  // Product URL import
+  isUrlInputVisible: boolean;
+  setIsUrlInputVisible: (v: boolean) => void;
+  productUrl: string;
+  setProductUrl: (v: string) => void;
+  isImportingFromUrl: boolean;
+  importUrlError: string | null;
+  /** Non-fatal: fields imported but no photo came with it. Shown above the Library/Camera/Link rows, which re-appear in this case since there's still no image. */
+  photoWarning: string | null;
+  onImportFromUrl: () => void;
+  /** Routes to the fragrance capture path instead — a real row, not a floating link (shown only in the capture state, alongside Library/Camera/Link). */
+  onSwitchToFragrance: () => void;
 };
+
+// The product-URL field is a bare RN TextInput (the shared TextInput is
+// single-line shaped; this one is a plain underline field) — its text still
+// comes from the role table, the same pattern the shared TextInput uses.
+const URL_INPUT_TEXT = textRoleStyle('body');
 
 // ── View ──────────────────────────────────────────────────────────────────────
 
 export function SaveToClosetForm({
+  visible,
   displayImageUri,
   cellWidth,
   onImageLayout,
@@ -146,6 +165,15 @@ export function SaveToClosetForm({
   onGenerateSketch,
   onSave,
   onClose,
+  isUrlInputVisible,
+  setIsUrlInputVisible,
+  productUrl,
+  setProductUrl,
+  isImportingFromUrl,
+  importUrlError,
+  photoWarning,
+  onImportFromUrl,
+  onSwitchToFragrance,
 }: SaveToClosetFormProps) {
   const { theme } = useTheme();
 
@@ -190,18 +218,25 @@ export function SaveToClosetForm({
     carouselSlide.setValue(0);
   }
 
-  const inputStyle = {
-    backgroundColor: theme.colors.surface,
-    borderColor: theme.colors.border,
-    borderRadius: 14,
-    borderWidth: 1,
-    color: theme.colors.text,
-    fontFamily: theme.fonts.sans,
-    fontSize: 15,
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  } as const;
+  // "Manual entry if needed" (Part I.2) — reaches the review step and its
+  // property rows without a photo at all, same as the prior form's always-
+  // visible field list did. The hero area then shows a plain "Add a photo"
+  // placeholder instead of an image, still reachable to add one later.
+  const [manualEntry, setManualEntry] = useState(false);
+  const showReview = Boolean(displayImageUri) || manualEntry;
+
+  useEffect(() => {
+    if (!visible) setManualEntry(false);
+  }, [visible]);
+
+  const captureRowStyle = {
+    alignItems: 'center' as const,
+    borderBottomColor: theme.colors.border,
+    borderBottomWidth: 1,
+    flexDirection: 'row' as const,
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+  };
 
   return (
     <ScrollView
@@ -209,19 +244,16 @@ export function SaveToClosetForm({
       bounces={false}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ gap: spacing.lg, padding: spacing.lg, paddingBottom: 320 }}>
+      contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 160 }}>
 
       {/* Header */}
-      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
-          <AppIcon color={theme.colors.accent} name="archive" size={18} />
-          <AppText variant="eyebrow" style={{ letterSpacing: 1.8, color: theme.colors.mutedText }}>
-            {isInQueue ? `Item ${currentQueueIndex} of ${queueTotal}` : 'Save to Closet'}
-          </AppText>
-        </View>
-        <Pressable hitSlop={8} onPress={onClose}>
+      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingBottom: spacing.lg }}>
+        <AppText variant="subheading">
+          {isInQueue ? `Item ${currentQueueIndex} of ${queueTotal}` : showReview ? 'Review item' : 'Add to closet'}
+        </AppText>
+        <PressableScale accessibilityLabel="Close" accessibilityRole="button" hitSlop={11} onPress={onClose}>
           <AppIcon color={theme.colors.mutedText} name="close" size={22} />
-        </Pressable>
+        </PressableScale>
       </View>
 
       {/* Background-generation context banner */}
@@ -230,361 +262,322 @@ export function SaveToClosetForm({
           style={{
             alignItems: 'center',
             backgroundColor: theme.colors.subtleSurface,
-            borderColor: theme.colors.border,
-            borderRadius: 14,
-            borderWidth: 1,
+            borderRadius: radius.sm,
             flexDirection: 'row',
             gap: spacing.sm,
+            marginBottom: spacing.lg,
             paddingHorizontal: spacing.md,
             paddingVertical: spacing.sm,
           }}>
           <AppIcon color={theme.colors.accent} name="refresh" size={14} />
-          <AppText tone="muted" style={{ flex: 1, fontSize: 13 }}>
+          <AppText tone="muted" variant="secondaryBody" style={{ flex: 1 }}>
             Your outfit recommendations are generating in the background — save your anchor piece while you wait.
           </AppText>
         </View>
       ) : null}
 
-      {/* Image area */}
-      {displayImageUri ? (
-        <View style={{ gap: spacing.sm }}>
-          <View style={{ position: 'relative' }}>
-            <View
-              onLayout={(e) => onImageLayout(e.nativeEvent.layout.width)}
-              style={{
-                aspectRatio: 3 / 4,
-                backgroundColor: theme.colors.card,
-                borderRadius: 18,
-                overflow: 'hidden',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}>
-              {hasBothImages && cellWidth > 0 ? (
-                <>
-                  <View style={{ width: cellWidth, flex: 1, overflow: 'hidden' }} {...carouselPan.panHandlers}>
-                    <Animated.View style={{ flexDirection: 'row', width: cellWidth * 2, height: '100%', transform: [{ translateX: carouselSlide }] }}>
-                      <Image contentFit="cover" source={{ uri: sketchImageUrl! }} style={{ width: cellWidth, height: '100%' }} />
-                      <Image contentFit="cover" source={{ uri: displayImageUri }} style={{ width: cellWidth, height: '100%' }} />
-                    </Animated.View>
-                  </View>
-                  <View style={{ bottom: 8, flexDirection: 'row', gap: 5, position: 'absolute', alignSelf: 'center' }}>
-                    <View style={{ backgroundColor: '#FFF', borderRadius: 999, height: 6, width: 6, opacity: 0.9 }} />
-                    <View style={{ backgroundColor: '#FFF', borderRadius: 999, height: 6, width: 6, opacity: 0.45 }} />
-                  </View>
-                </>
+      {/* ── Review state: image first ─────────────────────────────────────── */}
+      {showReview ? (
+        <View style={{ gap: spacing.lg }}>
+          <View style={{ gap: spacing.sm }}>
+            <View style={{ position: 'relative' }}>
+              {!displayImageUri ? (
+                <PressableScale
+                  accessibilityLabel={isPicking ? 'Opening photo library' : 'Add a photo'}
+                  accessibilityRole="button"
+                  disabled={isPicking}
+                  onPress={onPickFromLibrary}
+                  scaleOnPress={false}
+                  style={{
+                    alignItems: 'center',
+                    aspectRatio: 3 / 4,
+                    backgroundColor: theme.colors.card,
+                    borderRadius: radius.md,
+                    justifyContent: 'center',
+                    gap: spacing.sm,
+                  }}>
+                  <AppIcon color={theme.colors.subtleText} name={isPicking ? 'upload' : 'camera'} size={32} />
+                  <AppText tone="muted" variant="metadata">
+                    {isPicking ? 'Opening…' : 'Add a photo'}
+                  </AppText>
+                </PressableScale>
               ) : (
-                <Image contentFit="cover" source={{ uri: displayImageUri }} style={{ height: '100%', width: '100%' }} />
-              )}
-            </View>
-            {!uploadedImageProp ? (
-              <Pressable
-                hitSlop={8}
-                onPress={onReset}
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: 'rgba(0,0,0,0.55)',
-                  borderRadius: 999,
-                  height: 32,
-                  justifyContent: 'center',
-                  position: 'absolute',
-                  right: 8,
-                  top: 8,
-                  width: 32,
-                }}>
-                <AppIcon color="#FFF" name="trash" size={15} />
-              </Pressable>
-            ) : null}
-
-            {/* Upload-status overlay: in flight or failed. Without this, users
-                may hit Save before the upload finishes — saving a record with
-                no original photo URL. */}
-            {isUploadingImage ? (
               <View
-                pointerEvents="none"
+                onLayout={(e) => onImageLayout(e.nativeEvent.layout.width)}
                 style={{
+                  aspectRatio: 3 / 4,
+                  backgroundColor: theme.colors.card,
+                  borderRadius: radius.md,
+                  overflow: 'hidden',
                   alignItems: 'center',
-                  backgroundColor: 'rgba(0,0,0,0.45)',
-                  bottom: 0, left: 0, right: 0, top: 0,
-                  borderRadius: 18,
-                  gap: spacing.xs,
                   justifyContent: 'center',
-                  position: 'absolute',
                 }}>
-                <AppText style={{ color: '#FFF', fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
-                  Uploading… {Math.round(uploadProgress * 100)}%
-                </AppText>
+                {hasBothImages && cellWidth > 0 ? (
+                  <>
+                    <View style={{ width: cellWidth, flex: 1, overflow: 'hidden' }} {...carouselPan.panHandlers}>
+                      <Animated.View style={{ flexDirection: 'row', width: cellWidth * 2, height: '100%', transform: [{ translateX: carouselSlide }] }}>
+                        {/* `contain`, not `cover` -- the user is confirming what
+                            will be saved as this item's defining image, so
+                            cropping either candidate's edges would hide real
+                            detail from that decision. */}
+                        <Image contentFit="contain" source={{ uri: sketchImageUrl! }} style={{ width: cellWidth, height: '100%' }} />
+                        <Image contentFit="contain" source={{ uri: displayImageUri }} style={{ width: cellWidth, height: '100%' }} />
+                      </Animated.View>
+                    </View>
+                    <View style={{ bottom: 8, flexDirection: 'row', gap: 5, position: 'absolute', alignSelf: 'center' }}>
+                      <View style={{ backgroundColor: '#FFF', borderRadius: radius.pill, height: 6, width: 6, opacity: 0.9 }} />
+                      <View style={{ backgroundColor: '#FFF', borderRadius: radius.pill, height: 6, width: 6, opacity: 0.45 }} />
+                    </View>
+                  </>
+                ) : (
+                  <Image contentFit="contain" source={{ uri: displayImageUri }} style={{ height: '100%', width: '100%' }} />
+                )}
               </View>
-            ) : uploadError && isOriginalPhotoPending ? (
-              <Pressable
-                onPress={onRetryUpload}
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: 'rgba(0,0,0,0.6)',
-                  bottom: 0, left: 0, right: 0, top: 0,
-                  borderRadius: 18,
-                  gap: spacing.xs,
-                  justifyContent: 'center',
-                  position: 'absolute',
-                }}>
-                <AppIcon color="#FFF" name="refresh" size={20} />
-                <AppText style={{ color: '#FFF', fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
-                  Upload failed — tap to retry
-                </AppText>
-                <AppText style={{ color: 'rgba(255,255,255,0.75)', fontSize: 11, paddingHorizontal: spacing.md, textAlign: 'center' }}>
-                  {uploadError}
-                </AppText>
-              </Pressable>
-            ) : null}
+              )}
+              {displayImageUri && !uploadedImageProp ? (
+                <PressableScale
+                  accessibilityLabel="Remove photo"
+                  accessibilityRole="button"
+                  hitSlop={6}
+                  onPress={onReset}
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: 'rgba(0,0,0,0.55)',
+                    borderRadius: radius.pill,
+                    height: 32,
+                    justifyContent: 'center',
+                    position: 'absolute',
+                    right: 8,
+                    top: 8,
+                    width: 32,
+                  }}>
+                  <AppIcon color="#FFF" name="trash" size={15} />
+                </PressableScale>
+              ) : null}
+
+              {/* Upload-status overlay: in flight or failed. Without this, users
+                  may hit Save before the upload finishes — saving a record with
+                  no original photo URL. */}
+              {isUploadingImage ? (
+                <View
+                  pointerEvents="none"
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: 'rgba(0,0,0,0.45)',
+                    bottom: 0, left: 0, right: 0, top: 0,
+                    borderRadius: radius.md,
+                    gap: spacing.xs,
+                    justifyContent: 'center',
+                    position: 'absolute',
+                  }}>
+                  <AppText variant="secondaryBody" style={{ color: theme.colors.onImageText }}>
+                    Uploading… {Math.round(uploadProgress * 100)}%
+                  </AppText>
+                </View>
+              ) : uploadError && isOriginalPhotoPending ? (
+                <PressableScale
+                  accessibilityLabel="Upload failed — tap to retry"
+                  accessibilityRole="button"
+                  onPress={onRetryUpload}
+                  scaleOnPress={false}
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: 'rgba(0,0,0,0.6)',
+                    bottom: 0, left: 0, right: 0, top: 0,
+                    borderRadius: radius.md,
+                    gap: spacing.xs,
+                    justifyContent: 'center',
+                    position: 'absolute',
+                  }}>
+                  <AppIcon color="#FFF" name="refresh" size={20} />
+                  <AppText variant="secondaryBody" style={{ color: theme.colors.onImageText }}>
+                    Upload failed — tap to retry
+                  </AppText>
+                  <AppText variant="metadata" style={{ color: theme.colors.onImageMutedText, paddingHorizontal: spacing.md, textAlign: 'center' }}>
+                    {uploadError}
+                  </AppText>
+                </PressableScale>
+              ) : null}
+            </View>
+
+            {/* Sketch generation */}
+            {isGeneratingSketch ? (
+              <View style={{ alignItems: 'center', gap: spacing.sm }}>
+                <View style={{ backgroundColor: theme.colors.border, borderRadius: radius.pill, height: 3, overflow: 'hidden', width: '100%' }}>
+                  <Animated.View
+                    style={{
+                      backgroundColor: theme.colors.accent,
+                      borderRadius: radius.pill,
+                      height: '100%',
+                      transform: [{ translateX: sketchTranslateX }],
+                      width: 140,
+                    }}
+                  />
+                </View>
+                <AppText tone="muted" variant="secondaryBody">Generating sketch…</AppText>
+              </View>
+            ) : sketchImageUrl ? (
+              <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
+                <AppIcon color={theme.colors.accent} name="check-circle" size={14} />
+                <AppText tone="muted" variant="metadata">Sketch ready — swipe left to see original photo</AppText>
+              </View>
+            ) : (
+              <PressableScale onPress={onGenerateSketch} hitSlop={6} scaleOnPress={false} style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
+                <AppIcon color={theme.colors.accent} name="magic-wand" size={14} />
+                <AppText variant="secondaryBody" style={{ color: theme.colors.accent }}>Generate sketch</AppText>
+              </PressableScale>
+            )}
+
+            {isAnalyzing ? (
+              <LoadingState label="Reading item details." />
+            ) : (
+              <PressableScale onPress={onAIAutofill} hitSlop={6} scaleOnPress={false} style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
+                <AppIcon color={theme.colors.accent} name="sparkles" size={14} />
+                <AppText variant="secondaryBody" style={{ color: theme.colors.accent }}>Re-run AI autofill</AppText>
+              </PressableScale>
+            )}
+
+            {sketchError ? <AppText variant="metadata" style={{ color: theme.colors.danger }}>{sketchError}</AppText> : null}
           </View>
 
-          {/* Sketch generation */}
-          {isGeneratingSketch ? (
-            <View
-              style={{
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.border,
-                borderRadius: 16,
-                borderWidth: 1,
-                padding: spacing.md,
-                gap: spacing.sm,
-                alignItems: 'center',
-              }}>
-              <View style={{ backgroundColor: theme.colors.border, borderRadius: 999, height: 8, overflow: 'hidden', width: '100%' }}>
-                <Animated.View
+          <WardrobePropertyList
+            fields={fields}
+            setters={{
+              setTitle, setBrand, setSize, setCategory, setSubcategory, setPrimaryColor, setMaterial, setNotes,
+              setColorFamily, setSilhouette, setFitStatus, setFormality, setWeight, setPattern, setSeason,
+              setLensShape, setFrameColor,
+            }}
+          />
+
+          {saveError ? <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>{saveError}</AppText> : null}
+        </View>
+      ) : !uploadedImageProp && !manualEntry ? (
+        /* ── Capture state: no image yet ───────────────────────────────── */
+        <View style={{ gap: spacing.lg }}>
+          {isUploadingImage ? (
+            <LoadingState label="Uploading photo." />
+          ) : isUrlInputVisible ? (
+            <View style={{ gap: spacing.sm }}>
+              <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
+                <TextInput
+                  value={productUrl}
+                  onChangeText={setProductUrl}
+                  placeholder="Paste a product link"
+                  placeholderTextColor={theme.colors.subtleText}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  returnKeyType="go"
+                  editable={!isImportingFromUrl}
+                  onSubmitEditing={onImportFromUrl}
                   style={{
-                    backgroundColor: theme.colors.accent,
-                    borderRadius: 999,
-                    height: '100%',
-                    transform: [{ translateX: sketchTranslateX }],
-                    width: 140,
+                    borderBottomColor: theme.colors.border,
+                    borderBottomWidth: 1,
+                    color: theme.colors.text,
+                    flex: 1,
+                    fontFamily: URL_INPUT_TEXT.fontFamily,
+                    fontSize: URL_INPUT_TEXT.fontSize,
+                    lineHeight: URL_INPUT_TEXT.lineHeight,
+                    paddingVertical: spacing.sm,
                   }}
                 />
+                <PressableScale
+                  accessibilityLabel="Close link input"
+                  accessibilityRole="button"
+                  onPress={() => setIsUrlInputVisible(false)}
+                  disabled={isImportingFromUrl}
+                  hitSlop={13}
+                  style={{ padding: spacing.xs, opacity: isImportingFromUrl ? 0.4 : 1 }}>
+                  <AppIcon color={theme.colors.mutedText} name="close" size={18} />
+                </PressableScale>
               </View>
-              <AppText tone="muted" style={{ fontSize: 13 }}>Generating sketch...</AppText>
-            </View>
-          ) : sketchImageUrl ? (
-            <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
-              <AppIcon color={theme.colors.accent} name="check-circle" size={16} />
-              <AppText tone="muted" style={{ fontSize: 12 }}>Sketch ready — swipe left to see original photo</AppText>
-            </View>
-          ) : (
-            <Pressable
-              onPress={onGenerateSketch}
-              style={{
-                alignItems: 'center',
-                backgroundColor: theme.colors.subtleSurface,
-                borderColor: theme.colors.border,
-                borderRadius: 999,
-                borderWidth: 1,
-                flexDirection: 'row',
-                gap: spacing.sm,
-                justifyContent: 'center',
-                paddingHorizontal: spacing.md,
-                paddingVertical: spacing.sm,
-              }}>
-              <AppIcon color={theme.colors.accent} name="magic-wand" size={16} />
-              <AppText variant="eyebrow" style={{ color: theme.colors.accent, letterSpacing: 1.4 }}>
-                Generate Sketch
-              </AppText>
-            </Pressable>
-          )}
-
-          {/* AI Autofill */}
-          {isAnalyzing ? (
-            <LoadingState
-              label="Identifying piece..."
-              messages={['Identifying your piece.', 'Checking the fabric situation.', 'Cataloguing with intention.']}
-            />
-          ) : (
-            <Pressable
-              onPress={onAIAutofill}
-              style={{
-                alignItems: 'center',
-                backgroundColor: theme.colors.subtleSurface,
-                borderColor: theme.colors.border,
-                borderRadius: 999,
-                borderWidth: 1,
-                flexDirection: 'row',
-                gap: spacing.sm,
-                justifyContent: 'center',
-                paddingHorizontal: spacing.md,
-                paddingVertical: spacing.sm,
-              }}>
-              <AppIcon color={theme.colors.accent} name="sparkles" size={16} />
-              <AppText variant="eyebrow" style={{ color: theme.colors.accent, letterSpacing: 1.4 }}>
-                AI Autofill
-              </AppText>
-            </Pressable>
-          )}
-
-          {sketchError ? (
-            <AppText style={{ color: theme.colors.danger, fontSize: 12 }}>{sketchError}</AppText>
-          ) : null}
-        </View>
-      ) : !uploadedImageProp ? (
-        /* No pre-supplied image — let user pick one */
-        <View style={{ gap: spacing.sm }}>
-          {isUploadingImage ? (
-            <View
-              style={{
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.border,
-                borderRadius: 16,
-                borderWidth: 1,
-                padding: spacing.md,
-                gap: spacing.sm,
-                alignItems: 'center',
-              }}>
-              <AppText tone="muted" style={{ fontSize: 13 }}>Uploading photo...</AppText>
+              <PrimaryButton
+                label={isImportingFromUrl ? 'Reading page…' : 'Fetch product details'}
+                onPress={onImportFromUrl}
+                disabled={isImportingFromUrl || !productUrl.trim()}
+              />
+              {importUrlError ? (
+                <AppText variant="metadata" style={{ color: theme.colors.danger }}>{importUrlError}</AppText>
+              ) : null}
             </View>
           ) : (
-            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-              <Pressable
-                disabled={isPicking}
-                onPress={onPickFromLibrary}
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: theme.colors.subtleSurface,
-                  borderColor: theme.colors.border,
-                  borderRadius: 999,
-                  borderWidth: 1,
-                  flex: 1,
-                  flexDirection: 'row',
-                  gap: spacing.xs,
-                  justifyContent: 'center',
-                  minHeight: 48,
-                  opacity: isPicking ? 0.5 : 1,
-                  paddingHorizontal: spacing.md,
-                }}>
-                <AppIcon color={theme.colors.text} name="image" size={16} />
-                <AppText>{isPickingLibrary ? 'Opening...' : 'Library'}</AppText>
-              </Pressable>
+            <View>
+              {photoWarning ? (
+                <AppText tone="muted" variant="metadata" style={{ marginBottom: spacing.sm }}>{photoWarning}</AppText>
+              ) : null}
 
-              <Pressable
-                disabled={isPicking}
-                onPress={onCapturePhoto}
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: theme.colors.subtleSurface,
-                  borderColor: theme.colors.border,
-                  borderRadius: 999,
-                  borderWidth: 1,
-                  flex: 1,
-                  flexDirection: 'row',
-                  gap: spacing.xs,
-                  justifyContent: 'center',
-                  minHeight: 48,
-                  opacity: isPicking ? 0.5 : 1,
-                  paddingHorizontal: spacing.md,
-                }}>
-                <AppIcon color={theme.colors.text} name="camera" size={16} />
-                <AppText>{isPickingCamera ? 'Opening...' : 'Camera'}</AppText>
-              </Pressable>
+              <PressableScale disabled={isPicking} onPress={onPickFromLibrary} scaleOnPress={false} style={captureRowStyle}>
+                <AppIcon color={theme.colors.text} name="image" size={18} />
+                <AppText style={{ flex: 1 }}>{isPickingLibrary ? 'Opening…' : 'Library'}</AppText>
+                <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
+              </PressableScale>
+
+              <PressableScale disabled={isPicking} onPress={onCapturePhoto} scaleOnPress={false} style={captureRowStyle}>
+                <AppIcon color={theme.colors.text} name="camera" size={18} />
+                <AppText style={{ flex: 1 }}>{isPickingCamera ? 'Opening…' : 'Camera'}</AppText>
+                <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
+              </PressableScale>
+
+              <PressableScale disabled={isPicking} onPress={() => setIsUrlInputVisible(true)} scaleOnPress={false} style={captureRowStyle}>
+                <AppIcon color={theme.colors.text} name="link" size={18} />
+                <AppText style={{ flex: 1 }}>Link</AppText>
+                <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
+              </PressableScale>
+
+              <PressableScale onPress={() => setManualEntry(true)} scaleOnPress={false} style={captureRowStyle}>
+                <AppIcon color={theme.colors.text} name="pencil" size={18} />
+                <AppText style={{ flex: 1 }}>Enter manually</AppText>
+                <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
+              </PressableScale>
+
+              <PressableScale
+                onPress={onSwitchToFragrance}
+                scaleOnPress={false}
+                style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.md, paddingVertical: spacing.md }}>
+                <AppIcon color={theme.colors.mutedText} name="sparkles" size={18} />
+                <AppText tone="muted" style={{ flex: 1 }}>Add a fragrance instead</AppText>
+                <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
+              </PressableScale>
             </View>
           )}
         </View>
       ) : null}
 
-      {/* Form fields */}
-      <View style={{ gap: spacing.md }}>
-        <View style={{ gap: spacing.xs }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Title</AppText>
-          <TextInput value={fields.title} onChangeText={setTitle} placeholder="e.g. Navy Slim Trousers" placeholderTextColor={theme.colors.subtleText} returnKeyType="next" style={inputStyle} />
-        </View>
-
-        <View style={{ gap: spacing.xs }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Category</AppText>
-          <TextInput value={fields.category} onChangeText={setCategory} placeholder="e.g. Trousers" placeholderTextColor={theme.colors.subtleText} returnKeyType="next" style={inputStyle} />
-        </View>
-
-        <View style={{ gap: spacing.xs }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Subcategory</AppText>
-          <TextInput value={fields.subcategory} onChangeText={setSubcategory} placeholder="e.g. Slim-cut chinos" placeholderTextColor={theme.colors.subtleText} returnKeyType="next" style={inputStyle} />
-        </View>
-
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <View style={{ flex: 1, gap: spacing.xs }}>
-            <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Brand</AppText>
-            <TextInput value={fields.brand} onChangeText={setBrand} placeholder="e.g. COS" placeholderTextColor={theme.colors.subtleText} returnKeyType="next" style={inputStyle} />
-          </View>
-          <View style={{ flex: 1, gap: spacing.xs }}>
-            <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Size</AppText>
-            <TextInput value={fields.size} onChangeText={setSize} placeholder="e.g. M / 32" placeholderTextColor={theme.colors.subtleText} returnKeyType="next" style={inputStyle} />
-          </View>
-        </View>
-
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <View style={{ flex: 1, gap: spacing.xs }}>
-            <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Primary Color</AppText>
-            <TextInput value={fields.primaryColor} onChangeText={setPrimaryColor} placeholder="e.g. Navy" placeholderTextColor={theme.colors.subtleText} returnKeyType="next" style={inputStyle} />
-          </View>
-          <View style={{ flex: 1, gap: spacing.xs }}>
-            <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Material</AppText>
-            <TextInput value={fields.material} onChangeText={setMaterial} placeholder="e.g. Wool" placeholderTextColor={theme.colors.subtleText} returnKeyType="done" onSubmitEditing={Keyboard.dismiss} style={inputStyle} />
-          </View>
-        </View>
-
-        <PillPicker label="Color Family" options={CLOSET_COLOR_FAMILY_OPTIONS} value={fields.colorFamily} onChange={setColorFamily} />
-        <PillPicker label="Formality" options={CLOSET_FORMALITY_OPTIONS} value={fields.formality} onChange={setFormality} />
-        <PillPicker label="Weight" options={CLOSET_WEIGHT_OPTIONS} value={fields.weight} onChange={setWeight} />
-        <PillPicker label="Pattern" options={CLOSET_PATTERN_OPTIONS} value={fields.pattern} onChange={setPattern} />
-        <PillPicker label="Season" options={CLOSET_SEASON_OPTIONS} value={fields.season} onChange={setSeason} />
-
-        {fields.category.toLowerCase().includes('sunglass') ? (
-          <>
-            <PillPicker label="Lens Shape" options={CLOSET_LENS_SHAPE_OPTIONS} value={fields.lensShape} onChange={setLensShape} />
-            <PillPicker label="Frame Color" options={CLOSET_FRAME_COLOR_OPTIONS} value={fields.frameColor} onChange={setFrameColor} />
-          </>
-        ) : null}
-
-        <SilhouettePicker value={fields.silhouette} onChange={setSilhouette} />
-        <FitStatusPicker value={fields.fitStatus} onChange={setFitStatus} />
-
-        <View style={{ gap: spacing.xs }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Notes</AppText>
-          <TextInput
-            value={fields.notes}
-            onChangeText={setNotes}
-            placeholder="Any additional details..."
-            placeholderTextColor={theme.colors.subtleText}
-            multiline
-            numberOfLines={3}
-            style={[inputStyle, { minHeight: 80, paddingTop: spacing.sm, textAlignVertical: 'top' }]}
+      {/* ── Stable bottom action area ─────────────────────────────────────── */}
+      {showReview ? (
+        <View style={{ gap: spacing.sm, marginTop: spacing.xl }}>
+          <PrimaryButton
+            label={
+              isSaving
+                ? 'Saving'
+                : isAnalyzing
+                  ? 'Reading details'
+                  : isGeneratingSketch
+                    ? 'Generating sketch'
+                    : isUploadingImage
+                      ? `Uploading photo ${Math.round(uploadProgress * 100)}%`
+                      : isOriginalPhotoPending && uploadError
+                        ? 'Retry photo upload to save'
+                        : 'Save to closet'
+            }
+            loading={isSaving || isAnalyzing || isGeneratingSketch || isUploadingImage}
+            onPress={onSave}
+            disabled={
+              isSaving
+              || isAnalyzing
+              || isGeneratingSketch
+              || isUploadingImage
+              || isOriginalPhotoPending
+              || !fields.title.trim()
+            }
+          />
+          <PrimaryButton
+            label={isInQueue ? 'Cancel remaining' : 'Cancel'}
+            onPress={onClose}
+            variant="secondary"
           />
         </View>
-
-        {saveError ? <AppText style={{ color: theme.colors.danger, fontSize: 13 }}>{saveError}</AppText> : null}
-
-        <PrimaryButton
-          label={
-            isSaving
-              ? 'Saving...'
-              : isAnalyzing
-                ? 'AI filling in...'
-                : isGeneratingSketch
-                  ? 'Generating sketch...'
-                  : isUploadingImage
-                    ? `Uploading photo… ${Math.round(uploadProgress * 100)}%`
-                    : isOriginalPhotoPending && uploadError
-                      ? 'Retry photo upload to save'
-                      : 'Save to Closet'
-          }
-          onPress={onSave}
-          disabled={
-            isSaving
-            || isAnalyzing
-            || isGeneratingSketch
-            || isUploadingImage
-            || isOriginalPhotoPending
-            || !fields.title.trim()
-          }
-        />
-        <PrimaryButton
-          label={isInQueue ? 'Cancel Remaining' : 'Cancel'}
-          onPress={onClose}
-          variant="secondary"
-        />
-      </View>
+      ) : null}
     </ScrollView>
   );
 }

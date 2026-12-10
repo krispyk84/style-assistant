@@ -1,8 +1,9 @@
 import { TextInput, View } from 'react-native';
 
 import { PrimaryButton } from '@/components/ui/primary-button';
-import { spacing, theme } from '@/constants/theme';
-import { ONBOARDING_INPUT_STYLE } from './onboarding-assets';
+import { spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
+import { useOnboardingInputStyle } from './onboarding-assets';
 import type { useOnboardingForms } from './useOnboardingForms';
 
 type Props = {
@@ -12,6 +13,8 @@ type Props = {
 };
 
 export function OnboardingStepNotes({ formsHook, isSaving, onComplete }: Props) {
+  const { theme } = useTheme();
+  const inputStyle = useOnboardingInputStyle();
   return (
     <View style={{ gap: spacing.lg }}>
       <TextInput
@@ -20,7 +23,7 @@ export function OnboardingStepNotes({ formsHook, isSaving, onComplete }: Props) 
         onChangeText={(v) => formsHook.setField('notes', v)}
         placeholder="e.g. I work in finance, live in a cold climate, and prefer understated style."
         placeholderTextColor={theme.colors.subtleText}
-        style={[ONBOARDING_INPUT_STYLE, { minHeight: 140, paddingTop: spacing.md, textAlignVertical: 'top' }]}
+        style={[inputStyle, { minHeight: 140, paddingTop: spacing.md, textAlignVertical: 'top' }]}
         value={formsHook.profile.notes}
       />
       <PrimaryButton

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { HttpError, describeError } from '../../lib/http-error.js';
@@ -25,7 +26,7 @@ import { buildClosetIndex } from './closet-index.js';
 import { closetRepository } from './closet.repository.js';
 import { mapClosetItem } from './closet-response-mapper.js';
 import {
-  closetOutfitsChoiceResponseSchema,
+  buildClosetOutfitsChoiceResponseSchema,
   buildClosetOutfitsChoiceJsonSchema,
   buildClosetOutfitVariationsChoiceJsonSchema,
 } from './closet.schemas.js';
@@ -36,8 +37,6 @@ import {
   buildOutfitSlotShortlists,
   buildVariantCandidates,
   classifyItemsBySlot,
-  effectiveAllowedGroups,
-  filterByFormalityBand,
   type FrameworkBreakdown,
 } from './closet-outfit-builder.js';
 import {
@@ -45,13 +44,13 @@ import {
   resolveGarmentGroup,
   GROUP_TO_SLOTS,
   requiredSlotsForTier,
-  SLOT_GROUPS,
   TIER_FORMALITY_TARGET,
   tierForFormalityRank,
   weatherGates,
   type OutfitSlot,
   type TierSlug,
 } from './closet-taxonomy.js';
+import { resolveChoiceOutfits, ensureFootwearPresent, diagnoseChoiceOutfits, type ChoiceOutfit } from '@vesture/domain/closet/closet-outfit-resolution.js';
 import type {
   GenerateClosetOutfitsPayload,
   GenerateClosetOutfitVariationsPayload,
@@ -80,7 +79,7 @@ async function loadSeasonalTrends(supabaseUserId: string, hemisphere?: Hemispher
 const MIN_WARDROBE_SIZE = 10;
 const TARGET_OUTFIT_COUNT = 5;
 // Bounds actual concurrent generations (not just start times) — each
-// gpt-image-1-mini call holds a full image buffer in memory for its
+// image-generation call holds a full image buffer in memory for its
 // duration; too much real concurrency across requests is what tripped the
 // server's memory limit on the trend-sketch side, so this mirrors that fix.
 const SKETCH_GENERATION_CONCURRENCY = 3;
@@ -156,99 +155,21 @@ function toIndexItem(item: BuilderItem): ClosetOutfitIndexItem {
   };
 }
 
-type ChoiceOutfit = {
-  index: number;
-  title: string;
-  whyItWorks: string;
-  chosenIds: Record<string, string | null>;
-  accessoryIds: string[];
-  /** Only present when the caller's schema asked for it (generateOutfits) — generateOutfitVariations' schema doesn't. */
-  primaryVibe?: FragranceVibe;
-};
-
-// Resolves the model's per-slot choices back into real items — validates
-// every chosen id against the exact shortlist offered for its slot (a
-// defensive double-check on top of the schema's own enum constraint), merges
-// in any items the caller wants fixed on every outfit (e.g. kept pieces for
-// a variant swap) plus any chosen additional accessories, and drops any
-// outfit that duplicates an earlier one's final item set. A null chosenIds
-// value means the model deliberately left that optional slot out.
-function resolveChoiceOutfits(params: {
-  outfits: ChoiceOutfit[];
-  idsBySlot: Record<string, string[]>;
-  validAccessoryIds: ReadonlySet<string>;
-  fixedItemIds: string[];
-  itemsById: Map<string, BuilderItem>;
-  idPrefix: string;
-  tier: TierSlug;
-}): { id: string; title: string; whyItWorks: string; items: MappedClosetItem[]; framework: FrameworkBreakdown; primaryVibe?: FragranceVibe }[] {
-  const validIdSets = new Map(Object.entries(params.idsBySlot).map(([slot, ids]) => [slot, new Set(ids)]));
-  const seenKeys = new Set<string>();
-  const resolved: { id: string; title: string; whyItWorks: string; items: MappedClosetItem[]; framework: FrameworkBreakdown; primaryVibe?: FragranceVibe }[] = [];
-
-  for (const outfit of params.outfits) {
-    const chosenEntries = Object.entries(outfit.chosenIds).filter((entry): entry is [string, string] => entry[1] !== null);
-    if (chosenEntries.length === 0) continue;
-
-    const valid = chosenEntries.every(([slot, id]) => validIdSets.get(slot)?.has(id));
-    if (!valid) continue;
-
-    // Suit dual-role: bottoms/secondaryTop may legitimately share the same
-    // Suit id (one physical piece is both trousers and jacket) — force them
-    // consistent rather than rejecting the outfit or double-counting the item.
-    const bySlot = new Map(chosenEntries);
-    const bottomsItem = bySlot.has('bottoms') ? params.itemsById.get(bySlot.get('bottoms')!) : undefined;
-    const secondaryTopItem = bySlot.has('secondaryTop') ? params.itemsById.get(bySlot.get('secondaryTop')!) : undefined;
-    if (bottomsItem && resolveGarmentGroup(bottomsItem) === 'suit' && bySlot.has('secondaryTop')) {
-      bySlot.set('secondaryTop', bottomsItem.id);
-    } else if (secondaryTopItem && resolveGarmentGroup(secondaryTopItem) === 'suit' && bySlot.has('bottoms')) {
-      bySlot.set('bottoms', secondaryTopItem.id);
-    }
-
-    // Any OTHER duplicate (two different slots landing on the same non-suit
-    // id) is a real model error, not a suit — reject that outfit.
-    const idCounts = new Map<string, number>();
-    for (const id of bySlot.values()) idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
-    const hasIllegitimateDuplicate = [...idCounts.entries()].some(([id, count]) => {
-      if (count <= 1) return false;
-      const item = params.itemsById.get(id);
-      return !(item && resolveGarmentGroup(item) === 'suit');
-    });
-    if (hasIllegitimateDuplicate) continue;
-
-    const accessoryIds = [...new Set(outfit.accessoryIds)].filter((id) => params.validAccessoryIds.has(id));
-    const chosenIds = [...new Set(bySlot.values())]; // dedupe the suit id appearing under both slots
-    const itemIds = [...params.fixedItemIds, ...chosenIds, ...accessoryIds];
-    const key = [...itemIds].sort().join('|');
-    if (seenKeys.has(key)) continue;
-    seenKeys.add(key);
-
-    const { bySlot: framedBySlot, accessoryItems: framedAccessoryItems } = classifyItemsBySlot(itemIds, params.itemsById);
-
-    resolved.push({
-      id: `${params.idPrefix}-${outfit.index}-${itemIds.join('-')}`,
-      title: outfit.title,
-      whyItWorks: outfit.whyItWorks,
-      items: itemIds.map((id) => mapClosetItem(params.itemsById.get(id)!)),
-      framework: buildFrameworkBreakdown({ tier: params.tier, bySlot: framedBySlot, accessoryItems: framedAccessoryItems }),
-      primaryVibe: outfit.primaryVibe,
-    });
-  }
-
-  return resolved;
-}
-
 async function generateOutfitSketch(
   jobId: string,
   outfit: { title: string; items: MappedClosetItem[] },
   subjectBrief: string,
   supabaseUserId: string,
+  headshotImageUrl?: string | null,
 ) {
   try {
+    const hasIdentityReference = Boolean(headshotImageUrl && headshotImageUrl.startsWith('https://'));
+
     const prompt = buildClosetOutfitSketchPrompt({
       outfitTitle: outfit.title,
       items: outfit.items,
       subjectBrief,
+      hasIdentityReference,
     });
 
     const generatedImage = await openAiClient.generateImage({
@@ -259,6 +180,7 @@ async function generateOutfitSketch(
       outputFormat: 'jpeg',
       supabaseUserId,
       feature: 'outfit-sketch',
+      styleRefImageUrls: hasIdentityReference ? [headshotImageUrl!] : undefined,
       logContext: { jobId, outfitTitle: outfit.title },
     });
 
@@ -309,6 +231,7 @@ async function attachSketchJobs(
   supabaseUserId: string,
 ): Promise<ResolvedOutfit[]> {
   const profile = await profileRepository.findByUserId(supabaseUserId);
+  const headshotImageUrl = (profile as { headshotImageUrl?: string | null } | null)?.headshotImageUrl ?? null;
   const subjectBrief = profile
     ? buildSubjectRenderingBrief({
         gender: profile.gender,
@@ -317,6 +240,7 @@ async function attachSketchJobs(
         bodyType: (profile as any).bodyType ?? null,
         weightDistribution: (profile as any).weightDistribution ?? null,
         fitTendency: (profile as any).fitTendency ?? null,
+        hasIdentityReference: Boolean(headshotImageUrl),
       }).block
     : 'slim neutral fashion figure';
 
@@ -334,57 +258,36 @@ async function attachSketchJobs(
   // closet sketch-job endpoint. .catch() is a backstop against generateOutfitSketch's
   // own failure-path DB write itself throwing, which would otherwise escape
   // as an unhandled promise rejection.
-  runWithConcurrencyLimit(withJobs, SKETCH_GENERATION_CONCURRENCY, (outfit) =>
-    generateOutfitSketch(outfit.sketchJobId, outfit, subjectBrief, supabaseUserId),
-  ).catch((error) => {
-    logger.error({ supabaseUserId, error }, 'Closet outfit sketch batch generation failed');
-  });
+  const generateOne = (outfit: ResolvedOutfit) =>
+    generateOutfitSketch(outfit.sketchJobId, outfit, subjectBrief, supabaseUserId, headshotImageUrl);
+
+  // Time-to-first-usable-outfit is the priority (The Wardrobe Edit, Part
+  // II): the first outfit's image gets a dedicated lane instead of sharing
+  // a concurrency-limited pool with two others from the very first tick.
+  // Total concurrent generations across both lanes still never exceeds
+  // SKETCH_GENERATION_CONCURRENCY — this reshapes who gets priority, it
+  // does not raise the actual concurrency/cost/rate-limit envelope.
+  const [first, ...rest] = withJobs;
+  if (first) {
+    generateOne(first).catch((error) => {
+      logger.error({ supabaseUserId, error, outfitId: first.id }, 'Closet outfit sketch generation failed (first outfit)');
+    });
+  }
+  if (rest.length) {
+    runWithConcurrencyLimit(rest, Math.max(1, SKETCH_GENERATION_CONCURRENCY - 1), generateOne).catch((error) => {
+      logger.error({ supabaseUserId, error }, 'Closet outfit sketch batch generation failed');
+    });
+  }
 
   return withJobs;
 }
 
-// Reuses the shared deterministic builder to pick a single hat/bag by
-// restricting its candidate pool to just that garment group — a single,
-// low-stakes accessory addition to an already-composed outfit doesn't
-// warrant its own LLM round-trip the way full outfit assembly does.
-// Last-resort, no-exceptions guarantee: every outfit must have footwear, and
-// on a Formal-target tier it must be a dressy pair (dress shoes/loafers) —
-// not left to chance even though the schema already requires a valid
-// footwear choice per outfit. Mutates outfits in place, appending a tier-
-// restricted, formality-preferenced item straight from the closet (bypassing
-// the shortlist) for the rare case a resolved outfit still came out without
-// one.
-function ensureFootwearPresent(
-  outfits: { items: MappedClosetItem[]; framework: FrameworkBreakdown }[],
-  closetItems: BuilderItem[],
-  tier: TierSlug,
-  targetFormalityRank: number,
-): void {
-  for (const outfit of outfits) {
-    const hasFootwear = outfit.items.some((item) => SLOT_GROUPS.footwear.includes(resolveGarmentGroup(item) ?? ''));
-    if (hasFootwear) continue;
-
-    const usedIds = new Set(outfit.items.map((item) => item.id));
-    const restrictedGroups = effectiveAllowedGroups('footwear', tier);
-    let candidates = closetItems.filter(
-      (item) => restrictedGroups.includes(resolveGarmentGroup(item) ?? '') && !usedIds.has(item.id),
-    );
-    if (candidates.length === 0) {
-      candidates = closetItems.filter(
-        (item) => SLOT_GROUPS.footwear.includes(resolveGarmentGroup(item) ?? '') && !usedIds.has(item.id),
-      );
-    }
-    if (candidates.length === 0) continue;
-    candidates = filterByFormalityBand(candidates, targetFormalityRank);
-    const picked = candidates[0]!;
-    outfit.items = [...outfit.items, mapClosetItem(picked)];
-    const footwearSlot = outfit.framework.slots.find((slot) => slot.label === 'Footwear');
-    if (footwearSlot) footwearSlot.items = [{ title: picked.title, closetItemId: picked.id }];
-  }
-}
-
 export const closetOutfitsService = {
   async generateOutfits(payload: GenerateClosetOutfitsPayload, supabaseUserId: string) {
+    // Correlation id for the structured diagnostics below (WP1) — one per
+    // generation request, so a failure can be traced without logging any
+    // wardrobe/profile content.
+    const correlationId = randomUUID();
     const { itemsById } = await loadIndex(supabaseUserId);
     const closetItems = [...itemsById.values()];
 
@@ -427,6 +330,8 @@ export const closetOutfitsService = {
       idsBySlot[slot] = items.map((item) => item.id);
     }
 
+    const count = payload.count ?? TARGET_OUTFIT_COUNT;
+
     const userPrompt = buildClosetOutfitsChoiceUserPrompt({
       shortlists: shortlistsForPrompt,
       optionalSlots,
@@ -441,18 +346,28 @@ export const closetOutfitsService = {
       additionalDetails: payload.additionalDetails,
       variety,
       seasonalTrends,
+      count,
     });
 
     const aiResult = await openAiClient.createStructuredResponse({
-      schema: closetOutfitsChoiceResponseSchema,
+      // WP1: per-request enum-constrained zod schema (mirrors the JSON schema
+      // exactly) so an invalid model response fails fast at parse time with
+      // OPENAI_SCHEMA_MISMATCH instead of silently resolving to zero outfits.
+      schema: buildClosetOutfitsChoiceResponseSchema({
+        slots,
+        requiredSlots,
+        idsBySlot,
+        accessoryIds: accessoryShortlist.map((item) => item.id),
+        includePrimaryVibe: true,
+      }),
       jsonSchema: buildClosetOutfitsChoiceJsonSchema({
         slots,
         requiredSlots,
         idsBySlot,
         accessoryIds: accessoryShortlist.map((item) => item.id),
-        count: TARGET_OUTFIT_COUNT,
+        count,
       }),
-      instructions: buildClosetOutfitsChoiceSystemPrompt(),
+      instructions: buildClosetOutfitsChoiceSystemPrompt(count),
       userContent: [{ type: 'input_text' as const, text: userPrompt }],
       supabaseUserId,
       feature: 'outfit-generation',
@@ -466,12 +381,56 @@ export const closetOutfitsService = {
       itemsById,
       idPrefix: 'outfit',
       tier,
+      mapItem: mapClosetItem,
     });
 
+    // WP1 recovery order (mirrors the on-device service): resolve and
+    // validate each outfit independently and deliver the valid ones
+    // immediately — if 3 of 5 resolve, the caller gets 3, not an error for
+    // missing the count. No second paid request is made to reach the
+    // requested count, and no deterministic outfit is fabricated to mask a
+    // failure (no composition-quality validator exists behind such a
+    // fallback — the option is deferred, and a zero-valid batch fails
+    // honestly instead). Structured diagnostics only — never raw model
+    // output or item ids in ordinary production logs.
+    const diagnosis = diagnoseChoiceOutfits({
+      outfits: aiResult.outfits,
+      idsBySlot,
+      validAccessoryIds: new Set(accessoryShortlist.map((item) => item.id)),
+      fixedItemIds: [],
+      itemsById,
+      tier,
+    });
+    const normalizedCount = diagnosis.filter((d) => d.outcome === 'normalized').length;
     if (resolved.length === 0) {
-      throw new HttpError(502, 'CLOSET_OUTFITS_INVALID', 'Could not assemble outfits from your closet. Please try again.');
+      logger.error(
+        {
+          correlationId,
+          formality: payload.formality,
+          requestedCount: count,
+          parsedCount: aiResult.outfits.length,
+          resolvedCount: 0,
+          outfits: diagnosis,
+        },
+        'Closet outfit generation resolved zero outfits',
+      );
+      throw new HttpError(502, 'CLOSET_OUTFITS_INVALID', "Couldn't assemble an outfit from your closet. Try a different formality, or add more tops, bottoms, or layers.");
     }
-    ensureFootwearPresent(resolved, closetItems, tier, targetFormalityRank);
+    if (resolved.length < aiResult.outfits.length || normalizedCount > 0) {
+      logger.warn(
+        {
+          correlationId,
+          formality: payload.formality,
+          requestedCount: count,
+          parsedCount: aiResult.outfits.length,
+          resolvedCount: resolved.length,
+          normalizedCount,
+          outfits: diagnosis.filter((d) => d.outcome !== 'accepted'),
+        },
+        'Closet outfit generation partially resolved',
+      );
+    }
+    ensureFootwearPresent(resolved, closetItems, tier, targetFormalityRank, mapClosetItem);
 
     const withFeedbackIds = await attachFeedbackIds(resolved, payload.formality, supabaseUserId);
     const withSketchJobs = await attachSketchJobs(withFeedbackIds, supabaseUserId);
@@ -569,7 +528,17 @@ export const closetOutfitsService = {
     });
 
     const aiResult = await openAiClient.createStructuredResponse({
-      schema: closetOutfitsChoiceResponseSchema,
+      // WP1: per-request schema mirroring the variations JSON schema — the
+      // static schema wrongly required primaryVibe, which the variations
+      // JSON schema forbids, so a valid variations response could never
+      // parse. includePrimaryVibe: false fixes that latent mismatch.
+      schema: buildClosetOutfitsChoiceResponseSchema({
+        slots,
+        requiredSlots: slots,
+        idsBySlot,
+        accessoryIds: [],
+        includePrimaryVibe: false,
+      }),
       jsonSchema: buildClosetOutfitVariationsChoiceJsonSchema({
         slots,
         requiredSlots: slots,
@@ -591,6 +560,7 @@ export const closetOutfitsService = {
       itemsById,
       idPrefix: 'outfit-variant',
       tier: tierForFormalityRank(targetFormalityRank),
+      mapItem: mapClosetItem,
     });
 
     if (resolved.length === 0) {

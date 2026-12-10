@@ -77,20 +77,6 @@ export function useTierDetailActions({
     }
   }
 
-  function handleCheckPiece(pieceName: string) {
-    if (!liveRecommendation) return;
-    router.push({
-      pathname: '/check-piece',
-      params: {
-        requestId,
-        tier: liveRecommendation.tier,
-        outfitTitle: liveRecommendation.title,
-        anchorItemDescription: requestInput?.anchorItemDescription,
-        pieceName,
-      },
-    });
-  }
-
   function handleSelfieCheck() {
     if (!liveRecommendation) return;
     router.push({
@@ -110,7 +96,6 @@ export function useTierDetailActions({
     setSecondOpinionVisible,
     outfitFeedback,
     handleOutfitFeedback,
-    handleCheckPiece,
     handleSelfieCheck,
   };
 }

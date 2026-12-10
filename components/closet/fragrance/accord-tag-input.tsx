@@ -1,10 +1,16 @@
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
-import { AppText } from '@/components/ui/app-text';
+import { AppText, textRoleStyle } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { useTheme } from '@/contexts/theme-context';
-import { spacing } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
+
+// The tag input is a bare RN TextInput (its 48pt bordered shape is this
+// form's own design, not the shared TextInput's labelled field) — its text
+// still comes from the role table, the same pattern the shared TextInput uses.
+const INPUT_TEXT = textRoleStyle('body');
 
 type AccordTagInputProps = {
   value: string[];
@@ -31,7 +37,7 @@ export function AccordTagInput({ value, onChange }: AccordTagInputProps) {
 
   return (
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="eyebrow" style={{ color: theme.colors.mutedText, letterSpacing: 1.6 }}>Main Accords</AppText>
+      <AppText variant="label" tone="muted">Main Accords</AppText>
       <View style={{ flexDirection: 'row', gap: spacing.xs }}>
         <TextInput
           value={draft}
@@ -43,50 +49,54 @@ export function AccordTagInput({ value, onChange }: AccordTagInputProps) {
           style={{
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
-            borderRadius: 14,
+            borderRadius: radius.lg,
             borderWidth: 1,
             color: theme.colors.text,
             flex: 1,
-            fontFamily: theme.fonts.sans,
-            fontSize: 15,
+            fontFamily: INPUT_TEXT.fontFamily,
+            fontSize: INPUT_TEXT.fontSize,
             minHeight: 48,
             paddingHorizontal: spacing.md,
           }}
         />
-        <Pressable
+        <PressableScale
+          accessibilityLabel="Add accord"
+          accessibilityRole="button"
           onPress={commitDraft}
           disabled={!draft.trim()}
+          containerStyle={{ opacity: draft.trim() ? 1 : 0.5 }}
           style={{
             alignItems: 'center',
             backgroundColor: theme.colors.subtleSurface,
             borderColor: theme.colors.border,
-            borderRadius: 999,
+            borderRadius: radius.pill,
             borderWidth: 1,
             justifyContent: 'center',
-            opacity: draft.trim() ? 1 : 0.5,
             width: 48,
           }}>
           <AppIcon color={theme.colors.accent} name="add" size={18} />
-        </Pressable>
+        </PressableScale>
       </View>
       {value.length > 0 ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
           {value.map((accord, index) => (
-            <Pressable
+            <PressableScale
               key={`${accord}-${index}`}
+              accessibilityLabel={`Remove ${accord}`}
+              accessibilityRole="button"
               onPress={() => removeAt(index)}
               style={{
                 alignItems: 'center',
                 backgroundColor: theme.colors.accent,
-                borderRadius: 999,
+                borderRadius: radius.pill,
                 flexDirection: 'row',
                 gap: 6,
                 paddingHorizontal: spacing.md,
                 paddingVertical: spacing.xs,
               }}>
-              <AppText style={{ fontSize: 13, color: theme.colors.inverseText }}>{accord}</AppText>
+              <AppText variant="label" style={{ color: theme.colors.inverseText }}>{accord}</AppText>
               <AppIcon color={theme.colors.inverseText} name="close" size={12} />
-            </Pressable>
+            </PressableScale>
           ))}
         </View>
       ) : null}

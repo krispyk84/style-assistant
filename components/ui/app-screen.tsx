@@ -1,7 +1,9 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, type PropsWithChildren, type RefObject, useState } from 'react';
+import { useCallback, useEffect, useRef, type PropsWithChildren, type ReactNode, type RefObject } from 'react';
 import {
   AppState,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   View,
@@ -25,8 +27,6 @@ const OVERSCROLL_LOG_TOLERANCE = 2;
 type AppScreenProps = PropsWithChildren<{
   scrollable?: boolean;
   topInset?: boolean;
-  /** When true, shows a floating "Back" button after the user scrolls down. */
-  floatingBack?: boolean;
   /** When true, shows a permanent back chevron row above the content. */
   backButton?: boolean;
   /** Optional ref forwarded to the inner ScrollView (only meaningful when scrollable=true). */
@@ -59,23 +59,32 @@ type AppScreenProps = PropsWithChildren<{
    * screen) means a newly added screen can't silently reintroduce it.
    */
   avoidsKeyboard?: boolean;
+  /**
+   * Pinned below the scrollable content, inside the safe area, never
+   * scrolling with it — for a screen whose primary action should stay
+   * reachable without scrolling to the bottom (e.g. Style a piece's
+   * dynamic "Create look(s)" button). Scroll content gets extra bottom
+   * padding automatically so it never renders underneath this. On a
+   * screen that opts into `avoidsKeyboard`, the footer also rises above
+   * the keyboard (via `KeyboardAvoidingView`); without that opt-in the
+   * footer stays put, so a screen with no text input can't inherit a
+   * phantom keyboard inset (see `avoidsKeyboard` above).
+   */
+  footer?: ReactNode;
 }>;
-
-const FLOATING_BACK_THRESHOLD = 80;
 
 export function AppScreen({
   children,
   scrollable = false,
   topInset = true,
-  floatingBack = false,
   backButton = false,
   scrollRef,
   onScroll,
   refreshControl,
   bounces = true,
   avoidsKeyboard = false,
+  footer,
 }: AppScreenProps) {
-  const [showFloatingBack, setShowFloatingBack] = useState(false);
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
 
@@ -147,12 +156,9 @@ export function AppScreen({
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       contentOffsetYRef.current = e.nativeEvent.contentOffset.y;
       contentInsetBottomRef.current = e.nativeEvent.contentInset?.bottom ?? 0;
-      if (floatingBack) {
-        setShowFloatingBack(e.nativeEvent.contentOffset.y > FLOATING_BACK_THRESHOLD);
-      }
       onScroll?.(e);
     },
-    [floatingBack, onScroll],
+    [onScroll],
   );
 
   // flex: 1 only makes sense for the non-scrollable case (fill the screen for
@@ -170,7 +176,7 @@ export function AppScreen({
         ...(scrollable ? null : { flex: 1 }),
         paddingHorizontal: spacing.lg,
         paddingTop: topInset ? spacing.md : spacing.xs,
-        paddingBottom: spacing.xl,
+        paddingBottom: footer ? spacing.xxl + 56 : spacing.xl,
       }}>
       {children}
     </View>
@@ -192,7 +198,7 @@ export function AppScreen({
             paddingBottom: spacing.xs,
           }}>
           <AppIcon color={theme.colors.text} name="chevron-left" size={18} />
-          <AppText style={{ fontSize: 15 }}>Back</AppText>
+          <AppText variant="secondaryBody">Back</AppText>
         </Pressable>
       ) : null}
       {scrollable ? (
@@ -221,31 +227,27 @@ export function AppScreen({
         content
       )}
 
-      {floatingBack && showFloatingBack ? (
-        <Pressable
-          onPress={() => router.back()}
-          style={{
-            alignItems: 'center',
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
-            borderRadius: 999,
-            borderWidth: 1,
-            elevation: 4,
-            flexDirection: 'row',
-            gap: spacing.xs,
-            left: spacing.lg,
-            top: insets.top + spacing.md,
-            paddingHorizontal: spacing.md,
-            paddingVertical: spacing.sm,
-            position: 'absolute',
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.1,
-            shadowRadius: 8,
-          }}>
-          <AppIcon color={theme.colors.text} name="arrow-left" size={16} />
-          <AppText style={{ fontSize: 14 }}>Back</AppText>
-        </Pressable>
+      {footer ? (
+        <KeyboardAvoidingView
+          // iOS only: Android's windowSoftInputMode already resizes the
+          // window, and this view is inert there. Gated on the same
+          // `avoidsKeyboard` opt-in as the ScrollView's own adjustment, so
+          // a screen with no text input can't inherit a phantom keyboard
+          // inset from a dismissing system sheet (see that prop's comment).
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          enabled={avoidsKeyboard}>
+          <View
+            style={{
+              backgroundColor: theme.colors.background,
+              borderTopColor: theme.colors.border,
+              borderTopWidth: 1,
+              paddingBottom: insets.bottom + spacing.sm,
+              paddingHorizontal: spacing.lg,
+              paddingTop: spacing.sm,
+            }}>
+            {footer}
+          </View>
+        </KeyboardAvoidingView>
       ) : null}
     </SafeAreaView>
   );

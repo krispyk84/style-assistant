@@ -4,13 +4,14 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 // ── Why this file exists ─────────────────────────────────────────────────────
 //
-// New cross-link: the "Build From My Closet" modal's Additional Details
-// section now offers an inline "Build Around a Piece" link that (1) closes
-// this modal cleanly and (2) navigates into /create-look with
-// closetOnly=true, so that flow's own closet-only mode is already on —
-// keeping the link copy's "entirely from your closet" promise true. This
-// file protects that behavior plus the pre-existing "Generate" button, which
-// must remain unaffected by the new link.
+// The Wardrobe Edit, Part I.2: the "Build from closet" config sheet was
+// rebuilt — formality rows with a checkmark, a 1/3/5 count segmented
+// selector, a collapsible "Preferences" field (renamed from "Additional
+// Details"), and a dynamic "Create N looks" primary action. This file
+// protects: the Build-Around-a-Piece cross-link's behavior (close cleanly,
+// navigate with closetOnly=true, never also fire the normal Generate
+// navigation), the Generate action's formality/count/preferences wiring,
+// and the count selector actually changing what gets requested.
 
 const pushMock = vi.fn();
 
@@ -48,25 +49,69 @@ vi.mock('react-native', () => ({
   KeyboardAvoidingView: (props: { children?: unknown }) => <div>{props.children as any}</div>,
   Platform: { OS: 'ios' },
   useWindowDimensions: () => ({ height: 800, width: 400 }),
+  // Minimal, inert stand-in -- SegmentedControl (the count selector) reads
+  // Animated.Value/timing/spring but this file never asserts on its motion.
+  Animated: {
+    Value: class { constructor(public _v: number) {} setValue() {} },
+    timing: () => ({ start: (cb?: () => void) => cb?.() }),
+    spring: () => ({ start: (cb?: () => void) => cb?.() }),
+    parallel: (animations: { start: (cb?: () => void) => void }[]) => ({
+      start: (cb?: () => void) => { animations.forEach((a) => a.start()); cb?.(); },
+    }),
+  },
 }));
 
 vi.mock('expo-router', () => ({ router: { push: pushMock } }));
+// Presentation note (Phase 05B): the modal now presents through the
+// canonical BottomSheetModal (was a hand-rolled centered Modal + raw
+// Pressables). The mock below reflects that — the behaviour these tests
+// pin is unchanged.
+vi.mock('@/components/ui/bottom-sheet-modal', () => ({
+  BottomSheetModal: (props: { visible: boolean; children?: unknown }) =>
+    props.visible ? <div>{props.children as any}</div> : null,
+}));
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
-vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => <>{props.children}</> }));
+vi.mock('@/components/ui/pressable-scale', () => ({
+  PressableScale: (props: { children?: unknown; onPress?: () => void; disabled?: boolean; accessibilityLabel?: string }) => (
+    <button
+      aria-label={props.accessibilityLabel}
+      onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (!props.disabled) props.onPress?.(); }}
+      disabled={props.disabled}>
+      {props.children as any}
+    </button>
+  ),
+}));
+vi.mock('@/components/ui/app-text', () => ({
+  AppText: (props: { children?: unknown }) => <>{props.children}</>,
+  // The preferences field's text takes the `body` role's family/size; the
+  // test never asserts on it, so a fixed stand-in is enough.
+  textRoleStyle: () => ({ fontFamily: 'System', fontSize: 16 }),
+}));
+// SegmentedControl reads the OS Reduce Motion setting; this file never
+// asserts on motion, so a fixed "off" stands in for AccessibilityInfo.
+vi.mock('@/hooks/use-reduce-motion', () => ({ useReduceMotionEnabled: () => false }));
+// The modal's wardrobe selector reads the wardrobe list through the hook;
+// the DB-backed hook cannot load in this test env (expo-sqlite pulls
+// expo's async-require, which needs __DEV__), so stub it at the boundary.
+vi.mock('@/hooks/use-wardrobes', () => ({ useWardrobes: () => ({ wardrobes: [] }) }));
 vi.mock('@/contexts/theme-context', () => ({
   useTheme: () => ({ theme: { colors: {}, fonts: { sansMedium: 'System' } } }),
 }));
 
 const { GenerateOutfitsModal } = await import('@/components/closet/GenerateOutfitsModal');
 
-function fakeHook(overrides: Partial<{ isOpen: boolean; formality: string; additionalDetails: string }> = {}) {
+function fakeHook(overrides: Partial<{ isOpen: boolean; formality: string; count: 1 | 3 | 5; additionalDetails: string; collectionId: string | null }> = {}) {
   return {
     isOpen: true,
     close: vi.fn(),
     formality: 'smart-casual' as const,
     setFormality: vi.fn(),
+    count: 5 as const,
+    setCount: vi.fn(),
     additionalDetails: '',
     setAdditionalDetails: vi.fn(),
+    collectionId: null,
+    setCollectionId: vi.fn(),
     ...overrides,
   };
 }
@@ -84,35 +129,34 @@ function textOf(container: HTMLElement) {
 }
 
 describe('GenerateOutfitsModal — Build Around a Piece cross-link', () => {
-  it('renders the helper sentence in Additional Details once expanded', () => {
+  it('renders the helper sentence in Preferences once expanded', () => {
     const hook = fakeHook();
     const { container } = render(<GenerateOutfitsModal hook={hook as any} />);
-    fireEvent.click(screen.getByLabelText('Expand Additional Details'));
-    expect(textOf(container)).toContain('Want to start with a specific item you own?');
-    expect(textOf(container)).toContain('and keep the outfit entirely from your closet.');
+    fireEvent.click(screen.getByLabelText('Expand preferences'));
+    expect(textOf(container)).toContain('e.g. include a sport coat');
   });
 
-  it('"Build Around a Piece" renders as an interactive inline link', () => {
+  it('"Start with a specific piece" renders as an interactive inline link', () => {
     const hook = fakeHook();
     render(<GenerateOutfitsModal hook={hook as any} />);
-    fireEvent.click(screen.getByLabelText('Expand Additional Details'));
-    const link = screen.getByText('Build Around a Piece');
+    fireEvent.click(screen.getByLabelText('Expand preferences'));
+    const link = screen.getByText('Start with a specific piece');
     expect(link.getAttribute('role')).toBe('link');
   });
 
   it('tapping the link closes this modal cleanly (no stacked modal)', () => {
     const hook = fakeHook();
     render(<GenerateOutfitsModal hook={hook as any} />);
-    fireEvent.click(screen.getByLabelText('Expand Additional Details'));
-    fireEvent.click(screen.getByText('Build Around a Piece'));
+    fireEvent.click(screen.getByLabelText('Expand preferences'));
+    fireEvent.click(screen.getByText('Start with a specific piece'));
     expect(hook.close).toHaveBeenCalledTimes(1);
   });
 
   it('tapping the link navigates into /create-look with closetOnly=true', () => {
     const hook = fakeHook();
     render(<GenerateOutfitsModal hook={hook as any} />);
-    fireEvent.click(screen.getByLabelText('Expand Additional Details'));
-    fireEvent.click(screen.getByText('Build Around a Piece'));
+    fireEvent.click(screen.getByLabelText('Expand preferences'));
+    fireEvent.click(screen.getByText('Start with a specific piece'));
 
     expect(pushMock).toHaveBeenCalledTimes(1);
     const call = pushMock.mock.calls[0]![0];
@@ -124,8 +168,8 @@ describe('GenerateOutfitsModal — Build Around a Piece cross-link', () => {
   it('tapping the link does not also trigger the normal Generate navigation', () => {
     const hook = fakeHook();
     render(<GenerateOutfitsModal hook={hook as any} />);
-    fireEvent.click(screen.getByLabelText('Expand Additional Details'));
-    fireEvent.click(screen.getByText('Build Around a Piece'));
+    fireEvent.click(screen.getByLabelText('Expand preferences'));
+    fireEvent.click(screen.getByText('Start with a specific piece'));
 
     expect(pushMock).toHaveBeenCalledTimes(1);
     expect(pushMock.mock.calls[0]![0].pathname).not.toBe('/generate-outfits');
@@ -133,10 +177,10 @@ describe('GenerateOutfitsModal — Build Around a Piece cross-link', () => {
 });
 
 describe('GenerateOutfitsModal — normal entry regression', () => {
-  it('the Generate button still closes the modal and navigates to /generate-outfits unchanged', () => {
-    const hook = fakeHook({ formality: 'business', additionalDetails: 'black-tie gala' });
+  it('the Create action still closes the modal and navigates to /generate-outfits with formality/count/preferences', () => {
+    const hook = fakeHook({ formality: 'business', count: 3, additionalDetails: 'black-tie gala' });
     render(<GenerateOutfitsModal hook={hook as any} />);
-    fireEvent.click(screen.getByText('Generate'));
+    fireEvent.click(screen.getByText('Create 3 looks'));
 
     expect(hook.close).toHaveBeenCalledTimes(1);
     expect(pushMock).toHaveBeenCalledTimes(1);
@@ -144,12 +188,20 @@ describe('GenerateOutfitsModal — normal entry regression', () => {
     expect(call.pathname).toBe('/generate-outfits');
     expect(call.params.formality).toBe('business');
     expect(call.params.additionalDetails).toBe('black-tie gala');
+    expect(call.params.count).toBe('3');
   });
 
-  it('the modal title and closet-only framing are unchanged', () => {
+  it('the modal heading reflects the new copy, with no legacy framing sentence', () => {
     const hook = fakeHook();
     const { container } = render(<GenerateOutfitsModal hook={hook as any} />);
-    expect(textOf(container)).toContain('Generate 5 Outfits');
-    expect(textOf(container)).toContain('Built entirely from your closet');
+    expect(textOf(container)).toContain('Build from closet.');
+    expect(textOf(container)).not.toContain('Built entirely from your closet');
+    expect(textOf(container)).not.toContain('Generate 5 Outfits');
+  });
+
+  it('the primary action label pluralizes correctly for a single look', () => {
+    const hook = fakeHook({ count: 1 });
+    render(<GenerateOutfitsModal hook={hook as any} />);
+    expect(screen.getByText('Create 1 look')).toBeTruthy();
   });
 });

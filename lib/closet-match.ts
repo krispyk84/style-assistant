@@ -23,7 +23,7 @@
 import type { ClosetItem } from '@/types/closet';
 import type { OutfitPiece } from '@/types/look-request';
 import { normalizePiece, OUTFIT_TO_CLOSET_CATEGORY_MAP } from '@/types/look-request';
-import { W, THRESHOLD, MATCH_SCORE_MAX } from './closet-match-weights';
+import { W, DEFAULT_SENSITIVITY, MATCH_SCORE_MAX } from './closet-match-weights';
 import {
   extractGarmentGroup,
   getItemGarmentGroup,
@@ -36,12 +36,64 @@ import {
   scoreSilhouette,
   scoreFuzzyTitle,
   scoreFitPenalty,
+  type MatchDimensions,
 } from './closet-match-scoring';
 
 export { MATCH_SCORE_MAX };
 export type { MatchDimensions, MatchScore } from './closet-match-scoring';
 
+/**
+ * Gate-based match tier — NOT a score band. A pair can score 119/130
+ * (~92%) and still be the wrong garment (brown suede chukka → brown suede
+ * Chelsea), so no pure score band may label it "Exact". The tier is
+ * decided by gates on the score dimensions:
+ * - exact: same category (70 structured / 55 inferred) + colour agreement
+ *   (colour dimension > 0) + no subtype/silhouette conflict (both >= 0).
+ * - close: same category, colour not conflicting (>= 0), no
+ *   subtype/silhouette conflict — but not exact.
+ * - alternative: related category (30), or same category with a
+ *   colour/subtype/silhouette conflict, or an unknown category (5) — a
+ *   real candidate, explicitly labelled as an alternative, never as an
+ *   exact or close match.
+ * - null: the local scorer rejects the pair (category 0 — guard or
+ *   unrelated categories), so no tier is claimed.
+ */
+export type MatchTier = 'exact' | 'close' | 'alternative';
+
+export function tierForMatch(score: { total: number; dimensions: MatchDimensions }): MatchTier | null {
+  const d = score.dimensions;
+  if (d.category === 0) return null;
+
+  const categoryExact = d.category === W.CATEGORY_STRUCTURED || d.category === W.CATEGORY_INFERRED;
+  const noConflict = d.subcategory >= 0 && d.silhouette >= 0;
+
+  if (categoryExact && d.color > 0 && noConflict) return 'exact';
+  if (categoryExact && d.color >= 0 && noConflict) return 'close';
+  // Related category, same category with a conflict, or an unknown
+  // category that still passed the threshold on other signals — a real
+  // candidate, labelled as an alternative.
+  return 'alternative';
+}
+
+/** The tier for a piece→item pair, from the local scorer's dimensions. */
+export function matchTierFor(piece: OutfitPiece, item: ClosetItem): MatchTier | null {
+  return tierForMatch(scoreClosetMatch(piece, item));
+}
+
 // ── Public API ─────────────────────────────────────────────────────────────────
+
+/**
+ * Maps a match-sensitivity setting (0–100) to the minimum raw score a match
+ * must reach: sensitivity 0 → 50% of max, sensitivity 100 → 80% (linear).
+ * When no sensitivity is given, the default (50) governs — so every screen
+ * that does not pass a live setting still agrees on one threshold (85),
+ * instead of some screens using the legacy raw floor (50) and others the
+ * sensitivity-50 value.
+ */
+export function thresholdForSensitivity(sensitivity?: number): number {
+  const s = sensitivity ?? DEFAULT_SENSITIVITY;
+  return Math.round((0.50 + (s / 100) * 0.30) * MATCH_SCORE_MAX);
+}
 
 /**
  * Scores a single OutfitPiece against a single ClosetItem.
@@ -88,44 +140,57 @@ export function scoreClosetMatch(piece: OutfitPiece, item: ClosetItem) {
   const total = Object.values(dimensions).reduce((sum, v) => sum + v, 0);
   const confidencePercent = Math.round(Math.min(100, Math.max(0, Math.max(0, total) / MATCH_SCORE_MAX * 100)));
 
-  return { total, passesThreshold: total >= THRESHOLD, confidencePercent, dimensions, reasons };
+  return { total, passesThreshold: total >= thresholdForSensitivity(), confidencePercent, dimensions, reasons };
+}
+
+/**
+ * Finds the best-matching ClosetItem for an outfit piece recommendation,
+ * with its gate-based tier.
+ *
+ * Accepts OutfitPiece (structured) or string (legacy fallback).
+ * Returns null if no item meets the confidence threshold.
+ */
+export function findBestClosetMatchWithTier(
+  pieceOrString: OutfitPiece | string,
+  items: ClosetItem[],
+  excludeIds?: ReadonlySet<string>,
+  /** 0–100; maps to min-confidence threshold: 0=50%, 100=80% (linear). Default: the sensitivity-50 value (85 raw). */
+  sensitivity?: number,
+): { item: ClosetItem; tier: MatchTier | null } | null {
+  const piece = typeof pieceOrString === 'string' ? normalizePiece(pieceOrString) : pieceOrString;
+  const candidates = excludeIds?.size ? items.filter((i) => !excludeIds.has(i.id)) : items;
+  if (!candidates.length || !piece.display_name.trim()) return null;
+
+  const threshold = thresholdForSensitivity(sensitivity);
+
+  let bestItem: ClosetItem | null = null;
+  let bestResult: ReturnType<typeof scoreClosetMatch> | null = null;
+
+  for (const item of candidates) {
+    const result = scoreClosetMatch(piece, item);
+    if (result.total >= threshold && result.total > (bestResult?.total ?? -Infinity)) {
+      bestResult = result;
+      bestItem = item;
+    }
+  }
+
+  if (!bestItem || !bestResult) return null;
+  return { item: bestItem, tier: tierForMatch(bestResult) };
 }
 
 /**
  * Finds the best-matching ClosetItem for an outfit piece recommendation.
- *
- * Accepts OutfitPiece (structured) or string (legacy fallback).
- * Returns null if no item meets the confidence threshold.
+ * Thin wrapper over findBestClosetMatchWithTier — callers that only need
+ * the item (and no tier) use this.
  */
 export function findBestClosetMatch(
   pieceOrString: OutfitPiece | string,
   items: ClosetItem[],
   excludeIds?: ReadonlySet<string>,
-  /** 0–100; maps to min-confidence threshold: 0=50%, 100=80% (linear). Default: 50 raw. */
+  /** 0–100; maps to min-confidence threshold: 0=50%, 100=80% (linear). Default: the sensitivity-50 value (85 raw). */
   sensitivity?: number,
 ): ClosetItem | null {
-  const piece = typeof pieceOrString === 'string' ? normalizePiece(pieceOrString) : pieceOrString;
-  const candidates = excludeIds?.size ? items.filter((i) => !excludeIds.has(i.id)) : items;
-  if (!candidates.length || !piece.display_name.trim()) return null;
-
-  // sensitivity=0 → 50% min, sensitivity=100 → 80% min (linear)
-  const threshold =
-    sensitivity === undefined
-      ? THRESHOLD
-      : Math.round((0.50 + (sensitivity / 100) * 0.30) * MATCH_SCORE_MAX);
-
-  let bestItem: ClosetItem | null = null;
-  let bestScore = -Infinity;
-
-  for (const item of candidates) {
-    const result = scoreClosetMatch(piece, item);
-    if (result.total >= threshold && result.total > bestScore) {
-      bestScore = result.total;
-      bestItem = item;
-    }
-  }
-
-  return bestItem;
+  return findBestClosetMatchWithTier(pieceOrString, items, excludeIds, sensitivity)?.item ?? null;
 }
 
 /**

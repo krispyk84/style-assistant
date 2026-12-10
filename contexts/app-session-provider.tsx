@@ -2,18 +2,25 @@ import { PropsWithChildren, useCallback, useEffect, useMemo, useRef, useState } 
 import { AppState } from 'react-native';
 
 import { useAuth } from '@/contexts/auth-context';
-import { recordError } from '@/lib/crashlytics';
+import { resetSubjectBriefCache } from '@/lib/closet-ai/closet-outfit-sketch-service';
 import { defaultProfile } from '@/lib/default-profile';
-import { loadSession as loadStoredSession, saveProfile as saveStoredProfile } from '@/lib/profile-storage';
 import { ensureSeasonalTrends } from '@/lib/seasonal-trends-ensure';
+import { ensureClosetSketchReconciliation } from '@/lib/closet-sketch-reconcile';
 import type { Profile } from '@/types/profile';
 import { profileService } from '@/services/profile';
 import { AppSessionContext } from '@/contexts/app-session-context';
 
 const APP_RELAUNCH_RESET_MS = 1000 * 60 * 10; // 10 minutes
-const STALE_THRESHOLD_MS = 1000 * 60 * 10; // 10 min — server may have spun down
 const ONBOARDING_TEST_MODE = false;
 
+// Local-first migration: profile now lives entirely in the on-device
+// profiles table (lib/db/repositories/profiles.repository.ts) -- there is
+// no remote copy left to reconcile against, so the old "cache locally in
+// AsyncStorage, then refresh from the backend" two-step, the AppState-
+// foreground staleness refresh, and the per-identity-change backend
+// re-fetch are all gone. loadFromDevice is the one load path now, reused
+// by initial hydration and by the sign-out/sign-in UX reset below (both
+// just need to re-read the same on-device row, not pull anything remote).
 export function AppSessionProvider({ children }: PropsWithChildren) {
   const { user, isAuthLoading } = useAuth();
   const [profile, setProfile] = useState(defaultProfile);
@@ -23,73 +30,34 @@ export function AppSessionProvider({ children }: PropsWithChildren) {
   const [testModeActive, setTestModeActive] = useState(ONBOARDING_TEST_MODE);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [appInstanceKey, setAppInstanceKey] = useState(0);
-  const [isReconnecting, setIsReconnecting] = useState(false);
   const lastBackgroundedAtRef = useRef<number | null>(null);
   // undefined = not yet initialized (auth still loading); null = signed out
   const prevUserIdRef = useRef<string | null | undefined>(undefined);
-  // refreshSessionFromBackend is called from 3 independent triggers (initial
-  // hydrate, AppState foreground, user-identity change) that can overlap —
-  // incremented per call so an older, slower-resolving call can never
-  // overwrite state after a newer one has already applied its result.
-  const refreshTokenRef = useRef(0);
 
-  async function refreshSessionFromBackend() {
-    const token = ++refreshTokenRef.current;
+  const loadFromDevice = useCallback(async () => {
     const response = await profileService.loadSession();
-    if (refreshTokenRef.current !== token) return;
-
     if (!response.success) {
-      setErrorMessage(response.error?.message ?? 'Failed to load session.');
+      setErrorMessage(response.error?.message ?? 'Failed to load profile.');
       return;
     }
-
-    // Backend has no record for this user (e.g. existing profile predates
-    // supabaseUserId scoping). Preserve local cached state rather than
-    // overwriting hasCompletedOnboarding with false.
-    const hasBackendRecord = response.data?.profile || response.data?.onboardingCompleted;
-    if (!hasBackendRecord) return;
-
-    const backendProfile = response.data?.profile ?? defaultProfile;
-    const nextOnboardingCompleted = response.data?.onboardingCompleted ?? false;
-
     setErrorMessage(null);
-    setProfile(backendProfile);
-    setHasCompletedOnboarding(nextOnboardingCompleted);
-    await saveStoredProfile(backendProfile, nextOnboardingCompleted);
-  }
+    setProfile(response.data?.profile ?? defaultProfile);
+    setHasCompletedOnboarding(response.data?.onboardingCompleted ?? false);
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
 
     async function hydrate() {
       try {
-        const cachedSession = await loadStoredSession();
-
-        if (!isMounted) {
-          return;
-        }
-
-        setProfile(cachedSession.profile ?? defaultProfile);
-        setHasCompletedOnboarding(cachedSession.onboardingCompleted);
-        setIsHydrated(true);
+        await loadFromDevice();
       } catch {
-        if (!isMounted) {
-          return;
-        }
-
+        if (!isMounted) return;
         setProfile(defaultProfile);
         setHasCompletedOnboarding(false);
-        setIsHydrated(true);
-      }
-
-      try {
-        await refreshSessionFromBackend();
-      } catch {
-        if (!isMounted) {
-          return;
-        }
-
-        setErrorMessage('Failed to load session.');
+        setErrorMessage('Failed to load profile.');
+      } finally {
+        if (isMounted) setIsHydrated(true);
       }
     }
 
@@ -98,33 +66,23 @@ export function AppSessionProvider({ children }: PropsWithChildren) {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [loadFromDevice]);
 
+  // Resets navigation after a long background — unrelated to profile
+  // sourcing specifically, kept as its own general app-freshness policy
+  // (other screens' own data, e.g. weather, can be stale after 10+ minutes
+  // backgrounded even though profile itself never goes stale on-device).
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'background' || nextState === 'inactive') {
         lastBackgroundedAtRef.current = Date.now();
         return;
       }
-
-      if (nextState !== 'active') {
-        return;
-      }
+      if (nextState !== 'active') return;
 
       const lastBackgroundedAt = lastBackgroundedAtRef.current;
       const elapsed = lastBackgroundedAt ? Date.now() - lastBackgroundedAt : 0;
-      const isStale = elapsed > STALE_THRESHOLD_MS;
-      const shouldRestartApp = elapsed > APP_RELAUNCH_RESET_MS;
-
-      if (isStale) {
-        setIsReconnecting(true);
-      }
-
-      void refreshSessionFromBackend()
-        .catch((error) => recordError(error, 'refresh_session_from_backend_foreground'))
-        .finally(() => setIsReconnecting(false));
-
-      if (shouldRestartApp) {
+      if (elapsed > APP_RELAUNCH_RESET_MS) {
         setAppInstanceKey((current) => current + 1);
       }
     });
@@ -133,6 +91,10 @@ export function AppSessionProvider({ children }: PropsWithChildren) {
   }, []);
 
   // ── React to user identity changes (sign-out / sign-in after sign-out) ───
+  // The on-device profile itself is no longer account-scoped (one profile
+  // per device), so this no longer re-fetches anything remote on sign-in —
+  // it only re-reads the same local row, to restore the UI out of the
+  // blanked sign-out state.
   useEffect(() => {
     // Skip until auth is fully restored — prevents the null→userId transition
     // from being misread as a post-sign-out sign-in.
@@ -148,7 +110,7 @@ export function AppSessionProvider({ children }: PropsWithChildren) {
     if (currentUserId === prevUserId) return;
 
     if (!currentUserId) {
-      // Signed out: reset to blank state so no data bleeds into the next user
+      // Signed out: blank the UI (the on-device profile itself is untouched).
       setProfile(defaultProfile);
       setHasCompletedOnboarding(false);
       setIsHydrated(false);
@@ -156,12 +118,8 @@ export function AppSessionProvider({ children }: PropsWithChildren) {
       return;
     }
 
-    // New user signed in after a sign-out — re-hydrate from backend.
-    // Local storage was cleared by auth-context on SIGNED_OUT so this loads
-    // a fresh session for the new account.
-    void refreshSessionFromBackend()
-      .catch((error) => recordError(error, 'refresh_session_from_backend_identity_change'))
-      .finally(() => setIsHydrated(true));
+    // Signed back in — restore the same on-device profile.
+    void loadFromDevice().finally(() => setIsHydrated(true));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, isAuthLoading]);
 
@@ -175,13 +133,16 @@ export function AppSessionProvider({ children }: PropsWithChildren) {
     });
 
     if (response.success && response.data) {
-      const backendProfile = response.data.profile ?? defaultProfile;
-      const nextOnboardingCompleted = response.data.onboardingCompleted;
-
       setTestModeActive(false);
-      setProfile(backendProfile);
-      setHasCompletedOnboarding(nextOnboardingCompleted);
-      await saveStoredProfile(backendProfile, nextOnboardingCompleted);
+      setProfile(response.data.profile ?? defaultProfile);
+      setHasCompletedOnboarding(response.data.onboardingCompleted);
+      // The on-device closet-outfit sketch path caches the resolved
+      // headshot/subject-brief for the app session's lifetime (see that
+      // file's own header comment) — without this, a headshot or body-type
+      // change wouldn't take effect in Build-from-closet illustrations
+      // until the app was restarted. A real, previously-unwired gap (the
+      // reset function existed but was never called anywhere).
+      resetSubjectBriefCache();
       setIsSaving(false);
       return true;
     } else {
@@ -197,9 +158,13 @@ export function AppSessionProvider({ children }: PropsWithChildren) {
   // seasonal-trends spec's "check on launch, and on fashion-gender change"
   // requirement in a single effect. Never blocks the UI; failures are swallowed
   // inside ensureSeasonalTrends so this can never surface an error to the user.
+  // The stuck-closet-sketch reconciliation rides the same effect (same
+  // cold-start hook, no second startup path): it is idempotent, so re-running
+  // it on a gender change is a harmless no-op.
   useEffect(() => {
     if (!isHydrated) return;
     ensureSeasonalTrends(profile.gender);
+    ensureClosetSketchReconciliation();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHydrated, profile.gender]);
 
@@ -209,12 +174,11 @@ export function AppSessionProvider({ children }: PropsWithChildren) {
     appInstanceKey,
     hasCompletedOnboarding: testModeActive ? false : hasCompletedOnboarding,
     isHydrated,
-    isReconnecting,
     isSaving,
     profile,
     errorMessage,
     saveProfile,
-  }), [appInstanceKey, hasCompletedOnboarding, isHydrated, isReconnecting, isSaving, profile, errorMessage, saveProfile]);
+  }), [appInstanceKey, hasCompletedOnboarding, isHydrated, isSaving, profile, errorMessage, saveProfile]);
 
   return (
     <AppSessionContext.Provider value={contextValue}>

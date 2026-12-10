@@ -1,9 +1,11 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { PrimaryButton } from '@/components/ui/primary-button';
 import { TextInput } from '@/components/ui/text-input';
 import { spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
@@ -71,34 +73,18 @@ export default function SignUpScreen() {
       <AppScreen scrollable avoidsKeyboard={false}>
         <View style={{ flex: 1, gap: spacing.xl, paddingTop: spacing.xl }}>
           <View style={{ gap: spacing.xs }}>
-            <AppText variant="eyebrow" style={{ color: theme.colors.accent, letterSpacing: 2 }}>
+            <AppText variant="eyebrow">
               Almost there
             </AppText>
-            <AppText variant="heroSmall">Check your{'\n'}inbox.</AppText>
+            <AppText variant="pageTitle">Check your{'\n'}inbox.</AppText>
           </View>
-          <AppText tone="muted" style={{ lineHeight: 24 }}>
+          <AppText tone="muted">
             {successMessage}
           </AppText>
-          <Pressable
+          <PrimaryButton
+            label="Go to Sign In"
             onPress={() => router.replace('/auth/sign-in')}
-            style={{
-              alignItems: 'center',
-              backgroundColor: theme.colors.text,
-              borderRadius: 999,
-              justifyContent: 'center',
-              minHeight: 54,
-              paddingHorizontal: spacing.lg,
-            }}>
-            <AppText style={{
-              color: theme.colors.inverseText,
-              fontFamily: theme.fonts.sansMedium,
-              fontSize: 14,
-              letterSpacing: 0.8,
-              textTransform: 'uppercase',
-            }}>
-              Go to Sign In
-            </AppText>
-          </Pressable>
+          />
         </View>
       </AppScreen>
     );
@@ -110,11 +96,11 @@ export default function SignUpScreen() {
 
         {/* Header */}
         <View style={{ gap: spacing.xs, paddingTop: spacing.md }}>
-          <AppText variant="eyebrow" style={{ color: theme.colors.accent, letterSpacing: 2 }}>
+          <AppText variant="eyebrow">
             New account
           </AppText>
-          <AppText variant="heroSmall">Create your{'\n'}account.</AppText>
-          <AppText tone="muted" style={{ lineHeight: 22 }}>
+          <AppText variant="pageTitle">Create your{'\n'}account.</AppText>
+          <AppText tone="muted">
             Your style data stays private and linked to your account.
           </AppText>
         </View>
@@ -159,47 +145,30 @@ export default function SignUpScreen() {
 
         {/* General error */}
         {errors.general ? (
-          <AppText style={{ color: theme.colors.danger, fontSize: 13 }}>
+          <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>
             {errors.general}
           </AppText>
         ) : null}
 
         {/* Submit */}
-        <Pressable
-          disabled={isLoading}
+        <PrimaryButton
+          label={isLoading ? 'Creating account' : 'Create Account'}
+          loading={isLoading}
           onPress={handleSubmit}
-          style={{
-            alignItems: 'center',
-            backgroundColor: theme.colors.text,
-            borderRadius: 999,
-            justifyContent: 'center',
-            minHeight: 54,
-            opacity: isLoading ? 0.6 : 1,
-            paddingHorizontal: spacing.lg,
-          }}>
-          {isLoading ? (
-            <ActivityIndicator color={theme.colors.inverseText} />
-          ) : (
-            <AppText style={{
-              color: theme.colors.inverseText,
-              fontFamily: theme.fonts.sansMedium,
-              fontSize: 14,
-              letterSpacing: 0.8,
-              textTransform: 'uppercase',
-            }}>
-              Create Account
-            </AppText>
-          )}
-        </Pressable>
+        />
 
         {/* Sign-in link */}
         <View style={{ alignItems: 'center' }}>
-          <Pressable onPress={() => router.replace('/auth/sign-in')} hitSlop={8}>
-            <AppText tone="muted" style={{ fontSize: 14 }}>
+          <PressableScale
+            onPress={() => router.replace('/auth/sign-in')}
+            accessibilityRole="button"
+            accessibilityLabel="Already have an account? Sign in"
+            hitSlop={8}>
+            <AppText variant="secondaryBody" tone="muted">
               Already have an account?{' '}
-              <AppText style={{ color: theme.colors.accent, fontSize: 14 }}>Sign in</AppText>
+              <AppText variant="secondaryBody" style={{ color: theme.colors.accent }}>Sign in</AppText>
             </AppText>
-          </Pressable>
+          </PressableScale>
         </View>
 
       </View>

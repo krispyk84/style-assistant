@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 
@@ -11,6 +11,9 @@ import { SourcePickerSheet } from '@/components/trip-anchors/SourcePickerSheet';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { FloatingBackButton } from '@/components/ui/floating-back-button';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { PrimaryButton } from '@/components/ui/primary-button';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { parseTripAnchorMode } from '@/lib/trip-route';
@@ -86,18 +89,7 @@ export function TripAnchorsScreen() {
           <AppText tone="muted" style={{ textAlign: 'center' }}>
             Trip details not found. Please go back and try again.
           </AppText>
-          <Pressable
-            onPress={() => router.back()}
-            style={{
-              backgroundColor: theme.colors.text,
-              borderRadius: 999,
-              paddingHorizontal: spacing.lg,
-              paddingVertical: spacing.sm,
-            }}>
-            <AppText style={{ color: theme.colors.inverseText, fontFamily: theme.fonts.sansMedium, fontSize: 13 }}>
-              Go Back
-            </AppText>
-          </Pressable>
+          <PrimaryButton label="Go Back" onPress={() => router.back()} />
         </View>
       </SafeAreaView>
     );
@@ -113,16 +105,16 @@ export function TripAnchorsScreen() {
 
         {/* Header */}
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
-          <Pressable onPress={() => router.back()} style={{ padding: spacing.xs, marginTop: 2 }}>
+          <PressableScale accessibilityLabel="Back" accessibilityRole="button" hitSlop={11} onPress={() => router.back()} style={{ padding: spacing.xs, marginTop: 2 }}>
             <AppIcon name="arrow-left" color={theme.colors.text} size={20} />
-          </Pressable>
+          </PressableScale>
           <View style={{ flex: 1, gap: 4 }}>
-            <AppText variant="heroSmall">
+            <AppText variant="pageTitle">
               {mode === 'guided' ? 'Guided Anchors'
                : mode === 'auto' ? 'Auto-Selected Anchors'
                : 'Pick Your Anchors'}
             </AppText>
-            <AppText tone="muted" style={{ fontSize: 13, lineHeight: 19 }}>
+            <AppText tone="muted" variant="secondaryBody">
               {mode === 'guided'
                 ? 'Fill each slot Vesture recommends for your trip.'
                 : mode === 'auto'
@@ -130,7 +122,7 @@ export function TripAnchorsScreen() {
                   : 'Choose the core pieces for your trip.'}
             </AppText>
             {draft && (
-              <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontSize: 12, marginTop: 4 }}>
+              <AppText variant="caption" style={{ color: theme.colors.accent, marginTop: 4 }}>
                 {draft.destinationLabel} · {draft.numDays} day{draft.numDays !== 1 ? 's' : ''}
               </AppText>
             )}
@@ -182,18 +174,18 @@ export function TripAnchorsScreen() {
         {/* Loading state while draft loads */}
         {!draft && !draftError && (
           <View style={{ alignItems: 'center', paddingVertical: spacing.xl }}>
-            <ActivityIndicator color={theme.colors.accent} />
+            <VestureOrbit size="standard" />
           </View>
         )}
 
         {/* Error */}
         {generateError && (
-          <AppText style={{ color: theme.colors.danger, fontSize: 13, textAlign: 'center' }}>
+          <AppText variant="secondaryBody" style={{ color: theme.colors.danger, textAlign: 'center' }}>
             {generateError}
           </AppText>
         )}
         {manualExceedsCap && (
-          <AppText style={{ color: theme.colors.danger, fontSize: 13, textAlign: 'center' }}>
+          <AppText variant="secondaryBody" style={{ color: theme.colors.danger, textAlign: 'center' }}>
             You have reached the maximum number of anchors for this trip.
           </AppText>
         )}
@@ -218,7 +210,7 @@ export function TripAnchorsScreen() {
           const remaining = required.length - filled.length;
           if (remaining > 0) {
             return (
-              <AppText style={{ color: theme.colors.mutedText, fontSize: 12, textAlign: 'center' }}>
+              <AppText tone="muted" variant="metadata" style={{ textAlign: 'center' }}>
                 {remaining} recommended slot{remaining !== 1 ? 's' : ''} unfilled — you can still continue
               </AppText>
             );
@@ -226,37 +218,13 @@ export function TripAnchorsScreen() {
           return null;
         })()}
 
-        <Pressable
-          disabled={!canSubmitAnchors || isGenerating}
+        <PrimaryButton
+          label={isGenerating ? 'Curating your travel wardrobe' : 'Build my travel wardrobe'}
+          loading={isGenerating}
+          icon="sparkles"
+          disabled={!canSubmitAnchors}
           onPress={() => void handleContinue()}
-          style={{
-            backgroundColor: canSubmitAnchors && !isGenerating ? theme.colors.text : theme.colors.subtleSurface,
-            borderRadius: 999,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: spacing.sm,
-            paddingVertical: spacing.md,
-          }}>
-          {isGenerating ? (
-            <ActivityIndicator size="small" color={theme.colors.inverseText} />
-          ) : (
-            <AppIcon
-              name="sparkles"
-              color={canSubmitAnchors ? theme.colors.inverseText : theme.colors.subtleText}
-              size={15}
-            />
-          )}
-          <AppText style={{
-            color: canSubmitAnchors && !isGenerating ? theme.colors.inverseText : theme.colors.subtleText,
-            fontFamily: theme.fonts.sansMedium,
-            fontSize: 14,
-            letterSpacing: 0.6,
-            textTransform: 'uppercase',
-          }}>
-            {isGenerating ? 'Building Your Wardrobe…' : 'Build My Travel Wardrobe'}
-          </AppText>
-        </Pressable>
+        />
       </View>
 
       {/* Source picker sheet */}

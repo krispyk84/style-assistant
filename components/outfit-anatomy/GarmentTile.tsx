@@ -1,0 +1,121 @@
+import { Image } from 'expo-image';
+import { View } from 'react-native';
+
+import { AppText } from '@/components/ui/app-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { motion, radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
+import type { AnatomyPiece } from '@/lib/outfit-anatomy';
+import { GarmentCategoryIllustration } from './GarmentCategoryIllustration';
+
+// ── A single tile in "The pieces." grid ──────────────────────────────────────
+//
+// DESIGN.md's "The Anatomy of a Look" section. Always `contentFit="contain"`
+// on a neutral canvas — a garment's full silhouette (handles, soles,
+// sleeves) is never cropped to fill the tile, the same containment
+// discipline established for the item detail sheet. A missing photo falls
+// back to a monochrome category illustration, sized to fill roughly
+// 60% of the canvas (not a tiny floating icon) — never a fabricated photo.
+//
+// One tap target per tile, not two: an owned piece (direct reference,
+// closet match, or a closet-sourced anchor) opens its match-preview sheet
+// directly; a suggested piece opens SuggestedPieceSheet. The earlier
+// checkmark-badge/camera-overlay dual-affordance design existed only to
+// serve Tier Detail's since-removed individual garment-verification flow
+// ("Check recommended pieces") — with that workflow gone, a single press
+// per tile is simpler and correct.
+
+type Props = {
+  piece: AnatomyPiece;
+  /** Opens the piece's own detail sheet (match-preview for an owned piece, SuggestedPieceSheet otherwise) — omitted entirely for an unmatched anchor, which has nothing to show. */
+  onPress?: (piece: AnatomyPiece) => void;
+};
+
+export function GarmentTile({ piece, onPress }: Props) {
+  const { theme } = useTheme();
+
+  const content = (
+    <View style={{ gap: spacing.xs }}>
+      <View
+        style={{
+          alignItems: 'center',
+          aspectRatio: 3 / 4,
+          backgroundColor: piece.imageUrl ? theme.colors.card : theme.colors.subtleSurface,
+          borderRadius: radius.md,
+          justifyContent: 'center',
+          overflow: 'hidden',
+        }}>
+        {piece.imageUrl ? (
+          <Image
+            source={{ uri: piece.imageUrl }}
+            contentFit="contain"
+            style={{ height: '100%', width: '100%' }}
+            transition={motion.duration.crossfade}
+            accessibilityLabel={piece.name}
+          />
+        ) : (
+          // An editorial placeholder, not a floating navigation icon: sized
+          // to a generous but not dominant share of the same canvas a real
+          // photo would fill, on a visibly distinct neutral-grey ground
+          // (DESIGN.md's "Closet-first garment imagery").
+          <View style={{ width: '56%', aspectRatio: 1 }}>
+            <GarmentCategoryIllustration category={piece.illustrationKey} color={theme.colors.subtleText} />
+          </View>
+        )}
+      </View>
+      <View style={{ gap: 2 }}>
+        {piece.isAnchor ? (
+          <AppText variant="caption" style={{ color: theme.colors.brandAccent }}>
+            Starting piece
+          </AppText>
+        ) : null}
+        <AppText variant="label" numberOfLines={2}>
+          {piece.displayName}
+        </AppText>
+        {/* Brand and provenance share one line ("Lindbergh · Closet match")
+            rather than two stacked captions — the same information, more
+            concisely presented (DESIGN.md's "Garment provenance"). No color
+            swatch here — the garment's leading color word already names it,
+            and the image shows it directly. */}
+        <AppText variant="caption" tone="subtle" numberOfLines={1}>
+          {[piece.brand, provenanceCaption(piece)].filter(Boolean).join(' · ')}
+        </AppText>
+      </View>
+    </View>
+  );
+
+  if (!onPress) {
+    return <View style={{ flex: 1 }}>{content}</View>;
+  }
+
+  return (
+    <PressableScale
+      style={{ flex: 1 }}
+      onPress={() => onPress(piece)}
+      accessibilityRole="button"
+      accessibilityLabel={`${piece.name}${piece.brand ? `, ${piece.brand}` : ''}. ${provenanceCaption(piece) ?? ''} Tap for details.`}>
+      {content}
+    </PressableScale>
+  );
+}
+
+/**
+ * The one short, honest line distinguishing how this piece relates to the
+ * wardrobe — a direct reference, a tiered fuzzy closet-match, or no match
+ * at all. Deliberately a single textual indicator (never color alone), and
+ * deliberately not the anchor's own "Starting piece" eyebrow above it —
+ * garment role and ownership are different dimensions and can co-occur
+ * (see DESIGN.md's "Garment provenance" subsection). The tier is
+ * gate-based, never a score band: a high-scoring wrong garment (chukka →
+ * Chelsea) never earns "Exact match".
+ */
+function provenanceCaption(piece: AnatomyPiece): string | null {
+  if (piece.isOwned) {
+    if (piece.isDirectReference) return 'In your closet';
+    if (piece.matchTier === 'exact') return 'Exact match';
+    if (piece.matchTier === 'close') return 'Close match';
+    if (piece.matchTier === 'alternative') return 'Alternative';
+    return 'Closet match';
+  }
+  return 'No closet match';
+}

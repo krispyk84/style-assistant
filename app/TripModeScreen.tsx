@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
 import { ClosetReadinessTracker, joinWithAnd } from '@/components/closet/ClosetReadinessTracker';
+import { WardrobeManagerSheet } from '@/components/closet/WardrobeManagerSheet';
+import { WardrobePickerSheet } from '@/components/closet/WardrobePickerSheet';
+import { WardrobeSelector } from '@/components/closet/WardrobeSelector';
 import { AppIcon, type AppIconName } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { FloatingBackButton } from '@/components/ui/floating-back-button';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { PrimaryButton } from '@/components/ui/primary-button';
+import { VestureOrbit } from '@/components/ui/vesture-orbit';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { recordError } from '@/lib/crashlytics';
 import { evaluateClosetReadiness, type ClosetReadiness } from '@/lib/closet-readiness';
@@ -17,6 +23,7 @@ import { buildTripAnchorsHref, buildTripResultsHref, createTripId, parseTripAnch
 import { closetService } from '@/services/closet';
 import { saveTripPlanAnchors, saveTripPlanDraft } from '@/services/trip-plans';
 import type { TripAnchorInput } from '@/services/trip-outfits';
+import { useWardrobes } from '@/hooks/use-wardrobes';
 import type { AnchorMode } from './trip-anchors-types';
 
 const MODE_CONFIG: { id: AnchorMode; icon: AppIconName; title: string; copy: string }[] = [
@@ -49,10 +56,19 @@ export function TripModeScreen() {
   const [showFloatingBack, setShowFloatingBack] = useState(false);
   const [buildError, setBuildError] = useState<string | null>(null);
 
+  // Wardrobe scope (C04) — only meaningful for "From My Closet". Per-trip:
+  // switching away from fullCloset clears it, so a stale scope can never
+  // leak into a later trip.
+  const { wardrobes, isLoading: wardrobesLoading } = useWardrobes();
+  const [collectionId, setCollectionId] = useState<string | null>(null);
+  const [pickerVisible, setPickerVisible] = useState(false);
+  const [managerVisible, setManagerVisible] = useState(false);
+
   useEffect(() => {
     tripDraftStorage.load().then((d) => {
       if (d) {
         setDraft(d);
+        setCollectionId(d.collectionId ?? null);
         // Restore previously selected mode so going back from trip-anchors preserves choice
         if (d.pendingAnchorMode) {
           const restored = d.pendingAnchorMode === 'fullCloset' ? 'fullCloset' : parseTripAnchorMode(d.pendingAnchorMode);
@@ -79,7 +95,7 @@ export function TripModeScreen() {
 
     if (mode !== 'fullCloset') {
       setIsBuilding(true);
-      await tripDraftStorage.save({ ...draft, pendingAnchorMode: mode }).catch(() => {});
+      await tripDraftStorage.save({ ...draft, pendingAnchorMode: mode, collectionId: null }).catch(() => {});
       router.push(buildTripAnchorsHref(mode));
       setIsBuilding(false);
       return;
@@ -118,7 +134,7 @@ export function TripModeScreen() {
       const anchorInputs: TripAnchorInput[] = draft.pendingAnchors ?? [];
       if (planId) void saveTripPlanAnchors(planId, 'fullCloset', anchorInputs);
 
-      await tripDraftStorage.save({ ...draft, pendingAnchorMode: 'fullCloset' });
+      await tripDraftStorage.save({ ...draft, pendingAnchorMode: 'fullCloset', collectionId });
 
       const tripId = createTripId();
       router.push(buildTripResultsHref({
@@ -145,13 +161,13 @@ export function TripModeScreen() {
 
         {/* Header */}
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
-          <Pressable onPress={() => router.back()} style={{ padding: spacing.xs, marginTop: 2 }}>
+          <PressableScale accessibilityLabel="Back" accessibilityRole="button" hitSlop={11} onPress={() => router.back()} style={{ padding: spacing.xs, marginTop: 2 }}>
             <AppIcon name="arrow-left" color={theme.colors.text} size={20} />
-          </Pressable>
+          </PressableScale>
           <View style={{ flex: 1, gap: 4 }}>
-            <AppText variant="heroSmall">How should I build your outfits?</AppText>
+            <AppText variant="pageTitle">How should I build your outfits?</AppText>
             {draft && (
-              <AppText style={{ color: theme.colors.accent, fontFamily: theme.fonts.sansMedium, fontSize: 12, marginTop: 4 }}>
+              <AppText variant="caption" style={{ color: theme.colors.accent, marginTop: 4 }}>
                 {draft.destinationLabel} · {draft.numDays} day{draft.numDays !== 1 ? 's' : ''}
               </AppText>
             )}
@@ -163,13 +179,20 @@ export function TripModeScreen() {
           {visibleModes.map((m) => {
             const isActive = mode === m.id;
             return (
-              <Pressable
+              <PressableScale
                 key={m.id}
-                onPress={() => setMode(m.id)}
+                accessibilityLabel={m.title}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isActive }}
+                onPress={() => {
+                  setMode(m.id);
+                  // A wardrobe scope only exists for "From My Closet".
+                  if (m.id !== 'fullCloset') setCollectionId(null);
+                }}
                 style={{
                   backgroundColor: theme.colors.surface,
                   borderColor:     isActive ? theme.colors.text : theme.colors.border,
-                  borderRadius: 20,
+                  borderRadius: radius.lg,
                   borderWidth: isActive ? 2 : 1,
                   padding: spacing.lg,
                   gap: spacing.sm,
@@ -180,7 +203,7 @@ export function TripModeScreen() {
                   style={{
                     alignItems: 'center',
                     backgroundColor: isActive ? theme.colors.text : theme.colors.subtleSurface,
-                    borderRadius: 22,
+                    borderRadius: radius.pill,
                     height: 44,
                     justifyContent: 'center',
                     width: 44,
@@ -188,14 +211,27 @@ export function TripModeScreen() {
                   <AppIcon color={isActive ? theme.colors.inverseText : theme.colors.subtleText} name={m.icon} size={20} />
                 </View>
                 <View style={{ flex: 1, gap: 4 }}>
-                  <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 16 }}>{m.title}</AppText>
-                  <AppText tone="muted" style={{ fontSize: 13, lineHeight: 18 }}>{m.copy}</AppText>
+                  <AppText variant="body" style={{ fontFamily: theme.fonts.sansMedium }}>{m.title}</AppText>
+                  <AppText tone="muted" variant="secondaryBody">{m.copy}</AppText>
                 </View>
                 {isActive ? <AppIcon color={theme.colors.text} name="check-circle" size={20} /> : null}
-              </Pressable>
+              </PressableScale>
             );
           })}
         </View>
+
+        {/* Wardrobe scope (C04) — only for "From My Closet". The selector
+            sits under the mode cards so the choice reads as part of that
+            mode, not a separate step. */}
+        {mode === 'fullCloset' ? (
+          <WardrobeSelector
+            label="Use pieces from"
+            value={collectionId ?? null}
+            wardrobes={wardrobes}
+            isLoading={wardrobesLoading}
+            onPress={() => setPickerVisible(true)}
+          />
+        ) : null}
 
         {/* Insufficient-closet fallback — reuses the SAME readiness result and
             progress tracker Home's "Generate Outfits From My Closet" uses;
@@ -205,7 +241,7 @@ export function TripModeScreen() {
             style={{
               backgroundColor: theme.colors.subtleSurface,
               borderColor: theme.colors.border,
-              borderRadius: 20,
+              borderRadius: radius.lg,
               borderWidth: 1,
               gap: spacing.md,
               padding: spacing.lg,
@@ -213,11 +249,11 @@ export function TripModeScreen() {
             <View style={{ gap: spacing.xs }}>
               <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm }}>
                 <AppIcon color={theme.colors.subtleText} name="closet" size={18} />
-                <AppText tone="subtle" style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
+                <AppText tone="subtle" variant="secondaryBody" style={{ fontFamily: theme.fonts.sansMedium }}>
                   Building from your closet isn't available yet
                 </AppText>
               </View>
-              <AppText tone="subtle" style={{ fontSize: 12, lineHeight: 17 }}>
+              <AppText tone="subtle" variant="metadata">
                 Add a few more pieces to your closet and I can build entire outfits from what you own. You&apos;re missing{' '}
                 {joinWithAnd(readiness.missing)}. For now, Guided and Anchors can still suggest new pieces alongside what you have.
               </AppText>
@@ -226,15 +262,28 @@ export function TripModeScreen() {
           </View>
         ) : readiness === null ? (
           <View style={{ alignItems: 'center', paddingVertical: spacing.md }}>
-            <ActivityIndicator color={theme.colors.mutedText} size="small" />
+            <VestureOrbit size="small" />
           </View>
         ) : null}
 
         {buildError ? (
-          <AppText style={{ color: theme.colors.danger, fontSize: 13, textAlign: 'center' }}>{buildError}</AppText>
+          <AppText variant="secondaryBody" style={{ color: theme.colors.danger, textAlign: 'center' }}>{buildError}</AppText>
         ) : null}
 
       </ScrollView>
+
+      {pickerVisible ? (
+        <WardrobePickerSheet
+          mode="browse"
+          value={collectionId ?? null}
+          onSelect={(id) => setCollectionId(id)}
+          onClose={() => setPickerVisible(false)}
+          onManageWardrobes={() => { setPickerVisible(false); setManagerVisible(true); }}
+        />
+      ) : null}
+      {managerVisible ? (
+        <WardrobeManagerSheet onClose={() => setManagerVisible(false)} />
+      ) : null}
 
       {/* Fixed CTA */}
       <View style={{
@@ -249,30 +298,12 @@ export function TripModeScreen() {
         paddingBottom: spacing.lg,
         paddingTop: spacing.sm,
       }}>
-        <Pressable
-          disabled={isBuilding}
+        <PrimaryButton
+          label={isBuilding ? 'Curating your travel wardrobe' : 'Build my travel wardrobe'}
+          loading={isBuilding}
+          icon="arrow-right"
           onPress={() => void handleBuild()}
-          style={{
-            backgroundColor: theme.colors.text,
-            borderRadius: 999,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: spacing.sm,
-            opacity: isBuilding ? 0.6 : 1,
-            paddingVertical: spacing.md,
-          }}>
-          {isBuilding ? null : <AppIcon name="arrow-right" color={theme.colors.inverseText} size={15} />}
-          <AppText style={{
-            color: theme.colors.inverseText,
-            fontFamily: theme.fonts.sansMedium,
-            fontSize: 14,
-            letterSpacing: 0.6,
-            textTransform: 'uppercase',
-          }}>
-            {isBuilding ? 'Building Your Wardrobe…' : 'Build My Travel Wardrobe'}
-          </AppText>
-        </Pressable>
+        />
       </View>
 
       {showFloatingBack && <FloatingBackButton />}

@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
-import { Animated, Modal, Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 export type SwapOutfitWorkflow = 'buildAroundPiece' | 'askStylist';
@@ -14,100 +15,72 @@ type SwapOutfitChooserSheetProps = {
   onDismiss: () => void;
 };
 
-// Same structural pattern as SourcePickerSheet.tsx (trip-anchors' camera/
-// library/closet picker) — a small bottom sheet choosing between the app's
-// two main outfit-generation workflows.
+// A short-decision bottom sheet (DESIGN.md → Navigation architecture →
+// Presentation patterns) choosing between the app's two main outfit-
+// generation workflows. Presented through the shared BottomSheetModal
+// (Phase 02A) — it previously hand-rolled its own Modal with a bouncy spring
+// (overshoot is prohibited), an rgba backdrop instead of `colors.overlay`, no
+// exit animation, no drag handle and no safe-area inset. Picking navigates
+// (router push), which is safe to start while the sheet's exit animation plays.
 export function SwapOutfitChooserSheet({ visible, onPick, onDismiss }: SwapOutfitChooserSheetProps) {
   const { theme } = useTheme();
-  const slideAnim = useRef(new Animated.Value(300)).current;
-  const backdropAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (visible) {
-      backdropAnim.setValue(0);
-      slideAnim.setValue(300);
-      Animated.parallel([
-        Animated.timing(backdropAnim, { toValue: 1, duration: 200, useNativeDriver: true }),
-        Animated.spring(slideAnim, { toValue: 0, useNativeDriver: true, bounciness: 4 }),
-      ]).start();
-    } else {
-      backdropAnim.setValue(0);
-      slideAnim.setValue(300);
-    }
-  }, [visible, slideAnim, backdropAnim]);
 
   const options: { workflow: SwapOutfitWorkflow; icon: 'shirt' | 'chat'; label: string; description: string }[] = [
-    { workflow: 'buildAroundPiece', icon: 'shirt', label: 'Build Around a Piece', description: 'Start from a piece or your closet, formality already matched to this day.' },
+    { workflow: 'buildAroundPiece', icon: 'shirt', label: 'Style a piece', description: 'Start from a piece or your closet, formality already matched to this day.' },
     { workflow: 'askStylist', icon: 'chat', label: 'Ask a Stylist', description: 'Let Vittorio or Alessandra pick an outfit for this day.' },
   ];
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onDismiss}>
-      <Animated.View style={{ flex: 1, opacity: backdropAnim }}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={onDismiss}>
-          <View style={{ flex: 1 }} />
-          <Pressable onPress={() => {/* stop propagation */}}>
-            <Animated.View style={{
-              transform: [{ translateY: slideAnim }],
-              backgroundColor: theme.colors.surface,
-              borderTopLeftRadius: 24,
-              borderTopRightRadius: 24,
-              padding: spacing.lg,
-              gap: spacing.sm,
+    <BottomSheetModal visible={visible} onClose={onDismiss} accessibilityLabel="Swap this day's outfit">
+      <View style={{ gap: spacing.sm, paddingBottom: spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.xs }}>
+        <AppText variant="itemTitle" style={{ textAlign: 'center', marginBottom: spacing.xs }}>
+          Swap this day&apos;s outfit
+        </AppText>
+
+        {options.map((opt) => (
+          <PressableScale
+            key={opt.workflow}
+            accessibilityLabel={opt.label}
+            accessibilityRole="button"
+            onPress={() => { onPick(opt.workflow); onDismiss(); }}
+            scaleOnPress={false}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.md,
+              backgroundColor: theme.colors.background,
+              borderColor: theme.colors.border,
+              borderRadius: radius.sm,
+              borderWidth: 1,
+              padding: spacing.md,
             }}>
-              <AppText style={{
-                color: theme.colors.mutedText,
-                fontFamily: theme.fonts.sansMedium,
-                fontSize: 10,
-                letterSpacing: 1.4,
-                textTransform: 'uppercase',
-                textAlign: 'center',
-                marginBottom: spacing.xs,
-              }}>
-                Swap this day&apos;s outfit
+            <AppIcon name={opt.icon} color={theme.colors.text} size={18} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="label">
+                {opt.label}
               </AppText>
+              <AppText tone="muted" variant="metadata">
+                {opt.description}
+              </AppText>
+            </View>
+          </PressableScale>
+        ))}
 
-              {options.map((opt) => (
-                <Pressable
-                  key={opt.workflow}
-                  onPress={() => { onPick(opt.workflow); onDismiss(); }}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: spacing.md,
-                    backgroundColor: theme.colors.background,
-                    borderColor: theme.colors.border,
-                    borderRadius: 14,
-                    borderWidth: 1,
-                    padding: spacing.md,
-                  }}>
-                  <AppIcon name={opt.icon} color={theme.colors.text} size={18} />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <AppText style={{ fontFamily: theme.fonts.sansMedium, fontSize: 14, color: theme.colors.text }}>
-                      {opt.label}
-                    </AppText>
-                    <AppText style={{ fontSize: 12, color: theme.colors.mutedText }}>
-                      {opt.description}
-                    </AppText>
-                  </View>
-                </Pressable>
-              ))}
-
-              <Pressable
-                onPress={onDismiss}
-                style={{
-                  alignItems: 'center',
-                  paddingVertical: spacing.md,
-                  marginTop: spacing.xs,
-                }}>
-                <AppText style={{ color: theme.colors.mutedText, fontFamily: theme.fonts.sansMedium, fontSize: 14 }}>
-                  Cancel
-                </AppText>
-              </Pressable>
-            </Animated.View>
-          </Pressable>
-        </Pressable>
-      </Animated.View>
-    </Modal>
+        <PressableScale
+          accessibilityLabel="Cancel"
+          accessibilityRole="button"
+          onPress={onDismiss}
+          scaleOnPress={false}
+          style={{
+            alignItems: 'center',
+            paddingVertical: spacing.md,
+            marginTop: spacing.xs,
+          }}>
+          <AppText tone="muted" variant="label">
+            Cancel
+          </AppText>
+        </PressableScale>
+      </View>
+    </BottomSheetModal>
   );
 }

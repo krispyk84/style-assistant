@@ -4,7 +4,7 @@ import { useToast } from '@/components/ui/toast-provider';
 import { useUndoableRemove } from '@/hooks/use-undoable-remove';
 import { removeClosetWeekPlanDay, saveClosetOutfitToFavourites, type ClosetWeekPlanItem } from '@/lib/closet-outfit-storage';
 import { buildSavedOutfitId, saveSavedOutfit } from '@/lib/saved-outfits-storage';
-import { removeWeekPlan } from '@/lib/week-plan-storage';
+import { assignOutfitToWeekDay, removeWeekPlan } from '@/lib/week-plan-storage';
 import type { WeekPlannedOutfit } from '@/types/style';
 
 // ── Hook ───────────────────────────────────────────────────────────────────────
@@ -56,6 +56,18 @@ export function useWeekPlanActions({
     });
   }
 
+  /** Reassigns an already-planned outfit to a different day — the saved outfit record itself is untouched, only its day-plan slot moves. */
+  async function handleMoveToDay(assignment: WeekPlannedOutfit, newDayKey: string, newDayLabel: string) {
+    try {
+      const moved = await assignOutfitToWeekDay(newDayKey, newDayLabel, assignment.input, assignment.recommendation, assignment.requestId);
+      await removeWeekPlan(assignment.dayKey);
+      setItems((prev) => [...prev.filter((item) => item.dayKey !== assignment.dayKey && item.dayKey !== newDayKey), moved]);
+      showToast(`Moved to ${newDayLabel}.`);
+    } catch {
+      showToast('Could not move this outfit.', 'error');
+    }
+  }
+
   async function handleSaveClosetOutfit(assignment: ClosetWeekPlanItem) {
     if (closetSavedOutfitIds.includes(assignment.outfit.id)) return;
 
@@ -81,5 +93,5 @@ export function useWeekPlanActions({
     });
   }
 
-  return { savingId, handleSave, handleRemove, handleSaveClosetOutfit, handleRemoveClosetDay };
+  return { savingId, handleSave, handleRemove, handleMoveToDay, handleSaveClosetOutfit, handleRemoveClosetDay };
 }

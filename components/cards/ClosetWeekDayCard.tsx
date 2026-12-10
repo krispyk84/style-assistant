@@ -1,20 +1,40 @@
-import { Pressable, View } from 'react-native';
+import { useState } from 'react';
+import { View } from 'react-native';
 
 import { GeneratedSketchPanel } from '@/components/generated/GeneratedSketchPanel';
-import { AppIcon, weatherIcon } from '@/components/ui/app-icon';
+import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
-import { spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { formatTierLabel } from '@/lib/outfit-utils';
-import { formatTemperatureRange } from '@/lib/temperature-format';
 import type { ClosetWeekPlanItem } from '@/lib/closet-outfit-storage';
 import type { WeekForecastDay } from '@/services/weather/current-weather-service';
 import type { TemperatureUnit } from '@/types/profile';
+import { WeekDayActionsSheet, type WeekDayAction } from './week-day-actions-sheet';
+import {
+  PLANNED_ROW_MIN_HEIGHT,
+  WEEK_CONTENT_COLUMN_STYLE,
+  WEEK_DATE_COLUMN_WRAPPER_STYLE,
+  WEEK_DAY_ROW_STYLE,
+  WEEK_THUMBNAIL_WIDTH,
+  WEEK_TRAILING_COLUMN_STYLE,
+  WeekDateColumn,
+  WeekWeatherBadge,
+  weekRowDividerStyle,
+} from './week-row-primitives';
 
-// Mirrors the planned state of components/cards/WeekDayCard.tsx for outfits
-// built from the closet — no Link/navigation, since there's no tier-request
-// detail route for these (the items ARE the real closet items already, not
-// AI-suggested pieces needing a detail/match view).
+// Mirrors WeekDayCard's planned-state row for outfits built from the closet
+// -- no Link/navigation route exists for these (the items ARE the real
+// closet items already, not AI-suggested pieces needing a detail/match
+// view), so the row itself (and the menu's own "View outfit" action) opens
+// the Immersive Outfit Viewer directly rather than pushing to a details
+// screen that doesn't exist for this origin.
+//
+// PressableScale only ever carries the hairline-divider style here — the
+// actual flex row is a separate, plain `<View>` nested as its single child
+// (see week-row-primitives.tsx's header comment for why).
 export function ClosetWeekDayCard({
   day,
   assignment,
@@ -35,101 +55,100 @@ export function ClosetWeekDayCard({
   onRemove: () => void;
 }) {
   const { theme } = useTheme();
+  const viewer = useImmersiveViewer();
+  const [menuVisible, setMenuVisible] = useState(false);
+
+  const hasSketch = Boolean(assignment.outfit.sketchImageUrl);
+
+  function openViewer() {
+    if (!hasSketch) return;
+    viewer.open({
+      looks: [
+        {
+          id: assignment.outfit.id,
+          imageUrl: assignment.outfit.sketchImageUrl!,
+          accessibilityLabel: assignment.outfit.title,
+          detail: {
+            title: assignment.outfit.title,
+            subtitle: `${formatTierLabel(assignment.formality)} · from your closet`,
+          },
+        },
+      ],
+    });
+  }
+
+  const actions: WeekDayAction[] = [
+    { key: 'view', label: 'View outfit', icon: 'eye', onPress: openViewer },
+    ...(isSaved
+      ? []
+      : [{ key: 'save', label: isSaving ? 'Saving…' : 'Save to Looks', icon: 'bookmark' as const, onPress: onSave }]),
+    { key: 'remove', label: 'Remove from week', icon: 'trash', destructive: true, onPress: onRemove },
+  ];
 
   return (
-    <View
-      style={{
-        backgroundColor: theme.colors.surface,
-        borderColor: theme.colors.border,
-        borderRadius: 24,
-        borderWidth: 1,
-        overflow: 'hidden',
-      }}>
-      <GeneratedSketchPanel
-        mode="compact"
-        status={assignment.outfit.sketchStatus}
-        imageUrl={assignment.outfit.sketchImageUrl}
-        aspectRatio={2 / 3}
-        resizeMode="cover"
-      />
-
-      <View style={{ gap: spacing.md, padding: spacing.lg }}>
-        <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-          <View style={{ alignItems: 'center', flexDirection: 'row', flex: 1, gap: spacing.sm }}>
-            <AppText
-              style={{
-                color: theme.colors.mutedText,
-                fontFamily: theme.fonts.sansMedium,
-                fontSize: 11,
-                letterSpacing: 1.2,
-                textTransform: 'uppercase',
-              }}>
-              {day.dayLabel}
-            </AppText>
-            {forecast ? (
-              <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
-                <AppIcon color={theme.colors.subtleText} name={weatherIcon(forecast.weatherCode)} size={14} />
-                <AppText style={{ color: theme.colors.mutedText, fontSize: 12 }}>
-                  {formatTemperatureRange(forecast.highTempC, forecast.lowTempC, temperatureUnit)}
-                </AppText>
-              </View>
-            ) : null}
+    <>
+      <PressableScale
+        scaleOnPress={false}
+        accessibilityRole="button"
+        accessibilityLabel={`${day.dayLabel}, ${assignment.outfit.title}`}
+        accessibilityHint="Activate to view outfit. Long press for more actions."
+        onPress={openViewer}
+        onLongPress={() => setMenuVisible(true)}
+        style={weekRowDividerStyle(theme.colors.border)}>
+        <View style={[WEEK_DAY_ROW_STYLE, { minHeight: PLANNED_ROW_MIN_HEIGHT, paddingVertical: spacing.md }]}>
+          <View style={WEEK_DATE_COLUMN_WRAPPER_STYLE}>
+            <WeekDateColumn dayKey={day.dayKey} />
           </View>
-          <Pressable
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Remove from this day"
-            onPress={onRemove}
-            style={{
-              alignItems: 'center',
-              backgroundColor: theme.colors.subtleSurface,
-              borderRadius: 999,
-              height: 28,
-              justifyContent: 'center',
-              width: 28,
-            }}>
-            <AppIcon color={theme.colors.mutedText} name="close" size={14} />
-          </Pressable>
-        </View>
 
-        <View style={{ gap: spacing.xs }}>
-          <AppText variant="sectionTitle">{assignment.outfit.title}</AppText>
-          <AppText tone="muted">{formatTierLabel(assignment.formality)} · from your closet</AppText>
-        </View>
+          <View style={WEEK_CONTENT_COLUMN_STYLE}>
+            <AppText variant="itemTitle" numberOfLines={2} style={{ marginBottom: 2 }}>{assignment.outfit.title}</AppText>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <AppText variant="metadata" tone="muted" style={{ marginRight: spacing.sm }}>{formatTierLabel(assignment.formality)}</AppText>
+              {forecast ? <WeekWeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
+            </View>
+          </View>
 
-        <View style={{ flexDirection: 'row' }}>
-          <Pressable
-            disabled={isSaved || isSaving}
-            accessibilityRole="button"
-            accessibilityLabel={isSaved ? 'Already saved to looks' : 'Save outfit to looks'}
-            onPress={onSave}
-            style={{
-              alignItems: 'center',
-              backgroundColor: isSaved ? theme.colors.subtleSurface : theme.colors.card,
-              borderColor: theme.colors.border,
-              borderRadius: 999,
-              borderWidth: 1,
-              flexDirection: 'row',
-              gap: spacing.xs,
-              paddingHorizontal: spacing.md,
-              paddingVertical: spacing.xs + 1,
-            }}>
-            <AppIcon
-              color={isSaved ? theme.colors.mutedText : theme.colors.text}
-              name={isSaved ? 'bookmark-filled' : 'bookmark'}
-              size={14}
-            />
-            <AppText
+          <View style={WEEK_TRAILING_COLUMN_STYLE}>
+            <View
               style={{
-                color: isSaved ? theme.colors.mutedText : theme.colors.text,
-                fontFamily: theme.fonts.sansMedium,
-                fontSize: 12,
+                alignItems: 'center',
+                aspectRatio: 3 / 4,
+                backgroundColor: theme.colors.subtleSurface,
+                borderRadius: radius.sm,
+                justifyContent: 'center',
+                marginRight: spacing.sm,
+                overflow: 'hidden',
+                width: WEEK_THUMBNAIL_WIDTH,
               }}>
-              {isSaved ? 'Saved' : isSaving ? 'Saving...' : 'Save outfit'}
-            </AppText>
-          </Pressable>
+              <GeneratedSketchPanel
+                mode="compact"
+                status={assignment.outfit.sketchStatus}
+                imageUrl={assignment.outfit.sketchImageUrl}
+                aspectRatio={3 / 4}
+                resizeMode="contain"
+                imageAccessibilityLabel={assignment.outfit.title}
+              />
+            </View>
+
+            <PressableScale
+              scaleOnPress={false}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Outfit actions"
+              onPress={(event) => {
+                event.stopPropagation();
+                setMenuVisible(true);
+              }}
+              style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
+              <AppIcon color={theme.colors.mutedText} name="more-horizontal" size={18} />
+            </PressableScale>
+          </View>
         </View>
-      </View>
-    </View>
+      </PressableScale>
+
+      {menuVisible ? (
+        <WeekDayActionsSheet title={day.dayLabel} actions={actions} onClose={() => setMenuVisible(false)} />
+      ) : null}
+    </>
   );
 }

@@ -23,7 +23,7 @@ export default function StylistOutfitScreen() {
   }>();
 
   return (
-    <AppScreen scrollable floatingBack avoidsKeyboard>
+    <AppScreen scrollable avoidsKeyboard>
       <View style={{ gap: spacing.xl, paddingBottom: spacing.xl }}>
         <ScreenHeader title="Ask a Stylist" showBack />
 

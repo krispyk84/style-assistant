@@ -1,25 +1,27 @@
 import { Redirect } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { BrandSplash } from '@/components/ui/brand-splash';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { SelectorGrid } from '@/components/ui/selector-grid';
-import { spacing, theme } from '@/constants/theme';
+import { radius, spacing } from '@/constants/theme';
+import { useTheme } from '@/contexts/theme-context';
 import { trackOnboardingStarted } from '@/lib/analytics';
 import type { Profile } from '@/types/profile';
 import { ONBOARDING_STEP_HINTS, ONBOARDING_STEP_TITLES } from './onboarding-assets';
 import {
-  HAIR_OPTIONS,
-  SKIN_OPTIONS,
   SUMMER_OPTIONS,
   TEMP_OPTIONS,
   WEIGHT_DIST_OPTIONS,
   buildBodyTypeOptions,
   buildBudgetOptions,
   buildFitOptions,
+  buildHairOptions,
+  buildSkinOptions,
   buildStyleOptions,
 } from './onboarding-step-options';
 import type { WizardProfile } from './onboarding-mappers';
@@ -33,6 +35,7 @@ import { useOnboardingForms } from './useOnboardingForms';
 // ── Screen ─────────────────────────────────────────────────────────────────────
 
 export function OnboardingScreen() {
+  const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
 
@@ -76,15 +79,7 @@ export function OnboardingScreen() {
   }, [flowHook.stepIndex]);
 
   if (!flowHook.isHydrated) {
-    return (
-      <BrandSplash
-        messages={[
-          'Preparing your Vesture onboarding.',
-          'Loading your profile details.',
-          'Getting your style setup ready.',
-        ]}
-      />
-    );
+    return <BrandSplash />;
   }
 
   if (flowHook.hasCompletedOnboarding) {
@@ -153,7 +148,7 @@ export function OnboardingScreen() {
       case 'hair':
         return (
           <SelectorGrid
-            options={HAIR_OPTIONS}
+            options={buildHairOptions(theme)}
             value={profile.hairColor ?? null}
             onChange={(v) => selectAndAdvance('hairColor', v)}
             thumbnailHeight={90}
@@ -163,7 +158,7 @@ export function OnboardingScreen() {
       case 'skin':
         return (
           <SelectorGrid
-            options={SKIN_OPTIONS}
+            options={buildSkinOptions(theme)}
             value={profile.skinTone ?? null}
             onChange={(v) => selectAndAdvance('skinTone', v)}
             thumbnailHeight={90}
@@ -232,20 +227,25 @@ export function OnboardingScreen() {
           gap: spacing.sm,
         }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Pressable onPress={handleGoBack} hitSlop={12}>
+          <PressableScale
+            scaleOnPress={false}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            onPress={handleGoBack}>
             <AppIcon name="chevron-left" size={24} color={theme.colors.text} />
-          </Pressable>
-          <AppText tone="subtle" style={{ fontSize: 12 }}>
+          </PressableScale>
+          <AppText variant="metadata" tone="subtle">
             {flowHook.stepIndex + 1} / {flowHook.totalSteps}
           </AppText>
         </View>
 
         {/* Progress bar */}
-        <View style={{ backgroundColor: theme.colors.border, borderRadius: 99, height: 2 }}>
+        <View style={{ backgroundColor: theme.colors.border, borderRadius: radius.pill, height: 2 }}>
           <View
             style={{
               backgroundColor: theme.colors.accent,
-              borderRadius: 99,
+              borderRadius: radius.pill,
               height: 2,
               width: `${((flowHook.stepIndex + 1) / flowHook.totalSteps) * 100}%`,
             }}
@@ -262,7 +262,7 @@ export function OnboardingScreen() {
         <View style={{ gap: spacing.xl }}>
           {/* Question */}
           <View style={{ gap: spacing.xs }}>
-            <AppText variant="hero" style={{ lineHeight: 44 }}>
+            <AppText variant="editorialDisplay">
               {ONBOARDING_STEP_TITLES[flowHook.step]}
             </AppText>
             {ONBOARDING_STEP_HINTS[flowHook.step] ? (

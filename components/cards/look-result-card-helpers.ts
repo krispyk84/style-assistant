@@ -1,34 +1,57 @@
-import { findBestClosetMatch, getMatchConfidencePercent } from '@/lib/closet-match';
+import { findBestClosetMatch, getMatchConfidencePercent, matchTierFor, type MatchTier } from '@/lib/closet-match';
 import { resolveClosetConstrainedPieces, type LabeledPiece } from '@/lib/outfit-piece-display';
 import type { ClosetItem } from '@/types/closet';
+import type { UploadedImageAsset } from '@/types/media';
 import type { LookRecommendation, OutfitPiece } from '@/types/look-request';
 import { normalizePiece } from '@/types/look-request';
 
 export type { LabeledPiece };
+
+/**
+ * Extracts the real wardrobe item id out of an anchor's uploaded-image
+ * record, but only when it's a direct closet reference ("Style a piece"
+ * anchors picked from the existing closet grid are converted to the same
+ * `UploadedImageAsset` shape camera/library photos use — see
+ * useAnchorItemsForm.ts's handleClosetItemSelected — tagged
+ * `storageProvider: 'closet-ref'` specifically so this case can be told
+ * apart from an uploaded photo/import). A camera/library/text anchor has no
+ * real id to recover here — correctly resolves to `null`, not a fabricated
+ * guess.
+ */
+export function anchorClosetItemIdFrom(uploadedImage?: Pick<UploadedImageAsset, 'id' | 'storageProvider'> | null): string | null {
+  return uploadedImage?.storageProvider === 'closet-ref' ? uploadedImage.id : null;
+}
 
 // ── Match resolution ───────────────────────────────────────────────────────────
 
 export function resolveMatch(
   piece: OutfitPiece,
   closetItems: ClosetItem[],
-  matchMap?: Record<string, ClosetItem | null | false>
-): { item: ClosetItem | null; confidencePercent: number } {
+  matchMap?: Record<string, ClosetItem | null | false>,
+  /** Live match sensitivity (0–100); undefined = the unified default (85 raw). */
+  sensitivity?: number,
+): { item: ClosetItem | null; confidencePercent: number; matchTier: MatchTier | null } {
   const suggestion = piece.display_name;
   let item: ClosetItem | null;
   if (matchMap && Object.prototype.hasOwnProperty.call(matchMap, suggestion)) {
     const entry = matchMap[suggestion];
     // false = rematch exhausted all candidates — do not fall back to local scoring
     if (entry === false) {
-      return { item: null, confidencePercent: 0 };
+      return { item: null, confidencePercent: 0, matchTier: null };
     }
     item = entry as ClosetItem | null;
   } else {
     // matchMap not yet populated — fall back to local scoring while closet loads
-    item = findBestClosetMatch(piece, closetItems);
+    item = findBestClosetMatch(piece, closetItems, undefined, sensitivity);
   }
   return {
     item,
     confidencePercent: item ? getMatchConfidencePercent(piece, item) : 0,
+    // The tier is the local scorer's verdict on this pair — even for an
+    // LLM matchMap entry, so a match the local gates reject shows no tier
+    // (and falls back to the generic "Closet match" caption) rather than
+    // claiming an exactness it did not earn.
+    matchTier: item ? matchTierFor(piece, item) : null,
   };
 }
 
@@ -38,12 +61,21 @@ export function buildLabeledPieces(
   recommendation: LookRecommendation,
   closetItems: ClosetItem[],
   matchMap?: Record<string, ClosetItem | null | false>,
-  anchorDescription?: string
+  anchorDescription?: string,
+  anchorClosetItemId?: string | null,
+  sensitivity?: number,
 ): LabeledPiece[] {
   const usedLabels = new Set<string>();
 
-  // Anchor piece is always first and never closet-matched.
-  // Priority: real user text > OpenAI-derived recommendation.anchorItem > generic fallback string > bare label.
+  // The anchor row is emitted ONLY when there is a real starting piece:
+  // explicit user text (not a generic fallback) or the recommendation's
+  // own anchorItem. Its garment *role* ("Starting piece") is independent
+  // of ownership — when the anchor was genuinely selected from the
+  // existing closet (anchorClosetItemId set, a direct id, never a fuzzy
+  // search), it resolves to that real item here; a camera/library/text
+  // anchor correctly stays unmatched rather than guessing from its
+  // description or image.
+  // Priority: real user text > OpenAI-derived recommendation.anchorItem.
   // The generic fallback strings produced by getCanonicalAnchorDescription for image-only anchors
   // ('Anchor item identified from uploaded image', 'Anchor item not provided') are not useful
   // display text — prefer recommendation.anchorItem which OpenAI fills from the actual image/context.
@@ -53,8 +85,25 @@ export function buildLabeledPieces(
   const anchorText =
     (userText && !isGeneric)
       ? userText
-      : (recommendation.anchorItem?.trim() || userText || 'Starting piece');
-  const anchorPiece: LabeledPiece = { label: 'Starting Piece', value: anchorText, matchedClosetItem: null, confidencePercent: 0, isAnchor: true };
+      : (recommendation.anchorItem?.trim() || '');
+  // Note the last fallback is '' (not userText): a generic fallback string
+  // ("Anchor item not provided") is not useful display text, and with no
+  // real anchorItem either there is simply no starting piece to label —
+  // the outfit is unanchored and gets no anchor row at all (03.6 #3).
+  const anchorClosetItem = anchorClosetItemId ? closetItems.find((item) => item.id === anchorClosetItemId) ?? null : null;
+  // No anchor, no anchor row (03.6 #3): an unanchored outfit — Build from
+  // closet, composed from scratch — must not get a fabricated "Starting
+  // Piece" row. The pieces grid starts with the real key pieces instead.
+  const anchorPiece: LabeledPiece | null = anchorText
+    ? {
+        label: 'Starting Piece',
+        value: anchorText,
+        matchedClosetItem: anchorClosetItem,
+        confidencePercent: anchorClosetItem ? 100 : 0,
+        matchTier: null,
+        isAnchor: true,
+      }
+    : null;
 
   // Normalizer used to deduplicate anchor from keyPieces.
   const normStr = (s: string) =>
@@ -77,6 +126,10 @@ export function buildLabeledPieces(
         label: uniqueLabel(labelForKeyPiece(normalized, index), usedLabels),
         value: normalized.display_name,
         colorName: normalized.metadata?.color,
+        // The piece's real wardrobe id when it was synthesized from a
+        // resolved ClosetItem — resolveClosetConstrainedPieces resolves it
+        // by direct id instead of fuzzy-matching by title (03.6 #2).
+        closetItemId: normalized.metadata?.closetItemId ?? null,
         piece: normalized,
       };
     });
@@ -87,6 +140,7 @@ export function buildLabeledPieces(
       label: uniqueLabel(index === 0 ? 'Shoes' : `Shoe ${index + 1}`, usedLabels),
       value: normalized.display_name,
       colorName: normalized.metadata?.color,
+      closetItemId: normalized.metadata?.closetItemId ?? null,
       piece: normalized,
     };
   });
@@ -97,6 +151,7 @@ export function buildLabeledPieces(
       label: uniqueLabel(`Accessory ${index + 1}`, usedLabels),
       value: normalized.display_name,
       colorName: normalized.metadata?.color,
+      closetItemId: normalized.metadata?.closetItemId ?? null,
       piece: normalized,
     };
   });
@@ -109,13 +164,13 @@ export function buildLabeledPieces(
   // recommendations fall back to today's per-piece matchMap/fuzzy matching,
   // which uses the full structured piece (category/color/material) for scoring.
   const resolvedNonAnchor = recommendation.closetItemIds?.length
-    ? resolveClosetConstrainedPieces(nonAnchorSlots, recommendation.closetItemIds, closetItems)
+    ? resolveClosetConstrainedPieces(nonAnchorSlots, recommendation.closetItemIds, closetItems, sensitivity)
     : nonAnchorSlots.map(({ piece, ...slot }) => {
-        const { item, confidencePercent } = resolveMatch(piece, closetItems, matchMap);
-        return { ...slot, matchedClosetItem: item, confidencePercent };
+        const { item, confidencePercent, matchTier } = resolveMatch(piece, closetItems, matchMap, sensitivity);
+        return { ...slot, matchedClosetItem: item, confidencePercent, matchTier };
       });
 
-  return [anchorPiece, ...resolvedNonAnchor];
+  return anchorPiece ? [anchorPiece, ...resolvedNonAnchor] : resolvedNonAnchor;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────

@@ -9,15 +9,7 @@ export default function LandingScreen() {
   const { hasCompletedOnboarding, isHydrated } = useAppSession();
 
   if (isAuthLoading) {
-    return (
-      <BrandSplash
-        messages={[
-          'Loading your Vesture workspace.',
-          'Checking your credentials.',
-          'Preparing your styling tools.',
-        ]}
-      />
-    );
+    return <BrandSplash />;
   }
 
   if (!user) {
@@ -25,15 +17,7 @@ export default function LandingScreen() {
   }
 
   if (!isHydrated) {
-    return (
-      <BrandSplash
-        messages={[
-          'Loading your profile.',
-          'Fetching your style settings.',
-          'Almost ready.',
-        ]}
-      />
-    );
+    return <BrandSplash />;
   }
 
   if (!hasCompletedOnboarding) {
