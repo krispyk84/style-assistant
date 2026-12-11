@@ -6,16 +6,18 @@ import { DESIGN_SYSTEM_VERSION } from '@/constants/theme';
 // Which generation architecture a build actually resolved to. Defined
 // here (not in services/outfits) so this module stays free of the service
 // import graph and directly unit-testable; services/outfits imports this
-// type and sets the value at load.
-export type GenerationArchitecture = 'local-first' | 'backend' | 'mock';
+// type and sets the value at load. No 'backend' member -- the backend has
+// been fully retired (CLAUDE.md's "no server-side code" decision), not
+// just deprioritized, so it's never a real outcome.
+export type GenerationArchitecture = 'local-first' | 'mock';
 
 // Project Swiss, Phase 02 — Build Information (Settings).
 //
 // The single place that answers "which exact build is installed on this
 // iPhone": app version/build, the frontend Git revision captured at
 // prebuild time (app.config.ts → extra.buildGitRevision), the build date,
-// the design-system version, the active generation architecture, the local
-// data-schema version, and backend connectivity status.
+// the design-system version, the active generation architecture, and the
+// local data-schema version.
 //
 // Pure logic + thin expo-constants reads only — no React Native UI imports
 // and no service imports, so this module stays directly unit-testable
@@ -25,8 +27,6 @@ export type GenerationArchitecture = 'local-first' | 'backend' | 'mock';
 // services/outfits at load) and Platform.OS.
 
 // ── Types ────────────────────────────────────────────────────────────────────
-
-export type BackendConnectivityStatus = 'not-checked' | 'not-configured' | 'reachable' | 'unreachable';
 
 export type BuildInfo = {
   appVersion: string;
@@ -46,7 +46,6 @@ export type BuildInfo = {
   appVariant: string;
   /** Platform.OS as supplied by the caller ('ios' on a real device). */
   platform: string;
-  backendStatus: BackendConnectivityStatus;
 };
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -59,21 +58,12 @@ export type BuildInfo = {
 // count so it cannot drift silently. Bump together with a new migration.
 export const DB_SCHEMA_VERSION = 6;
 
-export const BACKEND_STATUS_LABELS: Record<BackendConnectivityStatus, string> = {
-  'not-checked': 'Not checked',
-  'not-configured': 'Not configured',
-  reachable: 'Reachable',
-  unreachable: 'Unreachable',
-};
-
 export function generationArchitectureLabel(architecture: GenerationArchitecture): string {
   switch (architecture) {
     case 'local-first':
       return 'On-device (local-first)';
-    case 'backend':
-      return 'Backend fallback';
     case 'mock':
-      return 'Mock (no backend configured)';
+      return 'Mock (dev toggle)';
   }
 }
 
@@ -118,13 +108,11 @@ function readBuildExtra(): BuildExtra {
 /**
  * Assembles the static build fields — no network access. The caller
  * supplies generationArchitecture (services/outfits) and platform
- * (Platform.OS); backendStatus starts as 'not-checked' until the caller
- * runs probeBackendConnectivity().
+ * (Platform.OS).
  */
 export function getBuildInfo(input: {
   generationArchitecture: GenerationArchitecture;
   platform: string;
-  backendStatus?: BackendConnectivityStatus;
 }): BuildInfo {
   const extra = readBuildExtra();
   const gitRevision =
@@ -147,61 +135,7 @@ export function getBuildInfo(input: {
     schemaVersion: DB_SCHEMA_VERSION,
     appVariant,
     platform: input.platform,
-    backendStatus: input.backendStatus ?? 'not-checked',
   };
-}
-
-// ── Backend connectivity probe ───────────────────────────────────────────────
-
-export type ProbeOutcome =
-  | { kind: 'no-base-url' }
-  | { kind: 'http-response'; status: number }
-  | { kind: 'network-error' }
-  | { kind: 'timeout' };
-
-/** Pure mapping: any HTTP response means the server answered. Never throws. */
-export function mapProbeOutcomeToStatus(outcome: ProbeOutcome): BackendConnectivityStatus {
-  switch (outcome.kind) {
-    case 'no-base-url':
-      return 'not-configured';
-    case 'http-response':
-      return 'reachable';
-    case 'network-error':
-    case 'timeout':
-      return 'unreachable';
-  }
-}
-
-export type FetchLike = (
-  input: string,
-  init?: { signal?: AbortSignal },
-) => Promise<{ status: number }>;
-
-/**
- * Probes GET {apiBaseUrl}/health with a short timeout. The backend is
- * currently SUSPENDED (Render), so the honest live result is 'unreachable'
- * — that is a status to report, not an error to fix. Never throws.
- */
-export async function probeBackendConnectivity(
-  apiBaseUrl: string | undefined | null,
-  fetchFn: FetchLike = fetch,
-  timeoutMs = 5000,
-): Promise<BackendConnectivityStatus> {
-  if (!apiBaseUrl) return mapProbeOutcomeToStatus({ kind: 'no-base-url' });
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetchFn(`${apiBaseUrl.replace(/\/$/, '')}/health`, {
-      signal: controller.signal,
-    });
-    return mapProbeOutcomeToStatus({ kind: 'http-response', status: response.status });
-  } catch (error) {
-    const aborted =
-      (error instanceof Error && error.name === 'AbortError') || controller.signal.aborted;
-    return mapProbeOutcomeToStatus(aborted ? { kind: 'timeout' } : { kind: 'network-error' });
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 // ── Diagnostics text (Copy diagnostics) ──────────────────────────────────────
@@ -228,9 +162,9 @@ export function stripSecrets(text: string): string {
 
 /**
  * Builds the Copy-diagnostics text from a fixed allow-list of fields.
- * Deliberately excludes: the OpenAI API key, auth tokens, apiBaseUrl and
- * every other URL, and the user's email. Callers must not append secrets
- * to this text — pass only a BuildInfo.
+ * Deliberately excludes: the OpenAI API key, auth tokens, and the user's
+ * email. Callers must not append secrets to this text — pass only a
+ * BuildInfo.
  */
 export function buildDiagnosticsText(info: BuildInfo): string {
   const lines = [
@@ -241,7 +175,6 @@ export function buildDiagnosticsText(info: BuildInfo): string {
     `Design system: ${info.designSystemVersion}`,
     `Generation: ${info.generationArchitectureLabel}`,
     `Data schema: ${info.schemaVersion}`,
-    `Backend: ${BACKEND_STATUS_LABELS[info.backendStatus]}`,
     `Variant: ${info.appVariant}`,
     `Platform: ${info.platform}`,
   ];

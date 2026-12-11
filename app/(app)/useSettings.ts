@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAppSession } from '@/hooks/use-app-session';
 import { APP_VERSION } from '@/lib/app-version';
 import { loadAppSettings, saveAppSettings } from '@/lib/app-settings-storage';
-import { fetchCloudBackupStatus } from '@/lib/cloud-backup-status';
 import { clearAuthEventLog, getAuthEventLog } from '@/lib/auth-event-log';
 import { cleanupLegacySketchData } from '@/lib/legacy-sketch-cleanup';
 import { checkSupabaseTablesDirectly, measureSavedOutfitsPayload } from '@/lib/supabase-diagnostics';
@@ -33,8 +32,6 @@ export function useSettings() {
   const [monthlyAiCost, setMonthlyAiCost] = useState<number | null>(null);
   const [isRefreshingTrends, setIsRefreshingTrends] = useState(false);
   const [trendsRefreshMessage, setTrendsRefreshMessage] = useState<string | null>(null);
-  const [isCheckingCloudBackup, setIsCheckingCloudBackup] = useState(false);
-  const [cloudBackupMessage, setCloudBackupMessage] = useState<string | null>(null);
   const [isCheckingSupabaseDirect, setIsCheckingSupabaseDirect] = useState(false);
   const [supabaseDirectMessage, setSupabaseDirectMessage] = useState<string | null>(null);
   const [authEventLogMessage, setAuthEventLogMessage] = useState<string | null>(null);
@@ -212,32 +209,6 @@ export function useSettings() {
     setIsRefreshingTrends(false);
   }
 
-  async function checkCloudBackupStatus() {
-    setIsCheckingCloudBackup(true);
-    setCloudBackupMessage(null);
-    try {
-      const result = await fetchCloudBackupStatus();
-      if (!result.ok) {
-        setCloudBackupMessage(`Error: ${result.message}`);
-      } else {
-        const s = result.status;
-        setCloudBackupMessage(
-          [
-            `Saved outfits: ${s.savedOutfitsInCloud}`,
-            `Closet items: ${s.closetItemsInCloud}`,
-            `Week plan: ${s.weekPlanInCloud}`,
-            `Closet-outfit favourites: ${s.closetOutfitFavouritesInCloud}`,
-            `Closet-outfit week plan: ${s.closetOutfitWeekPlanInCloud}`,
-            `Visible tables: ${Array.isArray(s.visibleTables) ? s.visibleTables.join(', ') : s.visibleTables}`,
-          ].join('\n'),
-        );
-      }
-    } catch (error) {
-      setCloudBackupMessage(`Error: ${error instanceof Error ? error.message : 'Unknown error.'}`);
-    }
-    setIsCheckingCloudBackup(false);
-  }
-
   async function checkSupabaseDirectStatus() {
     setIsCheckingSupabaseDirect(true);
     setSupabaseDirectMessage(null);
@@ -327,7 +298,6 @@ export function useSettings() {
     fragranceVariety, setFragranceVariety, persistFragranceVariety, fragranceVarietyLabel,
     monthlyAiCost, appVersion,
     isRefreshingTrends, trendsRefreshMessage, refreshSeasonalTrends,
-    isCheckingCloudBackup, cloudBackupMessage, checkCloudBackupStatus,
     isCheckingSupabaseDirect, supabaseDirectMessage, checkSupabaseDirectStatus, checkPayloadSize, cleanupLegacySketches,
     authEventLogMessage, viewAuthEventLog, resetAuthEventLog,
     hasOpenAiApiKey, openAiApiKeyDraft, setOpenAiApiKeyDraft, openAiApiKeyMessage, saveOpenAiApiKeyDraft, removeOpenAiApiKey,

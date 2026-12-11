@@ -151,10 +151,9 @@ export const localFirstClosetService: ClosetService = {
   async getItems() {
     const rows = await getClosetItems(db);
     // Background reconcile intentionally not implemented here -- there is
-    // no backend left to reconcile against once this is the only path
-    // (per the full-cutover decision). If a future hybrid phase needs it,
-    // lib/migration/migrate-closet-items.ts already has the idempotent
-    // merge logic to call here.
+    // no backend to reconcile against (the backend has been fully retired,
+    // not just deprioritized -- see CLAUDE.md's "no server-side code"
+    // decision).
     return { success: true, data: { items: rows.map(toFrontendClosetItem) }, error: null };
   },
 

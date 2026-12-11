@@ -3,15 +3,12 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  BACKEND_STATUS_LABELS,
   DB_SCHEMA_VERSION,
   buildDiagnosticsText,
   formatBuildDate,
   formatGitRevision,
   generationArchitectureLabel,
   getBuildInfo,
-  mapProbeOutcomeToStatus,
-  probeBackendConnectivity,
   stripSecrets,
   type BuildInfo,
 } from '@/lib/build-info';
@@ -50,7 +47,6 @@ function testInfo(overrides: Partial<BuildInfo> = {}): BuildInfo {
     schemaVersion: 2,
     appVariant: 'production',
     platform: 'ios',
-    backendStatus: 'unreachable',
     ...overrides,
   };
 }
@@ -86,13 +82,11 @@ describe('getBuildInfo', () => {
     expect(info.generationArchitecture).toBe('local-first');
     expect(info.generationArchitectureLabel).toBe('On-device (local-first)');
     expect(info.platform).toBe('ios');
-    expect(info.backendStatus).toBe('not-checked');
   });
 
   it('labels every generation architecture', () => {
     expect(generationArchitectureLabel('local-first')).toBe('On-device (local-first)');
-    expect(generationArchitectureLabel('backend')).toBe('Backend fallback');
-    expect(generationArchitectureLabel('mock')).toBe('Mock (no backend configured)');
+    expect(generationArchitectureLabel('mock')).toBe('Mock (dev toggle)');
   });
 });
 
@@ -116,66 +110,6 @@ describe('DB_SCHEMA_VERSION', () => {
       readFileSync('lib/db/migrations/meta/_journal.json', 'utf8'),
     ) as { entries: unknown[] };
     expect(DB_SCHEMA_VERSION).toBe(journal.entries.length);
-  });
-});
-
-describe('mapProbeOutcomeToStatus', () => {
-  it('any HTTP response means reachable, even a 500', () => {
-    expect(mapProbeOutcomeToStatus({ kind: 'http-response', status: 200 })).toBe('reachable');
-    expect(mapProbeOutcomeToStatus({ kind: 'http-response', status: 500 })).toBe('reachable');
-  });
-
-  it('no base URL means not-configured', () => {
-    expect(mapProbeOutcomeToStatus({ kind: 'no-base-url' })).toBe('not-configured');
-  });
-
-  it('network errors and timeouts mean unreachable', () => {
-    expect(mapProbeOutcomeToStatus({ kind: 'network-error' })).toBe('unreachable');
-    expect(mapProbeOutcomeToStatus({ kind: 'timeout' })).toBe('unreachable');
-  });
-});
-
-describe('probeBackendConnectivity', () => {
-  it('returns not-configured with no apiBaseUrl and never calls fetch', async () => {
-    const fetchFn = vi.fn(async () => ({ status: 200 }));
-    await expect(probeBackendConnectivity('', fetchFn)).resolves.toBe('not-configured');
-    await expect(probeBackendConnectivity(undefined, fetchFn)).resolves.toBe('not-configured');
-    expect(fetchFn).not.toHaveBeenCalled();
-  });
-
-  it('returns reachable for any HTTP response', async () => {
-    await expect(
-      probeBackendConnectivity('https://example.invalid', async () => ({ status: 500 })),
-    ).resolves.toBe('reachable');
-  });
-
-  it('returns unreachable on a network error', async () => {
-    await expect(
-      probeBackendConnectivity('https://example.invalid', async () => {
-        throw new Error('fetch failed');
-      }),
-    ).resolves.toBe('unreachable');
-  });
-
-  it('returns unreachable when the request times out', async () => {
-    const hangingFetch = async (_input: string, init?: { signal?: AbortSignal }) =>
-      new Promise<{ status: number }>((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => {
-          reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
-        });
-      });
-    await expect(
-      probeBackendConnectivity('https://example.invalid', hangingFetch, 10),
-    ).resolves.toBe('unreachable');
-  });
-
-  it('hits the /health endpoint', async () => {
-    const fetchFn = vi.fn(async () => ({ status: 200 }));
-    await probeBackendConnectivity('https://example.invalid/', fetchFn);
-    expect(fetchFn).toHaveBeenCalledWith(
-      'https://example.invalid/health',
-      expect.objectContaining({ signal: expect.anything() }),
-    );
   });
 });
 
@@ -211,7 +145,6 @@ describe('buildDiagnosticsText', () => {
     expect(text).toContain('Design system: 1');
     expect(text).toContain('Generation: On-device (local-first)');
     expect(text).toContain('Data schema: 2');
-    expect(text).toContain(`Backend: ${BACKEND_STATUS_LABELS.unreachable}`);
     expect(text).toContain('Variant: production');
     expect(text).toContain('Platform: ios');
   });

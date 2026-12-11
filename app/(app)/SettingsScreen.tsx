@@ -34,7 +34,6 @@ export function SettingsScreen() {
     fragranceVariety, setFragranceVariety, persistFragranceVariety, fragranceVarietyLabel,
     monthlyAiCost, appVersion,
     isRefreshingTrends, trendsRefreshMessage, refreshSeasonalTrends,
-    isCheckingCloudBackup, cloudBackupMessage, checkCloudBackupStatus,
     isCheckingSupabaseDirect, supabaseDirectMessage, checkSupabaseDirectStatus, checkPayloadSize, cleanupLegacySketches,
     authEventLogMessage, viewAuthEventLog, resetAuthEventLog,
     hasOpenAiApiKey, openAiApiKeyDraft, setOpenAiApiKeyDraft, openAiApiKeyMessage, saveOpenAiApiKeyDraft, removeOpenAiApiKey,
@@ -402,15 +401,6 @@ export function SettingsScreen() {
           />
           {trendsRefreshMessage ? (
             <AppText variant="metadata" tone="muted">{trendsRefreshMessage}</AppText>
-          ) : null}
-          <PrimaryButton
-            variant="secondary"
-            label={isCheckingCloudBackup ? 'Checking' : 'Check Cloud Backup Status'}
-            loading={isCheckingCloudBackup}
-            onPress={() => void checkCloudBackupStatus()}
-          />
-          {cloudBackupMessage ? (
-            <AppText variant="metadata" tone="muted">{cloudBackupMessage}</AppText>
           ) : null}
           <PrimaryButton
             variant="secondary"
