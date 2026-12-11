@@ -43,6 +43,38 @@ function describeItem(item: ClosetOutfitSketchItem): string {
   return details ? `${item.title} (${details})` : item.title;
 }
 
+// Sleeve length has no structured field on ClosetItem today — it only ever
+// lives, ambiguously, inside the free-text title. A real reported bug: a
+// short-sleeve "Olive twist mongolian cashmere johnny collar polo sweater"
+// (category Polo) rendered with long sleeves in its full-outfit sketch —
+// "sweater" is a strong long-sleeve prior in the image model's training
+// data, and the generic "match every other named detail... exactly as
+// stated" line in constructionRule below has nothing to match against
+// when the title never spells out "short sleeve" or "long sleeve". This
+// gives each item a sleeve-length default keyed off its CATEGORY (a
+// reliable, structured signal — not another keyword guess on the same
+// ambiguous title), only when the title doesn't already state it
+// explicitly. Vest is sleeveless by construction, not a default to override.
+const SHORT_SLEEVE_DEFAULT_CATEGORIES = new Set(['Polo', 'T-Shirt', 'Tank Top', 'Athletic Top', 'Performance Top', 'Swim Shirt']);
+const LONG_SLEEVE_DEFAULT_CATEGORIES = new Set(['Knitwear', 'Cardigan']);
+
+function sleeveLengthRule(item: ClosetOutfitSketchItem): string | null {
+  const lower = item.title.toLowerCase();
+  if (/long[\s-]?sleeve/.test(lower) || /short[\s-]?sleeve/.test(lower) || /sleeveless/.test(lower)) {
+    return null; // already explicit in the name — the generic "match stated text" line covers it
+  }
+  if (item.category === 'Vest') {
+    return `${describeItem(item)} is SLEEVELESS (a vest has no sleeves) — do not draw any sleeve.`;
+  }
+  if (SHORT_SLEEVE_DEFAULT_CATEGORIES.has(item.category)) {
+    return `${describeItem(item)} has SHORT sleeves (its category is ${item.category}) — do not draw long sleeves.`;
+  }
+  if (LONG_SLEEVE_DEFAULT_CATEGORIES.has(item.category)) {
+    return `${describeItem(item)} has LONG sleeves (its category is ${item.category}) — do not draw short sleeves.`;
+  }
+  return null;
+}
+
 export function buildClosetOutfitSketchPrompt(input: {
   outfitTitle: string;
   items: ClosetOutfitSketchItem[];
@@ -134,6 +166,12 @@ export function buildClosetOutfitSketchPrompt(input: {
     'If a name includes "hoodie", draw an attached hood. ' +
     'Match every other named detail (crewneck vs. collar, zip vs. button, short vs. long sleeve, pattern, silhouette) exactly as stated rather than defaulting to the simplest/most generic version of that garment category.';
 
+  const sleeveLengthRules = input.items.map(sleeveLengthRule).filter((rule): rule is string => rule !== null);
+  const sleeveLengthRuleBlock =
+    sleeveLengthRules.length > 0
+      ? `SLEEVE LENGTH — HARD CONSTRAINT (no exceptions): ${sleeveLengthRules.join(' ')}`
+      : null;
+
   // Named-checklist verification, not just a count — a right-count-wrong-
   // garment substitution (e.g. a listed suit jacket replaced by a generic
   // dark jacket) passes a bare count check but fails this one.
@@ -154,6 +192,7 @@ export function buildClosetOutfitSketchPrompt(input: {
     outerwearRule,
     topLayeringRule,
     constructionRule,
+    sleeveLengthRuleBlock,
     'Every listed item is a REAL garment the wearer already owns — render each one true to its stated color, pattern, and material rather than inventing a different interpretation.',
     QUALITY_ADDENDUM,
     QUALITY_ADDENDUM_2,
