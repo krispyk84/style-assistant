@@ -22,7 +22,103 @@ import {
   type TierSlug,
 } from './closet-taxonomy.js';
 import { buildFrameworkBreakdown } from './closet-outfit-builder.js';
+import { reconcileOutfitCompatibility, type CompatibilityPiece } from './outfit-compatibility.js';
+import { validateTorsoLayerCount, type TorsoLayerSlots } from '../ai-prompts/visualization-contract.js';
 import type { FragranceVibe } from '../fragrances/fragrance-types.js';
+
+// The four torso slots a garment-compatibility conflict (competing neck
+// treatments, stacked knitwear) can occur across — mirrors
+// visualization-contract.ts's validateTorsoLayerCount's own slot set.
+const TORSO_SLOTS: readonly OutfitSlot[] = ['primaryTop', 'secondaryTop', 'thermalLayer', 'outerwear'];
+
+/**
+ * Runs the deterministic torso-layer compatibility check (outfit-
+ * compatibility.ts) against an already duplicate-normalized bySlot map,
+ * dropping a removable piece to resolve a conflict (mutates `bySlot`) or
+ * reporting `unresolved: true` when neither conflicting piece is safe to
+ * drop (a structurally required slot or an explicit fixed/kept piece is
+ * one half of the conflict) — the caller should reject the whole outfit in
+ * that case rather than guess at a substitution. Shared by
+ * resolveChoiceOutfits and diagnoseChoiceOutfits so the two stay in sync
+ * (the test suite asserts agreement between them on the same inputs).
+ */
+function reconcileTorsoCompatibility<TItem extends BuilderClosetItem>(params: {
+  bySlot: Map<string, string>;
+  itemsById: Map<string, TItem>;
+  tier: TierSlug;
+  fixedItemIds: string[];
+}): { droppedTitles: string[]; unresolved: boolean } {
+  const requiredSlots = new Set(requiredSlotsForTier(params.tier));
+  const bySlotPieces: CompatibilityPiece[] = TORSO_SLOTS.filter((slot) => params.bySlot.has(slot)).map((slot) => {
+    const item = params.itemsById.get(params.bySlot.get(slot)!)!;
+    return {
+      id: item.id,
+      text: item.title,
+      category: resolveGarmentGroup(item),
+      removable: !requiredSlots.has(slot) && !params.fixedItemIds.includes(item.id),
+    };
+  });
+
+  // Fixed/kept pieces (e.g. a variant swap's unchanged pieces) always end
+  // up in the final item set regardless of slot assignment (itemIds
+  // includes fixedItemIds unconditionally) — include any that resolve to a
+  // torso role here too, so a kept piece and the model's NEW choice are
+  // checked against each other, not just the new choice in isolation. Never
+  // removable: an explicit fixed piece is never the one dropped.
+  const seenIds = new Set(bySlotPieces.map((p) => p.id));
+  const fixedTorsoPieces: CompatibilityPiece[] = [];
+  for (const id of params.fixedItemIds) {
+    if (seenIds.has(id)) continue;
+    const item = params.itemsById.get(id);
+    if (!item) continue;
+    const group = resolveGarmentGroup(item);
+    const slot = group ? GROUP_TO_SLOTS[group]?.[0] : undefined;
+    if (!slot || !TORSO_SLOTS.includes(slot)) continue;
+    seenIds.add(id);
+    fixedTorsoPieces.push({ id: item.id, text: item.title, category: group, removable: false });
+  }
+
+  const reconciled = reconcileOutfitCompatibility([...bySlotPieces, ...fixedTorsoPieces]);
+  if (!reconciled.unresolved) {
+    for (const droppedId of reconciled.droppedIds) {
+      for (const [slot, id] of params.bySlot) {
+        if (id === droppedId) {
+          params.bySlot.delete(slot);
+          break;
+        }
+      }
+    }
+  }
+  return { droppedTitles: reconciled.droppedTitles, unresolved: reconciled.unresolved };
+}
+
+/**
+ * Enforces the same torso-layer ceiling trip days already get (at most
+ * three torso pieces total — see visualization-contract.ts's
+ * validateTorsoLayerCount) against a resolved bySlot map. Build-from-closet
+ * shares the identical taxonomy/torso-slot framework as the trip fullCloset
+ * path, but — until this fix — never ran this check at all, so it could
+ * resolve four simultaneous torso layers (primary + secondaryTop blazer +
+ * thermalLayer + outerwear) with nothing to stop it. Mutates `bySlot`
+ * (drops thermalLayer, the supplemental layer, same as the trip path);
+ * returns the dropped item's title for a whyItWorks amendment, or null when
+ * already within the ceiling.
+ */
+function enforceClosetTorsoLayerCeiling<TItem extends BuilderClosetItem>(
+  bySlot: Map<string, string>,
+  itemsById: Map<string, TItem>,
+): string | null {
+  const slots: TorsoLayerSlots = {
+    primaryTop: bySlot.get('primaryTop'),
+    secondaryTop: bySlot.get('secondaryTop'),
+    thermalLayer: bySlot.get('thermalLayer'),
+    outerwear: bySlot.get('outerwear'),
+  };
+  if (validateTorsoLayerCount(slots) === null || !bySlot.has('thermalLayer')) return null;
+  const droppedTitle = itemsById.get(bySlot.get('thermalLayer')!)?.title ?? null;
+  bySlot.delete('thermalLayer');
+  return droppedTitle;
+}
 
 /**
  * Canonical order for resolving a duplicated garment assignment (WP1).
@@ -115,7 +211,7 @@ export type ChoiceOutfitDiagnosis = {
   index: number;
   outcome: 'accepted' | 'normalized' | 'rejected';
   /** Machine-readable rejection code; present only when outcome is 'rejected'. */
-  rejectionCode?: 'empty' | 'invalid-id' | 'duplicate-unresolvable' | 'duplicate-set';
+  rejectionCode?: 'empty' | 'invalid-id' | 'duplicate-unresolvable' | 'duplicate-set' | 'incompatible-unresolvable';
   /** Optional slots dropped to normalize a duplicate assignment; present only when outcome is 'normalized'. */
   normalizedSlots?: string[];
 };
@@ -170,6 +266,18 @@ export function diagnoseChoiceOutfits<TItem extends BuilderClosetItem>(params: {
       continue;
     }
 
+    const compatibility = reconcileTorsoCompatibility({
+      bySlot,
+      itemsById: params.itemsById,
+      tier: params.tier,
+      fixedItemIds: params.fixedItemIds,
+    });
+    if (compatibility.unresolved) {
+      diagnoses.push({ index: outfit.index, outcome: 'rejected', rejectionCode: 'incompatible-unresolvable' });
+      continue;
+    }
+    const ceilingDroppedTitle = enforceClosetTorsoLayerCeiling(bySlot, params.itemsById);
+
     const accessoryIds = [...new Set(outfit.accessoryIds)].filter((id) => params.validAccessoryIds.has(id));
     const chosenIds = [...new Set(bySlot.values())];
     const itemIds = [...params.fixedItemIds, ...chosenIds, ...accessoryIds];
@@ -180,9 +288,11 @@ export function diagnoseChoiceOutfits<TItem extends BuilderClosetItem>(params: {
     }
     seenKeys.add(key);
 
+    const normalizedSlots = normalization.outcome === 'normalized' ? [...normalization.droppedSlots] : [];
+    if (ceilingDroppedTitle) normalizedSlots.push('thermalLayer');
     diagnoses.push(
-      normalization.outcome === 'normalized'
-        ? { index: outfit.index, outcome: 'normalized', normalizedSlots: normalization.droppedSlots }
+      normalizedSlots.length > 0 || compatibility.droppedTitles.length > 0
+        ? { index: outfit.index, outcome: 'normalized', normalizedSlots }
         : { index: outfit.index, outcome: 'accepted' },
     );
   }
@@ -260,6 +370,25 @@ export function resolveChoiceOutfits<TItem extends BuilderClosetItem, TMapped>(p
     const normalization = normalizeDuplicateSlotAssignments({ bySlot, itemsById: params.itemsById, tier: params.tier });
     if (normalization.outcome === 'reject') continue;
 
+    // Deterministic garment-compatibility check (outfit-compatibility.ts) —
+    // the prompt already tells the model not to stack a closed-neck piece
+    // with a collared one, and it was ignored anyway (a real reported bug).
+    // Drops a removable, non-fixed piece to resolve a conflict, or rejects
+    // the whole outfit when neither conflicting piece is safe to drop.
+    const compatibility = reconcileTorsoCompatibility({
+      bySlot,
+      itemsById: params.itemsById,
+      tier: params.tier,
+      fixedItemIds: params.fixedItemIds,
+    });
+    if (compatibility.unresolved) continue;
+
+    // Layer-count ceiling (at most three torso pieces total) — runs after
+    // compatibility so a qualitative conflict is resolved first; this is a
+    // final quantity backstop, not a substitute for it.
+    const ceilingDroppedTitle = enforceClosetTorsoLayerCeiling(bySlot, params.itemsById);
+    const droppedTitles = ceilingDroppedTitle ? [...compatibility.droppedTitles, ceilingDroppedTitle] : compatibility.droppedTitles;
+
     const accessoryIds = [...new Set(outfit.accessoryIds)].filter((id) => params.validAccessoryIds.has(id));
     const chosenIds = [...new Set(bySlot.values())]; // dedupe the suit id appearing under both slots
     const itemIds = [...params.fixedItemIds, ...chosenIds, ...accessoryIds];
@@ -291,10 +420,19 @@ export function resolveChoiceOutfits<TItem extends BuilderClosetItem, TMapped>(p
       .map((id) => params.itemsById.get(id))
       .filter((item): item is TItem => item !== undefined);
 
+    // The AI wrote whyItWorks before this deterministic removal — amend it
+    // with a factual note (mirrors ensureFootwearPresent's own amendment,
+    // 03.6 #8) rather than leaving commentary that still praises a piece
+    // that's no longer in the outfit.
+    const whyItWorks =
+      droppedTitles.length > 0
+        ? amendWhyItWorksForItemChange(outfit.whyItWorks, { removedTitles: droppedTitles })
+        : outfit.whyItWorks;
+
     resolved.push({
       id: `${params.idPrefix}-${outfit.index}-${itemIds.join('-')}`,
       title: outfit.title,
-      whyItWorks: outfit.whyItWorks,
+      whyItWorks,
       items: itemIds.map((id) => params.mapItem(params.itemsById.get(id)!)),
       framework: buildFrameworkBreakdown({ tier: params.tier, bySlot: framedBySlot, accessoryItems: framedAccessoryItems }),
       primaryVibe: outfit.primaryVibe,

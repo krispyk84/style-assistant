@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { enforceTorsoLayerCeiling } from '../trips-closet-only';
+import { enforceTorsoLayerCeiling, enforceTorsoLayerCompatibility } from '../trips-closet-only';
 import { requiredSlotsForTier, requiredWeatherLayer, type OutfitSlot, type TierSlug } from '../../closet/closet-taxonomy';
 import { validateTorsoLayerCount } from '../../ai-prompts/visualization-contract';
 
@@ -104,5 +104,41 @@ describe('enforceTorsoLayerCeiling — the validator wired into the slot builder
     };
     enforceTorsoLayerCeiling(bySlot);
     expect(bySlot.thermalLayer).toBeDefined();
+  });
+});
+
+// F7: a real, reported bug — a short-sleeve knit polo rendered over a
+// long-sleeve turtleneck in a "Build from closet" outfit. Trip days share
+// the same taxonomy/torso-slot framework (closet-taxonomy.ts), so the same
+// deterministic backstop (outfit-compatibility.ts) runs here too.
+describe('enforceTorsoLayerCompatibility — torso-layer garment compatibility (F7)', () => {
+  const catItem = (id: string, title: string, category: string) => ({ id, title, category });
+
+  it('drops the removable half of a competing-neckline conflict', () => {
+    const polo = catItem('polo-1', 'Olive knit polo sweater', 'Polo');
+    const turtleneck = catItem('tn-1', 'Navy merino turtleneck', 'Knitwear');
+    const bySlot: Partial<Record<OutfitSlot, typeof polo>> = { primaryTop: polo, thermalLayer: turtleneck };
+    enforceTorsoLayerCompatibility(bySlot, new Set(['primaryTop']));
+    expect(bySlot.thermalLayer).toBeUndefined();
+    expect(bySlot.primaryTop).toBeDefined();
+  });
+
+  it('never drops a pinned "definitely bring" anchor — leaves the conflict in place when there is no safe removal', () => {
+    const polo = catItem('polo-1', 'Olive knit polo sweater', 'Polo');
+    const turtleneck = catItem('tn-1', 'Navy merino turtleneck', 'Knitwear');
+    const bySlot: Partial<Record<OutfitSlot, typeof polo>> = { primaryTop: polo, thermalLayer: turtleneck };
+    // Both primaryTop (structurally required) and the turtleneck (pinned) are non-removable.
+    enforceTorsoLayerCompatibility(bySlot, new Set(['primaryTop']), new Set([turtleneck.id]));
+    expect(bySlot.primaryTop).toBeDefined();
+    expect(bySlot.thermalLayer).toBeDefined();
+  });
+
+  it('is a no-op for a legitimate combination (turtleneck + blazer)', () => {
+    const turtleneck = catItem('tn-1', 'Black turtleneck', 'Knitwear');
+    const blazer = catItem('blazer-1', 'Navy blazer', 'Blazer');
+    const bySlot: Partial<Record<OutfitSlot, typeof turtleneck>> = { primaryTop: turtleneck, secondaryTop: blazer };
+    enforceTorsoLayerCompatibility(bySlot, new Set(['primaryTop']));
+    expect(bySlot.primaryTop).toBeDefined();
+    expect(bySlot.secondaryTop).toBeDefined();
   });
 });

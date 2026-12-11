@@ -26,9 +26,18 @@ import { weatherGates, type TierSlug } from '../../closet/closet-taxonomy';
 //    suit beats non-suit competitor + dual-role promotion.
 //
 // Both backend files are deleted once this file is green. Each test below
-// is labeled (A) correct behavior that survived the accessory-backfill fix
-// unchanged, or (B) behavior the fix intentionally changed — see the
-// backend files' own header comments for the before/after.
+// is labeled (A) correct behavior that survived the R4-W accessory-backfill
+// fix unchanged, or was labeled (B) when that fix intentionally changed it
+// — see the backend files' own header comments for the before/after.
+//
+// F7 (Dec 2026) superseded R4-W's watch/sunglasses backfill specifically:
+// TIER_SLOT_RULES (closet-taxonomy.ts) no longer marks either required for
+// any tier (the same "accessories forced regardless of context" defect
+// reported for Build-from-closet applied here too, since both pipelines
+// read the same table), so fillRequiredAccessorySlots is now a no-op for
+// them. The tests that used to assert the R4-W backfill are updated below
+// to assert the new, corrected behavior instead of being deleted, so the
+// history of why it changed stays legible.
 
 // The backend fixtures carry silhouette/season/brand fields the resolver
 // never reads (resolveGarmentGroup uses category + title; synthesizePiece
@@ -109,15 +118,18 @@ describe('resolveClosetOnlyRecommendation — watch/sunglasses accessory resolut
     expect(result.accessories.map((piece) => piece.display_name)).toContain(WATCH.title);
   });
 
-  it('(B, fixed) backfills watch when the closet has an eligible one, even though the model returned no accessoryIds', () => {
+  it('(F7) does NOT backfill watch when the model returned no accessoryIds, even with an eligible one in the closet', () => {
     const recommendation = baseRecommendation({ accessoryIds: [] });
     const idSets = idSetsWith([WATCH.id]); // eligible watch exists in the shortlist
     const result = resolveClosetOnlyRecommendation(recommendation, idSets, itemsById, ALL_ITEMS);
-    // Before the fix this asserted result.accessories.toHaveLength(0) — no
-    // fallback guarantee for watch, unlike footwear (required: true) or
-    // keyPieces (fillMissingRequiredSlots). fillRequiredAccessorySlots closes
-    // that gap using the same canonical required-slot primitive.
-    expect(result.accessories.map((piece) => piece.display_name)).toContain(WATCH.title);
+    // R4-W had briefly made this a guaranteed backfill (closing a different
+    // gap: the model silently dropping a watch it DID mean to include).
+    // F7 (Dec 2026) supersedes that: watch/sunglasses are no longer
+    // TIER_SLOT_RULES-required for any tier at all (the same "forced
+    // regardless of context" defect reported for Build-from-closet also
+    // applied here, since both read the same table) — an indoor-office
+    // outfit shouldn't gain sunglasses just because the closet has a pair.
+    expect(result.accessories.map((piece) => piece.display_name)).not.toContain(WATCH.title);
   });
 
   it('(A, correct) omits watch without failing generation when the closet has none at all', () => {
@@ -128,12 +140,11 @@ describe('resolveClosetOnlyRecommendation — watch/sunglasses accessory resolut
     expect(result.accessories).toHaveLength(0);
   });
 
-  it('(B, fixed) backfills sunglasses when the closet has an eligible one, even though the model returned no accessoryIds', () => {
+  it('(F7) does NOT backfill sunglasses when the model returned no accessoryIds, even with an eligible pair in the closet', () => {
     const recommendation = baseRecommendation({ accessoryIds: [] });
     const idSets = idSetsWith([SUNGLASSES.id]);
     const result = resolveClosetOnlyRecommendation(recommendation, idSets, itemsById, ALL_ITEMS);
-    // Before the fix this asserted result.accessories.toHaveLength(0).
-    expect(result.accessories.map((piece) => piece.display_name)).toContain(SUNGLASSES.title);
+    expect(result.accessories.map((piece) => piece.display_name)).not.toContain(SUNGLASSES.title);
   });
 
   it('(A, correct) omits sunglasses without failing generation when the closet has none at all', () => {
@@ -143,15 +154,15 @@ describe('resolveClosetOnlyRecommendation — watch/sunglasses accessory resolut
     expect(result.accessories).toHaveLength(0);
   });
 
-  it('(B, fixed) both watch and sunglasses are eligible — the model picking only one no longer drops the other', () => {
+  it('(A, correct) the model\'s own explicit accessory picks are always honoured — picking only watch never drops it, and never pulls in the un-chosen sunglasses', () => {
     const recommendation = baseRecommendation({ accessoryIds: [WATCH.id] }); // model chose watch only
     const idSets = idSetsWith([WATCH.id, SUNGLASSES.id]); // both were eligible
     const result = resolveClosetOnlyRecommendation(recommendation, idSets, itemsById, ALL_ITEMS);
     const names = result.accessories.map((piece) => piece.display_name);
-    // Before the fix this asserted names.not.toContain(SUNGLASSES.title) —
-    // eligible but silently absent, since both slots shared one unguaranteed bucket.
     expect(names).toContain(WATCH.title);
-    expect(names).toContain(SUNGLASSES.title);
+    // F7: sunglasses are never added just because they were eligible — the
+    // model has to actually choose them.
+    expect(names).not.toContain(SUNGLASSES.title);
   });
 
   it('(A, correct) neither watch nor sunglasses available — generation still resolves, no throw, no forced pick', () => {
@@ -163,24 +174,21 @@ describe('resolveClosetOnlyRecommendation — watch/sunglasses accessory resolut
     expect(result.accessories).toHaveLength(0);
   });
 
-  it('(A, correct) an omitted belt is NOT backfilled — only watch/sunglasses are guaranteed, Additional Accessories stay opt-in', () => {
+  it('(A, correct) an omitted belt is NOT backfilled — Additional Accessories stay opt-in', () => {
     const recommendation = baseRecommendation({ accessoryIds: [] }); // model chose nothing at all
     const idSets = idSetsWith([BELT.id]); // an eligible belt exists but was never chosen
     const result = resolveClosetOnlyRecommendation(recommendation, idSets, itemsById, ALL_ITEMS);
     expect(result.accessories.map((piece) => piece.display_name)).not.toContain(BELT.title);
   });
 
-  it('(A, correct) Additional Accessories (belt/scarf/tie/socks) remain purely optional, alongside a backfilled watch', () => {
+  it('(A, correct) Additional Accessories (belt/scarf/tie/socks) remain purely optional, and an un-chosen eligible watch is not added alongside them', () => {
     const recommendation = baseRecommendation({ accessoryIds: [BELT.id] });
-    const idSets = idSetsWith([BELT.id, WATCH.id]); // model only picked the belt; watch is separately guaranteed
+    const idSets = idSetsWith([BELT.id, WATCH.id]); // model only picked the belt; watch was eligible but never chosen
     const result = resolveClosetOnlyRecommendation(recommendation, idSets, itemsById, ALL_ITEMS);
     const names = result.accessories.map((piece) => piece.display_name);
-    // Before the fix this asserted names.not.toContain(WATCH.title) — same gap
-    // as the dedicated watch/sunglasses tests above, not specific to belt/scarf/tie/socks.
-    // The belt itself was never at risk either way — Additional Accessories were
-    // never subject to the required-slot gap and aren't backfilled if omitted.
     expect(names).toContain(BELT.title);
-    expect(names).toContain(WATCH.title);
+    // F7: watch is no longer force-backfilled just because it was eligible.
+    expect(names).not.toContain(WATCH.title);
   });
 
   it('(A, correct) footwear (required: true) DOES get a guaranteed fallback pick — contrast case showing the gap is specific to the accessories bucket', () => {

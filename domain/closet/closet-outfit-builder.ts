@@ -380,9 +380,10 @@ export function normalizeSuitDualRole<TItem extends BuilderClosetItem>(bySlot: P
 
 /**
  * Last-resort safety net: a slot the caller has decided is required for this
- * outfit (per TIER_SLOT_RULES — footwear/bottoms/primaryTop/watch/sunglasses
- * always, secondaryTop additionally for business, thermalLayer/outerwear
- * only when the weather calls for them) must never end up silently unfilled
+ * outfit (per TIER_SLOT_RULES — footwear/bottoms/primaryTop always,
+ * secondaryTop additionally for business, thermalLayer/outerwear only when
+ * the weather calls for them; watch/sunglasses are offered but never
+ * required, F7) must never end up silently unfilled
  * just because the model's response didn't include it or validation fell
  * back to a narrower path. Tries the tier's hard-restricted groups first
  * (never fills required business footwear with sneakers); only widens to

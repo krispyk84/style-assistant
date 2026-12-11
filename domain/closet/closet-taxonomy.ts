@@ -18,7 +18,10 @@
  *   vests; business restricts this to a plain sweater worn under the jacket)
  *   Outerwear (optional, weather-gated — jackets/coats; business restricts
  *   this to overcoats, never a casual jacket, so it can accommodate a suit)
- *   Sunglasses (required) · Watch (required)
+ *   Sunglasses (optional) · Watch (optional) — offered as candidates, never
+ *   force-filled; an indoor/office outfit shouldn't be code-forced into
+ *   sunglasses just because the slot exists (F7, Dec 2026 — previously
+ *   `required: true` unconditionally for every tier)
  *   Additional Accessories (optional, any number — belt/scarf/tie/socks)
  *
  * A Suit is a single physical item that fills BOTH Bottoms and Secondary
@@ -199,8 +202,8 @@ export type TierSlotRule = {
 };
 
 // The enforced outfit framework, per tier — this table IS the code-level
-// enforcement of "footwear/bottoms/primary top/sunglasses/watch always;
-// secondary top/thermal layer/outerwear optional (secondary top required
+// enforcement of "footwear/bottoms/primary top always; secondary top/
+// thermal layer/outerwear/watch/sunglasses optional (secondary top required
 // for business); business hard-restricted to dress shoes, trousers, button-
 // up shirts, and blazers/sport jackets." See the module docblock for the
 // full framework description.
@@ -212,8 +215,8 @@ export const TIER_SLOT_RULES: Record<TierSlug, Partial<Record<OutfitSlot, TierSl
     secondaryTop: { required: false },
     thermalLayer: { required: false },
     outerwear:    { required: false },
-    watch:        { required: true },
-    sunglasses:   { required: true },
+    watch:        { required: false },
+    sunglasses:   { required: false },
   },
   'smart-casual': {
     footwear:     { required: true },
@@ -230,8 +233,8 @@ export const TIER_SLOT_RULES: Record<TierSlug, Partial<Record<OutfitSlot, TierSl
     secondaryTop: { required: false, allowedGroups: ['blazer', 'knitwear'] },
     thermalLayer: { required: false },
     outerwear:    { required: false },
-    watch:        { required: true },
-    sunglasses:   { required: true },
+    watch:        { required: false },
+    sunglasses:   { required: false },
   },
   business: {
     footwear:     { required: true, allowedGroups: ['formal_shoes', 'loafers'] },
@@ -245,8 +248,8 @@ export const TIER_SLOT_RULES: Record<TierSlug, Partial<Record<OutfitSlot, TierSl
     // Outerwear means a proper overcoat, never a casual jacket, over a suit.
     thermalLayer: { required: false, allowedGroups: ['knitwear'] },
     outerwear:    { required: false, allowedGroups: ['coat'] },
-    watch:        { required: true },
-    sunglasses:   { required: true },
+    watch:        { required: false },
+    sunglasses:   { required: false },
   },
 };
 

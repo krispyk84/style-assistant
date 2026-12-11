@@ -185,19 +185,21 @@ function normalizeKeyPieceRoles<TItem extends ClosetOnlyItem>(
   return [...new Set(Object.values(bySlot).map((item) => (item as TItem).id))];
 }
 
-// watch/sunglasses are TIER_SLOT_RULES' only `required: true` slots that live
-// inside the closet-only schema's merged accessoryIds bucket (alongside the
-// genuinely-optional hat/bag/belt/scarf/tie/socks) rather than as their own
-// schema fields the way trips.service.ts/closet-outfits.service.ts expose
-// them — so the model here can return an empty accessoryIds array and
-// silently omit a watch or sunglasses item even when one is eligible in the
-// closet. fillRequiredAccessorySlots closes that gap using the SAME
-// canonical primitives (requiredSlotsForTier + fillMissingRequiredSlots)
-// already used to guarantee keyPieces slots above — not a new special-cased
-// rule, just applying the existing shared "required slot, only if an
-// eligible item exists, never fail generation otherwise" contract to the
-// two accessory slots that were incorrectly left out of it. hat/bag/belt/
-// scarf/tie/socks are untouched — they stay exactly as optional as before.
+// watch/sunglasses live inside the closet-only schema's merged
+// accessoryIds bucket (alongside the genuinely-optional hat/bag/belt/
+// scarf/tie/socks) rather than as their own schema fields the way
+// trips.service.ts/closet-outfits.service.ts expose them. This mechanism
+// (requiredSlotsForTier + fillMissingRequiredSlots) backfills any slot
+// named here whenever TIER_SLOT_RULES (closet-taxonomy.ts) marks it
+// required for the outfit's tier — it does not special-case watch/
+// sunglasses itself. F7 (Dec 2026): TIER_SLOT_RULES no longer marks watch/
+// sunglasses required for ANY tier (they used to be, unconditionally —
+// the same "accessories added regardless of context" defect reported for
+// Build-from-closet applied here too, since both pipelines read the same
+// TIER_SLOT_RULES table), so requiredAccessorySlots is now always empty
+// and this function is a no-op in practice — left in place (not deleted)
+// since the mechanism is still correct infrastructure if a future tier
+// ever needs a genuinely guaranteed accessory slot again.
 const ACCESSORY_REQUIRED_SLOTS: OutfitSlot[] = ['watch', 'sunglasses'];
 
 function fillRequiredAccessorySlots<TItem extends ClosetOnlyItem>(
@@ -243,9 +245,10 @@ function fillRequiredAccessorySlots<TItem extends ClosetOnlyItem>(
  * back to this tier's own first available id per required role if the
  * model's picks don't validate (never leaves keyPieces/shoes empty), and
  * normalizeKeyPieceRoles enforces one-per-slot + the tier's required roles.
- * fillRequiredAccessorySlots gives watch/sunglasses the same guarantee
- * whenever the closet has an eligible item, without making hat/bag/belt/
- * scarf/tie/socks required (they stay purely optional).
+ * fillRequiredAccessorySlots would backfill watch/sunglasses the same way
+ * if TIER_SLOT_RULES ever marked either required again (F7: neither is,
+ * for any tier, today) — hat/bag/belt/scarf/tie/socks stay purely optional
+ * either way.
  */
 // Deliberately not given an explicit return type annotation -- see
 // synthesizePiece's own comment for why: an annotation naming OutfitPieceDto

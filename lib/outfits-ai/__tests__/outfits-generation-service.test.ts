@@ -849,3 +849,65 @@ describe('generateOutfitsLocally — wardrobe-constrained generation (C04)', () 
     await flush();
   });
 });
+
+// F7: a real, reported bug — a short-sleeve knit polo rendered over a
+// long-sleeve turtleneck. The AI-anchor pipeline (Style a piece / Ask a
+// Stylist / tier regeneration) has no structural slot concept at all, so
+// this exercises the text-only fallback path of the shared compatibility
+// module through the real generateOutfitsLocally entry point.
+describe('generateOutfitsLocally — F7 torso-layer garment compatibility', () => {
+  it('drops a conflicting keyPiece (competing neck treatment) rather than ship an incompatible look', async () => {
+    const requestId = 'req-f7-neck-conflict';
+    const dStructured = deferred<StructuredResult>();
+    structuredQueue.push(dStructured);
+    sketchDeferredFor(requestId, 'smart-casual');
+
+    const resultPromise = generateOutfitsLocally(inputFor(requestId, ['smart-casual']), db);
+    await flush();
+    dStructured.resolve({
+      recommendations: [
+        {
+          tier: 'smart-casual',
+          title: 'Conflicted look',
+          anchorItem: 'Olive knit polo sweater',
+          keyPieces: [
+            { display_name: 'Navy merino turtleneck', metadata: null },
+            { display_name: 'Charcoal trousers', metadata: null },
+          ],
+          shoes: [{ display_name: 'Brown leather loafers', metadata: null }],
+          accessories: [{ display_name: 'Leather belt', metadata: null }],
+          fitNotes: ['True to size'],
+          whyItWorks: 'A relaxed, layered look.',
+          stylingDirection: 'Keep it relaxed.',
+          detailNotes: ['Roll the sleeves'],
+          primaryVibe: 'refined',
+        },
+      ],
+    });
+
+    const result = await resultPromise;
+    const rec = result.recommendations.find((r) => r.tier === 'smart-casual')!;
+    // The anchor (the user's explicit starting piece) is never dropped.
+    expect(rec.anchorItem).toBe('Olive knit polo sweater');
+    // The competing turtleneck is removed; the unrelated trousers stay.
+    expect(rec.keyPieces.some((p) => p.display_name === 'Navy merino turtleneck')).toBe(false);
+    expect(rec.keyPieces.some((p) => p.display_name === 'Charcoal trousers')).toBe(true);
+    expect(rec.whyItWorks).toContain('Worn without');
+  });
+
+  it('leaves a compatible recommendation untouched', async () => {
+    const requestId = 'req-f7-compatible';
+    const dStructured = deferred<StructuredResult>();
+    structuredQueue.push(dStructured);
+    sketchDeferredFor(requestId, 'smart-casual');
+
+    const resultPromise = generateOutfitsLocally(inputFor(requestId, ['smart-casual']), db);
+    await flush();
+    dStructured.resolve(structuredOutput(['smart-casual']));
+
+    const result = await resultPromise;
+    const rec = result.recommendations.find((r) => r.tier === 'smart-casual')!;
+    expect(rec.keyPieces.map((p) => p.display_name)).toEqual(['White Oxford shirt', 'Charcoal trousers']);
+    expect(rec.whyItWorks).toBe('Clean and simple.');
+  });
+});

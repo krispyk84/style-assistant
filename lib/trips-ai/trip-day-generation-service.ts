@@ -60,6 +60,7 @@ import {
   toIndexItem,
   enforceOuterwearCap,
   enforceFootwearCap,
+  enforceTorsoLayerCompatibility,
   parseShoesCap,
   dayTypeToFormalityTier,
   mapDaySlotsToDto,
@@ -547,6 +548,10 @@ export async function generateTripDayVariantsLocally(
     seenKeys.add(key);
 
     const { bySlot, accessoryItems } = classifyItemsBySlot(itemIds, itemsById);
+    // F7: re-validate the FULL resulting composition (kept pieces + the
+    // new swap choice), not the replacement alone — the kept pieces
+    // (validKeepIds) are never the ones dropped if a conflict is found.
+    enforceTorsoLayerCompatibility(bySlot, new Set(requiredSlotsForTier(resolvedTier)), new Set(validKeepIds));
     variants.push({
       id: `${request.tripId}-day-${request.dayIndex}-v${Date.now()}-${variants.length}`,
       tripId: request.tripId,

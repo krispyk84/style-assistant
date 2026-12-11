@@ -35,6 +35,7 @@ import {
   type TierSlug,
 } from '../closet/closet-taxonomy.js';
 import { validateTorsoLayerCount } from '../ai-prompts/visualization-contract.js';
+import { reconcileOutfitCompatibility, type CompatibilityPiece } from '../closet/outfit-compatibility.js';
 import { buildTripDayChoiceUserPrompt, type TripDayToChoose } from '../ai-prompts/trips.prompts.js';
 import type { ClosetOutfitIndexItem, ClosetOutfitSlotShortlists } from '../ai-prompts/closet-outfits.prompts.js';
 import { buildTripDayChoiceJsonSchema } from './trips.schemas.js';
@@ -176,6 +177,51 @@ export function parseShoesCap(shoesCount: string | undefined): number {
 export function enforceTorsoLayerCeiling<TItem>(bySlot: Partial<Record<OutfitSlot, TItem>>): void {
   if (validateTorsoLayerCount(bySlot) !== null) {
     delete bySlot.thermalLayer;
+  }
+}
+
+const TORSO_SLOTS: readonly OutfitSlot[] = ['primaryTop', 'secondaryTop', 'thermalLayer', 'outerwear'];
+
+/**
+ * Deterministic torso-layer compatibility (outfit-compatibility.ts) — the
+ * code-level backstop for the prose TOP LAYERING COORDINATION rule the
+ * model sometimes ignores anyway (a real reported bug: a short-sleeve knit
+ * polo rendered over a long-sleeve turtleneck). Mirrors
+ * closet-outfit-resolution.ts's reconcileTorsoCompatibility, adapted to
+ * this module's already-object-shaped `bySlot` (no Map involved) and its
+ * single-day (not batch) resolution — a day with no safe removal is left
+ * as-is rather than withholding the day entirely, since every trip day
+ * must produce SOME outfit; logged for visibility, never thrown. Call
+ * BEFORE enforceTorsoLayerCeiling so a qualitative conflict is resolved
+ * first, with the layer-count ceiling as the final quantity backstop.
+ */
+export function enforceTorsoLayerCompatibility<TItem extends { id: string; title: string; category: string }>(
+  bySlot: Partial<Record<OutfitSlot, TItem>>,
+  requiredSlots: ReadonlySet<OutfitSlot>,
+  /** Ids that must never be dropped regardless of slot requiredness — a pinned "definitely bring" anchor, or the kept (non-swapped) pieces of a day-variant swap. */
+  fixedItemIds?: ReadonlySet<string>,
+): void {
+  const pieces: CompatibilityPiece[] = TORSO_SLOTS.filter((slot) => bySlot[slot]).map((slot) => {
+    const item = bySlot[slot]!;
+    return {
+      id: item.id,
+      text: item.title,
+      category: resolveGarmentGroup(item),
+      removable: !requiredSlots.has(slot) && !(fixedItemIds?.has(item.id) ?? false),
+    };
+  });
+  const reconciled = reconcileOutfitCompatibility(pieces);
+  if (reconciled.unresolved) {
+    console.warn('[trip-day] torso-layer compatibility conflict could not be resolved without removing a required or pinned piece');
+    return;
+  }
+  for (const id of reconciled.droppedIds) {
+    for (const slot of TORSO_SLOTS) {
+      if (bySlot[slot]?.id === id) {
+        delete bySlot[slot];
+        break;
+      }
+    }
   }
 }
 
@@ -459,6 +505,7 @@ export async function chooseFullClosetDay<TItem extends TripBuilderItem>(params:
     const bySlot: Partial<Record<OutfitSlot, TItem>> = {};
     fillMissingRequiredSlots({ bySlot, closetItems: params.closetItems, requiredSlots, tier, targetFormalityRank });
     normalizeSuitDualRole(bySlot);
+    enforceTorsoLayerCompatibility(bySlot, new Set(requiredSlots), params.pinnedItem ? new Set([params.pinnedItem.id]) : undefined);
     enforceTorsoLayerCeiling(bySlot);
     return {
       bySlot,
@@ -545,6 +592,7 @@ export async function chooseFullClosetDay<TItem extends TripBuilderItem>(params:
   // single required weather layer (see requiredWeatherLayer above).
   fillMissingRequiredSlots({ bySlot, closetItems: params.closetItems, requiredSlots, tier, targetFormalityRank });
   normalizeSuitDualRole(bySlot);
+  enforceTorsoLayerCompatibility(bySlot, new Set(requiredSlots), params.pinnedItem ? new Set([params.pinnedItem.id]) : undefined);
   enforceTorsoLayerCeiling(bySlot);
 
   const rationale = guardAgainstHallucinatedRationale(bySlot, chosen?.rationale ?? FALLBACK_TRIP_RATIONALE);

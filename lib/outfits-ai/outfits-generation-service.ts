@@ -112,6 +112,50 @@ import {
 import { resolveAnchorDescriptionForSketchCached, baseRequestIdForAnchorCache, type AnchorDescriptionResult } from './anchor-description-service';
 import { generateTierSketchLocally } from './tier-sketch-service';
 import type { GenerateOutfitsRequest, OutfitTierSlug, StylistId } from '@/domain/contracts/outfits.contracts';
+import type { OutfitPieceDto } from '@/domain/contracts/outfits.contracts';
+import { resolveGarmentGroup } from '@/domain/closet/closet-taxonomy';
+import { reconcileOutfitCompatibility, type CompatibilityPiece } from '@/domain/closet/outfit-compatibility';
+import { amendWhyItWorksForItemChange } from '@/domain/closet/closet-outfit-resolution';
+
+// F7: deterministic torso-layer compatibility (outfit-compatibility.ts) for
+// the AI-anchor pipeline (Style a piece / Build around this / Ask a
+// Stylist / tier regeneration) — the one generation surface with no
+// structural slot concept at all (LookRecommendation/OutfitPiece never
+// reference OutfitSlot). Real category metadata is only ever present when
+// closetOnly resolved a piece against a real wardrobe item — this falls
+// back to keyword text matching otherwise (outfit-compatibility.ts's own
+// text-only path). The anchor is the user's explicit starting piece and is
+// never the one dropped; only a keyPiece can be removed. Returns the
+// (possibly trimmed) keyPieces plus any dropped titles for a whyItWorks
+// amendment, mirroring closet-outfit-resolution.ts's own pattern.
+function reconcileAnchorPieceCompatibility(
+  anchorText: string,
+  keyPieces: OutfitPieceDto[],
+): { keyPieces: OutfitPieceDto[]; droppedTitles: string[] } {
+  const pieces: CompatibilityPiece[] = [
+    { id: 'anchor', text: anchorText, removable: false },
+    ...keyPieces.map((piece, index) => ({
+      id: `key-${index}`,
+      text: piece.display_name,
+      category: piece.metadata?.category
+        ? resolveGarmentGroup({ category: piece.metadata.category, title: piece.display_name })
+        : undefined,
+      removable: true,
+    })),
+  ];
+  const reconciled = reconcileOutfitCompatibility(pieces);
+  if (reconciled.unresolved || reconciled.droppedIds.length === 0) {
+    if (reconciled.unresolved) {
+      console.warn('[outfits] torso-layer compatibility conflict could not be resolved for this tier');
+    }
+    return { keyPieces, droppedTitles: [] };
+  }
+  const droppedIndexes = new Set(reconciled.droppedIds.map((id) => Number(id.slice('key-'.length))));
+  return {
+    keyPieces: keyPieces.filter((_, index) => !droppedIndexes.has(index)),
+    droppedTitles: reconciled.droppedTitles,
+  };
+}
 
 const CANONICAL_TIERS: OutfitTierSlug[] = ['business', 'smart-casual', 'casual'];
 export const HISTORY_RETENTION_LIMIT = 50;
@@ -647,15 +691,20 @@ async function generateOutfitsLocallyInner(
         throw new Error(`The AI provider did not return the ${tier} recommendation.`);
       }
       const anchorText = recommendation.anchorItem.trim() || getCanonicalAnchorDescription(input);
+      const deduped = deduplicateKeyPieces(recommendation.keyPieces, anchorText);
+      const compatibility = reconcileAnchorPieceCompatibility(anchorText, deduped);
       return {
         tier,
         title: recommendation.title,
         anchorItem: anchorText,
-        keyPieces: deduplicateKeyPieces(recommendation.keyPieces, anchorText),
+        keyPieces: compatibility.keyPieces,
         shoes: recommendation.shoes,
         accessories: recommendation.accessories,
         fitNotes: recommendation.fitNotes,
-        whyItWorks: recommendation.whyItWorks,
+        whyItWorks:
+          compatibility.droppedTitles.length > 0
+            ? amendWhyItWorksForItemChange(recommendation.whyItWorks, { removedTitles: compatibility.droppedTitles })
+            : recommendation.whyItWorks,
         stylingDirection: recommendation.stylingDirection,
         detailNotes: recommendation.detailNotes,
         sketchStatus: 'pending' as const,
@@ -887,15 +936,20 @@ async function regenerateTierLocallyInner(
   }
 
   const anchorText = regeneratedRecommendation.anchorItem.trim() || existing.input.anchorItemDescription;
+  const dedupedRegen = deduplicateKeyPieces(regeneratedRecommendation.keyPieces, anchorText);
+  const regenCompatibility = reconcileAnchorPieceCompatibility(anchorText, dedupedRegen);
   const newRecommendation: LocalTierRecommendation = {
     tier,
     title: regeneratedRecommendation.title,
     anchorItem: anchorText,
-    keyPieces: deduplicateKeyPieces(regeneratedRecommendation.keyPieces, anchorText),
+    keyPieces: regenCompatibility.keyPieces,
     shoes: regeneratedRecommendation.shoes,
     accessories: regeneratedRecommendation.accessories,
     fitNotes: regeneratedRecommendation.fitNotes,
-    whyItWorks: regeneratedRecommendation.whyItWorks,
+    whyItWorks:
+      regenCompatibility.droppedTitles.length > 0
+        ? amendWhyItWorksForItemChange(regeneratedRecommendation.whyItWorks, { removedTitles: regenCompatibility.droppedTitles })
+        : regeneratedRecommendation.whyItWorks,
     stylingDirection: regeneratedRecommendation.stylingDirection,
     detailNotes: regeneratedRecommendation.detailNotes,
     sketchStatus: 'pending',
