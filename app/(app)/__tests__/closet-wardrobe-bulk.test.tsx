@@ -126,7 +126,15 @@ vi.mock('@/components/ui/bottom-sheet-modal', () => ({ BottomSheetModal: () => n
 vi.mock('@/components/closet/CategoryFilterModal', () => ({ CategoryFilterModal: () => null }));
 vi.mock('@/components/closet/ClosetToolsMenu', () => ({ ClosetToolsMenu: () => null }));
 vi.mock('@/components/closet/ClosetViewOptions', () => ({ ClosetViewOptions: () => null }));
-vi.mock('@/components/closet/WardrobeSelector', () => ({ WardrobeSelector: () => null }));
+// The real header "+" affordance (onAddItems) — F7's fix for "I can't
+// easily add more items to a populated wardrobe" — is stubbed through
+// so this suite can drive the exact header button Karim will tap,
+// rather than only the synthetic "Enter bulk mode" test affordance
+// below (which stands in for the tools-menu path, mocked out above).
+vi.mock('@/components/closet/WardrobeSelector', () => ({
+  WardrobeSelector: (props: { onAddItems?: () => void }) =>
+    props.onAddItems ? <button onClick={props.onAddItems}>Add items (header)</button> : null,
+}));
 vi.mock('@/components/closet/save-to-closet-modal', () => ({ SaveToClosetModal: () => null }));
 vi.mock('@/contexts/theme-context', () => ({
   useTheme: () => ({
@@ -436,6 +444,28 @@ describe('F6: Karim’s journey — populate an empty wardrobe end to end', () =
     expect(screen.getByText('Item 3 Knitwear')).toBeTruthy();
     expect(screen.queryByText('Choose pieces.')).toBeNull();
   }, 15000);
+
+  it('F7: the header "+" affordance is the easy way to add more to an already-populated wardrobe', async () => {
+    render(<Harness initialWardrobeId="w-weekend" />);
+    // Weekend already has 5 members — the header button is present
+    // (previously the only route here was the buried tools-menu item).
+    const headerAddButton = screen.getByText('Add items (header)');
+    fireEvent.click(headerAddButton);
+    expect(screen.getByText('Choose pieces.')).toBeTruthy();
+    expect(screen.getByText('Adding to Weekend.')).toBeTruthy();
+    expect(screen.getAllByText('Already in Weekend')).toHaveLength(5);
+  });
+
+  it('F7: the header "+" affordance is absent for "All my closet" and for an empty wardrobe', () => {
+    render(<Harness />);
+    // All my closet (no active wardrobe) — nothing to add items "into".
+    expect(screen.queryByText('Add items (header)')).toBeNull();
+    // Empty Business wardrobe — its own dedicated empty-state "Add
+    // items" button already covers this case.
+    fireEvent.click(screen.getByText('Scope: Business'));
+    expect(screen.getByText('Business wardrobe')).toBeTruthy();
+    expect(screen.queryByText('Add items (header)')).toBeNull();
+  });
 
   it('adding to a non-empty collection shows the full source inventory, with members marked', async () => {
     render(<Harness initialWardrobeId="w-weekend" />);

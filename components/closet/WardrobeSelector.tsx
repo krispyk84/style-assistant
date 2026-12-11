@@ -31,9 +31,16 @@ type Props = {
   onPress: () => void;
   /** Row label — "Wardrobe" in the Closet header, "Use pieces from" in the creation forms. */
   label?: string;
+  /** When set, renders a small "+" affordance before the chevron for
+   * bulk-adding more pieces into the selected wardrobe — the Closet
+   * header's own "add more" entry point for an already-populated
+   * wardrobe (previously reachable only via the "Closet tools" menu).
+   * Omitted by callers like GenerateOutfitsModal that only need scope
+   * selection, not membership editing. */
+  onAddItems?: () => void;
 };
 
-export function WardrobeSelector({ value, wardrobes, isLoading = false, onPress, label = 'Wardrobe' }: Props) {
+export function WardrobeSelector({ value, wardrobes, isLoading = false, onPress, label = 'Wardrobe', onAddItems }: Props) {
   const { theme } = useTheme();
   // null value → All my closet (correct). Non-null value found → its
   // name. Non-null value NOT found → unknown, never "All my closet".
@@ -41,12 +48,7 @@ export function WardrobeSelector({ value, wardrobes, isLoading = false, onPress,
   const name = value ? (found?.name ?? null) : 'All my closet';
 
   return (
-    <PressableScale
-      scaleOnPress={false}
-      accessibilityRole="button"
-      accessibilityLabel={`${label}, ${name ?? (isLoading ? 'loading' : 'wardrobe')}`}
-      testID="wardrobe-selector"
-      onPress={onPress}
+    <View
       style={{
         alignItems: 'center',
         borderBottomColor: theme.colors.border,
@@ -55,17 +57,36 @@ export function WardrobeSelector({ value, wardrobes, isLoading = false, onPress,
         justifyContent: 'space-between',
         paddingVertical: spacing.sm,
       }}>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm }}>
-        <AppText variant="label" tone="muted">
-          {label}
-        </AppText>
-        {name ? (
-          <AppText>{name}</AppText>
-        ) : (
-          <AppText tone="muted">…</AppText>
-        )}
-      </View>
-      <AppIcon color={theme.colors.subtleText} name="chevron-down" size={18} />
-    </PressableScale>
+      <PressableScale
+        scaleOnPress={false}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}, ${name ?? (isLoading ? 'loading' : 'wardrobe')}`}
+        testID="wardrobe-selector"
+        onPress={onPress}
+        style={{ alignItems: 'center', flex: 1, flexDirection: 'row', gap: spacing.sm }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm }}>
+          <AppText variant="label" tone="muted">
+            {label}
+          </AppText>
+          {name ? (
+            <AppText>{name}</AppText>
+          ) : (
+            <AppText tone="muted">…</AppText>
+          )}
+        </View>
+        <AppIcon color={theme.colors.subtleText} name="chevron-down" size={18} />
+      </PressableScale>
+      {onAddItems ? (
+        <PressableScale
+          scaleOnPress={false}
+          accessibilityRole="button"
+          accessibilityLabel={`Add items to ${name ?? 'wardrobe'}`}
+          testID="wardrobe-selector-add-items"
+          hitSlop={8}
+          onPress={onAddItems}>
+          <AppIcon color={theme.colors.text} name="add" size={20} />
+        </PressableScale>
+      ) : null}
+    </View>
   );
 }

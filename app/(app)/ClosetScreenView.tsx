@@ -640,7 +640,15 @@ export function ClosetScreenView({
               </AppText>
             </View>
           ) : (
-            <WardrobeSelector value={activeWardrobeId} wardrobes={wardrobes} isLoading={wardrobesLoading} onPress={onWardrobePress} />
+            <WardrobeSelector
+              value={activeWardrobeId}
+              wardrobes={wardrobes}
+              isLoading={wardrobesLoading}
+              onPress={onWardrobePress}
+              onAddItems={
+                activeWardrobeId !== null && itemCount > 0 && !isPairSelectMode ? onAddItemsToWardrobe : undefined
+              }
+            />
           )}
           {itemCount > 0 && !isPairSelectMode ? (
             <PressableScale

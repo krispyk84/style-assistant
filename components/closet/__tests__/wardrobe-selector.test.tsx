@@ -87,3 +87,19 @@ describe('F6: header display — the selector never lies about the scope', () =>
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('F7: the "+" add-items affordance — closes the "can\'t easily add more" gap', () => {
+  it('omitted by default (e.g. the Generate Outfits scope picker) — no second button renders', () => {
+    render(<WardrobeSelector value="w-business" wardrobes={[BUSINESS]} onPress={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /Add items/ })).toBeNull();
+  });
+
+  it('renders and fires independently of the row\'s own onPress when provided', () => {
+    const onPress = vi.fn();
+    const onAddItems = vi.fn();
+    render(<WardrobeSelector value="w-business" wardrobes={[BUSINESS]} onPress={onPress} onAddItems={onAddItems} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add items to Business' }));
+    expect(onAddItems).toHaveBeenCalledTimes(1);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+});
