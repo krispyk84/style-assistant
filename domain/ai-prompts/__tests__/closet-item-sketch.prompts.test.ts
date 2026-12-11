@@ -65,4 +65,16 @@ describe('buildClosetItemSketchPrompt — reference image instruction (F7)', () 
     expect(withRef).toContain('FINAL REMINDER');
     expect(withoutRef).not.toContain('FINAL REMINDER');
   });
+
+  // A real, reported follow-up: two shoes sketched on separate occasions
+  // faced opposite directions (one toe-left, one toe-right), because
+  // nothing pinned a consistent facing direction and each reference photo
+  // happened to face its own way.
+  it('mandates a consistent left-facing orientation regardless of which way the reference photo faces', () => {
+    const prompt = buildClosetItemSketchPrompt(footwearInput({ hasReferenceImage: true }));
+    expect(prompt).toContain('ALWAYS orient the shoe facing LEFT');
+    expect(prompt).toContain('mirror it if the reference photo faces the other way');
+    expect(prompt).toContain('FINAL REMINDER');
+    expect(prompt.match(/facing LEFT|facing left/gi)?.length ?? 0).toBeGreaterThanOrEqual(2);
+  });
 });
