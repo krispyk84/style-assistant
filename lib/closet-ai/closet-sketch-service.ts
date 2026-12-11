@@ -29,6 +29,9 @@ import { openAiClient } from '@/lib/ai/openai-client';
 import type { OnUsage } from '@/lib/ai/openai-client';
 import { saveImageBase64 } from '@/lib/images/local-image-store';
 import {
+  ACCESSORY_DESCRIPTION_INSTRUCTIONS,
+  ACCESSORY_DESCRIPTION_JSON_SCHEMA,
+  ACCESSORY_DESCRIPTION_USER_TEXT,
   FOOTWEAR_DESCRIPTION_INSTRUCTIONS,
   FOOTWEAR_DESCRIPTION_JSON_SCHEMA,
   FOOTWEAR_DESCRIPTION_USER_TEXT,
@@ -38,7 +41,7 @@ import {
 } from '@/domain/ai-prompts/closet-vision.prompts';
 import { buildClosetItemSketchPrompt, type ClosetItemSketchInput } from '@/domain/ai-prompts/closet-item-sketch.prompts';
 import { buildClosetItemPairSketchPrompt, type ClosetItemPairPiece } from '@/domain/ai-prompts/closet-item-pair-sketch.prompts';
-import { footwearDescriptionSchema, enhancedGarmentDescriptionSchema } from '@/domain/closet/closet-analyze-match.schemas';
+import { accessoryDescriptionSchema, footwearDescriptionSchema, enhancedGarmentDescriptionSchema } from '@/domain/closet/closet-analyze-match.schemas';
 import { resolveModelConfig } from '@/lib/ai/model-config';
 import { checkClosetItemPairSketch, warnOnVisualizationViolations } from '@/lib/ai/visualization-contract-check';
 import { validateSketchPromptText } from '@/domain/ai-prompts/visualization-contract';
@@ -194,12 +197,37 @@ export async function generateClosetItemSketchLocally(
     };
     size = '1024x1024';
   } else if (isAccessory) {
+    // Previously a generic stub with no real vision analysis -- color
+    // was literally the string "as shown", with nothing extracted from
+    // the actual photo. The real, reported bug this fixes: a silver/grey
+    // Rimowa cabin case was rendered as deep green, because there was no
+    // real color instruction to override the image model's own
+    // training-data association for a recognizable branded product. Now
+    // matches footwear/garment's own vision-analysis rigor.
+    const accessory = await openAiClient.createStructuredResponse({
+      schema: accessoryDescriptionSchema,
+      jsonSchema: ACCESSORY_DESCRIPTION_JSON_SCHEMA,
+      instructions: ACCESSORY_DESCRIPTION_INSTRUCTIONS,
+      userContent: [
+        { type: 'input_image', image_url: imageDataUrl, detail: 'high' },
+        { type: 'input_text', text: ACCESSORY_DESCRIPTION_USER_TEXT },
+      ],
+      feature: 'closet-describe',
+      onUsage,
+    });
+
     sketchInput = {
       category: options?.category ?? 'accessory',
-      type: options?.title ?? options?.category ?? 'accessory',
-      color: 'as shown',
-      details: 'hardware, stitching, structure, material finish, edge treatment',
+      type: accessory.type,
+      color: accessory.color,
+      material: accessory.material,
+      silhouette: accessory.silhouette,
+      details: accessory.details,
+      constructionDetails: accessory.constructionDetails,
+      standoutFeatures: accessory.standoutFeatures,
+      stylingNotes: accessory.stylingNotes,
       orientation: 'isolated, product centered, slight 3-quarter angle to show depth',
+      mustPreserve: accessory.mustPreserve,
     };
     size = '1024x1024';
   } else {

@@ -27,7 +27,7 @@ export const CLOSET_ITEM_QUALITY_ADDENDUM =
   'Push the rendering toward a more elevated, fashion-editorial product sketch. ' +
   'Make the subject feel luxurious, stylish, modern, and highly considered while staying completely true to the provided item. ' +
   'Increase color fidelity: the item must match the real product color as accurately as possible, prioritizing exact hue, depth, temperature, undertone, and saturation rather than drifting toward generic beige, tan, gray, or muted neutrals. ' +
-  'Do not reinterpret the item\'s color; preserve it faithfully. ' +
+  'Do not reinterpret the item\'s color; preserve it faithfully. This holds even for a recognizable branded product that is well known to come in several real colors -- render only the exact color stated in the item description below, never a different, more "iconic" or more commonly recognized color of that same brand or product line. ' +
   'Increase richness and vibrancy slightly while keeping the palette refined and believable so the item feels alive rather than washed out. ' +
   'Add more material realism and construction detail: show seam lines, stitch density, plackets, ribbing, zipper hardware, pull tabs, welt edges, sole shape, leather paneling, laces, buckle form, crown shape, bracelet links, case details, and subtle surface grain with precision. ' +
   'Use layered tonal depth, nuanced shadowing, tonal variation, tactile surface detail, and realistic light falloff so the object feels luxurious and dimensional, not flat or overly illustrated. ' +
@@ -112,13 +112,15 @@ function buildProductFidelityBlock(input: ClosetItemSketchInput): string | null 
       '  ✗ Collapse distinctive vamp construction into a plain unmarked vamp',
       '  ✗ Simplify luxury/technical construction into a generic canvas or skate shoe',
       '  ✗ Remove or generalize stitching, paneling, or hardware details listed above',
+      '  ✗ Render this in a different, more recognizable color of this brand/model than the one specified above',
     );
   } else {
     lines.push(
-      '  ✗ Substitute a generic version of this garment category',
-      '  ✗ Invent pockets, closures, or collar structures not described',
+      '  ✗ Substitute a generic version of this item\'s category',
+      '  ✗ Invent pockets, closures, or collar/hardware structures not described',
       '  ✗ Simplify distinctive construction details into generic stitching',
       '  ✗ Remove standout design features listed above',
+      '  ✗ Render this in a different, more recognizable color of this brand/model than the one specified above',
     );
   }
 

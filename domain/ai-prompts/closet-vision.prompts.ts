@@ -98,3 +98,54 @@ export const GARMENT_DESCRIPTION_USER_TEXT = [
   'Avoid generic descriptions — be specific about what makes this garment different from a generic version of its category.',
   'Build the mustPreserve list with the 3-5 most critical visual features the sketch must capture.',
 ].join('\n');
+
+// ── Accessory (bags, watches, belts, hats, jewelry, scarves) ────────────────────
+//
+// Previously, closet-sketch-service.ts's isAccessory branch ran no vision
+// analysis at all -- it sent the sketch model a bare "as shown" for color
+// and a few generic hardware/stitching words, nothing extracted from the
+// actual photo, and no mustPreserve constraints. A real, reported bug: a
+// silver/grey Rimowa cabin case was rendered as deep green, because with
+// no real color instruction to override it, the image model fell back to
+// its own training-data association for a recognizable branded product
+// instead of the photo it was given. This schema brings accessories up to
+// the same vision-analysis rigor footwear and garments already had.
+
+export const ACCESSORY_DESCRIPTION_JSON_SCHEMA = {
+  name: 'accessory_description',
+  description: 'Detailed structured description of a non-footwear accessory (bag, watch, belt, hat, jewelry, scarf) for a hyper-faithful fashion illustration prompt',
+  schema: {
+    type: 'object',
+    properties: {
+      type:                { type: 'string', description: 'Precise accessory type: e.g. "structured top-handle tote", "chronograph dive watch", "reversible leather belt", "hard-shell cabin suitcase"' },
+      color:               { type: 'string', description: 'The ACTUAL color visible in this photo, with undertone and finish: e.g. "brushed gunmetal silver", "warm cognac brown", "matte black". Never a color you merely associate with this brand or product line.' },
+      material:            { type: 'string', description: 'Primary material and finish: e.g. "polished aluminum alloy", "pebbled calfskin leather", "brushed stainless steel"' },
+      silhouette:          { type: 'string', description: 'Overall shape and proportions: e.g. "boxy structured silhouette with flat base", "slim rectangular case", "rounded dome crown"' },
+      details:             { type: 'string', description: 'Key visible details: hardware, stitching, closures, straps, dials, clasps, zippers, buckles, handles' },
+      constructionDetails: { type: 'string', description: 'Specific construction: panel seams, corner reinforcement, closure mechanism, strap/handle attachment, zipper placement, hinge or clasp type' },
+      standoutFeatures:    { type: 'string', description: 'The 1-2 most visually distinctive design elements that set this item apart from a generic version of its category' },
+      stylingNotes:        { type: 'string', description: 'Overall aesthetic: refined, rugged, minimalist, ornate, etc.' },
+      mustPreserve:        { type: 'array', items: { type: 'string' }, description: '3-5 non-negotiable visual features the sketch must render faithfully. Always include the exact color as one of these if this is a recognizable branded product that is commonly sold in several real colors.' },
+    },
+    required: ['type', 'color', 'material', 'silhouette', 'details', 'constructionDetails', 'standoutFeatures', 'stylingNotes', 'mustPreserve'],
+    additionalProperties: false,
+  },
+};
+
+export const ACCESSORY_DESCRIPTION_INSTRUCTIONS = [
+  'You are an expert accessories product analyst and fashion illustrator briefer.',
+  'Extract a precise, specific description of this accessory (bag, watch, belt, hat, jewelry, scarf, luggage, or similar) for use in a fashion illustration brief.',
+  '',
+  'CRITICAL: Do NOT describe generic category versions. Identify the exact construction and design details that make this specific item unique.',
+  'CRITICAL ON COLOR: describe the color actually visible in THIS photo, never a color you associate with this brand or product line from general knowledge. A well-known branded product (a recognizable suitcase, bag, or watch, for example) is very often sold in several real colors — always describe the one actually shown here, not whichever variant is most iconic or most common in your training data.',
+  'The mustPreserve list must capture the visual cues that would be lost if an illustrator drew a generic version — or the wrong real-world color variant — of this item.',
+  '',
+  'Think like a product developer writing a detailed brief for a fashion illustrator who must render this exact item.',
+].join('\n');
+
+export const ACCESSORY_DESCRIPTION_USER_TEXT = [
+  'Describe this accessory in precise technical detail for a fashion sketch brief.',
+  'Focus on: the exact color as actually photographed (with undertone and finish), material, silhouette/shape, hardware and closures, and the standout design features that make this specific piece distinctive.',
+  'Avoid generic descriptions, and never substitute a different color you recognize from this brand or product line — describe only the color actually visible in this photo.',
+  'Build the mustPreserve list with the 3-5 most critical visual features the sketch must capture, including the exact color whenever a generic rendering might otherwise default to a different real-world variant.',
+].join('\n');

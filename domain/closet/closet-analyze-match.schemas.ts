@@ -79,3 +79,24 @@ export const enhancedGarmentDescriptionSchema = z.object({
   stylingNotes:        z.string(),
   mustPreserve:        z.array(z.string()).max(5),
 });
+
+// Bags, watches, belts, hats, jewelry, scarves and similar non-footwear
+// accessories -- previously had NO vision analysis at all (closet-sketch
+// -service.ts's isAccessory branch sent the sketch model a bare "as shown"
+// for color and generic hardware/stitching text, no mustPreserve, nothing
+// extracted from the actual photo). A real, reported bug: a silver/grey
+// Rimowa cabin case generated as deep green -- with no real color
+// instruction to override it, the image model fell back to its own
+// training-data association for a recognizable branded product rather
+// than the photo actually provided. Mirrors enhancedGarmentDescriptionSchema.
+export const accessoryDescriptionSchema = z.object({
+  type:                z.string(),
+  color:               z.string(),
+  material:            z.string(),
+  silhouette:          z.string(),
+  details:             z.string(),
+  constructionDetails: z.string(),
+  standoutFeatures:    z.string(),
+  stylingNotes:        z.string(),
+  mustPreserve:        z.array(z.string()).max(5),
+});

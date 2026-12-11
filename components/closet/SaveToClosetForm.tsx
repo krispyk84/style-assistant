@@ -280,7 +280,15 @@ export function SaveToClosetForm({
       {showReview ? (
         <View style={{ gap: spacing.lg }}>
           <View style={{ gap: spacing.sm }}>
-            <View style={{ position: 'relative' }}>
+            {/* overflow: 'hidden' -- a reported bug: the floating "Remove
+                photo" trash button (top:8/right:8 below) and the upload
+                status overlays are absolutely positioned relative to this
+                wrapper, not the inner image box; without this, they could
+                render past this wrapper's own intended bounds and visually
+                collide with the sketch-generation progress bar/status row
+                directly beneath it instead of staying clipped to the photo
+                itself. */}
+            <View style={{ position: 'relative', overflow: 'hidden' }}>
               {!displayImageUri ? (
                 <PressableScale
                   accessibilityLabel={isPicking ? 'Opening photo library' : 'Add a photo'}
@@ -422,9 +430,16 @@ export function SaveToClosetForm({
                 <AppText tone="muted" variant="metadata">Sketch ready — swipe left to see original photo</AppText>
               </View>
             ) : (
+              // A prior attempt that failed (sketchError set) reuses this
+              // same control -- onGenerateSketch is already a safe retry --
+              // but the label/icon switch to make that explicit, since a
+              // user hitting an error here previously had no visible way
+              // to tell this tappable row was the retry action.
               <PressableScale onPress={onGenerateSketch} hitSlop={6} scaleOnPress={false} style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
-                <AppIcon color={theme.colors.accent} name="magic-wand" size={14} />
-                <AppText variant="secondaryBody" style={{ color: theme.colors.accent }}>Generate sketch</AppText>
+                <AppIcon color={theme.colors.accent} name={sketchError ? 'refresh' : 'magic-wand'} size={14} />
+                <AppText variant="secondaryBody" style={{ color: theme.colors.accent }}>
+                  {sketchError ? 'Retry generating sketch' : 'Generate sketch'}
+                </AppText>
               </PressableScale>
             )}
 
