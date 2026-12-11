@@ -17,8 +17,3 @@ export const APP_VERSION: string = Constants.expoConfig?.version ?? 'unknown';
 // version telemetry degrading to 'unknown' is acceptable; breaking the app
 // over a missing label is not.
 export const APP_BUILD: string = String(Constants.expoConfig?.ios?.buildNumber ?? 'unknown');
-
-/** Headers every authenticated backend request carries — see lib/api/api-client.ts. */
-export function appVersionHeaders(): Record<string, string> {
-  return { 'X-App-Version': APP_VERSION, 'X-App-Build': APP_BUILD };
-}

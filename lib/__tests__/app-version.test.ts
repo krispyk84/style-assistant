@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 
-import { APP_VERSION, APP_BUILD, appVersionHeaders } from '@/lib/app-version';
+import { APP_VERSION, APP_BUILD } from '@/lib/app-version';
 
 // expo-constants' real module drags in react-native internals (Flow
 // syntax) that vitest/rolldown can't parse under plain Node — mocked here
@@ -24,12 +24,5 @@ describe('app-version', () => {
     expect(APP_VERSION.length).toBeGreaterThan(0);
     expect(typeof APP_BUILD).toBe('string');
     expect(APP_BUILD.length).toBeGreaterThan(0);
-  });
-
-  it('appVersionHeaders returns exactly the two X-App-* headers', () => {
-    expect(appVersionHeaders()).toEqual({
-      'X-App-Version': APP_VERSION,
-      'X-App-Build': APP_BUILD,
-    });
   });
 });

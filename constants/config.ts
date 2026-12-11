@@ -8,14 +8,6 @@ export const appConfig = {
   mapboxToken: process.env.EXPO_PUBLIC_MAPBOX_TOKEN ?? '',
 } as const;
 
-export function assertApiBaseUrl() {
-  if (!appConfig.apiBaseUrl) {
-    throw new Error('Missing EXPO_PUBLIC_API_BASE_URL');
-  }
-
-  return appConfig.apiBaseUrl;
-}
-
 export function assertSupabaseConfig() {
   if (!appConfig.supabaseUrl || !appConfig.supabaseAnonKey) {
     throw new Error('Missing EXPO_PUBLIC_SUPABASE_URL or EXPO_PUBLIC_SUPABASE_ANON_KEY');
