@@ -52,13 +52,15 @@ export function checkVisualizationRequest(
 }
 
 /**
- * Thin-adapter check for closet-item pair sketches: the prompt-text check
- * plus the garment-reference flag↔attachment consistency check. The full
+ * Thin-adapter check for a closet-item sketch with a garment reference
+ * image attached — a pair sketch's two pieces, or a single-item sketch's
+ * own uploaded photo (footwear, F7): the prompt-text check plus the
+ * garment-reference flag↔attachment consistency check. The full
  * VisualizationRequest shape does not apply here (isolated product shot,
  * no subject exists), so only these two checks run — same warn-and-continue
  * behaviour as checkVisualizationRequest above.
  */
-export function checkClosetItemPairSketch(
+export function checkClosetItemSketchReference(
   prompt: string,
   garmentRefs: GarmentReferenceConsistencyInput,
   logContext: Record<string, unknown>,

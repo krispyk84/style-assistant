@@ -43,7 +43,7 @@ import { buildClosetItemSketchPrompt, type ClosetItemSketchInput } from '@/domai
 import { buildClosetItemPairSketchPrompt, type ClosetItemPairPiece } from '@/domain/ai-prompts/closet-item-pair-sketch.prompts';
 import { accessoryDescriptionSchema, footwearDescriptionSchema, enhancedGarmentDescriptionSchema } from '@/domain/closet/closet-analyze-match.schemas';
 import { resolveModelConfig } from '@/lib/ai/model-config';
-import { checkClosetItemPairSketch, warnOnVisualizationViolations } from '@/lib/ai/visualization-contract-check';
+import { checkClosetItemSketchReference, warnOnVisualizationViolations } from '@/lib/ai/visualization-contract-check';
 import { validateSketchPromptText } from '@/domain/ai-prompts/visualization-contract';
 import { localImageToDataUrl } from './closet-ai-service';
 
@@ -194,6 +194,16 @@ export async function generateClosetItemSketchLocally(
       brandLanguage: shoe.brandLanguage,
       stylingNotes: shoe.stylingNotes,
       mustPreserve: buildMustPreserveFromFootwear(shoe),
+      // F7: footwear is where an arbitrary construction detail (a woven/
+      // crossed-strap vamp pattern, an unusual lacing or paneling layout)
+      // is most likely to be described imprecisely in text alone and lost
+      // — a real, reported bug. The item's own uploaded photo is already
+      // in hand (imageDataUrl, the same one just sent to vision analysis
+      // above) and attached below as a style reference, same mechanism
+      // already established for paired-item sketches. Scoped to footwear
+      // only for now — a real, non-trivial added cost per sketch (a
+      // second orchestrator-model call, openai-client.ts's styleRef path).
+      hasReferenceImage: true,
     };
     size = '1024x1024';
   } else if (isAccessory) {
@@ -259,15 +269,29 @@ export async function generateClosetItemSketchLocally(
   }
 
   const prompt = buildClosetItemSketchPrompt(sketchInput);
+  // F7: only footwear attaches a real reference image today (see the
+  // hasReferenceImage comment above) — imageDataUrl is always a data: URI
+  // already (it's what vision analysis was just given).
+  const styleRefImageUrls = isFootwear ? [imageDataUrl] : undefined;
 
-  // R4-W thin adapter: prompt-text check only. The full VisualizationRequest
-  // shape does not apply here (isolated product shot, no figure, no subject
-  // brief, no identity reference) — see review-c §a rows #10-11. Warn-and-
-  // continue: a violation is logged and generation proceeds.
-  warnOnVisualizationViolations(validateSketchPromptText(prompt, false), {
-    service: 'closet-item-sketch',
-    itemId,
-  });
+  // R4-W thin adapter: prompt-text check, plus (footwear only) the
+  // garment-reference flag↔attachment consistency check — the full
+  // VisualizationRequest shape does not apply here (isolated product shot,
+  // no figure, no subject brief, no identity reference) — see review-c §a
+  // rows #10-11. Warn-and-continue: a violation is logged and generation
+  // proceeds.
+  if (isFootwear) {
+    checkClosetItemSketchReference(
+      prompt,
+      { expectedReferenceCount: 1, attachedReferenceImageUrls: styleRefImageUrls ?? [], hasReferenceImages: true },
+      { service: 'closet-item-sketch', itemId },
+    );
+  } else {
+    warnOnVisualizationViolations(validateSketchPromptText(prompt, false), {
+      service: 'closet-item-sketch',
+      itemId,
+    });
+  }
 
   const modelConfig = await resolveModelConfig();
 
@@ -279,6 +303,7 @@ export async function generateClosetItemSketchLocally(
     quality: modelConfig.garmentSketchQuality,
     outputFormat: 'jpeg',
     feature: 'closet-sketch',
+    styleRefImageUrls,
     logContext: { itemId },
     onUsage,
   });
@@ -329,7 +354,7 @@ export async function generateClosetItemPairSketchLocally(
   // beyond lost detail — the pair prompt maps images to pieces by order
   // ("image 1 = piece 1, image 2 = piece 2"), so a missing first ref
   // mislabels the surviving image.
-  checkClosetItemPairSketch(
+  checkClosetItemSketchReference(
     prompt,
     {
       expectedReferenceCount: pieces.filter((piece) => piece.imageUri).length,

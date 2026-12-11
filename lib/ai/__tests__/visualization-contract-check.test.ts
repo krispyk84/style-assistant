@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 
 import {
   checkVisualizationRequest,
-  checkClosetItemPairSketch,
+  checkClosetItemSketchReference,
   warnOnVisualizationViolations,
 } from '../visualization-contract-check';
 import type { VisualizationRequest } from '@/domain/ai-prompts/visualization-contract';
@@ -85,9 +85,9 @@ describe('checkVisualizationRequest — warn and continue', () => {
   });
 });
 
-describe('checkClosetItemPairSketch — warn and continue', () => {
+describe('checkClosetItemSketchReference — warn and continue', () => {
   it('both refs attached warns nothing', () => {
-    checkClosetItemPairSketch('Watercolor sketch of a navy suit set.', {
+    checkClosetItemSketchReference('Watercolor sketch of a navy suit set.', {
       expectedReferenceCount: 2,
       attachedReferenceImageUrls: ['data:image/jpeg;base64,AAAA', 'data:image/jpeg;base64,BBBB'],
       hasReferenceImages: true,
@@ -97,7 +97,7 @@ describe('checkClosetItemPairSketch — warn and continue', () => {
 
   it('a dropped garment reference warns (order-sensitive pair mapping) and still returns normally', () => {
     expect(() =>
-      checkClosetItemPairSketch('Watercolor sketch of a navy suit set.', {
+      checkClosetItemSketchReference('Watercolor sketch of a navy suit set.', {
         expectedReferenceCount: 2,
         attachedReferenceImageUrls: ['data:image/jpeg;base64,AAAA'],
         hasReferenceImages: true,
@@ -108,7 +108,7 @@ describe('checkClosetItemPairSketch — warn and continue', () => {
   });
 
   it('flag true with no refs attached warns, and flag false with refs attached warns', () => {
-    checkClosetItemPairSketch('prompt', {
+    checkClosetItemSketchReference('prompt', {
       expectedReferenceCount: 1,
       attachedReferenceImageUrls: [],
       hasReferenceImages: true,
@@ -116,7 +116,7 @@ describe('checkClosetItemPairSketch — warn and continue', () => {
     expect(warnSpy).toHaveBeenCalledTimes(2); // flag mismatch + dropped-ref count
     warnSpy.mockClear();
 
-    checkClosetItemPairSketch('prompt', {
+    checkClosetItemSketchReference('prompt', {
       expectedReferenceCount: 0,
       attachedReferenceImageUrls: ['data:image/jpeg;base64,AAAA'],
       hasReferenceImages: false,

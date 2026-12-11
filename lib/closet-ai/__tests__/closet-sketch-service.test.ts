@@ -111,3 +111,67 @@ describe('generateClosetItemSketchLocally — accessory branch runs real vision 
     expect(prompt).toContain('deep forest green color, not the brand\'s more common black variant');
   });
 });
+
+// F7: a real, reported bug — a Zegna espadrille's distinctive woven/
+// crossed-strap vamp pattern was described imprecisely in text alone and
+// lost in the rendered sketch. Footwear now attaches the item's own
+// uploaded photo as a style-reference image (mirroring the paired-item
+// sketch's existing mechanism) — this pins that the reference image is
+// actually threaded through to the generateImage call and the prompt,
+// scoped to footwear only (added cost; other categories stay unchanged).
+describe('generateClosetItemSketchLocally — footwear attaches a real reference image (F7)', () => {
+  const imageDataUrl = 'data:image/jpeg;base64,shoe-photo-bytes';
+
+  function mockFootwearResponse() {
+    createStructuredResponseMock.mockResolvedValue({
+      type: 'espadrille',
+      color: 'off-white',
+      colorDetails: 'cream canvas upper, natural jute sole',
+      primaryMaterial: 'linen-blend canvas',
+      secondaryMaterials: 'jute rope sole',
+      toeShape: 'rounded',
+      silhouetteProfile: 'low-profile slip-on',
+      vampConstruction: 'woven/crossed straps lattice across the vamp',
+      fasteningSystem: 'no fastening (slip-on)',
+      soleProfile: 'braided jute midsole, flat profile',
+      heelType: 'flat',
+      upperPaneling: 'single woven panel',
+      stitchingDetails: 'tone-on-tone edge stitching',
+      hardwareDetails: 'none',
+      distinctiveFeatures: 'woven crossed-strap vamp lattice',
+      brandLanguage: 'luxury resort casual',
+      stylingNotes: 'relaxed, warm-weather, refined',
+      mustPreserve: ['woven crossed-strap vamp pattern'],
+    });
+  }
+
+  it('attaches the item\'s own photo as styleRefImageUrls and tells the model it is ground truth', async () => {
+    mockFootwearResponse();
+
+    await generateClosetItemSketchLocally('item-shoe', imageDataUrl, { category: 'Shoes', title: 'Triple Stitch Linen-Blend Espadrilles' });
+
+    const generateImageArgs = generateImageMock.mock.calls[0][0];
+    expect(generateImageArgs.styleRefImageUrls).toEqual([imageDataUrl]);
+    expect(generateImageArgs.prompt as string).toContain('REFERENCE IMAGE — GROUND TRUTH');
+  });
+
+  it('does not attach a reference image for a non-footwear category (garment)', async () => {
+    createStructuredResponseMock.mockResolvedValue({
+      type: 'crewneck sweater',
+      color: 'navy',
+      material: 'merino wool',
+      silhouette: 'regular fit',
+      details: 'ribbed cuffs and hem',
+      constructionDetails: 'fully fashioned knit',
+      standoutFeatures: 'none',
+      stylingNotes: 'classic, versatile',
+      mustPreserve: [],
+    });
+
+    await generateClosetItemSketchLocally('item-sweater', imageDataUrl, { category: 'Knitwear', title: 'Navy crewneck sweater' });
+
+    const generateImageArgs = generateImageMock.mock.calls[0][0];
+    expect(generateImageArgs.styleRefImageUrls).toBeUndefined();
+    expect(generateImageArgs.prompt as string).not.toContain('REFERENCE IMAGE');
+  });
+});

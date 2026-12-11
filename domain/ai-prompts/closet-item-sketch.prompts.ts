@@ -78,6 +78,8 @@ export type ClosetItemSketchInput = {
   brandLanguage?: string | null;
   // Product fidelity — hard constraints for the image model
   mustPreserve?: string[];
+  /** True when the item's own uploaded photo is attached as a style-reference image to this request (F7 — footwear only today; see closet-sketch-service.ts). */
+  hasReferenceImage?: boolean;
 };
 
 /**
@@ -133,9 +135,26 @@ function buildProductFidelityBlock(input: ClosetItemSketchInput): string | null 
   return lines.join('\n');
 }
 
+/**
+ * F7: a real, reported bug — a shoe's distinctive woven/crossed-strap vamp
+ * pattern was described imprecisely in text and lost entirely in the
+ * rendered sketch. Mirrors buildClosetItemPairSketchPrompt's own
+ * referenceRule wording (domain/ai-prompts/closet-item-pair-sketch.prompts.ts)
+ * for a single attached reference image instead of two.
+ */
+function buildReferenceImageInstruction(hasReferenceImage: boolean | undefined): string | null {
+  if (!hasReferenceImage) return null;
+  return (
+    'REFERENCE IMAGE — GROUND TRUTH: the attached image shows the ACTUAL product this sketch is made from. ' +
+    'Render it true to the reference image — every construction detail, including any lacing, strap, weave, panel, or hardware pattern — reinterpreted only in the Vesture Editorial Realism treatment, never redesigned, simplified, or rounded off to a more generic or more common version of this item\'s category. ' +
+    'The text description below is supplementary context, not a substitute for what the reference image shows.'
+  );
+}
+
 export function buildClosetItemSketchPrompt(input: ClosetItemSketchInput): string {
   const isFootwear = input.category === 'footwear';
   const fidelityBlock = buildProductFidelityBlock(input);
+  const referenceImageInstruction = buildReferenceImageInstruction(input.hasReferenceImage);
 
   // Build item description — footwear gets a richer structured block
   let itemLines: string;
@@ -178,6 +197,7 @@ export function buildClosetItemSketchPrompt(input: ClosetItemSketchInput): strin
 
   const parts = [
     CLOSET_ITEM_STYLE_PREAMBLE,
+    referenceImageInstruction,
     fidelityBlock,
     `Item:\n${itemLines}`,
     CLOSET_ITEM_QUALITY_ADDENDUM,
