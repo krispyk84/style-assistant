@@ -107,6 +107,25 @@ export type GeneratedClosetSketch = {
 };
 
 /**
+ * A fresh storage id per sketch generation, instead of the item's own
+ * (stable) id -- a real, reported bug: regenerating an item's sketch used
+ * to overwrite the exact same file path every time (saveImageBase64 keyed
+ * only by item id), so the grid tile and the detail view's own carousel
+ * kept rendering expo-image's stale cached bitmap for that path even after
+ * the file changed on disk, with no cache-busting query trick on the
+ * display side (tried first) actually forcing a reload. A new path every
+ * generation sidesteps the whole cache-key question. Never parsed back
+ * into the item's real id anywhere (lib/images/image-paths.ts only checks
+ * the category prefix of a stored key, never extracts an "id" segment),
+ * so this is safe; the caller's updateItem call is paired with deleting
+ * the previous sketch file this new one replaces (see
+ * local-first-closet-service.ts's updateItem).
+ */
+function uniqueSketchStorageId(itemId: string): string {
+  return `${itemId}-${Date.now()}`;
+}
+
+/**
  * Generates a closet item's sketch end to end -- vision analysis (for
  * footwear/garment categories), prompt construction, image generation,
  * and saving the result via lib/images/local-image-store.ts. Returns the
@@ -236,7 +255,7 @@ export async function generateClosetItemSketchLocally(
     onUsage,
   });
 
-  return saveImageBase64('closet-item-sketch', itemId, generatedImage.base64, generatedImage.mimeType);
+  return saveImageBase64('closet-item-sketch', uniqueSketchStorageId(itemId), generatedImage.base64, generatedImage.mimeType);
 }
 
 // ── Paired-item sketch (createPairedItem) ────────────────────────────────────
@@ -307,5 +326,5 @@ export async function generateClosetItemPairSketchLocally(
     onUsage,
   });
 
-  return saveImageBase64('closet-item-sketch', itemId, generatedImage.base64, generatedImage.mimeType);
+  return saveImageBase64('closet-item-sketch', uniqueSketchStorageId(itemId), generatedImage.base64, generatedImage.mimeType);
 }

@@ -331,7 +331,8 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                       accessibilityLabel="View image full screen"
                       hitSlop={8}
                       onPress={() => setZoomViewerOpen(true)}
-                      style={{ position: 'absolute', top: spacing.sm, right: spacing.sm, opacity: 0.5 }}>
+                      containerStyle={{ position: 'absolute', top: spacing.sm, right: spacing.sm }}
+                      style={{ opacity: 0.5 }}>
                       <AppIcon color={theme.colors.text} name="expand" size={20} />
                     </PressableScale>
                     {images.length > 1 ? (

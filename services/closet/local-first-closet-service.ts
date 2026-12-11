@@ -211,6 +211,14 @@ export const localFirstClosetService: ClosetService = {
     // a picker temp URI); an untouched image keeps its stored thumbnail.
     const uploadedImagePath = patch.uploadedImageUrl !== undefined ? pathFromUri(patch.uploadedImageUrl) : undefined;
     const sketchImagePath = patch.sketchImageUrl !== undefined ? pathFromUri(patch.sketchImageUrl) : undefined;
+    // Read the pre-update row only when an image is actually changing, so
+    // this stays a no-op extra query for the common field-only edit path.
+    // Needed to clean up the file a changed path replaces -- sketch
+    // regeneration now writes a fresh path every time (closet-sketch-
+    // service.ts's uniqueSketchStorageId), so without this the old sketch
+    // file would never be deleted and would just accumulate on disk.
+    const previous =
+      uploadedImagePath !== undefined || sketchImagePath !== undefined ? await getClosetItemById(id, db) : null;
     const row = await updateClosetItemRow(
       id,
       {
@@ -226,6 +234,14 @@ export const localFirstClosetService: ClosetService = {
       db,
     );
     if (!row) return { success: false, data: null, error: { code: 'NOT_FOUND', message: 'Closet item not found.' } };
+    if (previous) {
+      if (uploadedImagePath !== undefined && previous.uploadedImagePath && previous.uploadedImagePath !== uploadedImagePath) {
+        deleteImage(previous.uploadedImagePath, previous.uploadedImageThumbnailPath);
+      }
+      if (sketchImagePath !== undefined && previous.sketchImagePath && previous.sketchImagePath !== sketchImagePath) {
+        deleteImage(previous.sketchImagePath, previous.sketchImageThumbnailPath);
+      }
+    }
     return { success: true, data: toFrontendClosetItem(row), error: null };
   },
 
