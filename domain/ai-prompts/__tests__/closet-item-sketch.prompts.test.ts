@@ -31,4 +31,20 @@ describe('buildClosetItemSketchPrompt — reference image instruction (F7)', () 
     expect(promptFalse).not.toContain('REFERENCE IMAGE');
     expect(promptAbsent).not.toContain('REFERENCE IMAGE');
   });
+
+  // A real, reported bug: with no scope stated, the model copied the
+  // reference photo's own camera angle (a flat side-on or head-on shoe
+  // product shot) instead of following the app's own 3-quarter-view
+  // composition rule for shoes -- every sketch came out in whatever angle
+  // the uploaded photo happened to be shot from.
+  it('tells the model the reference image governs construction/material/color only, never camera angle', () => {
+    const prompt = buildClosetItemSketchPrompt(footwearInput({ hasReferenceImage: true }));
+    expect(prompt).toContain('does NOT govern camera angle, pose, framing, or crop');
+    expect(prompt).toContain('do not copy that camera angle or composition');
+  });
+
+  it('reinforces the shoes composition rule to hold the 3-quarter angle regardless of the reference photo\'s own angle', () => {
+    const prompt = buildClosetItemSketchPrompt(footwearInput({ hasReferenceImage: true }));
+    expect(prompt).toContain('Use this 3-quarter angle even when a reference photo was shot flat');
+  });
 });
