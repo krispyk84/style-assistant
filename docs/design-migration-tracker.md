@@ -417,3 +417,7 @@ Shared primitives only; screen rows above keep their status. Details: `docs/phas
 - `PressableScale` honours Reduce Motion (no scale, instant opacity) and gains `containerStyle`. `PrimaryButton` gains `danger` / `size="compact"` / `icon` and `accessibilityRole="button"`. `SegmentedControl` motion moved to tokens; `SelectorCard`, `ActionPill` and `OptionalItemRow` got a11y role/state fixes.
 - Screen touches, all button-level only: Settings "Sign out", Closet item detail "Remove" confirm, and Fragrance "Remove from Closet" confirm now use `PrimaryButton variant="danger"`.
 - Native verification **not done**. Automated only (tsc + tests).
+
+## Retire the backend (2026-12-10)
+
+Not a design pass — flagged here because many rows above record validation as "`tsc --noEmit` clean (frontend root + `backend/`)" or "N backend tests unchanged," which was accurate at the time of each entry but is no longer reproducible: `backend/` (the Express/Prisma/Render app) has been deleted entirely, per CLAUDE.md's "no server-side code" decision. All generation (outfits, closet analysis, second opinions, trip outfits, sketch generation) is on-device only now, using a user-supplied OpenAI/Gemini key (BYOK, `lib/ai/api-key-store.ts`). Historical rows are left as written — they're an accurate record of what was true at each pass, not a current-state claim. Going forward, validation for a design-migration pass is frontend-only: `tsc --noEmit` + `vitest run` at the repo root.
