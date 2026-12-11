@@ -2,8 +2,10 @@ import { Image } from 'expo-image';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Modal, PanResponder, ScrollView, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Modal, ScrollView, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import ReanimatedAnimated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/ui/app-text';
@@ -163,65 +165,64 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
   const [cellWidth, setCellWidth] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
 
-  // Carousel pan — PanResponder, not a nested horizontal ScrollView, for
-  // the same reason SaveToClosetForm.tsx's review-step carousel uses one:
-  // a native ScrollView nested inside this screen's outer PressableScale
-  // (which doubles as the tap-to-zoom trigger) is a JS-responder-vs-native
-  // -gesture-recognizer conflict — a swipe could get read as a tap
-  // (opening the zoom viewer mid-swipe) or silently eaten with no page
-  // change (the real, reported bug: swiping to the second image instead
-  // opened the immersive viewer). A pure-JS PanResponder negotiates
-  // correctly against the outer PressableScale's own responder claim via
-  // RN's standard termination-request protocol: it only asks to become
-  // responder once a horizontal move clearly exceeds a vertical one
-  // (dx>dy, |dx|>8), at which point the Pressable's pending press is
-  // cleanly cancelled — never both a page change AND a zoom-open from the
-  // same gesture. A move that never crosses that threshold (a genuine
-  // tap) never takes responder-ship away from the Pressable at all, so
-  // its onPress still fires normally.
-  const carouselSlide = useRef(new Animated.Value(0)).current;
-  const activeIndexRef = useRef(0);
-  activeIndexRef.current = activeIndex;
-  // A real, reported bug: PanResponder.create's callbacks are captured
-  // ONCE, inside this useRef's initializer, on the first render -- cellWidth
-  // was 0 at that point (onLayout hasn't fired yet), and a plain destructured
-  // state variable referenced inside those frozen closures stays frozen at
-  // that initial value forever, even once cellWidth becomes real. The spring
-  // below always animated to `-next * cellWidth`, which was therefore always
-  // `-next * 0 = 0` -- a swipe would visually drag and then always spring
-  // back to page 0, no matter which page was actually swiped to. Mirrors the
-  // existing activeIndexRef fix for the exact same pitfall.
-  const cellWidthRef = useRef(0);
-  cellWidthRef.current = cellWidth;
-  const carouselPan = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, { dx, dy }) => Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 8,
-      onPanResponderMove: (_, { dx }) => {
-        carouselSlide.setValue(-activeIndexRef.current * cellWidthRef.current + dx);
-      },
-      onPanResponderRelease: (_, { dx, vx }) => {
-        const threshold = cellWidthRef.current * 0.3;
-        let next = activeIndexRef.current;
-        if (dx < -threshold || vx < -0.5) next = Math.min(activeIndexRef.current + 1, images.length - 1);
-        else if (dx > threshold || vx > 0.5) next = Math.max(activeIndexRef.current - 1, 0);
-        setActiveIndex(next);
-        Animated.spring(carouselSlide, { toValue: -next * cellWidthRef.current, useNativeDriver: true, overshootClamping: true }).start();
-      },
-    }),
-  ).current;
+  // Carousel swipe — react-native-gesture-handler's Gesture.Pan, not a
+  // plain-JS PanResponder. This view sits inside the screen's outer
+  // vertical ScrollView, and a bare PanResponder's JS-side responder
+  // negotiation reliably lost to that ScrollView's own native pan
+  // gesture recognizer — the real, twice-confirmed-on-device bug (a
+  // closure-freezing fix to cellWidth alone still didn't make swiping
+  // change pages, because the PanResponder's move/release handlers often
+  // never fired at all once the enclosing ScrollView's native recognizer
+  // had already claimed the touch). Gesture.Pan negotiates against a
+  // sibling/ancestor ScrollView correctly because it's a native-level
+  // gesture recognizer, not a JS one — the same mechanism
+  // zoomable-image.tsx already relies on. `activeOffsetX`/`failOffsetY`
+  // make it claim the gesture only once a drag is clearly horizontal,
+  // ceding a vertical drag to the outer ScrollView immediately.
+  const carouselTranslate = useSharedValue(0);
+
+  // Recreated via useMemo (not useRef) specifically so its onUpdate/onEnd
+  // worklets always close over the CURRENT activeIndex/cellWidth — a
+  // useRef-memoized PanResponder/gesture freezes whatever values were in
+  // scope on first render forever, which was the exact cellWidth-stuck-
+  // at-0 bug this screen already shipped once.
+  const panGesture = useMemo(() => {
+    return Gesture.Pan()
+      .enabled(images.length > 1 && cellWidth > 0)
+      .activeOffsetX([-10, 10])
+      .failOffsetY([-12, 12])
+      .onUpdate((e) => {
+        carouselTranslate.value = -activeIndex * cellWidth + e.translationX;
+      })
+      .onEnd((e) => {
+        let next = activeIndex;
+        if (e.translationX < -motion.swipeCommitThreshold || e.velocityX < -500) {
+          next = Math.min(activeIndex + 1, images.length - 1);
+        } else if (e.translationX > motion.swipeCommitThreshold || e.velocityX > 500) {
+          next = Math.max(activeIndex - 1, 0);
+        }
+        carouselTranslate.value = withSpring(-next * cellWidth, motion.spring.standard);
+        if (next !== activeIndex) runOnJS(setActiveIndex)(next);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeIndex, cellWidth, images.length]);
+
+  const carouselAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: carouselTranslate.value }],
+  }));
 
   // Reset carousel position when item changes
   useEffect(() => {
     setActiveIndex(0);
-    carouselSlide.setValue(0);
+    carouselTranslate.value = 0;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.id]);
 
   // Re-sync the slide position once cellWidth is first measured (onLayout
-  // fires after the initial render, when carouselSlide was still at its
-  // 0-width-based position) or if it ever changes (orientation/font-scale).
+  // fires after the initial render, when carouselTranslate was still at
+  // its 0-width-based position) or if it ever changes (orientation/font-scale).
   useEffect(() => {
-    carouselSlide.setValue(-activeIndexRef.current * cellWidth);
+    carouselTranslate.value = -activeIndex * cellWidth;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cellWidth]);
 
@@ -323,19 +324,19 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                 }}>
                 {images.length > 0 && cellWidth > 0 ? (
                   <>
-                    <View style={{ width: cellWidth, flex: 1, overflow: 'hidden' }} {...carouselPan.panHandlers}>
-                      <Animated.View
-                        style={{
-                          flexDirection: 'row',
-                          width: cellWidth * images.length,
-                          height: '100%',
-                          transform: [{ translateX: carouselSlide }],
-                        }}>
-                        {images.map((uri, i) => (
-                          <Image key={i} contentFit="contain" source={{ uri }} style={{ width: cellWidth, height: '100%' }} />
-                        ))}
-                      </Animated.View>
-                    </View>
+                    <GestureDetector gesture={panGesture}>
+                      <View style={{ width: cellWidth, flex: 1, overflow: 'hidden' }}>
+                        <ReanimatedAnimated.View
+                          style={[
+                            { flexDirection: 'row', width: cellWidth * images.length, height: '100%' },
+                            carouselAnimatedStyle,
+                          ]}>
+                          {images.map((uri, i) => (
+                            <Image key={i} contentFit="contain" source={{ uri }} style={{ width: cellWidth, height: '100%' }} />
+                          ))}
+                        </ReanimatedAnimated.View>
+                      </View>
+                    </GestureDetector>
                     <PressableScale
                       scaleOnPress={false}
                       accessibilityRole="button"

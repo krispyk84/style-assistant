@@ -34,7 +34,7 @@ const stableMocks = vi.hoisted(() => ({
   pickFromLibrary: vi.fn(),
 }));
 
-const panState = vi.hoisted(() => ({ config: null as any, lastSpringToValue: null as number | null }));
+const gestureState = vi.hoisted(() => ({ pan: null as any, lastSpringToValue: null as number | null }));
 
 vi.mock('react-native', () => ({
   // Fires onLayout once after mount (a fixed 300px width), mirroring real
@@ -60,26 +60,7 @@ vi.mock('react-native', () => ({
       <div style={flattenStyle(props.style)}>{props.children as never}</div>
     ),
     timing: () => ({ start: (cb?: () => void) => { cb?.(); } }),
-    spring: (_value: unknown, config: { toValue: number }) => {
-      panState.lastSpringToValue = config.toValue;
-      return { start: (cb?: () => void) => { cb?.(); } };
-    },
     Value: class { constructor(_v: number) {} setValue() {} },
-  },
-  // Captures only the FIRST config, mirroring the real
-  // `useRef(PanResponder.create(...)).current` in ClosetItemSheetView --
-  // its initializer argument is still re-evaluated (with fresh closures)
-  // on every re-render, same as any function call, but useRef discards
-  // every value after the first. A mock that kept overwriting panState
-  // .config on every render let a real production bug (cellWidth frozen
-  // at its first-render value of 0 inside these closures) pass silently
-  // here while being genuinely broken on-device — this is the fix for
-  // that blind spot, not a style preference.
-  PanResponder: {
-    create: (config: any) => {
-      if (!panState.config) panState.config = config;
-      return { panHandlers: {} };
-    },
   },
   Easing: { out: (fn: unknown) => fn, cubic: (x: number) => x },
   TextInput: (props: { value?: string; placeholder?: string; onChangeText?: (t: string) => void }) => (
@@ -90,6 +71,42 @@ vi.mock('react-native', () => ({
     />
   ),
   StyleSheet: { absoluteFillObject: {}, create: (x: unknown) => x, flatten: flattenStyle },
+}));
+// Gesture.Pan() is rebuilt via useMemo on every activeIndex/cellWidth
+// change (not useRef-memoized once), so this mock always captures the
+// LATEST built gesture — that's the whole point of the fix: unlike the
+// old PanResponder, the callbacks always close over current values.
+vi.mock('react-native-gesture-handler', () => ({
+  GestureDetector: (props: { children?: unknown }) => <>{props.children as never}</>,
+  Gesture: {
+    Pan: () => {
+      const g: any = {
+        enabled() { return g; },
+        maxPointers() { return g; },
+        activeOffsetX(v: unknown) { g.activeOffsetXArgs = v; return g; },
+        failOffsetY(v: unknown) { g.failOffsetYArgs = v; return g; },
+        onBegin(fn: unknown) { g.onBeginFn = fn; return g; },
+        onUpdate(fn: unknown) { g.onUpdateFn = fn; return g; },
+        onEnd(fn: unknown) { g.onEndFn = fn; return g; },
+      };
+      gestureState.pan = g;
+      return g;
+    },
+  },
+}));
+vi.mock('react-native-reanimated', () => ({
+  default: {
+    View: (props: { children?: unknown; style?: unknown }) => (
+      <div style={flattenStyle(props.style)}>{props.children as never}</div>
+    ),
+  },
+  useSharedValue: (init: number) => ({ value: init }),
+  useAnimatedStyle: (fn: () => unknown) => fn(),
+  withSpring: (toValue: number) => {
+    gestureState.lastSpringToValue = toValue;
+    return toValue;
+  },
+  runOnJS: (fn: (...args: unknown[]) => unknown) => fn,
 }));
 vi.mock('react-native-safe-area-context', () => ({
   SafeAreaProvider: (props: { children?: unknown }) => <>{props.children as never}</>,
@@ -195,8 +212,8 @@ const { ClosetItemSheetView } = await import('@/components/closet/ClosetItemShee
 
 afterEach(() => {
   cleanup();
-  panState.config = null;
-  panState.lastSpringToValue = null;
+  gestureState.pan = null;
+  gestureState.lastSpringToValue = null;
 });
 
 type ItemOverrides = Record<string, unknown>;
@@ -384,39 +401,29 @@ describe('ClosetItemSheetView header — Essentials and edit mode', () => {
   });
 });
 
-describe('ClosetItemSheetView image carousel — swipe vs. tap-to-zoom gesture fix', () => {
-  // Reported live: swiping the two-image (sketch + photo) carousel to page
-  // to the second image instead opened the full-screen zoom viewer. Root
-  // cause was a native horizontal ScrollView nested inside the same
-  // PressableScale used for tap-to-zoom — a JS-responder-vs-native-gesture
-  // -recognizer conflict. The fix replaces the ScrollView with a pure-JS
-  // PanResponder, which negotiates correctly against the outer Pressable's
-  // own responder claim. These tests exercise the real gating logic
-  // (captured via the PanResponder.create mock above), not just that the
-  // component renders — the makeItem() fixture always carries both image
-  // URLs, so the carousel/PanResponder path is exercised by every test in
-  // this file now that onLayout is actually simulated, but only this block
-  // asserts on the gesture logic itself.
+describe('ClosetItemSheetView image carousel — swipe gesture', () => {
+  // Reported live, across three separate fix attempts: swiping the
+  // two-image (sketch + photo) carousel never changed pages. The first two
+  // attempts (separating tap-to-zoom from swipe, then fixing a
+  // closure-frozen cellWidth) both turned out to address real but
+  // incomplete causes — a bare-JS PanResponder's responder negotiation
+  // still reliably lost to this screen's own enclosing vertical
+  // ScrollView's native pan gesture recognizer, so the PanResponder's
+  // move/release handlers often never fired at all. The actual fix
+  // replaces it with react-native-gesture-handler's Gesture.Pan, a
+  // native-level gesture that negotiates against a ScrollView correctly
+  // via directional activation thresholds — the same mechanism
+  // zoomable-image.tsx already relies on. These tests exercise the real
+  // onEnd callback captured via the Gesture.Pan mock, and confirm the
+  // directional thresholds are actually wired, not just that the
+  // component renders.
 
-  it('a small, tap-like movement never claims the gesture from the outer Pressable', async () => {
+  it('configures the pan gesture with horizontal-only activation thresholds', async () => {
     await renderSheet(makeItem());
-    expect(panState.config).toBeTruthy();
+    expect(gestureState.pan).toBeTruthy();
 
-    expect(panState.config.onMoveShouldSetPanResponder({}, { dx: 3, dy: 1 })).toBe(false);
-    expect(panState.config.onMoveShouldSetPanResponder({}, { dx: -3, dy: 0 })).toBe(false);
-  });
-
-  it('a predominantly vertical move never claims the gesture (outer vertical scroll still works)', async () => {
-    await renderSheet(makeItem());
-
-    expect(panState.config.onMoveShouldSetPanResponder({}, { dx: 10, dy: 20 })).toBe(false);
-  });
-
-  it('a clear horizontal swipe claims the gesture', async () => {
-    await renderSheet(makeItem());
-
-    expect(panState.config.onMoveShouldSetPanResponder({}, { dx: -40, dy: 2 })).toBe(true);
-    expect(panState.config.onMoveShouldSetPanResponder({}, { dx: 40, dy: 2 })).toBe(true);
+    expect(gestureState.pan.activeOffsetXArgs).toEqual([-10, 10]);
+    expect(gestureState.pan.failOffsetYArgs).toEqual([-12, 12]);
   });
 
   it('the dedicated expand button (not the image/carousel area itself) opens the zoom viewer', async () => {
@@ -426,7 +433,7 @@ describe('ClosetItemSheetView image carousel — swipe vs. tap-to-zoom gesture f
     // ClosetItemImmersiveViewer is mocked to null, but it only renders at
     // all once zoomViewerOpen is true — confirm via the sheet not throwing
     // and the expand button's onPress having been the only path exercised
-    // (no PanResponder release fired in this test, matching a real tap).
+    // (no pan release fired in this test, matching a real tap).
     expect(screen.getByLabelText('View image full screen')).toBeTruthy();
   });
 
@@ -435,20 +442,31 @@ describe('ClosetItemSheetView image carousel — swipe vs. tap-to-zoom gesture f
     // cellWidth is 300 (the mocked onLayout above) with 2 images (sketch + photo).
 
     act(() => {
-      panState.config.onPanResponderRelease({}, { dx: -150, vx: -0.8 });
+      gestureState.pan.onEndFn({ translationX: -150, velocityX: -800 });
     });
-    expect(panState.lastSpringToValue).toBe(-300); // advanced to index 1
+    expect(gestureState.lastSpringToValue).toBe(-300); // advanced to index 1
 
     // Releasing another leftward swipe past the last image must clamp, not
-    // run off the end of the images array.
+    // run off the end of the images array. Re-reads gestureState.pan,
+    // which the mock reassigns to the gesture rebuilt (via useMemo) for
+    // the new activeIndex after the state update above.
     act(() => {
-      panState.config.onPanResponderRelease({}, { dx: -150, vx: -0.8 });
+      gestureState.pan.onEndFn({ translationX: -150, velocityX: -800 });
     });
-    expect(panState.lastSpringToValue).toBe(-300); // still index 1, clamped
+    expect(gestureState.lastSpringToValue).toBe(-300); // still index 1, clamped
 
     act(() => {
-      panState.config.onPanResponderRelease({}, { dx: 150, vx: 0.8 });
+      gestureState.pan.onEndFn({ translationX: 150, velocityX: 800 });
     });
-    expect(Math.abs(panState.lastSpringToValue!)).toBe(0); // swipe back to index 0 (±0)
+    expect(Math.abs(gestureState.lastSpringToValue!)).toBe(0); // swipe back to index 0 (±0)
+  });
+
+  it('a small movement below the commit threshold snaps back rather than advancing', async () => {
+    await renderSheet(makeItem());
+
+    act(() => {
+      gestureState.pan.onEndFn({ translationX: -20, velocityX: 0 });
+    });
+    expect(Math.abs(gestureState.lastSpringToValue!)).toBe(0); // stays on index 0
   });
 });
