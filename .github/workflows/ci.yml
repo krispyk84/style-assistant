@@ -1,0 +1,40 @@
+name: CI
+
+# Validates every PR and every push — frontend only. The backend (Express/
+# Prisma/Render) has been fully retired (no server-side code) — there is
+# nothing left to typecheck, test, or deploy on that side, and no Render
+# service to trigger a deploy hook against.
+#
+# test-frontend runs the frontend Vitest suite (vitest.config.mts, `npm run
+# test` at repo root) — all storage/network boundaries are mocked.
+
+on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [main, dev]
+
+jobs:
+  typecheck-frontend:
+    name: Frontend typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npx tsc --noEmit
+
+  test-frontend:
+    name: Frontend tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run test

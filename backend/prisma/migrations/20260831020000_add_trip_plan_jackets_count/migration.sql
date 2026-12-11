@@ -1,1 +1,0 @@
-ALTER TABLE "TripPlan" ADD COLUMN "jacketsCount" TEXT NOT NULL DEFAULT '1';
