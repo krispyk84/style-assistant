@@ -66,7 +66,21 @@ vi.mock('react-native', () => ({
     },
     Value: class { constructor(_v: number) {} setValue() {} },
   },
-  PanResponder: { create: (config: any) => { panState.config = config; return { panHandlers: {} }; } },
+  // Captures only the FIRST config, mirroring the real
+  // `useRef(PanResponder.create(...)).current` in ClosetItemSheetView --
+  // its initializer argument is still re-evaluated (with fresh closures)
+  // on every re-render, same as any function call, but useRef discards
+  // every value after the first. A mock that kept overwriting panState
+  // .config on every render let a real production bug (cellWidth frozen
+  // at its first-render value of 0 inside these closures) pass silently
+  // here while being genuinely broken on-device — this is the fix for
+  // that blind spot, not a style preference.
+  PanResponder: {
+    create: (config: any) => {
+      if (!panState.config) panState.config = config;
+      return { panHandlers: {} };
+    },
+  },
   Easing: { out: (fn: unknown) => fn, cubic: (x: number) => x },
   TextInput: (props: { value?: string; placeholder?: string; onChangeText?: (t: string) => void }) => (
     <input

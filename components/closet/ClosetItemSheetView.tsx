@@ -182,19 +182,30 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
   const carouselSlide = useRef(new Animated.Value(0)).current;
   const activeIndexRef = useRef(0);
   activeIndexRef.current = activeIndex;
+  // A real, reported bug: PanResponder.create's callbacks are captured
+  // ONCE, inside this useRef's initializer, on the first render -- cellWidth
+  // was 0 at that point (onLayout hasn't fired yet), and a plain destructured
+  // state variable referenced inside those frozen closures stays frozen at
+  // that initial value forever, even once cellWidth becomes real. The spring
+  // below always animated to `-next * cellWidth`, which was therefore always
+  // `-next * 0 = 0` -- a swipe would visually drag and then always spring
+  // back to page 0, no matter which page was actually swiped to. Mirrors the
+  // existing activeIndexRef fix for the exact same pitfall.
+  const cellWidthRef = useRef(0);
+  cellWidthRef.current = cellWidth;
   const carouselPan = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, { dx, dy }) => Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 8,
       onPanResponderMove: (_, { dx }) => {
-        carouselSlide.setValue(-activeIndexRef.current * cellWidth + dx);
+        carouselSlide.setValue(-activeIndexRef.current * cellWidthRef.current + dx);
       },
       onPanResponderRelease: (_, { dx, vx }) => {
-        const threshold = cellWidth * 0.3;
+        const threshold = cellWidthRef.current * 0.3;
         let next = activeIndexRef.current;
         if (dx < -threshold || vx < -0.5) next = Math.min(activeIndexRef.current + 1, images.length - 1);
         else if (dx > threshold || vx > 0.5) next = Math.max(activeIndexRef.current - 1, 0);
         setActiveIndex(next);
-        Animated.spring(carouselSlide, { toValue: -next * cellWidth, useNativeDriver: true, overshootClamping: true }).start();
+        Animated.spring(carouselSlide, { toValue: -next * cellWidthRef.current, useNativeDriver: true, overshootClamping: true }).start();
       },
     }),
   ).current;
