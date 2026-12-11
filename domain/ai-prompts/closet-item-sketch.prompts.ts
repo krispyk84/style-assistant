@@ -40,7 +40,7 @@ export const CLOSET_ITEM_COMPOSITION_RULES =
   'Use category-appropriate composition -- for every category below, the containment rule above is non-negotiable: scale the whole item down before any part of it (including the details named here) would touch or cross the frame edge: ' +
   'Tops, shirts, jackets, knitwear, coats, blazers: render front-facing, symmetrical, isolated, floating naturally against the studio backdrop, with realistic shoulder shape and garment drape. Ensure both full sleeves (shoulder seam to cuff), the complete hem, and the entire collar/neckline are visible with nothing cropped. No body, no face, no mannequin stand; the piece should read like a luxury product sketch suspended in a clean studio space. ' +
   'Trousers: render front-facing and full-length, centered, with the complete garment visible from waistband to hem -- rise, leg shape, both leg openings, and crease structure all clearly visible, nothing cropped at the waist or the hem. ' +
-  'Shoes and boots: render either as a single hero shoe/boot in elegant 3-quarter view or as a pair in a clean editorial arrangement, depending on the item description. Use this 3-quarter angle even when a reference photo was shot flat from directly the side or straight-on -- do not copy the reference photo\'s own camera angle; only its construction, material, and color are reference-accurate, never its angle or composition. The entire sole, heel, toe, and (for boots) the full shaft up to its top edge must all be fully visible -- preserve accurate last shape, sole thickness, stitching lines, and material finish. ' +
+  'Shoes and boots: ALWAYS render as a single hero shoe/boot in elegant 3-quarter view -- never a pair, never two shoes side by side, regardless of whether the reference photo (if any) shows a single shoe or a pair. If the reference photo shows two shoes, choose ONE of them and render only that one shoe, alone, in this 3-quarter view -- do not replicate a pair/multi-shoe composition. Use this 3-quarter angle even when the reference photo was shot flat from directly the side, straight-on, or top-down -- do not copy the reference photo\'s own camera angle or layout; only its construction, material, and color are reference-accurate, never its angle, composition, or item count. The entire sole, heel, toe, and (for boots) the full shaft up to its top edge must all be fully visible -- preserve accurate last shape, sole thickness, stitching lines, and material finish. ' +
   'Watches: render as a centered hero product sketch with the full case, crown guard, and complete bracelet or strap construction all visible and never cropped at the frame edge -- accurate case shape, dial proportions, markers, and reflective material behavior, while keeping the studio-backdrop treatment intact. ' +
   'Bags, briefcases, and similar accessories: render isolated and centered with the full handles, both side edges, and all four corners fully visible -- never let a handle, corner, or side panel touch or cross the frame boundary. Preserve realistic structure, handle shape, edge paint, stitching, hardware, and material depth. ' +
   'Belts, scarves, ties, and other long slim accessories: lay the item out, loosely coiled, or gently folded so the full length (or a visually complete, clearly readable presentation of it) is shown without stretching it taut edge-to-edge or cropping the buckle, tip, tassel, or fringe. ' +
@@ -142,22 +142,26 @@ function buildProductFidelityBlock(input: ClosetItemSketchInput): string | null 
  * referenceRule wording (domain/ai-prompts/closet-item-pair-sketch.prompts.ts)
  * for a single attached reference image instead of two.
  *
- * Second real reported issue from the same fix: with no scope stated, the
- * model treated "true to the reference image" as covering camera angle
- * too, reproducing the source photo's own flat side-on or head-on shot
- * instead of the app's own "elegant 3-quarter view" composition rule for
- * shoes (CLOSET_ITEM_COMPOSITION_RULES below) — every sketch came out in
- * whatever angle the uploaded photo happened to be shot from. The
- * reference image is ground truth for construction/material/color only;
- * angle, pose, framing, and crop are governed by the composition rules,
- * regardless of how the reference photo itself was shot.
+ * Second and third real reported issues from the same fix: with no scope
+ * stated, the model treated "true to the reference image" as covering
+ * camera angle AND item count too — reproducing the source photo's own
+ * flat side-on/head-on shot, or rendering a pair of shoes when the
+ * reference photo showed a pair (which the composition rule's own
+ * "single OR pair" wording technically still permitted, even once angle
+ * was addressed) — instead of the app's single-hero-3-quarter-view
+ * standard for shoes (CLOSET_ITEM_COMPOSITION_RULES below, since
+ * narrowed from "single OR pair" to single-only for this exact reason).
+ * The reference image is ground truth for construction/material/color
+ * only; angle, pose, framing, crop, and item count are governed by the
+ * composition rules, regardless of how the reference photo itself was
+ * shot.
  */
 function buildReferenceImageInstruction(hasReferenceImage: boolean | undefined): string | null {
   if (!hasReferenceImage) return null;
   return (
     'REFERENCE IMAGE — GROUND TRUTH FOR CONSTRUCTION ONLY: the attached image shows the ACTUAL product this sketch is made from. ' +
     'Match it exactly for every real-world construction detail — lacing, strap, weave, panel, stitching, hardware, material, and color — reinterpreted only in the Vesture Editorial Realism treatment, never redesigned, simplified, or rounded off to a more generic or more common version of this item\'s category. ' +
-    'The reference image does NOT govern camera angle, pose, framing, or crop. The reference photo may have been shot flat from directly the side, straight-on, or from any other angle — do not copy that camera angle or composition. Follow the composition rules below for angle and framing regardless of how the reference photo itself was shot; only its construction, material, and color are ground truth. ' +
+    'The reference image does NOT govern camera angle, pose, framing, crop, or item count. The reference photo may have been shot flat from directly the side, straight-on, or from any other angle, and may show a pair or multiple items where this sketch renders only one — do not copy that camera angle, composition, or item count. Follow the composition rules below for angle, framing, and how many items to render, regardless of how the reference photo itself was shot; only its construction, material, and color are ground truth. ' +
     'The text description below is supplementary context, not a substitute for what the reference image shows about construction.'
   );
 }
@@ -206,6 +210,19 @@ export function buildClosetItemSketchPrompt(input: ClosetItemSketchInput): strin
     ].filter(Boolean).join('\n');
   }
 
+  // Repeated as the final line, not just stated once earlier, since a
+  // reference image anchors the generation strongly enough that an
+  // instruction stated only once mid-prompt was not reliably holding (a
+  // real, reported follow-up: the model still rendered a pair of shoes,
+  // matching the reference photo's own pair layout, after the earlier
+  // single mid-prompt instruction) — the composition rule's own options
+  // for shoes were also narrowed from "single OR pair" to single-only for
+  // the same reason, rather than relying on this reminder alone.
+  const finalCompositionReminder =
+    isFootwear && input.hasReferenceImage
+      ? 'FINAL REMINDER: render exactly ONE shoe in elegant 3-quarter view, even though the attached reference photo may show a pair or a different angle — the reference governs construction/material/color only.'
+      : null;
+
   const parts = [
     CLOSET_ITEM_STYLE_PREAMBLE,
     referenceImageInstruction,
@@ -213,6 +230,7 @@ export function buildClosetItemSketchPrompt(input: ClosetItemSketchInput): strin
     `Item:\n${itemLines}`,
     CLOSET_ITEM_QUALITY_ADDENDUM,
     CLOSET_ITEM_COMPOSITION_RULES,
+    finalCompositionReminder,
   ].filter(Boolean);
 
   return parts.join('\n\n');

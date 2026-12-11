@@ -37,14 +37,32 @@ describe('buildClosetItemSketchPrompt — reference image instruction (F7)', () 
   // product shot) instead of following the app's own 3-quarter-view
   // composition rule for shoes -- every sketch came out in whatever angle
   // the uploaded photo happened to be shot from.
-  it('tells the model the reference image governs construction/material/color only, never camera angle', () => {
+  it('tells the model the reference image governs construction/material/color only, never camera angle or item count', () => {
     const prompt = buildClosetItemSketchPrompt(footwearInput({ hasReferenceImage: true }));
-    expect(prompt).toContain('does NOT govern camera angle, pose, framing, or crop');
-    expect(prompt).toContain('do not copy that camera angle or composition');
+    expect(prompt).toContain('does NOT govern camera angle, pose, framing, crop, or item count');
+    expect(prompt).toContain('do not copy that camera angle, composition, or item count');
   });
 
   it('reinforces the shoes composition rule to hold the 3-quarter angle regardless of the reference photo\'s own angle', () => {
     const prompt = buildClosetItemSketchPrompt(footwearInput({ hasReferenceImage: true }));
-    expect(prompt).toContain('Use this 3-quarter angle even when a reference photo was shot flat');
+    expect(prompt).toContain('Use this 3-quarter angle even when the reference photo was shot flat');
+  });
+
+  // A real, reported follow-up: even after the angle fix above, a pair-of-
+  // shoes reference photo still produced a pair-of-shoes sketch, because
+  // the composition rule itself used to offer "single OR pair" as two
+  // equally valid options for shoes -- picking "pair" to match the
+  // reference wasn't a violation of that older rule at all.
+  it('mandates a single shoe, never a pair, regardless of what the reference photo shows', () => {
+    const prompt = buildClosetItemSketchPrompt(footwearInput({ hasReferenceImage: true }));
+    expect(prompt).toContain('ALWAYS render as a single hero shoe/boot in elegant 3-quarter view -- never a pair');
+    expect(prompt).toContain('choose ONE of them and render only that one shoe');
+  });
+
+  it('repeats the single-shoe/3-quarter-view instruction as a final reminder when a reference image is attached', () => {
+    const withRef = buildClosetItemSketchPrompt(footwearInput({ hasReferenceImage: true }));
+    const withoutRef = buildClosetItemSketchPrompt(footwearInput());
+    expect(withRef).toContain('FINAL REMINDER');
+    expect(withoutRef).not.toContain('FINAL REMINDER');
   });
 });
