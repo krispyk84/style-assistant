@@ -19,7 +19,7 @@ export const FOOTWEAR_DESCRIPTION_JSON_SCHEMA = {
       secondaryMaterials:  { type: 'string', description: 'Any secondary materials: elastic gore, rubber sole, leather lining, foam midsole, etc.' },
       toeShape:            { type: 'string', description: 'Precise toe geometry: "sleek almond", "rounded square", "sharp pointed", "round bulbous", "chisel toe"' },
       silhouetteProfile:   { type: 'string', description: 'Side silhouette: "slim low-profile with minimal sole", "chunky elevated platform", "elegant slender profile"' },
-      vampConstruction:    { type: 'string', description: 'Vamp area construction: "slip-on with cross-stitched elastic gore", "plain vamp with 6 eyelet lacing", "apron-seamed U-moc"' },
+      vampConstruction:    { type: 'string', description: 'Vamp area construction — these are examples, not an exhaustive list; describe exactly what is visible even when it matches none of them: "slip-on with cross-stitched elastic gore", "plain vamp with 6 eyelet lacing", "apron-seamed U-moc", "woven/crossed straps lattice across the vamp (espadrille-style)", "braided or plaited vamp panel"' },
       fasteningSystem:     { type: 'string', description: 'How the shoe closes: "lace-up", "elastic slip-on", "side zip", "single monk strap", "double monk strap", "no fastening (slip-on)"' },
       soleProfile:         { type: 'string', description: 'Sole unit from side view: thickness, tread, midsole presence, welt type' },
       heelType:            { type: 'string', description: 'Heel construction and height: "flat rubber", "stacked leather 20mm", "block heel 60mm", "wedge"' },
@@ -45,7 +45,7 @@ export const FOOTWEAR_DESCRIPTION_INSTRUCTIONS = [
   'You are an expert footwear designer and product analyst. Your task is to extract the most precise, specific structured description of a shoe from the provided product image.',
   '',
   'CRITICAL: Do NOT use generic descriptions. Identify the exact construction details that make this specific shoe unique.',
-  'If the shoe has a distinctive vamp construction (elastic gore, apron seam, U-moc), describe it precisely.',
+  'If the shoe has a distinctive vamp construction (elastic gore, apron seam, U-moc, a woven/crossed/lattice strap pattern as on many espadrilles, a braided or plaited panel), describe it precisely — the listed examples are a starting point, not a checklist to pick the closest match from; if what you see does not match any of them, describe the actual pattern in your own words rather than rounding it off to the nearest named example.',
   'If the sole is thin and minimalist versus chunky and lug-soled, capture that distinction with precision.',
   'The mustPreserve array must list the non-negotiable design cues that a sketch must capture — otherwise the rendering will look like a generic version of the category.',
   '',
@@ -54,7 +54,7 @@ export const FOOTWEAR_DESCRIPTION_INSTRUCTIONS = [
 
 export const FOOTWEAR_DESCRIPTION_USER_TEXT = [
   'Analyze this shoe in precise technical detail.',
-  'Focus especially on: vamp construction and any elastic/gore elements, toe box shape, sole profile from the side, fastening system, panel structure, stitching details, and any distinctive brand-adjacent design language.',
+  'Focus especially on: vamp construction (including any woven, crossed, lattice, braided, or plaited strap pattern across the vamp — common on espadrilles and similar casual shoes, and easy to miss if you default to describing a plainer vamp) and any elastic/gore elements, toe box shape, sole profile from the side, fastening system, panel structure, stitching details, and any distinctive brand-adjacent design language.',
   'Be highly specific — avoid generic descriptions like "sneaker upper with rubber sole". Describe what makes THIS shoe distinct.',
   'Build the mustPreserve list with the 4-6 most critical features that would be lost if an illustrator drew a generic version of this shoe type.',
 ].join('\n');
