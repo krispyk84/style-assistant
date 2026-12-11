@@ -387,6 +387,15 @@ export type ClosetItem = {
   sketchImageThumbnailUrl?: string | null;
   sketchStatus: ClosetItemSketchStatus;
   savedAt: string;
+  /**
+   * Last-modified timestamp (ISO string) — bumped on every update, sketch
+   * regeneration included. Display-only consumers use this as a cache-bust
+   * token (lib/closet-item-images.ts's withCacheBust) so a regenerated
+   * sketch's overwritten-in-place image file isn't shown stale from a
+   * previously cached bitmap at the same URI — never feed this field's
+   * presence into file-path resolution, only into a rendered <Image>'s uri.
+   */
+  updatedAt: string;
 
   // ── Design metadata (AI-filled, used for matching) ─────────────────────────
   subcategory?: string | null;

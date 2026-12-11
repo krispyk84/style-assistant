@@ -170,6 +170,7 @@ function inventory(count: number): ClosetItem[] {
     sketchImageThumbnailUrl: `file:///images/closet-item-sketch/i${i + 1}.thumb.jpg`,
     sketchStatus: 'ready' as const,
     savedAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
   }));
 }
 
@@ -270,9 +271,11 @@ describe('ClosetScreenView renders with representative inventory', () => {
     for (const n of [1, 15, 30]) expect(screen.getByText(`Item ${n}`)).toBeTruthy();
     expect(screen.getByText('30 pieces')).toBeTruthy();
     for (const cat of CATEGORIES) expect(screen.getByText(cat)).toBeTruthy();
-    // Tiles render thumbnails, never full-resolution files.
-    expect(captured.imageSources).toContain('file:///images/closet-item-sketch/i1.thumb.jpg');
-    expect(captured.imageSources).not.toContain('file:///images/closet-item-sketch/i1.jpg');
+    // Tiles render thumbnails, never full-resolution files. Cache-bust
+    // suffixed (lib/closet-item-images.ts's withCacheBust), so this checks
+    // the path prefix rather than an exact string.
+    expect(captured.imageSources.some((src) => src?.startsWith('file:///images/closet-item-sketch/i1.thumb.jpg'))).toBe(true);
+    expect(captured.imageSources.some((src) => src?.startsWith('file:///images/closet-item-sketch/i1.jpg'))).toBe(false);
   });
 });
 

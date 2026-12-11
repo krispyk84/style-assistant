@@ -36,6 +36,7 @@ export function toFrontendClosetItem(row: ClosetItemRow): ClosetItem {
     sketchImageThumbnailUrl: thumbnailUrlFor(row.sketchImageThumbnailPath, row.sketchImagePath),
     sketchStatus: row.sketchStatus as ClosetItem['sketchStatus'],
     savedAt: row.savedAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
     subcategory: row.subcategory,
     primaryColor: row.primaryColor,
     colorFamily: row.colorFamily as ClosetItem['colorFamily'],

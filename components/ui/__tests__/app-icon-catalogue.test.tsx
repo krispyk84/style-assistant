@@ -6,12 +6,13 @@ import { render } from '@testing-library/react';
 //
 // CP03 (Phase 06) pinned the 62-name Streamline catalogue the migration map
 // covered, so a future addition could not silently grow the Streamline set.
-// CP03B (Dec 8, 2026) completed that migration: the catalogue is now 58
+// CP03B (Dec 8, 2026) completed that migration: the catalogue was 58
 // Hugeicons Free names (the 4 dead names — `briefcase`, `coffee`, `wind`,
 // `nav-menu-vertical` — were verified unreferenced and deleted) plus the two
 // permanent brand-mark exceptions (`apple`, `google`), which keep their
-// Streamline paths in the legacy 14×14 viewBox. This test now pins the
-// migrated 58-name catalogue, the 24×24 @ 1.5 geometry, and the two
+// Streamline paths in the legacy 14×14 viewBox. This test pins the current
+// catalogue (a 59th name, `expand`, added afterward — see MIGRATED_NAMES
+// below for the live count), the 24×24 @ 1.5 geometry, and the two
 // exceptions — adding a name without a Hugeicons equivalent in
 // `docs/iconography-migration-map.md` breaks the first assertion.
 
@@ -36,16 +37,16 @@ vi.mock('react-native-svg', () => {
 
 const { AppIcon, APP_ICON_NAMES, LEGACY_14_VIEWBOX } = await import('@/components/ui/app-icon');
 
-// The migrated catalogue at CP03B (Dec 8, 2026) — 58 names, all Hugeicons
-// Free (Stroke Rounded) except `apple` / `google` (brand-mark exceptions,
-// Streamline paths). Sorted comparison: catalogue order in `app-icon.tsx`
-// is the display order, not the audit order.
+// The catalogue, as of the `expand` addition — all Hugeicons Free (Stroke
+// Rounded) except `apple` / `google` (brand-mark exceptions, Streamline
+// paths). Sorted comparison: catalogue order in `app-icon.tsx` is the
+// display order, not the audit order.
 const MIGRATED_NAMES = [
   'add', 'add-circle', 'apple', 'archive', 'arrow-left', 'arrow-right',
   'bookmark', 'bookmark-filled', 'calendar', 'camera',
   'camera-flip', 'chat', 'check', 'check-circle', 'chevron-down',
   'chevron-left', 'chevron-right', 'chevron-up', 'circle', 'clock', 'close',
-  'closet', 'clothes-pattern', 'cloud', 'cloud-rain', 'eye',
+  'closet', 'clothes-pattern', 'cloud', 'cloud-rain', 'expand', 'eye',
   'eye-off', 'google', 'heart', 'home', 'image', 'info', 'layers',
   'link', 'log-out', 'magic-wand', 'mic', 'more-horizontal',
   'partly-cloudy', 'pencil', 'person', 'refresh',
@@ -61,7 +62,7 @@ const MIGRATED_NAMES = [
 const DELETED_NAMES = ['briefcase', 'coffee', 'wind', 'nav-menu-vertical'];
 
 describe('AppIcon catalogue — CP03B pin', () => {
-  it('matches the migrated 58-name catalogue (add a Hugeicons equivalent to the migration map before adding a name)', () => {
+  it('matches the current catalogue (add a Hugeicons equivalent to the migration map before adding a name)', () => {
     expect([...APP_ICON_NAMES].sort()).toEqual(MIGRATED_NAMES);
   });
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { thumbnailPathForImagePath } from '../images/image-paths';
 import {
-  primaryImageUrlForTile, sketchImageUrlForTile, uploadedImageUrlForTile,
+  primaryImageUrlForTile, sketchImageUrlForTile, uploadedImageUrlForTile, withCacheBust,
 } from '../closet-item-images';
 import type { ClosetItem } from '@/types/closet';
 
@@ -54,6 +54,7 @@ function closetItem(overrides: Partial<ClosetItem> = {}): ClosetItem {
     sketchImageUrl: 'file:///images/closet-item-sketch/item-1.jpg',
     sketchStatus: 'ready',
     savedAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
     ...overrides,
   };
 }
@@ -89,5 +90,34 @@ describe('thumbnail-first URL resolution', () => {
     expect(sketchImageUrlForTile(bare)).toBeNull();
     expect(uploadedImageUrlForTile(bare)).toBeNull();
     expect(primaryImageUrlForTile(bare)).toBeNull();
+  });
+});
+
+describe('withCacheBust', () => {
+  it('appends a version query param so a regenerated sketch at the same path is never shown stale', () => {
+    const busted = withCacheBust('file:///images/closet-item-sketch/item-1.jpg', '2026-12-10T08:00:00.000Z');
+    expect(busted).toBe('file:///images/closet-item-sketch/item-1.jpg?v=2026-12-10T08%3A00%3A00.000Z');
+  });
+
+  it('a later updatedAt produces a different uri for the same underlying path', () => {
+    const first = withCacheBust('file:///images/closet-item-sketch/item-1.jpg', '2026-12-10T08:00:00.000Z');
+    const second = withCacheBust('file:///images/closet-item-sketch/item-1.jpg', '2026-12-10T09:00:00.000Z');
+    expect(first).not.toBe(second);
+  });
+
+  it('passes a null uri through unchanged', () => {
+    expect(withCacheBust(null, '2026-12-10T08:00:00.000Z')).toBeNull();
+  });
+
+  it('passes the uri through unchanged when there is no version to bust with', () => {
+    expect(withCacheBust('file:///images/closet-item-sketch/item-1.jpg', undefined)).toBe(
+      'file:///images/closet-item-sketch/item-1.jpg',
+    );
+  });
+
+  it('uses & when the uri already carries a query string', () => {
+    expect(withCacheBust('https://example.com/img.jpg?foo=bar', '2026-12-10T08:00:00.000Z')).toBe(
+      'https://example.com/img.jpg?foo=bar&v=2026-12-10T08%3A00%3A00.000Z',
+    );
   });
 });

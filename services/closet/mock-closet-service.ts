@@ -99,6 +99,7 @@ export const mockClosetService: ClosetService = {
       sketchImageUrl: null,
       sketchStatus: 'failed',
       savedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
       subcategory: request.subcategory,
       primaryColor: request.primaryColor,
       colorFamily: request.colorFamily as ClosetItem['colorFamily'],
@@ -131,6 +132,7 @@ export const mockClosetService: ClosetService = {
       sketchImageUrl: item1.sketchImageUrl ?? item2.sketchImageUrl ?? null,
       sketchStatus: item1.sketchImageUrl || item2.sketchImageUrl ? 'ready' : 'failed',
       savedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
     await saveClosetItem(paired);
     return { success: true, data: paired, error: null };
@@ -158,6 +160,7 @@ export const mockClosetService: ClosetService = {
     }
     const updated: ClosetItem = {
       ...existing,
+      updatedAt: new Date().toISOString(),
       title: request.title ?? existing.title,
       brand: request.brand ?? existing.brand,
       size: request.size ?? existing.size,

@@ -131,17 +131,17 @@ const { findBestClosetMatch } = await import('@/lib/closet-match');
 const CLOSET_ITEMS: ClosetItem[] = [
   {
     id: 'closet-shirt-1', title: 'White oxford shirt', brand: 'Uniqlo', size: 'M', category: 'Shirt',
-    uploadedImageUrl: null, sketchImageUrl: null, sketchStatus: 'ready', savedAt: '2026-01-01T00:00:00Z',
+    uploadedImageUrl: null, sketchImageUrl: null, sketchStatus: 'ready', savedAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
     colorFamily: 'white', formality: 'Smart Casual',
   },
   {
     id: 'closet-trousers-1', title: 'Navy chinos', brand: 'Bonobos', size: '32', category: 'Trousers',
-    uploadedImageUrl: null, sketchImageUrl: null, sketchStatus: 'ready', savedAt: '2026-01-01T00:00:00Z',
+    uploadedImageUrl: null, sketchImageUrl: null, sketchStatus: 'ready', savedAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
     colorFamily: 'navy', formality: 'Smart Casual',
   },
   {
     id: 'closet-sneakers-1', title: 'White leather sneakers', brand: 'Common Projects', size: '10', category: 'Sneakers',
-    uploadedImageUrl: null, sketchImageUrl: null, sketchStatus: 'ready', savedAt: '2026-01-01T00:00:00Z',
+    uploadedImageUrl: null, sketchImageUrl: null, sketchStatus: 'ready', savedAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
     colorFamily: 'white', formality: 'Casual',
   },
 ];

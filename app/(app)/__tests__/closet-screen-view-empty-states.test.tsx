@@ -160,6 +160,7 @@ function inventory(count: number): ClosetItem[] {
     sketchImageThumbnailUrl: `file:///images/closet-item-sketch/i${i + 1}.thumb.jpg`,
     sketchStatus: 'ready' as const,
     savedAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
   }));
 }
 

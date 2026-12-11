@@ -16,6 +16,7 @@ function fakeItem(partial: Partial<ClosetItem> & { id: string; category: string 
     sketchImageUrl: null,
     sketchStatus: 'ready',
     savedAt: '',
+    updatedAt: '',
     ...partial,
   };
 }

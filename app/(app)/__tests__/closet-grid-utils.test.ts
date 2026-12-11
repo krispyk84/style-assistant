@@ -18,6 +18,7 @@ function item(id: string, category: string, title = id): ClosetItem {
     sketchImageUrl: null,
     sketchStatus: 'ready',
     savedAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
   };
 }
 

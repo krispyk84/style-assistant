@@ -15,6 +15,7 @@ function closetItem(overrides: Partial<ClosetItem>): ClosetItem {
     sketchImageUrl: 'https://example.com/sketch.png',
     sketchStatus: 'ready',
     savedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
     ...overrides,
   };
 }

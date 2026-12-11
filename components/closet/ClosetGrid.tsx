@@ -10,7 +10,7 @@ import { ClosetItemActionsSheet, type ClosetItemAction } from './ClosetItemActio
 import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { ClosetItem } from '@/types/closet';
-import { sketchImageUrlForTile, uploadedImageUrlForTile } from '@/lib/closet-item-images';
+import { sketchImageUrlForTile, uploadedImageUrlForTile, withCacheBust } from '@/lib/closet-item-images';
 import { COLUMN_COUNT, pageIndexForOffset, type ClosetRow } from '@/app/(app)/closet-grid-utils';
 
 // ── Row separator ─────────────────────────────────────────────────────────────
@@ -254,15 +254,15 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
               style={{ width: innerWidth, flex: 1 }}>
               <ResilientTileImage
                 key={`${item.id}-sketch`}
-                thumbnailUrl={item.sketchImageThumbnailUrl ?? null}
-                fullUrl={item.sketchImageUrl}
+                thumbnailUrl={withCacheBust(item.sketchImageThumbnailUrl ?? null, item.updatedAt)}
+                fullUrl={withCacheBust(item.sketchImageUrl, item.updatedAt)}
                 style={{ width: innerWidth, flex: 1 }}
                 onExhausted={() => setSketchExhausted(true)}
               />
               <ResilientTileImage
                 key={`${item.id}-uploaded`}
-                thumbnailUrl={item.uploadedImageThumbnailUrl ?? null}
-                fullUrl={item.uploadedImageUrl}
+                thumbnailUrl={withCacheBust(item.uploadedImageThumbnailUrl ?? null, item.updatedAt)}
+                fullUrl={withCacheBust(item.uploadedImageUrl, item.updatedAt)}
                 style={{ width: innerWidth, flex: 1 }}
                 onExhausted={() => setUploadedExhausted(true)}
               />
@@ -270,8 +270,8 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
           ) : primaryUri ? (
             <ResilientTileImage
               key={`${item.id}-primary`}
-              thumbnailUrl={sketchAvailable ? item.sketchImageThumbnailUrl ?? null : item.uploadedImageThumbnailUrl ?? null}
-              fullUrl={sketchAvailable ? item.sketchImageUrl : item.uploadedImageUrl}
+              thumbnailUrl={withCacheBust(sketchAvailable ? item.sketchImageThumbnailUrl ?? null : item.uploadedImageThumbnailUrl ?? null, item.updatedAt)}
+              fullUrl={withCacheBust(sketchAvailable ? item.sketchImageUrl : item.uploadedImageUrl, item.updatedAt)}
               style={{ height: '100%', width: '100%' }}
               onExhausted={() => (sketchAvailable ? setSketchExhausted(true) : setUploadedExhausted(true))}
             />

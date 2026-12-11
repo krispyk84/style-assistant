@@ -21,6 +21,7 @@ import { useTheme } from '@/contexts/theme-context';
 import { useImagePicker } from '@/hooks/use-image-picker';
 import { useWardrobes, type WardrobeCollection } from '@/hooks/use-wardrobes';
 import { incrementClosetItemCounter } from '@/lib/closet-storage';
+import { withCacheBust } from '@/lib/closet-item-images';
 import { toSentenceCase } from '@/lib/garment-display-name';
 import { closetService } from '@/services/closet';
 import { uploadsService } from '@/services/uploads';
@@ -150,9 +151,14 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
   }
 
   // Images available for the carousel — sketch first, then original photo.
+  // Cache-busted by updatedAt: a regenerated sketch overwrites the same
+  // storage path in place, so without this the carousel would keep
+  // showing the stale cached bitmap for the (textually unchanged) uri
+  // even immediately after a successful regeneration — see
+  // lib/closet-item-images.ts's withCacheBust.
   const images: string[] = [
-    item?.sketchImageUrl ?? null,
-    item?.uploadedImageUrl ?? null,
+    withCacheBust(item?.sketchImageUrl ?? null, item?.updatedAt),
+    withCacheBust(item?.uploadedImageUrl ?? null, item?.updatedAt),
   ].filter((u): u is string => Boolean(u));
   const [cellWidth, setCellWidth] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -288,13 +294,14 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
               {/* Item image -- `contain`, not `cover`: a generated sketch's real
                   aspect ratio (1:1 for footwear/accessories, 2:3 for garments)
                   rarely matches this box's fixed 3:4, and `cover` would silently
-                  crop the item's own edges (e.g. a bag's handles) to fill it. */}
-              <PressableScale
-                disabled={images.length === 0}
-                onPress={() => setZoomViewerOpen(true)}
+                  crop the item's own edges (e.g. a bag's handles) to fill it.
+                  Not a PressableScale itself (tap-anywhere-to-zoom used to
+                  conflict with the carousel's own swipe-to-change-image
+                  gesture — a real reported bug) -- the dedicated "expand"
+                  button below is the only way in, so swipe and zoom-open
+                  are never negotiating for the same tap. */}
+              <View
                 onLayout={(e) => setCellWidth(e.nativeEvent.layout.width)}
-                accessibilityRole="button"
-                accessibilityLabel="View image full screen"
                 style={{
                   aspectRatio: 3 / 4,
                   backgroundColor: theme.colors.card,
@@ -318,6 +325,15 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                         ))}
                       </Animated.View>
                     </View>
+                    <PressableScale
+                      scaleOnPress={false}
+                      accessibilityRole="button"
+                      accessibilityLabel="View image full screen"
+                      hitSlop={8}
+                      onPress={() => setZoomViewerOpen(true)}
+                      style={{ position: 'absolute', top: spacing.sm, right: spacing.sm, opacity: 0.5 }}>
+                      <AppIcon color={theme.colors.text} name="expand" size={20} />
+                    </PressableScale>
                     {images.length > 1 ? (
                       <View style={{ bottom: 10, flexDirection: 'row', gap: 5, position: 'absolute', alignSelf: 'center' }}>
                         {images.map((_, i) => (
@@ -356,7 +372,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                     </AppText>
                   </PressableScale>
                 )}
-              </PressableScale>
+              </View>
 
               {/* Primary CTA */}
               {!editor.isEditing && !editor.confirmDelete ? (

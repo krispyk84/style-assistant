@@ -35,6 +35,7 @@ export const ICON_SPECIMEN_SOURCES: Record<AppIconName, string> = {
   image: 'image-01',
   archive: 'archive-01',
   refresh: 'refresh',
+  expand: 'full-screen',
   swap: 'exchange-01',
   link: 'link-01',
   heart: 'heart',
@@ -78,7 +79,7 @@ export const ICON_SPECIMEN_SECTIONS: { title: string; names: AppIconName[] }[] =
   },
   {
     title: 'Actions',
-    names: ['close', 'add', 'add-circle', 'trash', 'bookmark', 'bookmark-filled', 'pencil', 'camera', 'camera-flip', 'upload', 'image', 'archive', 'refresh', 'swap', 'link'],
+    names: ['close', 'add', 'add-circle', 'trash', 'bookmark', 'bookmark-filled', 'pencil', 'camera', 'camera-flip', 'upload', 'image', 'archive', 'refresh', 'expand', 'swap', 'link'],
   },
   { title: 'Feedback', names: ['heart', 'thumbs-up', 'thumbs-down', 'star'] },
   { title: 'State', names: ['check', 'check-circle', 'circle'] },

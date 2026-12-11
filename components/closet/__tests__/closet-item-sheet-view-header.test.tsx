@@ -405,13 +405,13 @@ describe('ClosetItemSheetView image carousel — swipe vs. tap-to-zoom gesture f
     expect(panState.config.onMoveShouldSetPanResponder({}, { dx: 40, dy: 2 })).toBe(true);
   });
 
-  it('tapping the image (no PanResponder gesture at all) still opens the zoom viewer', async () => {
+  it('the dedicated expand button (not the image/carousel area itself) opens the zoom viewer', async () => {
     await renderSheet(makeItem());
 
     fireEvent.click(screen.getByLabelText('View image full screen'));
     // ClosetItemImmersiveViewer is mocked to null, but it only renders at
     // all once zoomViewerOpen is true — confirm via the sheet not throwing
-    // and the Pressable's onPress having been the only path exercised
+    // and the expand button's onPress having been the only path exercised
     // (no PanResponder release fired in this test, matching a real tap).
     expect(screen.getByLabelText('View image full screen')).toBeTruthy();
   });

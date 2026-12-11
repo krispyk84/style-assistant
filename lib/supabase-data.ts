@@ -63,6 +63,11 @@ function fromRow(row: any): ClosetItem {
     sketchImageUrl: row.sketch_image_url,
     sketchStatus: row.sketch_status ?? 'pending',
     savedAt: row.saved_at,
+    // No separate updated_at column in this legacy Supabase table — this
+    // read-only diagnostics/reconciliation path isn't the display path the
+    // sketch-regeneration cache-bust (lib/closet-item-images.ts) targets,
+    // so saved_at is a reasonable stand-in rather than adding a column.
+    updatedAt: row.saved_at,
     subcategory: row.subcategory,
     primaryColor: row.primary_color,
     colorFamily: row.color_family,

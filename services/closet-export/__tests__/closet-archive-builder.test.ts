@@ -18,6 +18,7 @@ function garment(overrides: Partial<ClosetItem> & { id: string }): ClosetItem {
     sketchImageUrl: null,
     sketchStatus: 'failed',
     savedAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
     ...overrides,
   };
 }
