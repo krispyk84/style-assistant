@@ -75,8 +75,14 @@ export function createApiClient() {
   return new ApiClient(assertApiBaseUrl());
 }
 
+// Local-first is the unconditional default — it does NOT depend on a
+// backend URL being configured. Previously this also required
+// `appConfig.apiBaseUrl`, so removing the backend without this fix would
+// have silently fallen every service back to MOCK data (the opposite of
+// intended) rather than local-first. Mock mode is now the one explicit,
+// independent dev-only toggle (EXPO_PUBLIC_USE_MOCK_SERVICES).
 export function canUseRealApi() {
-  return !appConfig.useMockServices && Boolean(appConfig.apiBaseUrl);
+  return !appConfig.useMockServices;
 }
 
 // Previously duplicated verbatim (or near-verbatim) across several

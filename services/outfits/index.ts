@@ -1,18 +1,20 @@
 import { canUseRealApi } from '@/lib/api/api-client';
 import type { GenerationArchitecture } from '@/lib/build-info';
-import { apiOutfitsService } from '@/services/outfits/api-outfits-service';
 import { mockOutfitsService } from '@/services/outfits/mock-outfits-service';
 import type { OutfitsService } from '@/services/outfits/outfits-service';
 
-// Local-first migration (full cutover) -- see services/uploads/index.ts's
-// header comment for why this is a runtime require() inside a try/catch,
-// never a top-level import.
+// Backend removed (no server-side code) -- local-first is the only real
+// implementation now. The require() stays runtime-only (never a top-level
+// import): the local-first module transitively imports expo-sqlite, which
+// vitest's transform cannot parse, so any test that imports this module
+// unmocked needs the catch below to resolve to something vitest CAN load
+// -- the mock service. In the real app this require() always succeeds and
+// the catch is never reached.
 
 // Which generation architecture this build actually resolved to at module
 // load (Project Swiss, Phase 02 — Build Information). Mirrors
 // resolveOutfitsService() below: 'local-first' when the on-device module
-// loads, 'backend' when it falls back to the API service, 'mock' when no
-// real backend is configured at all.
+// loads, 'mock' otherwise (there is no 'backend' architecture anymore).
 export let generationArchitecture: GenerationArchitecture = 'mock';
 
 function resolveOutfitsService(): OutfitsService {
@@ -26,8 +28,8 @@ function resolveOutfitsService(): OutfitsService {
     generationArchitecture = 'local-first';
     return service;
   } catch {
-    generationArchitecture = 'backend';
-    return apiOutfitsService;
+    generationArchitecture = 'mock';
+    return mockOutfitsService;
   }
 }
 

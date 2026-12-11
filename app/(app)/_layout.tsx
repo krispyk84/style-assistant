@@ -334,9 +334,6 @@ export default function AppTabsLayout() {
         <Tabs.Screen name="BuildInfoSection"           options={{ href: null }} />
         <Tabs.Screen name="useBuildInfo"               options={{ href: null }} />
         <Tabs.Screen name="useClosetExport"           options={{ href: null }} />
-        <Tabs.Screen name="useMigrateCloset"          options={{ href: null }} />
-        <Tabs.Screen name="useMigrateFavouritesAndWeekPlan" options={{ href: null }} />
-        <Tabs.Screen name="useMigrateProfile"         options={{ href: null }} />
       </Tabs>
 
       {isSplashMounted ? (

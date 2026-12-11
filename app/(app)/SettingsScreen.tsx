@@ -13,9 +13,6 @@ import { useClosetExport } from './useClosetExport';
 import { BuildInfoSection } from './BuildInfoSection';
 import { useLogout } from './useLogout';
 import { useSettings } from './useSettings';
-import { useMigrateCloset } from './useMigrateCloset';
-import { useMigrateFavouritesAndWeekPlan } from './useMigrateFavouritesAndWeekPlan';
-import { useMigrateProfile } from './useMigrateProfile';
 import { BUILTIN_MODEL_DEFAULTS } from '@/lib/ai/model-config';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -48,9 +45,6 @@ export function SettingsScreen() {
     isValidatingModels, modelValidationMessage, validateModels,
   } = useSettings();
   const { isExporting, exportMessage, exportCloset } = useClosetExport();
-  const { isMigrating, migrationMessage, migrateClosetFromCloud } = useMigrateCloset();
-  const { isMigrating: isMigratingFavourites, migrationMessage: favouritesMigrationMessage, migrateFavouritesAndWeekPlanFromCloud } = useMigrateFavouritesAndWeekPlan();
-  const { isMigrating: isMigratingProfile, migrationMessage: profileMigrationMessage, migrateProfileFromCloud } = useMigrateProfile();
   const { handleLogout } = useLogout();
 
   const cardStyle = {
@@ -372,63 +366,6 @@ export function SettingsScreen() {
           />
           {modelValidationMessage ? (
             <AppText variant="metadata" tone="muted">{modelValidationMessage}</AppText>
-          ) : null}
-        </View>
-
-        {/* Import closet from cloud (local-first migration, Phase 4) */}
-        <View style={cardStyle}>
-          <View style={{ gap: spacing.xs }}>
-            <AppText variant="itemTitle">Import Closet from Cloud</AppText>
-            <AppText tone="muted">
-              One-time migration: pulls your existing closet items and their photos/sketches from the cloud backend into this device's local storage. Safe to run more than once — anything already imported is left untouched, never re-downloaded or duplicated.
-            </AppText>
-          </View>
-          <PrimaryButton
-            variant="secondary"
-            label={isMigrating ? 'Importing' : 'Import Closet from Cloud'}
-            loading={isMigrating}
-            onPress={() => void migrateClosetFromCloud()}
-          />
-          {migrationMessage ? (
-            <AppText variant="metadata" tone="muted">{migrationMessage}</AppText>
-          ) : null}
-        </View>
-
-        {/* Import favourites + week plan from cloud (local-first migration) */}
-        <View style={cardStyle}>
-          <View style={{ gap: spacing.xs }}>
-            <AppText variant="itemTitle">Import Favourites & Week Plan from Cloud</AppText>
-            <AppText tone="muted">
-              One-time migration: pulls your existing favourited outfits and week plan — both from Create a Look and Generate 5 Outfits — into this device's local storage. Safe to run more than once — anything already imported is left untouched.
-            </AppText>
-          </View>
-          <PrimaryButton
-            variant="secondary"
-            label={isMigratingFavourites ? 'Importing' : 'Import Favourites & Week Plan from Cloud'}
-            loading={isMigratingFavourites}
-            onPress={() => void migrateFavouritesAndWeekPlanFromCloud()}
-          />
-          {favouritesMigrationMessage ? (
-            <AppText variant="metadata" tone="muted">{favouritesMigrationMessage}</AppText>
-          ) : null}
-        </View>
-
-        {/* Import profile from cloud (local-first migration) */}
-        <View style={cardStyle}>
-          <View style={{ gap: spacing.xs }}>
-            <AppText variant="itemTitle">Import Profile from Cloud</AppText>
-            <AppText tone="muted">
-              One-time migration: pulls your existing profile from the cloud backend into this device's local storage. Safe to run more than once — if this device already has a profile, nothing is overwritten.
-            </AppText>
-          </View>
-          <PrimaryButton
-            variant="secondary"
-            label={isMigratingProfile ? 'Importing' : 'Import Profile from Cloud'}
-            loading={isMigratingProfile}
-            onPress={() => void migrateProfileFromCloud()}
-          />
-          {profileMigrationMessage ? (
-            <AppText variant="metadata" tone="muted">{profileMigrationMessage}</AppText>
           ) : null}
         </View>
 

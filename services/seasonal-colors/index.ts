@@ -1,18 +1,21 @@
 import { canUseRealApi } from '@/lib/api/api-client';
-import { apiSeasonalColorsService } from '@/services/seasonal-colors/api-seasonal-colors-service';
 import { mockSeasonalColorsService } from '@/services/seasonal-colors/mock-seasonal-colors-service';
 import type { SeasonalColorsService } from '@/services/seasonal-colors/seasonal-colors-service';
 
-// Local-first migration (full cutover) -- see services/uploads/index.ts's
-// header comment for why this is a runtime require() inside a try/catch,
-// never a top-level import.
+// Backend removed (no server-side code) -- local-first is the only real
+// implementation now. The require() stays runtime-only (never a top-level
+// import): the local-first module transitively imports expo-sqlite, which
+// vitest's transform cannot parse, so any test that imports this module
+// unmocked needs the catch below to resolve to something vitest CAN load
+// -- the mock service. In the real app this require() always succeeds and
+// the catch is never reached.
 function resolveSeasonalColorsService(): SeasonalColorsService {
   if (!canUseRealApi()) return mockSeasonalColorsService;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     return require('@/services/seasonal-colors/local-first-seasonal-colors-service').localFirstSeasonalColorsService;
   } catch {
-    return apiSeasonalColorsService;
+    return mockSeasonalColorsService;
   }
 }
 

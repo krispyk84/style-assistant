@@ -14,19 +14,36 @@ export type {
   UpdateTripDayAccessoriesResponse,
 } from './trip-outfit-types';
 
-import { tripOutfitsService as apiTripOutfitsService } from './api-trip-outfits-service';
+type TripOutfitsService = typeof import('./local-first-trip-outfits-service').localFirstTripOutfitsService;
 
-type TripOutfitsService = typeof apiTripOutfitsService;
+// Backend removed (no server-side code) -- local-first is the only real
+// implementation now; there was never a mock variant for this domain. The
+// require() stays runtime-only (never a top-level import): the
+// local-first module transitively imports expo-sqlite, which vitest's
+// transform cannot parse, so any test that imports this module unmocked
+// needs the catch below to resolve to something vitest CAN load -- a
+// stub that throws clearly if actually called, never reached in the real
+// app (the require() always succeeds there). `any` args/`never` returns
+// are deliberately permissive — this stub only needs to satisfy
+// TripOutfitsService's shape, never actually run.
+function unavailable(): Promise<never> {
+  return Promise.reject(new Error('Trip outfit generation is unavailable in this environment.'));
+}
+const unavailableTripOutfitsService: TripOutfitsService = {
+  generateTripOutfits: unavailable as TripOutfitsService['generateTripOutfits'],
+  regenerateDay: unavailable as TripOutfitsService['regenerateDay'],
+  generateDayVariants: unavailable as TripOutfitsService['generateDayVariants'],
+  updateDayAccessories: unavailable as TripOutfitsService['updateDayAccessories'],
+  startDaySketch: unavailable as TripOutfitsService['startDaySketch'],
+  getDaySketchStatus: unavailable as TripOutfitsService['getDaySketchStatus'],
+};
 
-// Local-first migration (full cutover) -- see services/uploads/index.ts's
-// header comment for why this is a runtime require() inside a try/catch,
-// never a top-level import.
 function resolveTripOutfitsService(): TripOutfitsService {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     return require('@/services/trip-outfits/local-first-trip-outfits-service').localFirstTripOutfitsService;
   } catch {
-    return apiTripOutfitsService;
+    return unavailableTripOutfitsService;
   }
 }
 

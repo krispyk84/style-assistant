@@ -595,6 +595,47 @@ describe('generateOutfitsLocally — progressive delivery (P1 decoupling)', () =
   });
 });
 
+// Replaces the deleted services/outfits/__tests__/api-outfits-service.test.ts
+// (the backend api-outfits-service.ts it covered no longer exists —
+// backend removed). That test only proved stylistId reached the HTTP
+// request body; this proves the stronger, actually-meaningful thing on
+// the on-device path that's now the only path: the selected stylist's
+// persona rules actually land in the real prompt text sent to the model
+// (persona construction itself is proven separately in
+// stylist-generation-persona.prompts.test.ts; this is the integration
+// point that was at risk of silently breaking).
+describe('generateOutfitsLocally — stylistId reaches the real prompt (R4-A)', () => {
+  it('includes the stylist persona block in instructions when stylistId is set', async () => {
+    const requestId = 'req-stylist-vittorio';
+    const dStructured = deferred<StructuredResult>();
+    structuredQueue.push(dStructured);
+    sketchDeferredFor(requestId, 'smart-casual');
+
+    const resultPromise = generateOutfitsLocally({ ...inputFor(requestId, ['smart-casual']), stylistId: 'vittorio' }, db);
+    await flush();
+    dStructured.resolve(structuredOutput(['smart-casual']));
+    await resultPromise;
+
+    const [[call]] = createStructuredResponseMock.mock.calls;
+    expect((call as { instructions: string }).instructions).toContain('STYLIST PERSONA — VITTORIO');
+  });
+
+  it('omits any stylist persona block when stylistId is not set', async () => {
+    const requestId = 'req-stylist-none';
+    const dStructured = deferred<StructuredResult>();
+    structuredQueue.push(dStructured);
+    sketchDeferredFor(requestId, 'smart-casual');
+
+    const resultPromise = generateOutfitsLocally(inputFor(requestId, ['smart-casual']), db);
+    await flush();
+    dStructured.resolve(structuredOutput(['smart-casual']));
+    await resultPromise;
+
+    const [[call]] = createStructuredResponseMock.mock.calls;
+    expect((call as { instructions: string }).instructions).not.toContain('STYLIST PERSONA');
+  });
+});
+
 describe('regenerateTierLocally — progressive delivery (P1 decoupling)', () => {
   it('returns the regenerated tier Ready (pending sketch) before its illustration completes', async () => {
     const requestId = 'req-regen';
