@@ -123,6 +123,7 @@ function buildProductFidelityBlock(input: ClosetItemSketchInput): string | null 
       '  ✗ Simplify distinctive construction details into generic stitching',
       '  ✗ Remove standout design features listed above',
       '  ✗ Render this in a different, more recognizable color of this brand/model than the one specified above',
+      '  ✗ For trousers/bottoms: render a straight or wide-leg silhouette (a consistent, generous width all the way to the hem) as a flared/bell-bottom shape that progressively widens toward the hem, or vice versa, when the silhouette description above states otherwise',
     );
   }
 

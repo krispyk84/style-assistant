@@ -78,3 +78,19 @@ describe('buildClosetItemSketchPrompt — reference image instruction (F7)', () 
     expect(prompt.match(/facing LEFT|facing left/gi)?.length ?? 0).toBeGreaterThanOrEqual(2);
   });
 });
+
+// A real, reported bug: real pleated wide-leg trousers (a consistent,
+// generous width all the way to the hem) were rendered as dramatic 70s
+// bell-bottoms (progressively widening toward the hem).
+describe('buildClosetItemSketchPrompt — wide-leg vs. flared/bell-bottom trousers (garment)', () => {
+  it('includes a DO-NOT line against conflating a wide-leg silhouette with a flared/bell-bottom one', () => {
+    const prompt = buildClosetItemSketchPrompt({
+      category: 'garment',
+      type: 'pleated wide-leg trousers',
+      color: 'beige',
+      silhouette: 'straight wide-leg trouser with deep front pleats, no flare at the hem',
+      mustPreserve: ['consistent wide-leg width, no bell-bottom flare at the hem'],
+    });
+    expect(prompt).toContain('flared/bell-bottom shape that progressively widens toward the hem');
+  });
+});

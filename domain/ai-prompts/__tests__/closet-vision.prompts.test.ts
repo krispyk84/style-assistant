@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { GARMENT_DESCRIPTION_INSTRUCTIONS, FOOTWEAR_DESCRIPTION_INSTRUCTIONS, FOOTWEAR_DESCRIPTION_JSON_SCHEMA, FOOTWEAR_DESCRIPTION_USER_TEXT } from '../closet-vision.prompts';
+import { GARMENT_DESCRIPTION_INSTRUCTIONS, GARMENT_DESCRIPTION_JSON_SCHEMA, FOOTWEAR_DESCRIPTION_INSTRUCTIONS, FOOTWEAR_DESCRIPTION_JSON_SCHEMA, FOOTWEAR_DESCRIPTION_USER_TEXT } from '../closet-vision.prompts';
 
 // D14 (same class as the shared sketch preamble): the garment-description
 // instructions hard-coded an "expert menswear product analyst" role for
@@ -36,5 +36,28 @@ describe('FOOTWEAR_DESCRIPTION — vamp construction cues a woven/crossed-strap 
 
   it('the user-facing analysis text calls out the woven/strap pattern as easy to miss', () => {
     expect(FOOTWEAR_DESCRIPTION_USER_TEXT).toMatch(/woven|crossed|lattice/i);
+  });
+});
+
+// A real, reported bug: a pair of real pleated wide-leg trousers (a
+// consistent, generous width all the way to the hem) was rendered as
+// dramatic 70s bell-bottoms (progressively widening toward the hem) — the
+// vision-extraction schema's silhouette field only gave one vague example
+// ("slim tapered leg with mid-rise waist"), with nothing distinguishing a
+// wide-leg trouser from a flared/bell-bottom one, so the image model fell
+// back to a strong training-data prior for "wide pants" (bell-bottoms)
+// instead of the real garment's actual straight leg shape.
+describe('GARMENT_DESCRIPTION — silhouette distinguishes wide-leg from flared/bell-bottom trousers', () => {
+  it('the silhouette schema field names both a wide-leg and a flared/bell-bottom archetype as distinct', () => {
+    const description = GARMENT_DESCRIPTION_JSON_SCHEMA.schema.properties.silhouette.description;
+    expect(description).toMatch(/wide-leg/i);
+    expect(description).toMatch(/flared|bell-bottom/i);
+    expect(description).toMatch(/does not widen further|progressively widens/i);
+  });
+
+  it('the instructions tell the model not to conflate a wide-leg trouser with a flared one', () => {
+    expect(GARMENT_DESCRIPTION_INSTRUCTIONS).toMatch(/wide-leg/i);
+    expect(GARMENT_DESCRIPTION_INSTRUCTIONS).toMatch(/flared|bell-bottom/i);
+    expect(GARMENT_DESCRIPTION_INSTRUCTIONS).toContain('do not describe one as the other');
   });
 });
