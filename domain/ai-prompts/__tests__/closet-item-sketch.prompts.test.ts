@@ -94,3 +94,58 @@ describe('buildClosetItemSketchPrompt — wide-leg vs. flared/bell-bottom trouse
     expect(prompt).toContain('flared/bell-bottom shape that progressively widens toward the hem');
   });
 });
+
+// A real, reported follow-up: the vision-schema fix above wasn't enough on
+// its own -- the vision model's free-text silhouette can still come out
+// ambiguous, and the image model carries a strong "wide pants = bell-
+// bottoms" training prior a single mustPreserve/DO-NOT mention didn't
+// reliably override. This hard, keyword-triggered constraint is
+// independent of how well the vision model's own wording came out --
+// mirrors closet-outfit-sketch.prompts.ts's sleeveLengthRule.
+describe('buildClosetItemSketchPrompt — deterministic trouser silhouette hard constraint (F7 follow-up)', () => {
+  it('adds a HARD CONSTRAINT + FINAL REMINDER for wide-leg trousers with no explicit flare wording', () => {
+    const prompt = buildClosetItemSketchPrompt({
+      category: 'garment',
+      type: 'pleated wide-leg trousers',
+      color: 'beige',
+      silhouette: 'straight wide-leg trouser with deep front pleats, no flare at the hem',
+      mustPreserve: [],
+    });
+    expect(prompt).toContain('TROUSER SILHOUETTE — HARD CONSTRAINT');
+    expect(prompt).toContain('NOT a flared or bell-bottom one');
+    expect(prompt).toContain('FINAL REMINDER: this trouser has a STRAIGHT/WIDE-LEG silhouette');
+  });
+
+  it('does not add the override when the trouser is genuinely described as flared/bell-bottom', () => {
+    const prompt = buildClosetItemSketchPrompt({
+      category: 'garment',
+      type: 'flared bell-bottom trousers',
+      color: 'denim blue',
+      silhouette: 'flared/bell-bottom, leg progressively widens toward the hem',
+      mustPreserve: [],
+    });
+    expect(prompt).not.toContain('TROUSER SILHOUETTE — HARD CONSTRAINT');
+  });
+
+  it('does not add the override for a non-trouser garment', () => {
+    const prompt = buildClosetItemSketchPrompt({
+      category: 'garment',
+      type: 'crewneck sweater',
+      color: 'navy',
+      silhouette: 'wide, relaxed boxy fit',
+      mustPreserve: [],
+    });
+    expect(prompt).not.toContain('TROUSER SILHOUETTE — HARD CONSTRAINT');
+  });
+
+  it('does not add the override when there is no wide/straight/relaxed signal at all', () => {
+    const prompt = buildClosetItemSketchPrompt({
+      category: 'garment',
+      type: 'slim tapered chinos',
+      color: 'olive',
+      silhouette: 'slim tapered leg, narrows toward the ankle',
+      mustPreserve: [],
+    });
+    expect(prompt).not.toContain('TROUSER SILHOUETTE — HARD CONSTRAINT');
+  });
+});

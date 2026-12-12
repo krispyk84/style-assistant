@@ -167,10 +167,55 @@ function buildReferenceImageInstruction(hasReferenceImage: boolean | undefined):
   );
 }
 
+// A real, reported follow-up to the vamp-pattern/silhouette vision-schema
+// fix: even with the widened schema, the vision model's free-text
+// `silhouette` field can still come out ambiguous ("wide-leg trousers"
+// with no further qualifier), and the image model carries a strong
+// training-data prior that "wide pants" means 1970s-style bell-bottoms —
+// a single mid-prompt mustPreserve/DO-NOT mention wasn't reliably
+// overriding it. Unlike that earlier fix (which only strengthens what the
+// VISION model is asked to describe), this is a deterministic,
+// keyword-triggered hard constraint independent of how well the vision
+// model's own wording came out — mirrors closet-outfit-sketch.prompts.ts's
+// sleeveLengthRule, which exists for the identical reason (a free-text
+// field the image model has a strong wrong-default prior for).
+const TROUSER_TYPE_PATTERN = /trouser|\bpants?\b|chino|slack|jean|legging|cargo/i;
+const FLARE_KEYWORDS = /flared?|bell[\s-]?bottom|trumpet|bootcut/i;
+// A vision-extracted silhouette commonly describes a straight/wide-leg cut
+// by explicitly RULING OUT a flare ("no flare at the hem", "without any
+// bell-bottom shape") -- a bare FLARE_KEYWORDS match would misread that
+// negation as confirming a flare and skip the override entirely, the exact
+// opposite of what the text says.
+const NEGATED_FLARE_PATTERN = /\b(?:no|not|never|without)\b[\s\w'-]{0,24}(?:flared?|bell[\s-]?bottoms?|trumpet|bootcut)/i;
+const WIDE_OR_STRAIGHT_KEYWORDS = /wide[\s-]?leg|\bwide\b|straight[\s-]?leg|relaxed|palazzo|pleated/i;
+
+function trouserSilhouetteRule(input: ClosetItemSketchInput): string | null {
+  const typeText = input.type?.toLowerCase() ?? '';
+  if (!TROUSER_TYPE_PATTERN.test(typeText)) return null; // only applies to trousers/bottoms
+
+  const combined = `${typeText} ${input.silhouette?.toLowerCase() ?? ''}`;
+  if (NEGATED_FLARE_PATTERN.test(combined)) {
+    // explicitly rules out a flare — straight/wide-leg confirmed, apply the
+    // override regardless of whether a "wide"/"straight" keyword is also present
+  } else if (FLARE_KEYWORDS.test(combined)) {
+    return null; // genuinely flared/bell-bottom — no override needed
+  } else if (!WIDE_OR_STRAIGHT_KEYWORDS.test(combined)) {
+    return null; // no wide/straight signal either — nothing to correct
+  }
+
+  return (
+    'TROUSER SILHOUETTE — HARD CONSTRAINT: this is a STRAIGHT/WIDE-LEG trouser, NOT a flared or bell-bottom one. ' +
+    'The leg must hold a consistent, generous width all the way from the knee down to the hem opening -- picture a straight column or stovepipe shape, not a cone. ' +
+    'The hem opening width must read as the SAME as the knee width, never visibly wider. ' +
+    'Do NOT progressively widen the leg below the knee into a flare, trumpet, or bell shape -- that is a different, 1970s-style silhouette this garment does NOT have, even though "wide-leg" trousers are often rendered that way by default.'
+  );
+}
+
 export function buildClosetItemSketchPrompt(input: ClosetItemSketchInput): string {
   const isFootwear = input.category === 'footwear';
   const fidelityBlock = buildProductFidelityBlock(input);
   const referenceImageInstruction = buildReferenceImageInstruction(input.hasReferenceImage);
+  const trouserRule = isFootwear ? null : trouserSilhouetteRule(input);
 
   // Build item description — footwear gets a richer structured block
   let itemLines: string;
@@ -227,14 +272,24 @@ export function buildClosetItemSketchPrompt(input: ClosetItemSketchInput): strin
       ? 'FINAL REMINDER: render exactly ONE shoe, facing LEFT (toe left, heel right), in elegant 3-quarter view — even though the attached reference photo may show a pair, a different angle, or face the opposite direction. The reference governs construction/material/color only.'
       : null;
 
+  // Same recency-reinforcement reasoning as finalCompositionReminder above:
+  // repeated as the LAST line, not just stated once earlier, because the
+  // image model's bell-bottom prior for "wide-leg trousers" proved strong
+  // enough to survive a single mid-prompt mention.
+  const trouserFinalReminder = trouserRule
+    ? 'FINAL REMINDER: this trouser has a STRAIGHT/WIDE-LEG silhouette -- consistent width from knee to hem, like a column. It is NOT a flared or bell-bottom shape that widens below the knee.'
+    : null;
+
   const parts = [
     CLOSET_ITEM_STYLE_PREAMBLE,
     referenceImageInstruction,
     fidelityBlock,
     `Item:\n${itemLines}`,
+    trouserRule,
     CLOSET_ITEM_QUALITY_ADDENDUM,
     CLOSET_ITEM_COMPOSITION_RULES,
     finalCompositionReminder,
+    trouserFinalReminder,
   ].filter(Boolean);
 
   return parts.join('\n\n');
