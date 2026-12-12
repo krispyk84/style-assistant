@@ -34,10 +34,25 @@ const PAIR_STYLE_PREAMBLE =
   'Avoid sterile negative space, hard digital edges, glossy rendering, flat color blocking, cartoon polish, or overly neat app-illustration treatment. ' +
   'The subject is a matched two-piece SET, not a single item and not a full worn outfit — there is NO figure, NO mannequin, NO body, NO face, NO hands anywhere in the image. ' +
   'Render both pieces together in one cohesive product composition so it reads as ONE clothing set photographed together for a product page, not two separate isolated product shots stitched into one frame. ' +
-  'COMPOSITION — HARD CONSTRAINT: arrange the two pieces so BOTH are entirely visible with clear separation between them — e.g. side by side, or the lower piece laid flat below the upper piece with visible space between them. Together, the two pieces should fill approximately 75-85% of the canvas at its widest and tallest points -- maximize their presence in frame while keeping a clearly visible, even margin of backdrop on all four sides around the pair, with no part of either piece (including sleeves, straps, ties, collars, hems, or cuffs) touching or crossing the frame edge. A small set adrift in a large empty backdrop is a composition failure, but so is any part of either piece touching the frame edge. Render BOTH pieces fully within frame with nothing cropped off on any side -- if the pair as initially arranged would extend beyond the canvas, pull back and scale the whole arrangement down rather than letting any edge, sleeve, or hem reach the boundary. ' +
-  'Do NOT stack, layer, or place one piece directly behind or underneath the other in a way that hides, crops, or obscures any part of either piece — every silhouette edge of both pieces must be fully readable, with no overlap between the two garments. ' +
-  'If in doubt, favor more separation between the two pieces over a tighter "worn together" arrangement.' +
+  // A real, reported bug: the earlier wording offered "side by side, or the
+  // lower piece laid flat below the upper piece" as two equally valid
+  // layouts -- picking the stacked option wasn't a rule violation at all,
+  // producing a visibly inconsistent result across different suit pairs
+  // (one rendered side by side, another rendered jacket-above-trousers).
+  // Narrowed to side-by-side only, same lesson as the single-shoe fix in
+  // closet-item-sketch.prompts.ts (single OR pair -> single-only).
+  'COMPOSITION — HARD CONSTRAINT: arrange the two pieces SIDE BY SIDE, left and right, each fully visible with clear horizontal separation between them -- NEVER one above/below the other, regardless of which piece is which. Together, the two pieces should fill approximately 75-85% of the canvas at its widest and tallest points -- maximize their presence in frame while keeping a clearly visible, even margin of backdrop on all four sides around the pair, with no part of either piece (including sleeves, straps, ties, collars, hems, or cuffs) touching or crossing the frame edge. A small set adrift in a large empty backdrop is a composition failure, but so is any part of either piece touching the frame edge. Render BOTH pieces fully within frame with nothing cropped off on any side -- if the pair as initially arranged would extend beyond the canvas, pull back and scale the whole arrangement down rather than letting any edge, sleeve, or hem reach the boundary. ' +
+  'Do NOT stack, layer, or place one piece above/below, directly behind, or underneath the other in a way that hides, crops, or obscures any part of either piece — every silhouette edge of both pieces must be fully readable, with no overlap between the two garments and no vertical stacking of one piece over the other. ' +
+  'If in doubt, favor more horizontal separation between the two pieces over any vertical or "worn together" arrangement.' +
   'Keep the same Vesture Editorial Realism aesthetic as the other closet-item and outfit illustrations so this image belongs to the exact same visual system.';
+
+// Same recency-reinforcement reasoning used elsewhere in this prompt system
+// (e.g. closet-item-sketch.prompts.ts's footwear/trouser FINAL REMINDER
+// lines) -- a single mid-prompt mention of "side by side" was not reliably
+// holding against the model's own layout instincts for a two-piece set, so
+// it is restated as the very last line of the prompt too.
+const PAIR_FINAL_REMINDER =
+  'FINAL REMINDER: arrange the two pieces SIDE BY SIDE (left and right), never one stacked above/below the other.';
 
 function describeItem(item: ClosetItemPairPiece): string {
   const color = item.primaryColor || item.colorFamily;
@@ -87,6 +102,7 @@ export function buildClosetItemPairSketchPrompt(input: {
     exclusivityRule,
     CLOSET_ITEM_QUALITY_ADDENDUM,
     'Render this as a collectible editorial product sketch of a matched two-piece set in the same watercolor-paper style system as the other closet illustrations — both pieces isolated together, fully visible, color-accurate, and materially specific. No body, no mannequin, no worn presentation.',
+    PAIR_FINAL_REMINDER,
   ].filter(Boolean);
 
   return parts.join('\n\n');
