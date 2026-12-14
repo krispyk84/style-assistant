@@ -23,9 +23,9 @@ import { motion, radius, spacing, typography } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useCompactNav } from '@/hooks/use-compact-nav';
 import { useImagePicker } from '@/hooks/use-image-picker';
+import { buildItemImageSlides, ITEM_HERO_DEFAULT_ASPECT, resolveItemHeroAspectRatio } from './item-image-slides';
 import { useWardrobes, type WardrobeCollection } from '@/hooks/use-wardrobes';
 import { incrementClosetItemCounter } from '@/lib/closet-storage';
-import { withCacheBust } from '@/lib/closet-item-images';
 import { toSentenceCase } from '@/lib/garment-display-name';
 import { closetService } from '@/services/closet';
 import { uploadsService } from '@/services/uploads';
@@ -154,18 +154,18 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
     }, 50);
   }
 
-  // Images available for the carousel — sketch first, then original photo.
-  // Cache-busted by updatedAt: a regenerated sketch overwrites the same
-  // storage path in place, so without this the carousel would keep
-  // showing the stale cached bitmap for the (textually unchanged) uri
-  // even immediately after a successful regeneration — see
-  // lib/closet-item-images.ts's withCacheBust.
-  const images: string[] = [
-    withCacheBust(item?.sketchImageUrl ?? null, item?.updatedAt),
-    withCacheBust(item?.uploadedImageUrl ?? null, item?.updatedAt),
-  ].filter((u): u is string => Boolean(u));
+  // Images available for the carousel — sketch first, then original photo,
+  // each carrying its provenance label (Package 04 — #40). Cache-busting
+  // the illustration by updatedAt (so a regenerated sketch never shows a
+  // stale cached bitmap for the textually-unchanged uri) now lives inside
+  // buildItemImageSlides itself — see item-image-slides.ts.
+  const slides = buildItemImageSlides(item);
   const [cellWidth, setCellWidth] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
+  // #40 (P2): the frame follows the first image's real proportions
+  // (clamped 3:4 … 1:1) so a square image no longer floats in empty space.
+  const [heroAspect, setHeroAspect] = useState(ITEM_HERO_DEFAULT_ASPECT);
+  const firstSlideUri = slides[0]?.uri ?? null;
 
   // Carousel swipe — react-native-gesture-handler's Gesture.Pan, not a
   // plain-JS PanResponder. This view sits inside the screen's outer
@@ -190,7 +190,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
   // at-0 bug this screen already shipped once.
   const panGesture = useMemo(() => {
     return Gesture.Pan()
-      .enabled(images.length > 1 && cellWidth > 0)
+      .enabled(slides.length > 1 && cellWidth > 0)
       .activeOffsetX([-10, 10])
       .failOffsetY([-12, 12])
       .onUpdate((e) => {
@@ -199,7 +199,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
       .onEnd((e) => {
         let next = activeIndex;
         if (e.translationX < -motion.swipeCommitThreshold || e.velocityX < -500) {
-          next = Math.min(activeIndex + 1, images.length - 1);
+          next = Math.min(activeIndex + 1, slides.length - 1);
         } else if (e.translationX > motion.swipeCommitThreshold || e.velocityX > 500) {
           next = Math.max(activeIndex - 1, 0);
         }
@@ -207,7 +207,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
         if (next !== activeIndex) runOnJS(setActiveIndex)(next);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeIndex, cellWidth, images.length]);
+  }, [activeIndex, cellWidth, slides.length]);
 
   const carouselAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: carouselTranslate.value }],
@@ -227,6 +227,11 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
     carouselTranslate.value = -activeIndex * cellWidth;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cellWidth]);
+
+  // Re-measure the hero frame when the lead image changes (another item, a
+  // new sketch) — #40 (P2).
+  useEffect(() => { setHeroAspect(ITEM_HERO_DEFAULT_ASPECT); }, [firstSlideUri]);
+  const activeSlide = slides[Math.min(activeIndex, Math.max(0, slides.length - 1))] ?? null;
 
   // Compact persistent navigation (Project Swiss Package 01 — #38). The nav
   // row scrolls with the record as before; once it has left the viewport
@@ -330,35 +335,46 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
               </View>
 
               {/* Item image -- `contain`, not `cover`: a generated sketch's real
-                  aspect ratio (1:1 for footwear/accessories, 2:3 for garments)
-                  rarely matches this box's fixed 3:4, and `cover` would silently
-                  crop the item's own edges (e.g. a bag's handles) to fill it.
-                  Not a PressableScale itself (tap-anywhere-to-zoom used to
-                  conflict with the carousel's own swipe-to-change-image
-                  gesture — a real reported bug) -- the dedicated "expand"
-                  button below is the only way in, so swipe and zoom-open
-                  are never negotiating for the same tap. */}
+                  aspect ratio rarely matches a fixed frame, and `cover` would
+                  silently crop the item's own edges (e.g. a bag's handles) to
+                  fill it. The frame itself follows the first image's real
+                  proportions, clamped 3:4 … 1:1 (#40 — no oversized empty
+                  band around a square image); nothing is overlaid on the
+                  image itself -- the page indicator sits in the provenance
+                  row beneath it. Not a PressableScale itself (tap-anywhere-
+                  to-zoom used to conflict with the carousel's own swipe-to-
+                  change-image gesture -- a real reported bug) -- the
+                  dedicated "expand" button below is the only way in, so
+                  swipe and zoom-open are never negotiating for the same
+                  tap. */}
               <View
                 onLayout={(e) => setCellWidth(e.nativeEvent.layout.width)}
                 style={{
-                  aspectRatio: 3 / 4,
+                  aspectRatio: slides.length > 0 ? heroAspect : ITEM_HERO_DEFAULT_ASPECT,
                   backgroundColor: theme.colors.card,
                   borderRadius: radius.md,
                   overflow: 'hidden',
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}>
-                {images.length > 0 && cellWidth > 0 ? (
+                {slides.length > 0 && cellWidth > 0 ? (
                   <>
                     <GestureDetector gesture={panGesture}>
                       <View style={{ width: cellWidth, flex: 1, overflow: 'hidden' }}>
                         <ReanimatedAnimated.View
                           style={[
-                            { flexDirection: 'row', width: cellWidth * images.length, height: '100%' },
+                            { flexDirection: 'row', width: cellWidth * slides.length, height: '100%' },
                             carouselAnimatedStyle,
                           ]}>
-                          {images.map((uri, i) => (
-                            <Image key={i} contentFit="contain" source={{ uri }} style={{ width: cellWidth, height: '100%' }} />
+                          {slides.map((slide, i) => (
+                            <Image
+                              key={slide.kind}
+                              contentFit="contain"
+                              source={{ uri: slide.uri }}
+                              accessibilityLabel={slide.label}
+                              onLoad={i === 0 ? (e) => setHeroAspect(resolveItemHeroAspectRatio(e.source?.width, e.source?.height)) : undefined}
+                              style={{ width: cellWidth, height: '100%' }}
+                            />
                           ))}
                         </ReanimatedAnimated.View>
                       </View>
@@ -366,30 +382,13 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                     <PressableScale
                       scaleOnPress={false}
                       accessibilityRole="button"
-                      accessibilityLabel="View image full screen"
+                      accessibilityLabel={activeSlide ? `View ${activeSlide.label.toLowerCase()} full screen` : 'View image full screen'}
                       hitSlop={8}
                       onPress={() => setZoomViewerOpen(true)}
                       containerStyle={{ position: 'absolute', top: spacing.sm, right: spacing.sm }}
                       style={{ opacity: 0.5 }}>
                       <AppIcon color={theme.colors.text} name="expand" size={20} />
                     </PressableScale>
-                    {images.length > 1 ? (
-                      <View style={{ bottom: 10, flexDirection: 'row', gap: 5, position: 'absolute', alignSelf: 'center' }}>
-                        {images.map((_, i) => (
-                          <View
-                            key={i}
-                            style={{
-                              backgroundColor: theme.colors.accent,
-                              // Diameter/2 geometry for a 6pt dot, not a pill token.
-                              borderRadius: 3,
-                              height: 6,
-                              width: 6,
-                              opacity: i === activeIndex ? 0.9 : 0.35,
-                            }}
-                          />
-                        ))}
-                      </View>
-                    ) : null}
                   </>
                 ) : item?.sketchStatus === 'pending' ? (
                   <View style={{ alignItems: 'center', gap: spacing.sm }}>
@@ -412,6 +411,40 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                   </PressableScale>
                 )}
               </View>
+
+              {/* Image provenance (#40): which image is shown — the
+                  Illustration or the Original reference — plus the page
+                  indicator, beneath the frame rather than floating over the
+                  image. Text first; the dots are secondary. */}
+              {activeSlide ? (
+                <View
+                  testID="item-image-provenance"
+                  style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingTop: spacing.xs }}>
+                  <AppText variant="caption" tone="muted" testID="item-image-provenance-label">
+                    {activeSlide.label}
+                  </AppText>
+                  {slides.length > 1 ? (
+                    <View
+                      accessible
+                      accessibilityLabel={`Image ${activeIndex + 1} of ${slides.length}`}
+                      style={{ flexDirection: 'row', gap: 5 }}>
+                      {slides.map((slide, i) => (
+                        <View
+                          key={slide.kind}
+                          style={{
+                            backgroundColor: theme.colors.accent,
+                            // Diameter/2 geometry for a 6pt dot, not a pill token.
+                            borderRadius: 3,
+                            height: 6,
+                            width: 6,
+                            opacity: i === activeIndex ? 0.9 : 0.35,
+                          }}
+                        />
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
 
               {/* Primary CTA */}
               {!editor.isEditing && !editor.confirmDelete ? (
@@ -579,8 +612,8 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
         </SafeAreaView>
       </SafeAreaProvider>
 
-      {zoomViewerOpen && images[activeIndex] ? (
-        <ClosetItemImmersiveViewer imageUrl={images[activeIndex]!} title={item?.title} onClose={() => setZoomViewerOpen(false)} />
+      {zoomViewerOpen && activeSlide ? (
+        <ClosetItemImmersiveViewer imageUrl={activeSlide.uri} title={item?.title} onClose={() => setZoomViewerOpen(false)} />
       ) : null}
 
       {wardrobesSheetOpen && item ? (

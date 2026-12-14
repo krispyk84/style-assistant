@@ -126,10 +126,16 @@ function Scarf({ color }: IllustrationProps) {
   );
 }
 
+// Package 04 (#19): the earlier pocket square — a rectangle with one
+// diagonal — read as a generic envelope icon (Round 6). Redrawn as what a
+// pocket square actually looks like worn: a breast-pocket welt with the
+// folded silk's points rising above its edge.
 function PocketSquare({ color }: IllustrationProps) {
   return (
     <Original>
-      <Primary color={color} d="M22 24 L78 24 L78 76 L22 76 Z M22 24 L56 50 L78 44" />
+      <Primary color={color} d="M18 54 L82 54 L78 84 L22 84 Z" />
+      <Primary color={color} d="M26 54 L36 28 L46 48 L56 22 L65 46 L74 32 L76 54" />
+      <Accent color={color} d="M36 28 L40 54 M56 22 L54 54 M74 32 L70 54 M24 62 L76 62" />
     </Original>
   );
 }

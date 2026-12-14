@@ -5,6 +5,7 @@ import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { illustrationCanvasShare } from '@/lib/garment-illustration';
 import type { AnatomyPiece } from '@/lib/outfit-anatomy';
 import { GarmentCategoryIllustration } from './GarmentCategoryIllustration';
 
@@ -58,7 +59,10 @@ export function GarmentTile({ piece, onPress }: Props) {
           // to a generous but not dominant share of the same canvas a real
           // photo would fill, on a visibly distinct neutral-grey ground
           // (DESIGN.md's "Closet-first garment imagery").
-          <View style={{ width: '56%', aspectRatio: 1 }}>
+          // Package 04 (#19): small accessories take a smaller share of the
+          // same canvas (lib/garment-illustration.ts's
+          // illustrationCanvasShare) so they never read as an oversized icon.
+          <View testID="garment-tile-illustration" style={{ width: `${Math.round(illustrationCanvasShare(piece.illustrationKey) * 100)}%`, aspectRatio: 1 }}>
             <GarmentCategoryIllustration category={piece.illustrationKey} color={theme.colors.subtleText} />
           </View>
         )}

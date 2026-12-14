@@ -26,7 +26,8 @@
 import type { Href } from 'expo-router';
 
 import { buildTierHref } from '@/lib/look-route';
-import { buildOutfitHeadline } from '@/lib/outfit-utils';
+import { buildLookRecommendationFromClosetOutfit } from '@/lib/closet-outfit-to-recommendation';
+import { buildOutfitHeadline, differentiateOutfitHeadlines } from '@/lib/outfit-utils';
 import { loadSavedOutfits } from '@/lib/saved-outfits-storage';
 import { loadSavedClosetOutfits, loadClosetWeekPlan, type ClosetWeekPlanItem } from '@/lib/closet-outfit-storage';
 import { loadWeekPlan } from '@/lib/week-plan-storage';
@@ -34,7 +35,7 @@ import { getLocalDayKey, parseDayKey } from '@/lib/week-days';
 import { formalityScoreForDay, weatherScore } from '@/lib/home-outfit-scoring';
 import type { SavedOutfit, WeekPlannedOutfit } from '@/types/style';
 import type { SavedClosetOutfit } from '@/lib/closet-outfit-storage';
-import type { LookTierSlug } from '@/types/look-request';
+import type { LookRecommendation, LookTierSlug } from '@/types/look-request';
 import type { ClosetGeneratedOutfit } from '@/types/api';
 import type { WeatherContext } from '@/types/weather';
 
@@ -103,7 +104,10 @@ function fromSavedOutfit(saved: SavedOutfit): HomeOutfitCandidate {
 function fromSavedClosetOutfit(saved: SavedClosetOutfit): HomeOutfitCandidate {
   return {
     id: saved.id,
-    title: saved.outfit.title,
+    // Package 04 (#13, acceptance 3): the same headline builder Looks
+    // Favourites uses for this exact outfit (via the same closet adapter),
+    // never the raw stored title on one surface and the headline on the other.
+    title: buildOutfitHeadline(closetRecommendation(saved.outfit, saved.formality)),
     subtitle: saved.outfit.whyItWorks,
     tier: saved.formality,
     sketchStatus: saved.outfit.sketchStatus,
@@ -141,7 +145,7 @@ function plannedClosetOutfitToCandidate(item: ClosetWeekPlanItem, todayDayKey: s
   return {
     // ClosetWeekPlanItem carries no row id either — dayKey is the key.
     id: `closet-only-${item.dayKey}`,
-    title: outfit.title,
+    title: buildOutfitHeadline(closetRecommendation(outfit, item.formality)),
     subtitle: outfit.whyItWorks,
     tier: item.formality,
     sketchStatus: outfit.sketchStatus,
@@ -154,6 +158,29 @@ function plannedClosetOutfitToCandidate(item: ClosetWeekPlanItem, todayDayKey: s
   };
 }
 
+function closetRecommendation(outfit: ClosetGeneratedOutfit, tier: LookTierSlug): LookRecommendation {
+  // Defensive: a week-plan row is cast from stored JSON — never let a
+  // legacy row without `items` take the Home hero down.
+  return buildLookRecommendationFromClosetOutfit({ ...outfit, items: outfit.items ?? [] }, tier);
+}
+
+/**
+ * Package 04 (#13): slides shown together in the hero carousel must not
+ * share one identical title where the outfits carry data to tell them
+ * apart — `differentiateOutfitHeadlines` adds a qualifier only on a
+ * collision, so a non-colliding slide keeps the same title it has in
+ * Looks and Week.
+ */
+export function withDistinctSlideTitles(
+  candidates: HomeOutfitCandidate[],
+  recommendationFor: (candidate: HomeOutfitCandidate) => LookRecommendation,
+): HomeOutfitCandidate[] {
+  const titles = differentiateOutfitHeadlines(
+    candidates.map((candidate) => ({ key: candidate.id, headline: candidate.title, recommendation: recommendationFor(candidate) })),
+  );
+  return candidates.map((candidate) => ({ ...candidate, title: titles.get(candidate.id) ?? candidate.title }));
+}
+
 export async function resolveTodaysHomeOutfit(currentWeather: WeatherContext | null): Promise<HomeOutfitSelection> {
   const today = new Date();
   const todayDayKey = getLocalDayKey(today);
@@ -162,15 +189,27 @@ export async function resolveTodaysHomeOutfit(currentWeather: WeatherContext | n
   // Both week-plan sources (create-a-look + closet-only) share the same
   // dayKey space; a day holds at most one entry across both.
   const [weekPlan, closetWeekPlan] = await Promise.all([loadWeekPlan(), loadClosetWeekPlan()]);
+  // The recommendation behind each slide, for collision differentiation.
+  const recommendations = new Map<string, LookRecommendation>();
+  const remember = (candidate: HomeOutfitCandidate, recommendation: LookRecommendation) => {
+    recommendations.set(candidate.id, recommendation);
+    return candidate;
+  };
+  const recommendationFor = (candidate: HomeOutfitCandidate) => recommendations.get(candidate.id)!;
   const planned = [
-    ...weekPlan.map((item) => plannedWeekOutfitToCandidate(item, todayDayKey)),
-    ...closetWeekPlan.map((item) => plannedClosetOutfitToCandidate(item, todayDayKey)),
+    ...weekPlan.map((item) => remember(plannedWeekOutfitToCandidate(item, todayDayKey), item.recommendation)),
+    ...closetWeekPlan.map((item) =>
+      remember(
+        plannedClosetOutfitToCandidate(item, todayDayKey),
+        closetRecommendation(item.outfit as unknown as ClosetGeneratedOutfit, item.formality),
+      ),
+    ),
   ]
     .filter((candidate) => candidate.dayKey != null && candidate.dayKey >= todayDayKey)
     .sort((a, b) => (a.dayKey as string).localeCompare(b.dayKey as string))
     .slice(0, MAX_PLANNED_CAROUSEL_CANDIDATES);
   if (planned.length > 0) {
-    return { state: 'planned', outfits: planned };
+    return { state: 'planned', outfits: withDistinctSlideTitles(planned, recommendationFor) };
   }
 
   const [savedOutfits, savedClosetOutfits] = await Promise.all([loadSavedOutfits(), loadSavedClosetOutfits()]);
@@ -180,7 +219,10 @@ export async function resolveTodaysHomeOutfit(currentWeather: WeatherContext | n
 
   const weatherBySavedOutfitId = new Map(savedOutfits.map((saved) => [saved.id, saved.input.weatherContext ?? null]));
 
-  const ranked = [...savedOutfits.map(fromSavedOutfit), ...savedClosetOutfits.map(fromSavedClosetOutfit)]
+  const ranked = [
+    ...savedOutfits.map((saved) => remember(fromSavedOutfit(saved), saved.recommendation)),
+    ...savedClosetOutfits.map((saved) => remember(fromSavedClosetOutfit(saved), closetRecommendation(saved.outfit, saved.formality))),
+  ]
     .map((candidate) => {
       // A ready sketch always outranks a pending/failed one, regardless of
       // how well it otherwise matches -- a broken image is never worth
@@ -195,5 +237,5 @@ export async function resolveTodaysHomeOutfit(currentWeather: WeatherContext | n
     .sort((a, b) => b.score - a.score)
     .map((ranked_) => ranked_.candidate);
 
-  return { state: 'carousel', outfits: ranked.slice(0, MAX_CAROUSEL_CANDIDATES) };
+  return { state: 'carousel', outfits: withDistinctSlideTitles(ranked.slice(0, MAX_CAROUSEL_CANDIDATES), recommendationFor) };
 }

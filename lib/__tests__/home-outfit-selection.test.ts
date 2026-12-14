@@ -115,7 +115,7 @@ describe('resolveTodaysHomeOutfit — planned carousel (Item 3)', () => {
     const selection = await resolveTodaysHomeOutfit(null);
     expect(selection.state).toBe('planned');
     if (selection.state !== 'planned') return;
-    expect(selection.outfits.map((o) => o.title)).toEqual(['Navy long sleeve', 'Tomorrow closet look', 'Friday look']);
+    expect(selection.outfits.map((o) => o.title)).toEqual(['Today look', 'Tomorrow closet look', 'Friday look']);
     expect(selection.outfits[0]?.kind).toBe('today');
     expect(selection.outfits[1]?.kind).toBe('upcoming');
     expect(selection.outfits[2]?.kind).toBe('upcoming');
@@ -123,10 +123,47 @@ describe('resolveTodaysHomeOutfit — planned carousel (Item 3)', () => {
     expect(selection.outfits[0]?.dateLabel).toBe(dateLabelForDayKey(dayKey(0)));
     expect(selection.outfits[0]?.source).toBe('create-a-look');
     expect(selection.outfits[1]?.source).toBe('closet-only');
-    // The hero shows the editorial headline, not the raw AI title — the
-    // fixture anchor is "Navy long sleeve", so the slide titles as
-    // "Navy long sleeve", never "Navy long sleeve, styled." (Item 3).
+    // The hero shows the editorial headline (Package 04, #8): the look's
+    // own title wins over the anchor garment's name ("Navy long sleeve"),
+    // and it is never "…, styled." (Item 3).
+    expect(selection.outfits[0]?.title).toBe('Today look');
+  });
+
+  it('headlines from the anchor only when the title just restates it — never "…, styled."', async () => {
+    loadWeekPlanMock.mockResolvedValue([weekOutfit(dayKey(0), 'Navy long sleeve', 'Navy long sleeve')]);
+    const selection = await resolveTodaysHomeOutfit(null);
+    if (selection.state !== 'planned') throw new Error('expected planned');
     expect(selection.outfits[0]?.title).toBe('Navy long sleeve');
+  });
+
+  // Package 04 (#13): three planned slides that would otherwise share one
+  // literal title are told apart by data they carry.
+  it('does not show identical titles for visually distinct planned outfits (#13)', async () => {
+    const withPieces = (offset: number, piece: string) => {
+      const outfit = weekOutfit(dayKey(offset), 'Stone bomber jacket', 'Stone bomber jacket');
+      (outfit.recommendation as { keyPieces: unknown }).keyPieces = [{ display_name: piece, metadata: null }];
+      return outfit;
+    };
+    loadWeekPlanMock.mockResolvedValue([
+      withPieces(0, 'White oxford shirt'),
+      withPieces(1, 'Navy knit polo'),
+      withPieces(2, 'Grey merino crewneck'),
+    ]);
+    const selection = await resolveTodaysHomeOutfit(null);
+    if (selection.state !== 'planned') throw new Error('expected planned');
+    const titles = selection.outfits.map((o) => o.title);
+    expect(new Set(titles).size).toBe(3);
+    expect(titles).toEqual(['Stone bomber with white shirt', 'Stone bomber with navy polo', 'Stone bomber with grey crewneck']);
+  });
+
+  // Acceptance 3: a closet-only outfit titles the same on Home as in Looks
+  // (both go through buildOutfitHeadline via the closet adapter).
+  it('titles a closet-only planned slide through the same headline builder Looks uses', async () => {
+    loadWeekPlanMock.mockResolvedValue([]);
+    loadClosetWeekPlanMock.mockResolvedValue([closetWeekOutfit(dayKey(0), 'Modern Business—Olive & Earth Tones')]);
+    const selection = await resolveTodaysHomeOutfit(null);
+    if (selection.state !== 'planned') throw new Error('expected planned');
+    expect(selection.outfits[0]?.title).toBe('Olive & earth.');
   });
 
   it('excludes past days — a yesterday plan never appears in the carousel', async () => {

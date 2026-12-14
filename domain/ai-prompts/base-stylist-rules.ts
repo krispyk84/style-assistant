@@ -24,8 +24,28 @@ export function buildBaseOutfitRules(gender?: string | null) {
  * produces this field, not duplicated per prompt file.
  */
 export function buildStylistCommentaryRule(): string {
-  return 'STYLIST COMMENTARY (the "why this works" field): write two to three insightful sentences grounded in the SPECIFIC pieces you actually chose — name real relationships between colour, material, texture, proportion, formality, layering, the starting/anchor piece, and occasion/weather suitability (e.g. "the cashmere knit\'s roll neck balances the bomber\'s boxy cut, and the tapered trouser keeps the silhouette lean enough for a cold commute"). Never use a generic phrase like "timeless elegance", "contemporary twist", or "understated sophistication" unless it is immediately followed by the specific reasoning that earns it. Prefer precise, specific observations over a longer generic paragraph.';
+  return [
+    'STYLIST COMMENTARY (the "why this works" field): write two to three insightful sentences grounded in the SPECIFIC pieces you actually chose — name real relationships between colour, material, texture, proportion, formality, layering, the starting/anchor piece, and occasion/weather suitability (e.g. "the cashmere knit\'s roll neck balances the bomber\'s boxy cut, and the tapered trouser keeps the silhouette lean enough for a cold commute"). Never use a generic phrase like "timeless elegance", "contemporary twist", or "understated sophistication" unless it is immediately followed by the specific reasoning that earns it. Prefer precise, specific observations over a longer generic paragraph.',
+    ...STYLIST_NOTE_COPY_STANDARDS,
+  ].join(' ');
 }
+
+/**
+ * Project Swiss Package 04 (#20, 4.4): copy standards that make the
+ * stylist's note read as a specific person's advice rather than AI
+ * commentary. Applies to FUTURE generations only — no stored note is ever
+ * rewritten. The note's structure is unchanged: `whyItWorks` leads (its
+ * first sentence is the excerpt StylistsNote shows before "Read more"),
+ * `stylingDirection` and `fitNotes` sit behind that disclosure.
+ * Exported so the rule's content can be pinned by a test.
+ */
+export const STYLIST_NOTE_COPY_STANDARDS: readonly string[] = [
+  'Write it the way a working stylist talks to a client in a fitting: plain, direct, second person where natural ("you", "your"), no marketing voice.',
+  'The FIRST sentence must stand on its own as the single most useful, specific observation about this outfit — it is shown alone before the reader expands the note, so never open with throat-clearing such as "This outfit…", "This look is…", or "This ensemble…".',
+  'Tie the advice to the practical context you were given — the occasion, the weather or season, the formality tier, and the starting piece — and say what it means for wearing it (when to take a layer off, what to tuck or roll, which piece carries the look).',
+  'stylingDirection: one or two concrete how-to-wear instructions for these exact pieces, not a restatement of why it works. fitNotes: short, checkable fit points for these pieces (hem break, sleeve length, how a knit should sit), never general advice.',
+  'Avoid filler and AI-sounding phrasing: "effortlessly", "elevates", "elevated", "exudes", "seamlessly", "makes a statement", "perfect for any occasion", "versatile staple", "a nod to", "the perfect balance". No exclamation marks, no emoji.',
+];
 
 /**
  * Smart-casual formality calibration — an on-device report found a

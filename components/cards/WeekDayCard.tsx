@@ -10,7 +10,7 @@ import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { buildTierHref } from '@/lib/look-route';
-import { buildOutfitHeadline, formatTierLabel } from '@/lib/outfit-utils';
+import { buildAnchorFirstOutfitHeadline, formatTierLabel } from '@/lib/outfit-utils';
 import type { WeekForecastDay } from '@/services/weather/current-weather-service';
 import type { TemperatureUnit } from '@/types/profile';
 import type { WeekPlannedOutfit } from '@/types/style';
@@ -98,7 +98,10 @@ export function WeekDayCard({
     assignment.input,
     assignment.recommendation,
   );
-  const editorialTitle = buildOutfitHeadline(assignment.recommendation);
+  // Project Swiss Package 04: Week (the planner) is unreviewed and out of
+  // scope — it keeps the pre-Package-04 anchor-first headline until
+  // Rounds 7–8 review naming in planning (see buildAnchorFirstOutfitHeadline).
+  const editorialTitle = buildAnchorFirstOutfitHeadline(assignment.recommendation);
   const hasSketch = Boolean(assignment.recommendation.sketchImageUrl);
 
   const actions: WeekDayAction[] = [

@@ -10,7 +10,9 @@ import { SkeletonOutfitCards } from '@/components/ui/skeleton';
 import { spacing } from '@/constants/theme';
 import { applyLooksFilters, formatSeasonLabel, type LooksFilterState } from '@/lib/looks-filters';
 import { buildTierHref } from '@/lib/look-route';
-import { buildOutfitHeadline, formatTierLabel } from '@/lib/outfit-utils';
+import { buildVariationLabels } from '@/lib/generation-session';
+import { joinMetadata, lookProvenanceLabel } from '@/lib/look-provenance';
+import { buildOutfitHeadline, differentiateOutfitHeadlines, formatTierLabel } from '@/lib/outfit-utils';
 import type { SavedOutfit } from '@/types/style';
 import type { useHistoryData } from './useHistoryData';
 
@@ -74,9 +76,18 @@ export function LooksHistoryTab({ data, filters, onAddToWeek, onNavigateToDetail
   // history look removes all tier cards of its request (the pre-WP2
   // behaviour) — the menu labels it "Delete from history" so it is never
   // confused with removing a favourite.
-  const tiles: LooksGalleryTile[] = useMemo(
-    () =>
-      filtered.map((card) => {
+  //
+  // Package 04: titles go through the canonical headline builder, with a
+  // qualifier only where two loaded cards would otherwise collide (#13,
+  // #59); same-tier variations of one brief are related by their real
+  // request ids ("Variation 2"), never by title similarity (#59); and the
+  // metadata leads with the image's provenance (#57).
+  const tiles: LooksGalleryTile[] = useMemo(() => {
+    const titles = differentiateOutfitHeadlines(
+      filtered.map((card) => ({ key: card.id, headline: buildOutfitHeadline(card.recommendation), recommendation: card.recommendation })),
+    );
+    const variationLabels = buildVariationLabels(historyCards);
+    return filtered.map((card) => {
         const result: SavedOutfit = {
           id: card.id,
           requestId: card.requestId,
@@ -85,16 +96,16 @@ export function LooksHistoryTab({ data, filters, onAddToWeek, onNavigateToDetail
           recommendation: card.recommendation,
         };
         const season = card.input.weatherContext?.season;
-        const metadata = [
+        const metadata = joinMetadata([
+          lookProvenanceLabel('generated-look'),
           formatTierLabel(card.recommendation.tier),
+          variationLabels.get(card.id),
           season ? formatSeasonLabel(season) : null,
           `Created ${formatDate(card.createdAt)}`,
-        ]
-          .filter(Boolean)
-          .join(' · ');
+        ]);
         return {
           id: card.id,
-          title: buildOutfitHeadline(card.recommendation),
+          title: titles.get(card.id) ?? buildOutfitHeadline(card.recommendation),
           metadata,
           image: { kind: 'remote', uri: card.recommendation.sketchImageUrl ?? null },
           onPress: () => {
@@ -126,9 +137,8 @@ export function LooksHistoryTab({ data, filters, onAddToWeek, onNavigateToDetail
                 ]),
           ],
         };
-      }),
-    [filtered, onAddToWeek, handleDelete, deletingHistoryRequestId, onNavigateToDetails],
-  );
+      });
+  }, [filtered, historyCards, onAddToWeek, handleDelete, deletingHistoryRequestId, onNavigateToDetails]);
 
   if (historyLoading) return <SkeletonOutfitCards />;
   if (historyError) return <ErrorState title="History unavailable" message={historyError} />;

@@ -27,6 +27,25 @@ export const GARMENT_ILLUSTRATION_KEYS = [
 
 export type GarmentIllustrationKey = (typeof GARMENT_ILLUSTRATION_KEYS)[number];
 
+// Share of the tile canvas width a category illustration occupies
+// (GarmentTile's percentage-sized wrapper — DESIGN.md's "Illustration/photo
+// proportion"). Project Swiss Package 04 (#19): small accessories drawn at
+// the full garment share read as an oversized generic icon next to the
+// neighbouring tiles (the reviewed belt and pocket-square placeholders), so
+// they render at a smaller share of the SAME canvas — the tile geometry,
+// caption and "No closet match" signal are unchanged.
+export const ILLUSTRATION_CANVAS_SHARE = 0.56;
+export const SMALL_ACCESSORY_CANVAS_SHARE = 0.42;
+
+const SMALL_ACCESSORY_KEYS: ReadonlySet<GarmentIllustrationKey> = new Set<GarmentIllustrationKey>([
+  'belt', 'watch', 'sunglasses', 'tie', 'pocket-square', 'socks',
+]);
+
+/** The canvas share for a category illustration — pure, deterministic. */
+export function illustrationCanvasShare(key: GarmentIllustrationKey): number {
+  return SMALL_ACCESSORY_KEYS.has(key) ? SMALL_ACCESSORY_CANVAS_SHARE : ILLUSTRATION_CANVAS_SHARE;
+}
+
 // Coarse last-resort mapping from a LabeledPiece's generic slot label (the
 // only signal left when neither a matched ClosetItem nor a recognizable
 // free-text keyword is available — e.g. an older look's bare "Top"/"Shoes"

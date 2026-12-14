@@ -454,12 +454,15 @@ describe('ClosetItemSheetView image carousel — swipe gesture', () => {
   it('the dedicated expand button (not the image/carousel area itself) opens the zoom viewer', async () => {
     await renderSheet(makeItem());
 
-    fireEvent.click(screen.getByLabelText('View image full screen'));
+    // The expand button's label names the active slide (Package 04, #40) —
+    // "Illustration" is the lead slide for an item with both images, so
+    // this reads "View illustration full screen", not a generic fallback.
+    fireEvent.click(screen.getByLabelText('View illustration full screen'));
     // ClosetItemImmersiveViewer is mocked to null, but it only renders at
     // all once zoomViewerOpen is true — confirm via the sheet not throwing
     // and the expand button's onPress having been the only path exercised
     // (no pan release fired in this test, matching a real tap).
-    expect(screen.getByLabelText('View image full screen')).toBeTruthy();
+    expect(screen.getByLabelText('View illustration full screen')).toBeTruthy();
   });
 
   it('a released swipe past the threshold advances the page, and clamps at the last image', async () => {
@@ -534,5 +537,47 @@ describe('ClosetItemSheetView — compact persistent navigation (#38)', () => {
     const bar = within(screen.getByTestId('compact-nav'));
     expect(bar.getByLabelText('Cancel')).toBeTruthy();
     expect(bar.queryByLabelText('Close')).toBeNull();
+  });
+});
+
+// Project Swiss Package 04 (#40): the image carousel says which image is
+// shown, and its page indicator sits in that row beneath the frame — not
+// floating over the image.
+describe('ClosetItemSheetView image provenance (#40)', () => {
+  it('labels the lead image as the Illustration, with a 2-image indicator beneath the frame', async () => {
+    await renderSheet(makeItem());
+    expect(screen.getByTestId('item-image-provenance-label').textContent).toBe('Illustration');
+    const row = screen.getByTestId('item-image-provenance');
+    expect(within(row).getByText('Illustration')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'View illustration full screen' })).toBeTruthy();
+  });
+
+  it('labels a photo/imported source as the Original reference — kept, never hidden (#34)', async () => {
+    await renderSheet(makeItem({ sketchImageUrl: null, uploadedImageUrl: 'https://example.com/retailer-page.png' }));
+    expect(screen.getByTestId('item-image-provenance-label').textContent).toBe('Original reference');
+    expect(screen.getByRole('button', { name: 'View original reference full screen' })).toBeTruthy();
+  });
+
+  it('shows no provenance row when the item has no image yet', async () => {
+    await renderSheet(makeItem({ sketchImageUrl: null, uploadedImageUrl: null, sketchStatus: 'pending' }));
+    expect(screen.queryByTestId('item-image-provenance')).toBeNull();
+  });
+
+  // Reconciliation regression (Package 04 onto the verified Gesture.Pan
+  // carousel fix): a real released swipe must move the SAME synchronized
+  // state the gesture mechanism and the provenance labels both read from
+  // — active index, displayed image identity and label can never drift
+  // apart from each other across a page change.
+  it('a released swipe to the second image updates the active index, the rendered image and its provenance label together', async () => {
+    await renderSheet(makeItem());
+    expect(screen.getByTestId('item-image-provenance-label').textContent).toBe('Illustration');
+
+    act(() => {
+      gestureState.pan.onEndFn({ translationX: -150, velocityX: -800 });
+    });
+
+    expect(gestureState.lastSpringToValue).toBe(-300); // advanced to index 1
+    expect(screen.getByTestId('item-image-provenance-label').textContent).toBe('Original reference');
+    expect(screen.getByRole('button', { name: 'View original reference full screen' })).toBeTruthy();
   });
 });

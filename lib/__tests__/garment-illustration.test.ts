@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { GARMENT_ILLUSTRATION_KEYS, resolveGarmentIllustrationKey } from '../garment-illustration';
+import {
+  GARMENT_ILLUSTRATION_KEYS,
+  ILLUSTRATION_CANVAS_SHARE,
+  illustrationCanvasShare,
+  resolveGarmentIllustrationKey,
+  SMALL_ACCESSORY_CANVAS_SHARE,
+} from '../garment-illustration';
 import type { ClosetItem } from '@/types/closet';
 
 function closetItem(overrides: Partial<ClosetItem>): ClosetItem {
@@ -58,5 +64,27 @@ describe('resolveGarmentIllustrationKey', () => {
 
   it('every declared illustration key is distinct', () => {
     expect(new Set(GARMENT_ILLUSTRATION_KEYS).size).toBe(GARMENT_ILLUSTRATION_KEYS.length);
+  });
+});
+
+// Project Swiss Package 04 (#19): small accessories never render as an
+// oversized icon; garments keep the established 56% canvas share.
+describe('illustrationCanvasShare', () => {
+  it('keeps garments at the established 56% share', () => {
+    expect(illustrationCanvasShare('blazer')).toBe(ILLUSTRATION_CANVAS_SHARE);
+    expect(illustrationCanvasShare('trousers')).toBe(0.56);
+    expect(illustrationCanvasShare('other')).toBe(0.56);
+  });
+
+  it('renders small accessories (the reviewed belt and pocket square) at a smaller share of the same canvas', () => {
+    for (const key of ['belt', 'pocket-square', 'watch', 'tie', 'sunglasses', 'socks'] as const) {
+      expect(illustrationCanvasShare(key)).toBe(SMALL_ACCESSORY_CANVAS_SHARE);
+    }
+    expect(SMALL_ACCESSORY_CANVAS_SHARE).toBeLessThan(ILLUSTRATION_CANVAS_SHARE);
+  });
+
+  it('resolves an unmatched belt / pocket square to its own category illustration, not the generic fallback', () => {
+    expect(resolveGarmentIllustrationKey({ name: 'Brown leather belt' })).toBe('belt');
+    expect(resolveGarmentIllustrationKey({ name: 'Patterned silk pocket square' })).toBe('pocket-square');
   });
 });

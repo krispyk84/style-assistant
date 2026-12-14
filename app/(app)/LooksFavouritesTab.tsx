@@ -12,7 +12,8 @@ import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { buildLookRecommendationFromClosetOutfit } from '@/lib/closet-outfit-to-recommendation';
 import { applyLooksFilters, formatSeasonLabel, type LooksFilterState } from '@/lib/looks-filters';
 import { buildTierHref } from '@/lib/look-route';
-import { buildOutfitHeadline, formatTierLabel } from '@/lib/outfit-utils';
+import { joinMetadata, lookProvenanceLabel } from '@/lib/look-provenance';
+import { buildOutfitHeadline, differentiateOutfitHeadlines, formatTierLabel } from '@/lib/outfit-utils';
 import type { SavedOutfit } from '@/types/style';
 import type { useFavouritesData } from './useFavouritesData';
 
@@ -61,19 +62,23 @@ export function LooksFavouritesTab({ data, filters, onAddToWeek, onNavigateToDet
   // Tap goes to the canonical Outfit Details (DESIGN.md → Looks) — the
   // Immersive Viewer is NOT the gallery default. Secondary actions live
   // in the tile's contextual menu, not on the tile itself.
-  const tiles: LooksGalleryTile[] = useMemo(
-    () =>
-      filtered.map((result) => {
+  //
+  // Package 04: canonical headline with a collision-only qualifier (#13),
+  // and the metadata leads with the image's provenance (#57).
+  const tiles: LooksGalleryTile[] = useMemo(() => {
+    const titles = differentiateOutfitHeadlines(
+      filtered.map((result) => ({ key: result.id, headline: buildOutfitHeadline(result.recommendation), recommendation: result.recommendation })),
+    );
+    return filtered.map((result) => {
         const season = result.input.weatherContext?.season;
         return {
           id: result.id,
-          title: buildOutfitHeadline(result.recommendation),
-          metadata: [
+          title: titles.get(result.id) ?? buildOutfitHeadline(result.recommendation),
+          metadata: joinMetadata([
+            lookProvenanceLabel('generated-look'),
             formatTierLabel(result.recommendation.tier),
             season ? formatSeasonLabel(season) : null,
-          ]
-            .filter(Boolean)
-            .join(' · '),
+          ]),
           image: { kind: 'remote', uri: result.recommendation.sketchImageUrl ?? null },
           onPress: () => {
             onNavigateToDetails();
@@ -86,9 +91,8 @@ export function LooksFavouritesTab({ data, filters, onAddToWeek, onNavigateToDet
             { key: 'remove', label: 'Remove from favourites', icon: 'trash', destructive: true, onPress: () => handleDelete(result.id) },
           ],
         };
-      }),
-    [filtered, onAddToWeek, handleDelete, onNavigateToDetails],
-  );
+      });
+  }, [filtered, onAddToWeek, handleDelete, onNavigateToDetails]);
 
   // Closet favourites have no Outfit Details route (the pieces ARE the
   // real closet items already — DESIGN.md → Looks), so tapping a tile
@@ -96,16 +100,23 @@ export function LooksFavouritesTab({ data, filters, onAddToWeek, onNavigateToDet
   // only "Remove from favourites": no "Add to week", because no
   // closet-plan assignment helper exists yet (the same documented gap
   // the Week section records for moving closet days).
-  const closetTiles: LooksGalleryTile[] = useMemo(
-    () =>
+  const closetTiles: LooksGalleryTile[] = useMemo(() => {
+    const recommendations = new Map(
+      filteredClosetOutfits.map((item) => [item.id, buildLookRecommendationFromClosetOutfit(item.outfit, item.formality)]),
+    );
+    const titles = differentiateOutfitHeadlines(
       filteredClosetOutfits.map((item) => {
-        const editorialTitle = buildOutfitHeadline(
-          buildLookRecommendationFromClosetOutfit(item.outfit, item.formality),
-        );
+        const recommendation = recommendations.get(item.id)!;
+        return { key: item.id, headline: buildOutfitHeadline(recommendation), recommendation };
+      }),
+    );
+    return filteredClosetOutfits.map((item) => {
+        const editorialTitle = titles.get(item.id) ?? buildOutfitHeadline(recommendations.get(item.id)!);
+        const metadata = joinMetadata([lookProvenanceLabel('closet-look'), formatTierLabel(item.formality)]);
         return {
           id: item.id,
           title: editorialTitle,
-          metadata: `${formatTierLabel(item.formality)} · from your closet`,
+          metadata,
           image: { kind: 'generated', uri: item.outfit.sketchImageUrl, status: item.outfit.sketchStatus },
           onPress: () => {
             if (!item.outfit.sketchImageUrl) return;
@@ -117,7 +128,7 @@ export function LooksFavouritesTab({ data, filters, onAddToWeek, onNavigateToDet
                   accessibilityLabel: editorialTitle,
                   detail: {
                     title: editorialTitle,
-                    subtitle: `${formatTierLabel(item.formality)} · from your closet`,
+                    subtitle: metadata,
                     whyItWorks: item.outfit.whyItWorks,
                   },
                 },
@@ -128,9 +139,8 @@ export function LooksFavouritesTab({ data, filters, onAddToWeek, onNavigateToDet
             { key: 'remove', label: 'Remove from favourites', icon: 'trash', destructive: true, onPress: () => handleDeleteClosetFavourite(item.id) },
           ],
         };
-      }),
-    [filteredClosetOutfits, handleDeleteClosetFavourite, viewer],
-  );
+      });
+  }, [filteredClosetOutfits, handleDeleteClosetFavourite, viewer]);
 
   if (favouritesLoading) return <SkeletonOutfitCards />;
   if (favouritesError) return <ErrorState title="Favourites unavailable" message={favouritesError} />;
