@@ -230,7 +230,10 @@ here, owned elsewhere).
 - 2.2 Remove "New wardrobe" / "Manage wardrobes" from the generation scope selector (#48). Management stays
   reachable from Closet.
 - 2.3 Generation commitment uses an inline summary with conditional confirmation (**D01**). Which requests
-  qualify is **O-1, open**.
+  qualify is **O-1, RESOLVED Dec 14, 2026** (Karim approved three
+  triggers: look count above the default 3; closet-only off;
+  regenerating over an existing saved look — see
+  PRODUCT_DECISIONS.md Part C).
 - Always: configuring never auto-generates; disabled submit explains what is missing; double tap → one
   request; selectors start no AI activity; usage/cost copy never implies precision the app can't back up.
 
