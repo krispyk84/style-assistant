@@ -9,6 +9,7 @@ import ReanimatedAnimated, { runOnJS, useAnimatedStyle, useSharedValue, withSpri
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/ui/app-text';
+import { CompactNavBar } from '@/components/ui/compact-nav-bar';
 import { LoadingState } from '@/components/ui/loading-state';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -20,6 +21,7 @@ import { ClosetItemImmersiveViewer } from '@/components/closet/wardrobe/ClosetIt
 import { ItemWardrobesSheet } from '@/components/closet/ItemWardrobesSheet';
 import { motion, radius, spacing, typography } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useCompactNav } from '@/hooks/use-compact-nav';
 import { useImagePicker } from '@/hooks/use-image-picker';
 import { useWardrobes, type WardrobeCollection } from '@/hooks/use-wardrobes';
 import { incrementClosetItemCounter } from '@/lib/closet-storage';
@@ -226,6 +228,54 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cellWidth]);
 
+  // Compact persistent navigation (Project Swiss Package 01 — #38). The nav
+  // row scrolls with the record as before; once it has left the viewport
+  // (deep in the metadata, or a long edit form) the shared CompactNavBar
+  // fades in carrying the SAME controls — Close / Edit / More actions, or
+  // Cancel while editing — and never the garment title: the separation
+  // between navigation controls and the title is a binding do-not-touch
+  // (DNT-R4). The ScrollView's contentContainer adds `spacing.sm` above the
+  // measured nav row.
+  const compactNav = useCompactNav({ contentTopOffset: spacing.sm });
+
+  // The nav row's controls, rendered inline at the top of the record and
+  // again inside the compact bar. Slot geometry is identical in both; only
+  // the inline copy carries the testIDs (one element per id).
+  function renderNavControls(placement: 'inline' | 'compact') {
+    const inline = placement === 'inline';
+    return (
+      <>
+        <View testID={inline ? 'item-detail-nav-close-slot' : undefined} style={{ alignItems: 'center', justifyContent: 'center', width: SCREEN_HEADER_SLOT_WIDTH }}>
+          {!editor.isEditing ? (
+            <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Close" hitSlop={11} onPress={dismissAndClose}>
+              <AppIcon color={theme.colors.mutedText} name="close" size={22} />
+            </PressableScale>
+          ) : null}
+        </View>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.md }}>
+          {!editor.isEditing ? (
+            <>
+              <View testID={inline ? 'item-detail-nav-edit-slot' : undefined} style={{ alignItems: 'center', justifyContent: 'center', width: SCREEN_HEADER_SLOT_WIDTH }}>
+                <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Edit item" hitSlop={12} onPress={() => editor.setIsEditing(true)}>
+                  <AppIcon color={theme.colors.mutedText} name="pencil" size={20} />
+                </PressableScale>
+              </View>
+              <View testID={inline ? 'item-detail-nav-menu-slot' : undefined} style={{ alignItems: 'center', justifyContent: 'center', width: SCREEN_HEADER_SLOT_WIDTH }}>
+                <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="More actions" hitSlop={12} onPress={() => setMenuOpen(true)}>
+                  <AppIcon color={theme.colors.mutedText} name="more-horizontal" size={18} />
+                </PressableScale>
+              </View>
+            </>
+          ) : (
+            <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={12} onPress={() => { editor.setIsEditing(false); editor.setError(null); submit.clearSketchError(); }}>
+              <AppText style={[typography.button, { color: theme.colors.mutedText }]}>Cancel</AppText>
+            </PressableScale>
+          )}
+        </View>
+      </>
+    );
+  }
+
   const actionRowStyle = {
     alignItems: 'center' as const,
     flexDirection: 'row' as const,
@@ -240,6 +290,8 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
           <Animated.View style={{ flex: 1, opacity: backdropOpacity }}>
             <ScrollView
               bounces={false}
+              onScroll={compactNav.onScroll}
+              scrollEventThrottle={16}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl }}>
@@ -255,34 +307,8 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                   Edit + the contextual menu. Slot widths reuse
                   ScreenHeader's 44pt geometry; the 44pt touch targets
                   come from hitSlop, not from growing the row. */}
-              <View testID="item-detail-nav-row" style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingBottom: spacing.md }}>
-                <View testID="item-detail-nav-close-slot" style={{ alignItems: 'center', justifyContent: 'center', width: SCREEN_HEADER_SLOT_WIDTH }}>
-                  {!editor.isEditing ? (
-                    <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Close" hitSlop={11} onPress={dismissAndClose}>
-                      <AppIcon color={theme.colors.mutedText} name="close" size={22} />
-                    </PressableScale>
-                  ) : null}
-                </View>
-                <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.md }}>
-                  {!editor.isEditing ? (
-                    <>
-                      <View testID="item-detail-nav-edit-slot" style={{ alignItems: 'center', justifyContent: 'center', width: SCREEN_HEADER_SLOT_WIDTH }}>
-                        <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Edit item" hitSlop={12} onPress={() => editor.setIsEditing(true)}>
-                          <AppIcon color={theme.colors.mutedText} name="pencil" size={20} />
-                        </PressableScale>
-                      </View>
-                      <View testID="item-detail-nav-menu-slot" style={{ alignItems: 'center', justifyContent: 'center', width: SCREEN_HEADER_SLOT_WIDTH }}>
-                        <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="More actions" hitSlop={12} onPress={() => setMenuOpen(true)}>
-                          <AppIcon color={theme.colors.mutedText} name="more-horizontal" size={18} />
-                        </PressableScale>
-                      </View>
-                    </>
-                  ) : (
-                    <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={12} onPress={() => { editor.setIsEditing(false); editor.setError(null); submit.clearSketchError(); }}>
-                      <AppText style={[typography.button, { color: theme.colors.mutedText }]}>Cancel</AppText>
-                    </PressableScale>
-                  )}
-                </View>
+              <View testID="item-detail-nav-row" onLayout={compactNav.onHeaderLayout} style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingBottom: spacing.md }}>
+                {renderNavControls('inline')}
               </View>
 
               {/* Editorial heading — the garment's own title, beneath the
@@ -539,6 +565,14 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                 </View>
               )}
             </ScrollView>
+
+            {/* Compact persistent navigation (#38) — controls only, no title.
+                Inside the SafeAreaView's padded box, so no extra top inset. */}
+            <CompactNavBar visible={compactNav.visible} testID="item-detail-compact-nav">
+              <View style={{ alignItems: 'center', flex: 1, flexDirection: 'row', justifyContent: 'space-between' }}>
+                {renderNavControls('compact')}
+              </View>
+            </CompactNavBar>
           </Animated.View>
         </SafeAreaView>
       </SafeAreaProvider>

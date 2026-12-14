@@ -118,6 +118,10 @@ vi.mock('@/components/ui/empty-state', () => ({
 }));
 vi.mock('@/components/ui/segmented-control', () => ({ SegmentedControl: () => null }));
 vi.mock('@/components/ui/vesture-orbit', () => ({ VestureOrbit: () => null }));
+// Package 01: the compact persistent bar renders its controls only while visible (it starts hidden).
+vi.mock('@/components/ui/compact-nav-bar', () => ({
+  CompactNavBar: (props: { visible: boolean; children?: unknown }) => (props.visible ? <div data-testid="compact-nav">{props.children as never}</div> : null),
+}));
 vi.mock('@/components/ui/bottom-sheet-modal', () => ({ BottomSheetModal: () => null }));
 vi.mock('@/components/closet/CategoryFilterModal', () => ({ CategoryFilterModal: () => null }));
 vi.mock('@/components/closet/ClosetToolsMenu', () => ({ ClosetToolsMenu: () => null }));

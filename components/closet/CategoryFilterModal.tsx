@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
@@ -17,15 +16,23 @@ export type CategoryFilterModalProps = {
   selected: string | null;
   onSelect: (category: string | null) => void;
   onClose: () => void;
+  /** Fires after the sheet's exit animation has finished — the Closet uses it to restore the gallery's scroll position when the sheet closed without a change (#33). */
+  onDismissed?: () => void;
 };
 
 // ── Modal ─────────────────────────────────────────────────────────────────────
 
-export function CategoryFilterModal({ visible, categories, selected, onSelect, onClose }: CategoryFilterModalProps) {
+// No programmatic scroll on open (Project Swiss Package 01 / finding #37a).
+// The list used to auto-scroll the selected category to the top of the
+// viewport every time the sheet opened, which pushed "All Items" — the
+// reset action — off-screen above it, so clearing a filter meant scrolling
+// back up past the selection first. The sheet's children unmount after
+// each exit, so the list now always opens at the top with "All Items"
+// visible; the active category is still marked in place, and the Closet's
+// own count line ("12 of 274 · Blazer") names it behind the sheet.
+export function CategoryFilterModal({ visible, categories, selected, onSelect, onClose, onDismissed }: CategoryFilterModalProps) {
   const { theme } = useTheme();
   const { height: screenHeight } = useWindowDimensions();
-  const scrollRef = useRef<ScrollView>(null);
-  const itemYOffsets = useRef<number[]>([]);
   const filterRowStyle = {
     alignItems: 'center',
     backgroundColor: theme.colors.surface,
@@ -40,18 +47,8 @@ export function CategoryFilterModal({ visible, categories, selected, onSelect, o
   } as const;
   const filterRowActiveStyle = { borderColor: theme.colors.accent } as const;
 
-  useEffect(() => {
-    if (!visible) return;
-    const timeout = setTimeout(() => {
-      const idx = selected === null ? 0 : (categories.findIndex((c) => c.label === selected) + 1);
-      const y = itemYOffsets.current[idx] ?? 0;
-      scrollRef.current?.scrollTo({ y: Math.max(0, y - spacing.sm), animated: false });
-    }, 50);
-    return () => clearTimeout(timeout);
-  }, [visible, selected, categories]);
-
   return (
-    <BottomSheetModal visible={visible} onClose={onClose} maxHeight="90%">
+    <BottomSheetModal visible={visible} onClose={onClose} onDismissed={onDismissed} maxHeight="90%">
       {/* Fixed header */}
       <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm }}>
         <AppText variant="eyebrow" tone="muted">
@@ -61,24 +58,21 @@ export function CategoryFilterModal({ visible, categories, selected, onSelect, o
 
       {/* Scrollable category list — capped so it never overflows the screen */}
       <ScrollView
-        ref={scrollRef}
         bounces={false}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         style={{ maxHeight: screenHeight * 0.52 }}
         contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm }}>
         <PressableScale
-          onLayout={(e) => { itemYOffsets.current[0] = e.nativeEvent.layout.y; }}
           onPress={() => onSelect(null)}
           style={[filterRowStyle, !selected ? filterRowActiveStyle : null]}>
           <AppText variant="itemTitle" style={!selected ? { color: theme.colors.accent } : undefined}>All Items</AppText>
           <AppText tone="muted">{categories.reduce((sum, c) => sum + c.count, 0)}</AppText>
         </PressableScale>
 
-        {categories.map((cat, idx) => (
+        {categories.map((cat) => (
           <PressableScale
             key={cat.label}
-            onLayout={(e) => { itemYOffsets.current[idx + 1] = e.nativeEvent.layout.y; }}
             onPress={() => onSelect(cat.label)}
             style={[filterRowStyle, selected === cat.label ? filterRowActiveStyle : null]}>
             <AppText variant="itemTitle" style={selected === cat.label ? { color: theme.colors.accent } : undefined}>

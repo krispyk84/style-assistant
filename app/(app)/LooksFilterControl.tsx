@@ -35,9 +35,17 @@ import {
 type LooksFilterControlProps = {
   value: LooksFilterState;
   onChange: (next: LooksFilterState) => void;
+  /**
+   * `full` (default) — the Filter action plus the active-filter summary and
+   * Clear, as it sits under the Looks header. `compact` — the Filter action
+   * alone, for the compact persistent bar shown once the header has
+   * scrolled away (Project Swiss Package 01 / #56); it opens the same
+   * restrained sheet (DNT-R6), and the summary stays in the header.
+   */
+  variant?: 'full' | 'compact';
 };
 
-export function LooksFilterControl({ value, onChange }: LooksFilterControlProps) {
+export function LooksFilterControl({ value, onChange, variant = 'full' }: LooksFilterControlProps) {
   const { theme } = useTheme();
   const [sheetOpen, setSheetOpen] = useState(false);
   const activeCount = countActiveLooksFilters(value);
@@ -64,7 +72,7 @@ export function LooksFilterControl({ value, onChange }: LooksFilterControlProps)
             Filter
           </AppText>
         </PressableScale>
-        {summary ? (
+        {summary && variant === 'full' ? (
           <>
             <AppText variant="metadata" tone="muted" numberOfLines={1} style={{ flex: 1 }}>
               {summary}

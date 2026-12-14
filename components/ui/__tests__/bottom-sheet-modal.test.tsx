@@ -31,7 +31,13 @@ const state = vi.hoisted(() => ({
   kavProps: null as any,
   panConfig: null as any,
   valueCount: 0,
+  // testIDs of the views the PanResponder's handlers were spread onto.
+  panOwners: [] as string[],
 }));
+
+// Sentinel standing in for the PanResponder's panHandlers, so the test can
+// see exactly which view they were spread onto.
+const PAN_SENTINEL = vi.hoisted(() => () => true);
 
 vi.mock('react-native', () => {
   class Value {
@@ -56,6 +62,7 @@ vi.mock('react-native', () => {
   };
   const host = (tag: string) => (props: any) => {
     if (props.testID) state.styles[props.testID] = props.style;
+    if (props.onMoveShouldSetResponder === PAN_SENTINEL) state.panOwners.push(props.testID ?? `(untagged ${tag})`);
     return (
       <div data-testid={props.testID} data-tag={tag}>
         {props.children}
@@ -93,7 +100,7 @@ vi.mock('react-native', () => {
     PanResponder: {
       create: (config: any) => {
         state.panConfig = config;
-        return { panHandlers: {} };
+        return { panHandlers: { onMoveShouldSetResponder: PAN_SENTINEL } };
       },
     },
     Platform: { OS: 'ios' },
@@ -129,6 +136,7 @@ afterEach(() => {
   state.styles = {};
   state.kavProps = null;
   state.panConfig = null;
+  state.panOwners = [];
 });
 
 const motionDurations = new Set<number>(Object.values(motion.duration));
@@ -214,6 +222,33 @@ describe('BottomSheetModal — presentation contract', () => {
 
     state.panConfig.onPanResponderRelease({}, { dy: motion.swipeCommitThreshold + 10, vy: 0 });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // Project Swiss Package 01 / finding #37 (part b) regression pins. The
+  // review saw a scroll gesture "near the drag handle" dismiss the category
+  // sheet. In code, drag-to-dismiss is attached to the handle strip ONLY —
+  // never to the surface or the content — so a gesture that starts inside
+  // the sheet's content can never be claimed by the dismiss responder. A
+  // gesture starting ON the handle strip is a deliberate drag. These pins
+  // keep that true; whether the review's gesture actually started on the
+  // handle (Appium targeting) still needs native-touch reproduction.
+  it('drag-to-dismiss lives on the handle only — never on the surface or the content (#37b)', () => {
+    render(sheet());
+    expect(state.panOwners).toEqual(['bottom-sheet-handle']);
+  });
+
+  it('with the handle hidden, nothing in the sheet can drag-dismiss it', () => {
+    render(sheet({ showHandle: false }));
+    expect(state.panOwners).toEqual([]);
+  });
+
+  it('only a real downward drag is claimed — an upward or sideways swipe from the handle is not (#37b)', () => {
+    render(sheet());
+    const claim = state.panConfig.onMoveShouldSetPanResponder;
+    expect(claim({}, { dy: -60, dx: 0 })).toBe(false);
+    expect(claim({}, { dy: 4, dx: 0 })).toBe(false);
+    expect(claim({}, { dy: 20, dx: 40 })).toBe(false);
+    expect(claim({}, { dy: 20, dx: 2 })).toBe(true);
   });
 
   it('plays the exit animation before unmounting, then fires onDismissed', () => {

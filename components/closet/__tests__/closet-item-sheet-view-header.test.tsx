@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useEffect } from 'react';
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 // ── Why this file exists ─────────────────────────────────────────────────────
 // The detail header used to put the garment title and the edit/delete/close
@@ -20,6 +20,13 @@ function flattenStyle(style: unknown): Record<string, unknown> | undefined {
   if (Array.isArray(style)) return Object.assign({}, ...style.filter(Boolean));
   return style as Record<string, unknown>;
 }
+
+// Package 01 (#38): the vertical ScrollView's onScroll and the nav row's
+// onLayout, captured so the compact-bar tests can drive them by hand.
+const navState = vi.hoisted(() => ({
+  onScroll: null as ((e: unknown) => void) | null,
+  onNavRowLayout: null as ((e: unknown) => void) | null,
+}));
 
 const sheetState = vi.hoisted(() => ({
   props: null as { visible: boolean; onClose: () => void; onDismissed?: () => void } | null,
@@ -41,8 +48,11 @@ vi.mock('react-native', () => ({
   // RN — the image carousel's cellWidth only becomes non-zero once onLayout
   // fires, and the carousel (this file's actual target) never renders at
   // cellWidth===0, which is why the original 10 tests here never exercised
-  // it even once despite every fixture carrying both image URLs.
+  // it even once despite every fixture carrying both image URLs. Also
+  // captures the nav row's own onLayout (Package 01, #38) so the
+  // compact-nav tests below can drive it by hand.
   View: (props: { children?: unknown; style?: unknown; testID?: string; onLayout?: (e: unknown) => void }) => {
+    if (props.testID === 'item-detail-nav-row' && props.onLayout) navState.onNavRowLayout = props.onLayout;
     useEffect(() => {
       props.onLayout?.({ nativeEvent: { layout: { width: 300, height: 400, x: 0, y: 0 } } });
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -53,7 +63,10 @@ vi.mock('react-native', () => ({
       </div>
     );
   },
-  ScrollView: (props: { children?: unknown }) => <div>{props.children as never}</div>,
+  ScrollView: (props: { children?: unknown; horizontal?: boolean; onScroll?: (e: unknown) => void }) => {
+    if (!props.horizontal && props.onScroll) navState.onScroll = props.onScroll;
+    return <div>{props.children as never}</div>;
+  },
   Modal: (props: { visible?: boolean; children?: unknown }) => (props.visible ? <div>{props.children as never}</div> : null),
   Animated: {
     View: (props: { children?: unknown; style?: unknown }) => (
@@ -197,6 +210,10 @@ vi.mock('@/contexts/theme-context', () => ({
   }),
 }));
 vi.mock('@/components/ui/vesture-orbit', () => ({ VestureOrbit: () => null }));
+// Package 01: the compact persistent bar renders its controls only while visible (it starts hidden).
+vi.mock('@/components/ui/compact-nav-bar', () => ({
+  CompactNavBar: (props: { visible: boolean; children?: unknown }) => (props.visible ? <div data-testid="compact-nav">{props.children as never}</div> : null),
+}));
 vi.mock('@/components/ui/primary-button', () => ({
   PrimaryButton: (props: { label?: string; onPress?: () => void; disabled?: boolean }) => (
     <button onClick={props.onPress} disabled={props.disabled}>{props.label}</button>
@@ -468,5 +485,46 @@ describe('ClosetItemSheetView image carousel — swipe gesture', () => {
       gestureState.pan.onEndFn({ translationX: -20, velocityX: 0 });
     });
     expect(Math.abs(gestureState.lastSpringToValue!)).toBe(0); // stays on index 0
+  });
+});
+
+describe('ClosetItemSheetView — compact persistent navigation (#38)', () => {
+  function scrollRecordTo(y: number) {
+    act(() => {
+      navState.onNavRowLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 350, height: 44 } } });
+      navState.onScroll?.({ nativeEvent: { contentOffset: { x: 0, y } } });
+    });
+  }
+
+  it('is hidden at the top of the record', async () => {
+    await renderSheet(makeItem());
+    scrollRecordTo(0);
+    expect(screen.queryByTestId('compact-nav')).toBeNull();
+  });
+
+  it('deep in the metadata, keeps Close, Edit and More reachable — and Close still closes', async () => {
+    const { onClose } = await renderSheet(makeItem());
+    scrollRecordTo(1400);
+    const bar = within(screen.getByTestId('compact-nav'));
+    expect(bar.getByLabelText('Edit item')).toBeTruthy();
+    expect(bar.getByLabelText('More actions')).toBeTruthy();
+    fireEvent.click(bar.getByLabelText('Close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('never carries the garment title — controls and title stay separate (DNT-R4)', async () => {
+    await renderSheet(makeItem({ title: 'Navy chinos' }));
+    scrollRecordTo(1400);
+    expect(screen.getByTestId('compact-nav').textContent).not.toContain('Navy chinos');
+    // The inline nav row keeps its testIDs; the compact copy adds none.
+    expect(screen.getAllByTestId('item-detail-nav-close-slot')).toHaveLength(1);
+  });
+
+  it('while editing, carries Cancel instead', async () => {
+    await renderSheet(makeItem(), true);
+    scrollRecordTo(1400);
+    const bar = within(screen.getByTestId('compact-nav'));
+    expect(bar.getByLabelText('Cancel')).toBeTruthy();
+    expect(bar.queryByLabelText('Close')).toBeNull();
   });
 });

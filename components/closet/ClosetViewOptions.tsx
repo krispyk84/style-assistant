@@ -43,6 +43,8 @@ export type ClosetViewOptionsProps = {
   onDensityChange: (density: ClosetDensity) => void;
   selectedCategory: string | null;
   onFilterPress: () => void;
+  /** Fires once the sheet has fully dismissed, before any deferred Filter hand-off — the Closet uses it to restore the gallery's scroll position when nothing was changed (#33). */
+  onDismissed?: () => void;
 };
 
 export function ClosetViewOptions({
@@ -56,6 +58,7 @@ export function ClosetViewOptions({
   onDensityChange,
   selectedCategory,
   onFilterPress,
+  onDismissed,
 }: ClosetViewOptionsProps) {
   const { theme } = useTheme();
   const pendingActionRef = useRef<(() => void) | null>(null);
@@ -64,6 +67,7 @@ export function ClosetViewOptions({
     const action = pendingActionRef.current;
     pendingActionRef.current = null;
     onClose();
+    onDismissed?.();
     action?.();
   }
 

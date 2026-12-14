@@ -1,12 +1,15 @@
 import { useCallback, useRef, useState } from 'react';
 import { View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { WeekPickerModal } from '@/components/week/week-picker-modal';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
+import { CompactNavBar } from '@/components/ui/compact-nav-bar';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { spacing } from '@/constants/theme';
+import { useCompactNav } from '@/hooks/use-compact-nav';
 import { DEFAULT_LOOKS_FILTER_STATE, type LooksFilterState } from '@/lib/looks-filters';
 import { LooksFilterControl } from './LooksFilterControl';
 import { LooksFavouritesTab } from './LooksFavouritesTab';
@@ -40,6 +43,17 @@ export function LooksScreen() {
   // screen stays mounted in the stack, so the ScrollView's offset is kept
   // as long as the tab isn't reset underneath it.
   const returningFromDetailRef = useRef(false);
+
+  // Compact persistent navigation (Project Swiss Package 01 — #56). The
+  // "Looks" heading, collection switch and Filter scroll away with the
+  // gallery as before; once they have left the viewport, the shared
+  // CompactNavBar carries the collection switch and Filter. AppScreen's
+  // content column adds `spacing.md` above the measured header block. The
+  // bar mounts outside AppScreen's SafeAreaView, so it pads itself by the
+  // top inset. Returning from Outfit Details keeps this state too — the
+  // screen (and so the hook) stays mounted in the stack.
+  const insets = useSafeAreaInsets();
+  const compactNav = useCompactNav({ contentTopOffset: spacing.md });
 
   const favouritesHook = useFavouritesData();
   const historyHook = useHistoryData();
@@ -79,8 +93,10 @@ export function LooksScreen() {
     }
   }
 
+  const { reportOffset: reportCompactNavOffset } = compactNav;
   const handleScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      reportCompactNavOffset(e.nativeEvent.contentOffset.y);
       if (activeTab !== 'history' || historyHook.historyLoadingMore || !historyHook.historyHasMore) return;
       const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
       const nearEnd = contentOffset.y + layoutMeasurement.height >= contentSize.height - 300;
@@ -91,52 +107,76 @@ export function LooksScreen() {
         setTimeout(() => { loadingMoreRef.current = false; }, 1000);
       }
     },
-    [activeTab, historyHook],
+    [activeTab, historyHook, reportCompactNavOffset],
   );
 
   const filters = activeTab === 'favourites' ? favouritesFilters : historyFilters;
   const setFilters = activeTab === 'favourites' ? setFavouritesFilters : setHistoryFilters;
 
+  const collectionLabels = { favourites: 'Favourites', history: 'History' };
+
   return (
-    <AppScreen scrollable onScroll={handleScroll} avoidsKeyboard={false}>
-      <View style={{ gap: spacing.xl }}>
+    <View style={{ flex: 1 }}>
+      <AppScreen scrollable onScroll={handleScroll} avoidsKeyboard={false}>
+        <View style={{ gap: spacing.xl }}>
 
-        {/* Header */}
-        <AppText variant="pageTitle" style={{ marginTop: spacing.sm }}>Looks</AppText>
+          {/* Header block — heading, collection switch, Filter. Measured so
+              the compact bar appears once these controls have scrolled out
+              of view. Same gap as the outer column: wrapping changes nothing
+              visually. */}
+          <View style={{ gap: spacing.xl }} onLayout={compactNav.onHeaderLayout}>
+            {/* Header */}
+            <AppText variant="pageTitle" style={{ marginTop: spacing.sm }}>Looks</AppText>
 
-        {/* Segmented control */}
-        <SegmentedControl
-          options={['favourites', 'history'] as const}
-          value={activeTab}
-          onChange={handleTabChange}
-          displayLabels={{ favourites: 'Favourites', history: 'History' }}
+            {/* Segmented control */}
+            <SegmentedControl
+              options={['favourites', 'history'] as const}
+              value={activeTab}
+              onChange={handleTabChange}
+              displayLabels={collectionLabels}
+            />
+
+            <LooksFilterControl value={filters} onChange={setFilters} />
+          </View>
+
+          {activeTab === 'favourites' ? (
+            <LooksFavouritesTab
+              data={favouritesHook}
+              filters={favouritesFilters}
+              onAddToWeek={actionsHook.setWeekPickerItem}
+              onNavigateToDetails={markReturningFromDetail}
+            />
+          ) : (
+            <LooksHistoryTab
+              data={historyHook}
+              filters={historyFilters}
+              onAddToWeek={actionsHook.setWeekPickerItem}
+              onNavigateToDetails={markReturningFromDetail}
+            />
+          )}
+
+        </View>
+
+        <WeekPickerModal
+          visible={Boolean(actionsHook.weekPickerItem)}
+          onClose={() => actionsHook.setWeekPickerItem(null)}
+          onSelectDay={actionsHook.handleAssignToWeek}
         />
+      </AppScreen>
 
-        <LooksFilterControl value={filters} onChange={setFilters} />
-
-        {activeTab === 'favourites' ? (
-          <LooksFavouritesTab
-            data={favouritesHook}
-            filters={favouritesFilters}
-            onAddToWeek={actionsHook.setWeekPickerItem}
-            onNavigateToDetails={markReturningFromDetail}
+      {/* Compact persistent navigation (#56): the same collection switch and
+          the Filter action (its own instance of the same restrained sheet). */}
+      <CompactNavBar visible={compactNav.visible} topInset={insets.top} testID="looks-compact-nav">
+        <View style={{ flex: 1, marginRight: spacing.md }}>
+          <SegmentedControl
+            options={['favourites', 'history'] as const}
+            value={activeTab}
+            onChange={handleTabChange}
+            displayLabels={collectionLabels}
           />
-        ) : (
-          <LooksHistoryTab
-            data={historyHook}
-            filters={historyFilters}
-            onAddToWeek={actionsHook.setWeekPickerItem}
-            onNavigateToDetails={markReturningFromDetail}
-          />
-        )}
-
-      </View>
-
-      <WeekPickerModal
-        visible={Boolean(actionsHook.weekPickerItem)}
-        onClose={() => actionsHook.setWeekPickerItem(null)}
-        onSelectDay={actionsHook.handleAssignToWeek}
-      />
-    </AppScreen>
+        </View>
+        <LooksFilterControl value={filters} onChange={setFilters} variant="compact" />
+      </CompactNavBar>
+    </View>
   );
 }

@@ -243,6 +243,20 @@ Rules:
 8. **Motion.** Use the `motion` tokens only: enter `motion.duration.modal` with `Easing.out(Easing.cubic)`, exit `motion.duration.crossfade`, snap-back `motion.spring.standard`. No bounce. Under **Reduce Motion** the sheet doesn't slide; it crossfades in place.
 9. **State restoration.** Content stays mounted through the exit animation, so nothing flashes empty. Re-opening mid-exit reverses from the current position. In-progress input in a full-screen editor lives in its form hook, not in the presentation.
 
+### Compact persistent navigation
+
+On a long browsing surface, the large editorial header scrolls away with the content, exactly as before. It is never pinned. Once its controls have left the viewport, a compact bar fades in over the top of the scroll area. The bar carries only that surface's essential controls. There is one mechanism for every surface: `components/ui/compact-nav-bar.tsx`'s `CompactNavBar`, driven by `hooks/use-compact-nav.ts`'s `useCompactNav` (threshold = the bottom of the measured header block, with hide hysteresis; `lib/compact-nav.ts`). Never build a per-screen variant.
+
+- **Closet**: wardrobe, category, search, view options. The bar follows the header's own gating: in pair mode it hides search, category and view options, and in bulk mode it shows the fixed destination.
+- **Looks**: the Favourites/History switch and a compact Filter action, which opens the same restrained sheet.
+- **Closet Item Detail**: the nav row's own controls (Close / Edit / More, or Cancel while editing). It never shows the garment title, because navigation controls and the title stay separate.
+
+Contract: the bar is absolutely positioned (showing it never reflows or moves the list) on an opaque `background` fill with a hairline bottom rule and no shadow. Text uses `label` and icons are plain glyphs with 44pt targets: it is a functional strip, not a second toolbar. Motion is `motion.duration.crossfade` with a 6pt settle, and Reduce Motion snaps it. A hidden bar is unmounted, so it is never in the touch path or VoiceOver.
+
+**Browsing context.** If a sheet opens and closes without applying a change, the list stays where it was. The Closet snapshots the grid offset when a sheet opens and restores it on `onDismissed` if the view is unchanged (`lib/scroll-preservation.ts`). An applied change (density, organization, category, wardrobe) may reposition the list legitimately, and the restore never overrides it. A sheet never programmatically scrolls its own list on open: the category filter opens at the top with "All items" visible.
+
+Not yet adopted on Week, Trips, Wardrobe Intelligence or Profile. Those surfaces haven't been reviewed, so don't migrate them without authorization.
+
 ## Component anatomy
 
 - **Buttons**: `components/ui/primary-button.tsx`'s `PrimaryButton`, `radius.sm` (6pt), never a 999pt pill. One `accent`(ink)-filled `primary` action per viewport; everything else is quieter. Variants (Phase 02A):
@@ -936,7 +950,7 @@ The Closet is an inventory, not a lookbook — it reads as a catalogue of what t
 - **Collection** (Clothing / Fragrances) — the top-level split, directly under the heading.
 - **Wardrobe** (All my closet / a named wardrobe) — one hairline selector row under the Collection selector; scoping the grid to a wardrobe's members. See "Wardrobes (Collections)" below.
 - **Organization** (grouped by category vs. most-recent-first) — in the View options sheet, alongside density.
-- **Filters** (selected categories) — the same `CategoryFilterModal`, opened from the View options sheet.
+- **Filters** (selected categories) — the same `CategoryFilterModal`, opened from the View options sheet (or straight from the compact bar once the header has scrolled away — see [Compact persistent navigation](#compact-persistent-navigation)).
 - **Sort order** — the same two modes, toggled from the View options sheet.
 
 ### Density (Craft Pass 08)

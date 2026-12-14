@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import {
-  FlatList, Platform, SectionList, TextInput, View, type ViewToken,
+  FlatList, Platform, SectionList, TextInput, View,
+  type NativeScrollEvent, type NativeSyntheticEvent, type ViewToken,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -13,6 +14,7 @@ import { ClosetToolsMenu } from '@/components/closet/ClosetToolsMenu';
 import { ClosetViewOptions } from '@/components/closet/ClosetViewOptions';
 import { WardrobeSelector } from '@/components/closet/WardrobeSelector';
 import type { WardrobeCollection } from '@/hooks/use-wardrobes';
+import { CompactNavBar } from '@/components/ui/compact-nav-bar';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -21,6 +23,8 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { SkeletonGrid } from '@/components/ui/skeleton';
 import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
+import { useCompactNav } from '@/hooks/use-compact-nav';
+import { buildClosetViewKey, resolveScrollRestore, type BrowseSnapshot } from '@/lib/scroll-preservation';
 import type { ClosetItem } from '@/types/closet';
 import { primaryImageUrlForTile } from '@/lib/closet-item-images';
 import {
@@ -242,6 +246,116 @@ export function ClosetScreenView({
   const [toolsMenuVisible, setToolsMenuVisible] = useState(false);
   const [viewOptionsVisible, setViewOptionsVisible] = useState(false);
 
+  // ── Compact persistent navigation (Project Swiss Package 01 — #25) ─────────
+  // The editorial header (heading, toolbar, collection, wardrobe) scrolls
+  // away with the grid exactly as before; once it has left the viewport the
+  // shared CompactNavBar fades in with the essential browsing controls —
+  // wardrobe, category, search, view options. The threshold is the bottom
+  // of the header's controls block (the grid lists' contentContainer adds
+  // `spacing.md` above the ListHeaderComponent). The search-results list
+  // never shows it: the search field itself is the context there.
+  const {
+    visible: compactNavScrolledPast,
+    reportOffset: reportCompactNavOffset,
+    onHeaderLayout: onCompactNavHeaderLayout,
+    reset: resetCompactNav,
+  } = useCompactNav({ contentTopOffset: spacing.md });
+
+  // ── Browsing-context preservation (Package 01 — #33) ───────────────────────
+  // The grid's live offset, plus a snapshot taken when a sheet opens (or the
+  // grid is swapped out for search). On dismissal WITHOUT a change — same
+  // view key: density, organization, category, wardrobe, selection mode —
+  // the grid is put back exactly where it was; an applied change keeps its
+  // own legitimate repositioning (lib/scroll-preservation.ts). Raw offsets
+  // are safe here precisely because an unchanged key means unchanged rows.
+  const scrollOffsetRef = useRef(0);
+  const viewKey = buildClosetViewKey({
+    density: effectiveDensity,
+    sortMode,
+    selectedCategory,
+    activeWardrobeId,
+    isPairSelectMode,
+    isBulkSelectMode,
+  });
+  const viewKeyRef = useRef(viewKey);
+  viewKeyRef.current = viewKey;
+  const sheetSnapshotRef = useRef<BrowseSnapshot | null>(null);
+  const searchSnapshotRef = useRef<BrowseSnapshot | null>(null);
+
+  const handleGridScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const y = e.nativeEvent.contentOffset.y;
+      scrollOffsetRef.current = y;
+      reportCompactNavOffset(y);
+    },
+    [reportCompactNavOffset],
+  );
+
+  const scrollGridToOffset = useCallback(
+    (y: number) => {
+      if (useFlatList) {
+        flatListRef.current?.scrollToOffset({ offset: y, animated: false });
+      } else {
+        sectionListRef.current?.getScrollResponder()?.scrollTo({ y, animated: false });
+      }
+      scrollOffsetRef.current = y;
+      reportCompactNavOffset(y);
+    },
+    [useFlatList, flatListRef, sectionListRef, reportCompactNavOffset],
+  );
+
+  const captureSheetSnapshot = useCallback(() => {
+    sheetSnapshotRef.current = { offsetY: scrollOffsetRef.current, viewKey: viewKeyRef.current };
+  }, []);
+
+  const restoreAfterSheet = useCallback(() => {
+    const target = resolveScrollRestore(sheetSnapshotRef.current, {
+      offsetY: scrollOffsetRef.current,
+      viewKey: viewKeyRef.current,
+    });
+    sheetSnapshotRef.current = null;
+    if (target !== null) scrollGridToOffset(target);
+  }, [scrollGridToOffset]);
+
+  const openViewOptions = useCallback(() => {
+    captureSheetSnapshot();
+    setViewOptionsVisible(true);
+  }, [captureSheetSnapshot]);
+
+  // Used by the compact bar AND by View options' deferred Filter hand-off
+  // (which runs right after View options' own restore, so this snapshot is
+  // taken from the restored position).
+  const openCategoryFilter = useCallback(() => {
+    captureSheetSnapshot();
+    onFilterPress();
+  }, [captureSheetSnapshot, onFilterPress]);
+
+  // Search swaps the grid list for a results list (the grid unmounts), so
+  // closing search used to drop the user back at the top of the closet.
+  // Snapshot on open; on close, once the grid has remounted, return to the
+  // same offset if the view is unchanged.
+  const prevSearchOpenRef = useRef(searchOpen);
+  const scrollGridToOffsetRef = useRef(scrollGridToOffset);
+  scrollGridToOffsetRef.current = scrollGridToOffset;
+  useEffect(() => {
+    if (prevSearchOpenRef.current === searchOpen) return;
+    prevSearchOpenRef.current = searchOpen;
+    if (searchOpen) {
+      searchSnapshotRef.current = { offsetY: scrollOffsetRef.current, viewKey: viewKeyRef.current };
+      resetCompactNav();
+      return;
+    }
+    const snapshot = searchSnapshotRef.current;
+    searchSnapshotRef.current = null;
+    scrollOffsetRef.current = 0; // the grid list remounts at the top
+    const target = resolveScrollRestore(snapshot, { offsetY: 0, viewKey: viewKeyRef.current });
+    if (target === null) return;
+    // Same short settle as the density restore below: let the remounted
+    // list lay out before scrolling it.
+    const timeout = setTimeout(() => scrollGridToOffsetRef.current(target), 100);
+    return () => clearTimeout(timeout);
+  }, [searchOpen, resetCompactNav]);
+
   // ── Scroll-position preservation across density changes ───────────────────
   // Changing density re-chunks the rows, so a raw scroll offset would land
   // on a different garment. The view instead remembers the first visible
@@ -353,130 +467,136 @@ export function ClosetScreenView({
 
   const listHeaderContent = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.xs }}>
-      {/* Heading + compact toolbar: one prominent "Closet." heading, the
-          count line, and the actions as stable header buttons -- search,
-          add, view options, tools. The Add action lives here, not in a
-          floating pill overlapping the imagery (WP3). View/tools act on
-          the grid, so they hide while searching or pairing. */}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginTop: spacing.sm }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <AppText variant="pageTitle">Closet.</AppText>
-          {itemCount > 0 ? (
-            <AppText variant="metadata" tone="muted" testID="closet-count-line">{countLine}</AppText>
-          ) : null}
-        </View>
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          {itemCount > 0 && !isPairSelectMode ? (
-            <PressableScale
-              scaleOnPress={false}
-              accessibilityRole="button"
-              accessibilityLabel={searchOpen ? 'Close search' : 'Search closet'}
-              hitSlop={8}
-              onPress={onSearchToggle}
-              style={{
-                alignItems: 'center',
-                backgroundColor: searchOpen ? theme.colors.accent : theme.colors.surface,
-                borderColor: searchOpen ? theme.colors.accent : theme.colors.border,
-                borderRadius: radius.pill,
-                borderWidth: 1,
-                height: 40,
-                justifyContent: 'center',
-                width: 40,
-              }}>
-              <AppIcon
-                color={searchOpen ? theme.colors.inverseText : theme.colors.text}
-                name={searchOpen ? 'close' : 'search'}
-                size={18}
-              />
-            </PressableScale>
-          ) : null}
-          {!isPairSelectMode ? (
-            <PressableScale
-              scaleOnPress={false}
-              accessibilityRole="button"
-              accessibilityLabel="Add a piece"
-              hitSlop={8}
-              onPress={onAddPress}
-              style={{
-                alignItems: 'center',
-                backgroundColor: theme.colors.accent,
-                borderRadius: radius.pill,
-                height: 40,
-                justifyContent: 'center',
-                width: 40,
-              }}>
-              <AppIcon color={theme.colors.inverseText} name="add" size={22} />
-            </PressableScale>
-          ) : null}
-          {itemCount > 0 && !searchOpen && !isPairSelectMode ? (
-            <>
+      {/* The header's controls block — heading/toolbar, collection, wardrobe.
+          Measured so the compact bar appears exactly once these controls
+          have scrolled out of view (Package 01). Same gap as the outer
+          column, so wrapping changes nothing visually. */}
+      <View style={{ gap: spacing.md }} onLayout={onCompactNavHeaderLayout}>
+        {/* Heading + compact toolbar: one prominent "Closet." heading, the
+            count line, and the actions as stable header buttons -- search,
+            add, view options, tools. The Add action lives here, not in a
+            floating pill overlapping the imagery (WP3). View/tools act on
+            the grid, so they hide while searching or pairing. */}
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginTop: spacing.sm }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <AppText variant="pageTitle">Closet.</AppText>
+            {itemCount > 0 ? (
+              <AppText variant="metadata" tone="muted" testID="closet-count-line">{countLine}</AppText>
+            ) : null}
+          </View>
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            {itemCount > 0 && !isPairSelectMode ? (
               <PressableScale
                 scaleOnPress={false}
                 accessibilityRole="button"
-                accessibilityLabel="View options"
+                accessibilityLabel={searchOpen ? 'Close search' : 'Search closet'}
                 hitSlop={8}
-                onPress={() => setViewOptionsVisible(true)}
+                onPress={onSearchToggle}
                 style={{
                   alignItems: 'center',
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.border,
+                  backgroundColor: searchOpen ? theme.colors.accent : theme.colors.surface,
+                  borderColor: searchOpen ? theme.colors.accent : theme.colors.border,
                   borderRadius: radius.pill,
                   borderWidth: 1,
                   height: 40,
                   justifyContent: 'center',
                   width: 40,
                 }}>
-                <AppIcon color={theme.colors.text} name="layers" size={18} />
+                <AppIcon
+                  color={searchOpen ? theme.colors.inverseText : theme.colors.text}
+                  name={searchOpen ? 'close' : 'search'}
+                  size={18}
+                />
               </PressableScale>
+            ) : null}
+            {!isPairSelectMode ? (
               <PressableScale
                 scaleOnPress={false}
                 accessibilityRole="button"
-                accessibilityLabel="Closet tools"
+                accessibilityLabel="Add a piece"
                 hitSlop={8}
-                onPress={() => setToolsMenuVisible(true)}
+                onPress={onAddPress}
                 style={{
                   alignItems: 'center',
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.border,
+                  backgroundColor: theme.colors.accent,
                   borderRadius: radius.pill,
-                  borderWidth: 1,
                   height: 40,
                   justifyContent: 'center',
                   width: 40,
                 }}>
-                <AppIcon color={theme.colors.text} name="more-horizontal" size={18} />
+                <AppIcon color={theme.colors.inverseText} name="add" size={22} />
               </PressableScale>
-            </>
-          ) : null}
+            ) : null}
+            {itemCount > 0 && !searchOpen && !isPairSelectMode ? (
+              <>
+                <PressableScale
+                  scaleOnPress={false}
+                  accessibilityRole="button"
+                  accessibilityLabel="View options"
+                  hitSlop={8}
+                  onPress={openViewOptions}
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.border,
+                    borderRadius: radius.pill,
+                    borderWidth: 1,
+                    height: 40,
+                    justifyContent: 'center',
+                    width: 40,
+                  }}>
+                  <AppIcon color={theme.colors.text} name="layers" size={18} />
+                </PressableScale>
+                <PressableScale
+                  scaleOnPress={false}
+                  accessibilityRole="button"
+                  accessibilityLabel="Closet tools"
+                  hitSlop={8}
+                  onPress={() => setToolsMenuVisible(true)}
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.border,
+                    borderRadius: radius.pill,
+                    borderWidth: 1,
+                    height: 40,
+                    justifyContent: 'center',
+                    width: 40,
+                  }}>
+                  <AppIcon color={theme.colors.text} name="more-horizontal" size={18} />
+                </PressableScale>
+              </>
+            ) : null}
+          </View>
         </View>
+
+        {/* Collection — Clothing / Fragrances, directly under the heading */}
+        <SegmentedControl
+          options={CLOSET_COLLECTION_OPTIONS}
+          value={closetSection}
+          onChange={onSectionChange}
+        />
+
+        {/* Wardrobe — which slice of the closet this grid shows. One hairline
+            row, not a card or pill row (C03). This view IS the Clothing tab —
+            Fragrances returns early in closet.tsx — so the row is clothing-only.
+            In bulk mode the browsing scope is replaced by the mode banner:
+            the grid is the full inventory and the destination is fixed, so
+            the banner states both (F1) instead of showing a scope that no
+            longer describes what is on screen. */}
+        {isBulkSelectMode ? (
+          <View style={{ gap: 2, paddingVertical: spacing.sm }}>
+            <AppText variant="itemTitle" testID="bulk-mode-banner">Choose pieces.</AppText>
+            <AppText variant="secondaryBody" tone="muted" testID="bulk-mode-destination">
+              {bulkTargetWardrobeName ? `Adding to ${bulkTargetWardrobeName}.` : 'Adding to a wardrobe.'}
+            </AppText>
+          </View>
+        ) : (
+          <WardrobeSelector value={activeWardrobeId} wardrobes={wardrobes} isLoading={wardrobesLoading} onPress={onWardrobePress} />
+        )}
       </View>
 
-      {/* Collection — Clothing / Fragrances, directly under the heading */}
-      <SegmentedControl
-        options={CLOSET_COLLECTION_OPTIONS}
-        value={closetSection}
-        onChange={onSectionChange}
-      />
-
-      {/* Wardrobe — which slice of the closet this grid shows. One hairline
-          row, not a card or pill row (C03). This view IS the Clothing tab —
-          Fragrances returns early in closet.tsx — so the row is clothing-only.
-          In bulk mode the browsing scope is replaced by the mode banner:
-          the grid is the full inventory and the destination is fixed, so
-          the banner states both (F1) instead of showing a scope that no
-          longer describes what is on screen. */}
-      {isBulkSelectMode ? (
-        <View style={{ gap: 2, paddingVertical: spacing.sm }}>
-          <AppText variant="itemTitle" testID="bulk-mode-banner">Choose pieces.</AppText>
-          <AppText variant="secondaryBody" tone="muted" testID="bulk-mode-destination">
-            {bulkTargetWardrobeName ? `Adding to ${bulkTargetWardrobeName}.` : 'Adding to a wardrobe.'}
-          </AppText>
-        </View>
-      ) : (
-        <WardrobeSelector value={activeWardrobeId} wardrobes={wardrobes} isLoading={wardrobesLoading} onPress={onWardrobePress} />
-      )}
-
-      {/* Search input — appears when search is toggled, autoFocuses to open the keyboard */}
+      {/* Search input
       {searchOpen && !isPairSelectMode ? (
         <View
           style={{
@@ -619,109 +739,153 @@ export function ClosetScreenView({
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['top', 'left', 'right']}>
-      {searchOpen && !isPairSelectMode ? (
-        <FlatList<ClosetItem>
-          data={trimmedQuery ? searchResults : []}
-          keyExtractor={(item) => item.id}
-          renderItem={renderSearchResult}
-          ListHeaderComponent={listHeaderContent}
-          ItemSeparatorComponent={ClosetSearchSeparator}
-          ListEmptyComponent={
-            <View style={{ paddingVertical: spacing.xl }}>
-              <AppText variant="secondaryBody" tone="muted">
-                {trimmedQuery
-                  ? `No items match "${trimmedQuery}".`
-                  : 'Type to search by brand or description.'}
-              </AppText>
-            </View>
-          }
-          contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl }}
-          windowSize={5}
-          maxToRenderPerBatch={5}
-          initialNumToRender={6}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          showsVerticalScrollIndicator={false}
-        />
-      ) : useFlatList ? (
-        <FlatList<ClosetRow>
-          ref={flatListRef}
-          data={filteredRows}
-          keyExtractor={rowKeyExtractor}
-          renderItem={renderRow}
-          ListHeaderComponent={listHeaderContent}
-          ItemSeparatorComponent={ClosetGridRowSeparator}
-          ListEmptyComponent={
-            // F4 — filtered no-matches only: the list is empty because the
-            // current category/filter matches nothing, while the scope
-            // itself has pieces. When the scope is empty the header's
-            // empty state (above) speaks instead — never both.
-            !isLoading && itemCount > 0 ? (
-              <View style={{ paddingVertical: spacing.lg }}>
+      {/* The list and its compact bar share one flex container INSIDE the
+          safe area, so the bar's `top: 0` sits just below the status bar /
+          Dynamic Island (an absolute child of SafeAreaView itself would be
+          positioned against its border box, under the inset). */}
+      <View style={{ flex: 1 }}>
+        {searchOpen && !isPairSelectMode ? (
+          <FlatList<ClosetItem>
+            data={trimmedQuery ? searchResults : []}
+            keyExtractor={(item) => item.id}
+            renderItem={renderSearchResult}
+            ListHeaderComponent={listHeaderContent}
+            ItemSeparatorComponent={ClosetSearchSeparator}
+            ListEmptyComponent={
+              <View style={{ paddingVertical: spacing.xl }}>
                 <AppText variant="secondaryBody" tone="muted">
-                  No items in this category.
+                  {trimmedQuery
+                    ? `No items match "${trimmedQuery}".`
+                    : 'Type to search by brand or description.'}
                 </AppText>
               </View>
-            ) : null
-          }
-          contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl + pairBarSpace + bulkBarSpace }}
-          windowSize={5}
-          maxToRenderPerBatch={5}
-          initialNumToRender={6}
-          removeClippedSubviews={Platform.OS === 'android'}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-          showsVerticalScrollIndicator={false}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfigRef.current}
-          onScrollToIndexFailed={(info) => {
-            flatListRef.current?.scrollToOffset({
-              offset: info.averageItemLength * info.index,
-              animated: true,
-            });
-          }}
-        />
-      ) : (
-        <SectionList<ClosetRow>
-          ref={sectionListRef}
-          sections={sections}
-          keyExtractor={rowKeyExtractor}
-          renderItem={renderRow}
-          renderSectionHeader={({ section: { title } }) => (
-            <View accessibilityRole="header" style={{ paddingBottom: spacing.md, paddingTop: spacing.xl }}>
-              <AppText variant="itemTitle" tone="muted">
-                {title}
-              </AppText>
-            </View>
-          )}
-          ListHeaderComponent={listHeaderContent}
-          ItemSeparatorComponent={ClosetGridRowSeparator}
-          ListEmptyComponent={
-            // F4 — same filtered no-match as the FlatList branch: the
-            // SectionList previously had no empty component at all, so a
-            // filtered-to-nothing category rendered a bare header.
-            !isLoading && itemCount > 0 ? (
-              <View style={{ paddingVertical: spacing.lg }}>
-                <AppText variant="secondaryBody" tone="muted">
-                  No items in this category.
+            }
+            contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl }}
+            windowSize={5}
+            maxToRenderPerBatch={5}
+            initialNumToRender={6}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
+          />
+        ) : useFlatList ? (
+          <FlatList<ClosetRow>
+            ref={flatListRef}
+            data={filteredRows}
+            keyExtractor={rowKeyExtractor}
+            renderItem={renderRow}
+            ListHeaderComponent={listHeaderContent}
+            ItemSeparatorComponent={ClosetGridRowSeparator}
+            ListEmptyComponent={
+              // F4 — filtered no-matches only: the list is empty because the
+              // current category/filter matches nothing, while the scope
+              // itself has pieces. When the scope is empty the header's
+              // empty state (above) speaks instead — never both.
+              !isLoading && itemCount > 0 ? (
+                <View style={{ paddingVertical: spacing.lg }}>
+                  <AppText variant="secondaryBody" tone="muted">
+                    No items in this category.
+                  </AppText>
+                </View>
+              ) : null
+            }
+            contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl + pairBarSpace + bulkBarSpace }}
+            windowSize={5}
+            maxToRenderPerBatch={5}
+            initialNumToRender={6}
+            removeClippedSubviews={Platform.OS === 'android'}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            showsVerticalScrollIndicator={false}
+            onScroll={handleGridScroll}
+            scrollEventThrottle={16}
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={viewabilityConfigRef.current}
+            onScrollToIndexFailed={(info) => {
+              flatListRef.current?.scrollToOffset({
+                offset: info.averageItemLength * info.index,
+                animated: true,
+              });
+            }}
+          />
+        ) : (
+          <SectionList<ClosetRow>
+            ref={sectionListRef}
+            sections={sections}
+            keyExtractor={rowKeyExtractor}
+            renderItem={renderRow}
+            renderSectionHeader={({ section: { title } }) => (
+              <View accessibilityRole="header" style={{ paddingBottom: spacing.md, paddingTop: spacing.xl }}>
+                <AppText variant="itemTitle" tone="muted">
+                  {title}
                 </AppText>
               </View>
-            ) : null
-          }
-          stickySectionHeadersEnabled={false}
-          contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl + pairBarSpace + bulkBarSpace }}
-          windowSize={5}
-          maxToRenderPerBatch={5}
-          initialNumToRender={6}
-          removeClippedSubviews={Platform.OS === 'android'}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-          showsVerticalScrollIndicator={false}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfigRef.current}
-          onScrollToIndexFailed={() => undefined}
-        />
-      )}
+            )}
+            ListHeaderComponent={listHeaderContent}
+            ItemSeparatorComponent={ClosetGridRowSeparator}
+            ListEmptyComponent={
+              // F4 — same filtered no-match as the FlatList branch: the
+              // SectionList previously had no empty component at all, so a
+              // filtered-to-nothing category rendered a bare header.
+              !isLoading && itemCount > 0 ? (
+                <View style={{ paddingVertical: spacing.lg }}>
+                  <AppText variant="secondaryBody" tone="muted">
+                    No items in this category.
+                  </AppText>
+                </View>
+              ) : null
+            }
+            stickySectionHeadersEnabled={false}
+            contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl + pairBarSpace + bulkBarSpace }}
+            windowSize={5}
+            maxToRenderPerBatch={5}
+            initialNumToRender={6}
+            removeClippedSubviews={Platform.OS === 'android'}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            showsVerticalScrollIndicator={false}
+            onScroll={handleGridScroll}
+            scrollEventThrottle={16}
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={viewabilityConfigRef.current}
+            onScrollToIndexFailed={() => undefined}
+          />
+        )}
+
+        {/* Compact persistent navigation (Package 01 — #25). Mirrors the
+            expanded header's own gating: no search/category/view controls in
+            pair mode (the header hides them too), and in bulk mode the
+            wardrobe slot shows the fixed destination instead of a selector,
+            exactly like the header's bulk banner. */}
+        <CompactNavBar visible={compactNavScrolledPast && !searchOpen && itemCount > 0} testID="closet-compact-nav">
+          <View style={{ alignItems: 'center', flex: 1, flexDirection: 'row', minWidth: 0 }}>
+            {isBulkSelectMode ? (
+              <AppText variant="label" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+                {bulkTargetWardrobeName ? `Adding to ${bulkTargetWardrobeName}.` : 'Adding to a wardrobe.'}
+              </AppText>
+            ) : (
+              <CompactNavMenuButton
+                label={activeWardrobeId ? (activeWardrobeName ?? '…') : 'All my closet'}
+                accessibilityLabel={`Wardrobe, ${activeWardrobeId ? (activeWardrobeName ?? 'loading') : 'All my closet'}`}
+                onPress={onWardrobePress}
+              />
+            )}
+            {!isPairSelectMode ? (
+              <CompactNavMenuButton
+                label={activeLabel}
+                accessibilityLabel={`Filter by category, currently ${activeLabel}`}
+                onPress={openCategoryFilter}
+              />
+            ) : null}
+          </View>
+          {!isPairSelectMode ? (
+            <View style={{ alignItems: 'center', flexDirection: 'row' }}>
+              <CompactNavIconButton icon="search" accessibilityLabel="Search closet" onPress={onSearchToggle} />
+              <CompactNavIconButton icon="layers" accessibilityLabel="View options" onPress={openViewOptions} />
+            </View>
+          ) : null}
+        </CompactNavBar>
+      </View>
 
       {/* Pairing action bar — fixed at the bottom while select mode is active */}
       {isPairSelectMode ? (
@@ -842,6 +1006,7 @@ export function ClosetScreenView({
         selected={selectedCategory}
         onSelect={onCategorySelect}
         onClose={onFilterModalClose}
+        onDismissed={restoreAfterSheet}
       />
 
       <ClosetToolsMenu
@@ -870,9 +1035,67 @@ export function ClosetScreenView({
         onToggleSort={onToggleSort}
         onDensityChange={onDensityChange}
         selectedCategory={selectedCategory}
-        onFilterPress={onFilterPress}
+        onFilterPress={openCategoryFilter}
+        onDismissed={restoreAfterSheet}
       />
     </SafeAreaView>
+  );
+}
+
+// ── Compact-bar controls (Package 01) ────────────────────────────────────────
+// Quieter than the expanded header's 40pt circular buttons on purpose: the
+// bar is a functional strip, not a second toolbar competing with the
+// editorial header (#23 territory). Text menus name the current value; icon
+// actions are plain glyphs. Opacity-only feedback (DESIGN.md → small icon
+// action / list row); 44pt targets via hitSlop.
+
+function CompactNavMenuButton({
+  label,
+  accessibilityLabel,
+  onPress,
+}: {
+  label: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
+  const { theme } = useTheme();
+  return (
+    <PressableScale
+      scaleOnPress={false}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={{ top: 12, bottom: 12 }}
+      onPress={onPress}
+      containerStyle={{ flexShrink: 1, marginRight: spacing.md }}
+      style={{ alignItems: 'center', flexDirection: 'row', minHeight: 44 }}>
+      <AppText variant="label" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {label}
+      </AppText>
+      <AppIcon color={theme.colors.subtleText} name="chevron-down" size={14} style={{ marginLeft: 4 }} />
+    </PressableScale>
+  );
+}
+
+function CompactNavIconButton({
+  icon,
+  accessibilityLabel,
+  onPress,
+}: {
+  icon: 'search' | 'layers';
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
+  const { theme } = useTheme();
+  return (
+    <PressableScale
+      scaleOnPress={false}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={{ left: 4, right: 4 }}
+      onPress={onPress}
+      style={{ alignItems: 'center', height: 44, justifyContent: 'center', width: 40 }}>
+      <AppIcon color={theme.colors.text} name={icon} size={20} />
+    </PressableScale>
   );
 }
 
