@@ -1,8 +1,7 @@
 import type { Href } from 'expo-router';
 
-import type { CreateLookInput, LookRecommendation } from '@/types/look-request';
+import { type CreateLookInput, type LookRecommendation, type LookTierSlug, LOOK_TIER_OPTIONS } from '@/types/look-request';
 import type { WeatherSeason } from '@/types/weather';
-import { type LookTierSlug, LOOK_TIER_OPTIONS } from '@/types/look-request';
 import type { LookRouteParams } from './look-route-params';
 import {
   encodeList,
@@ -177,4 +176,29 @@ export function parseVariantRequestIds(value: string | undefined | null): string
     .split(',')
     .map((id) => id.trim())
     .filter(Boolean);
+}
+
+/**
+ * "Build around this" (Closet Item Detail's primary action and the closet
+ * tile's long-press menu, Project Swiss Package 05 — #43): opens the Style a
+ * piece CONFIGURATION with the closet item pre-filled as its starting piece.
+ * Never a generation route — the brief is reviewed and submitted by the
+ * user (D01). One builder so both entry points carry identical params.
+ */
+export function buildAroundClosetItemRoute(item: {
+  id: string;
+  title: string;
+  sketchImageUrl?: string | null;
+  uploadedImageUrl?: string | null;
+  fitStatus?: string | null;
+}) {
+  return {
+    pathname: '/create-look' as const,
+    params: {
+      closetItemId: item.id,
+      closetItemTitle: item.title,
+      closetItemImageUrl: item.sketchImageUrl ?? item.uploadedImageUrl ?? '',
+      closetItemFitStatus: item.fitStatus ?? undefined,
+    },
+  };
 }

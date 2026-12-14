@@ -296,13 +296,16 @@ export const CLOSET_WEIGHT_OPTIONS: { value: string; label: string }[] = [
   { value: 'Heavyweight', label: 'Heavyweight' },
 ];
 
+// `value` is the stored/AI vocabulary and never changes; `label` is display.
+// "Texture" displayed as "Textured" (Project Swiss Package 05 — #41): as a
+// pattern, "Pattern: Texture" read as a raw database value.
 export const CLOSET_PATTERN_OPTIONS: { value: string; label: string }[] = [
   { value: 'Solid', label: 'Solid' },
   { value: 'Stripe', label: 'Stripe' },
   { value: 'Check', label: 'Check' },
   { value: 'Plaid', label: 'Plaid' },
   { value: 'Print', label: 'Print' },
-  { value: 'Texture', label: 'Texture' },
+  { value: 'Texture', label: 'Textured' },
   { value: 'Other', label: 'Other' },
 ];
 

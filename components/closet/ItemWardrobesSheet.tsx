@@ -193,11 +193,13 @@ export function ItemWardrobesSheet({ itemId, itemTitle, onClose }: Props) {
             {error}
           </AppText>
         ) : null}
+        {/* No "Business wardrobe" example placeholder (Project Swiss Package
+            05 — #30): it read as a prescribed name. This sheet is Closet-only
+            (Item Detail and the tile long-press menu). */}
         {creating ? (
           <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
             <TextInput
               label="New wardrobe"
-              placeholder="Business wardrobe"
               value={newName}
               onChangeText={(text) => {
                 setNewName(text);

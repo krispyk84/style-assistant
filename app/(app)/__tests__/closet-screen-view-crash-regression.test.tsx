@@ -414,7 +414,9 @@ describe('ClosetScreenView navigation lifecycle + search', () => {
       />,
     );
     expect(screen.getByTestId('flat-list')).toBeTruthy();
-    expect(screen.getByText('Type to search by brand or description.')).toBeTruthy();
+    // #32 (Package 05): no duplicate instruction line under the field —
+    // the placeholder alone says what to type.
+    expect(screen.queryByText('Type to search by brand or description.')).toBeNull();
 
     const match = inventory(1)[0]!;
     rerender(

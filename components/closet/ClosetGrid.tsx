@@ -10,8 +10,10 @@ import { ClosetItemActionsSheet, type ClosetItemAction } from './ClosetItemActio
 import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import type { ClosetItem } from '@/types/closet';
+import { displayBrand } from '@/lib/brand-display';
 import { sketchImageUrlForTile, uploadedImageUrlForTile, withCacheBust } from '@/lib/closet-item-images';
-import { COLUMN_COUNT, pageIndexForOffset, type ClosetRow } from '@/app/(app)/closet-grid-utils';
+import { compactClosetCaption } from '@/lib/closet-caption';
+import { COLUMN_COUNT, type ClosetRow } from '@/app/(app)/closet-grid-utils';
 
 // ── Row separator ─────────────────────────────────────────────────────────────
 
@@ -34,6 +36,17 @@ type ClosetGridRowProps = {
   onEditItem?: (item: ClosetItem) => void;
   /** Tile long-press menu (CP04) — Pair enters pair-select mode with the item already selected. */
   onPairItem?: (item: ClosetItem) => void;
+  /** Tile long-press menu (Package 05 — #43) — opens the Style a piece configuration with this piece as the starting piece. Never generates. */
+  onBuildAroundItem?: (item: ClosetItem) => void;
+  /** Tile long-press menu (Package 05 — #43) — opens this piece's wardrobe-membership sheet. */
+  onItemWardrobes?: (item: ClosetItem) => void;
+  /**
+   * Package 05 — #26: at the dense 4-column grid the tile caption shows the
+   * deterministic short display name (lib/garment-display-name.ts) so more
+   * of the name survives two lines. Opt-in; the full stored title is kept
+   * in the accessibility label and everywhere else.
+   */
+  compactCaptions?: boolean;
   /** When set, tapping an item toggles selection instead of opening it — used by the pairing flow. */
   isSelectMode?: boolean;
   selectedItemIds?: Set<string>;
@@ -55,7 +68,7 @@ type ClosetGridRowProps = {
   bulkTargetWardrobeName?: string | null;
 };
 
-export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth, columnCount = COLUMN_COUNT, onPressItem, onEditItem, onPairItem, isSelectMode, selectedItemIds, onToggleSelect, memberItemIds, memberLabel, isBulkSelectMode, bulkTargetWardrobeName }: ClosetGridRowProps) {
+export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth, columnCount = COLUMN_COUNT, onPressItem, onEditItem, onPairItem, onBuildAroundItem, onItemWardrobes, compactCaptions, isSelectMode, selectedItemIds, onToggleSelect, memberItemIds, memberLabel, isBulkSelectMode, bulkTargetWardrobeName }: ClosetGridRowProps) {
   // Defensive, same crash shape as rowKeyForIndex: a non-array row (stale
   // token after a density re-chunk) renders nothing instead of throwing in
   // row.map.
@@ -70,6 +83,9 @@ export const ClosetGridRow = React.memo(function ClosetGridRow({ row, cellWidth,
           onPress={onPressItem}
           onEditItem={onEditItem}
           onPairItem={onPairItem}
+          onBuildAroundItem={onBuildAroundItem}
+          onItemWardrobes={onItemWardrobes}
+          compactCaptions={compactCaptions}
           isSelectMode={isSelectMode}
           isSelected={selectedItemIds?.has(item.id) ?? false}
           onToggleSelect={onToggleSelect}
@@ -140,6 +156,9 @@ type ClosetGridItemProps = {
   onEditItem?: (item: ClosetItem) => void;
   /** Tile long-press menu (CP04) — Pair enters pair-select mode with the item already selected. */
   onPairItem?: (item: ClosetItem) => void;
+  onBuildAroundItem?: (item: ClosetItem) => void;
+  onItemWardrobes?: (item: ClosetItem) => void;
+  compactCaptions?: boolean;
   isSelectMode?: boolean;
   isSelected?: boolean;
   onToggleSelect?: (item: ClosetItem) => void;
@@ -154,7 +173,7 @@ type ClosetGridItemProps = {
   bulkTargetWardrobeName?: string | null;
 };
 
-const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onPress, onEditItem, onPairItem, isSelectMode, isSelected, onToggleSelect, isMember, memberLabel, isBulkSelectMode, bulkTargetWardrobeName }: ClosetGridItemProps) {
+const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onPress, onEditItem, onPairItem, onBuildAroundItem, onItemWardrobes, compactCaptions, isSelectMode, isSelected, onToggleSelect, isMember, memberLabel, isBulkSelectMode, bulkTargetWardrobeName }: ClosetGridItemProps) {
   const { theme } = useTheme();
   // Thumbnail-first: the 400px thumbnail when one is stored, else the
   // full-resolution image (lib/closet-item-images.ts). The paging strip
@@ -174,27 +193,37 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
   // The paging ScrollView and its pages are sized to this, not the full
   // cell, so the second page is never clipped by the border.
   const innerWidth = Math.max(0, cellWidth - 2);
+  // Brand in its canonical display form (#36 code side); stored value untouched.
+  const brand = displayBrand(item.brand);
   const accessibilityLabel = isMember && memberLabel
-    ? item.brand
-      ? `${item.title}, ${item.brand}, ${memberLabel}`
+    ? brand
+      ? `${item.title}, ${brand}, ${memberLabel}`
       : `${item.title}, ${memberLabel}`
-    : item.brand
-      ? `${item.title}, ${item.brand}`
+    : brand
+      ? `${item.title}, ${brand}`
       : item.title;
-  // Which of the two pages (sketch / uploaded photo) the strip has settled
-  // on — the dots below read this, so they indicate the visible page
-  // instead of sitting static (WP3: the old dots never moved).
-  const [activePage, setActivePage] = useState(0);
+  // #26: the dense grid's caption uses the deterministic short name; the
+  // accessibility label above always carries the full stored title.
+  const captionTitle = compactCaptions ? compactClosetCaption(item.title) : item.title;
   // Long-press menu (CP04) — same per-tile pattern as WeekDayCard's
   // ellipsis menu: the tile owns its own open state and mounts the sheet
   // only while open. No long-press in pair-select mode: there the tile's
   // job is selection, and the pairing bar is the affordance.
+  //
+  // Order (Project Swiss Package 05 — #43, reviewer's hierarchy): styling
+  // first, then wardrobe organization, then editing, then the specialised
+  // pairing task. No "View details" — a plain tap already opens the item.
+  // No destructive action, ever: Remove from closet lives only behind the
+  // item detail's own More menu with its confirmation. "Build around this"
+  // opens the Style a piece configuration; it never starts generation.
   const [menuVisible, setMenuVisible] = useState(false);
   const menuActions: ClosetItemAction[] = [
-    { key: 'view', label: 'View details', icon: 'eye', onPress: () => onPress(item) },
-    ...(onEditItem ? [{ key: 'edit', label: 'Edit', icon: 'pencil' as const, onPress: () => onEditItem(item) }] : []),
+    ...(onBuildAroundItem ? [{ key: 'build', label: 'Build around this', icon: 'shirt' as const, onPress: () => onBuildAroundItem(item) }] : []),
+    ...(onItemWardrobes ? [{ key: 'wardrobes', label: 'Wardrobes', icon: 'archive' as const, onPress: () => onItemWardrobes(item) }] : []),
+    ...(onEditItem ? [{ key: 'edit', label: 'Edit details', icon: 'pencil' as const, onPress: () => onEditItem(item) }] : []),
     ...(onPairItem ? [{ key: 'pair', label: 'Pair with another item', icon: 'add-circle' as const, onPress: () => onPairItem(item) }] : []),
   ];
+  const hasMenu = menuActions.length > 0;
 
   return (
     <>
@@ -209,7 +238,7 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
           if (isSelectMode) onToggleSelect?.(item);
           else onPress(item);
         }}
-        onLongPress={isSelectMode ? undefined : () => setMenuVisible(true)}
+        onLongPress={isSelectMode || !hasMenu ? undefined : () => setMenuVisible(true)}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityState={{ selected: isSelectMode ? isSelected : undefined }}
@@ -228,7 +257,9 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
                 ? isSelected
                   ? 'Selected for pairing. Activate to remove.'
                   : 'Activate to select for pairing.'
-                : 'Activate to view details. Long press for more actions.'
+                : hasMenu
+                  ? 'Activate to view details. Long press for more actions.'
+                  : 'Activate to view details.'
         }>
         <View
           style={{
@@ -250,7 +281,6 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
               horizontal
               pagingEnabled
               showsHorizontalScrollIndicator={false}
-              onMomentumScrollEnd={(e) => setActivePage(pageIndexForOffset(e.nativeEvent.contentOffset.x, innerWidth))}
               style={{ width: innerWidth, flex: 1 }}>
               <ResilientTileImage
                 key={`${item.id}-sketch`}
@@ -281,19 +311,11 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
             <AppIcon color={theme.colors.subtleText} name="shirt" size={22} />
           )}
 
-          {hasBoth && !isSelectMode ? (
-            <View style={{ bottom: 6, flexDirection: 'row', gap: 4, position: 'absolute', alignSelf: 'center' }}>
-              {/* Dark dots, not white: sketches sit on a near-white studio
-                  backdrop, so white dots were invisible. They can still be
-                  low-contrast over a dark uploaded photo -- a legibility
-                  scrim is a future call, recorded in PILOT_NOTES.md.
-                  The dots follow the settled page (onMomentumScrollEnd
-                  above): the leading dot is the sketch, the second the
-                  uploaded photo. */}
-              <View style={{ backgroundColor: theme.colors.text, borderRadius: radius.pill, height: 5, width: 5, opacity: activePage === 0 ? 0.9 : 0.45 }} />
-              <View style={{ backgroundColor: theme.colors.text, borderRadius: radius.pill, height: 5, width: 5, opacity: activePage === 1 ? 0.9 : 0.45 }} />
-            </View>
-          ) : null}
+          {/* No pagination dots on gallery tiles (Project Swiss Package 05 —
+              #29): repeated across every two-image tile they added noise to
+              the whole gallery. The strip still pages to the original
+              photo; Item Detail names which image is shown ("Illustration"
+              / "Original reference", Package 04). */}
 
           {isSelectMode && !isMember ? (
             <View
@@ -320,10 +342,10 @@ const ClosetGridItem = React.memo(function ClosetGridItem({ item, cellWidth, onP
               grow to fit it -- the cap keeps the caption readable without
               pretending the layout reflows (02C). */}
           <AppText variant="caption" numberOfLines={2} maxFontSizeMultiplier={1.5}>
-            {item.title}
+            {captionTitle}
           </AppText>
-          {item.brand ? (
-            <AppText variant="caption" tone="muted" numberOfLines={1} maxFontSizeMultiplier={1.5}>{item.brand}</AppText>
+          {brand ? (
+            <AppText variant="caption" tone="muted" numberOfLines={1} maxFontSizeMultiplier={1.5}>{brand}</AppText>
           ) : null}
           {isMember && memberLabel ? (
             <AppText variant="caption" tone="muted" numberOfLines={1} maxFontSizeMultiplier={1.5}>{memberLabel}</AppText>

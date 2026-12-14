@@ -39,6 +39,7 @@ const stableMocks = vi.hoisted(() => ({
   getWardrobesForItem: vi.fn(async () => [] as never),
   performRemove: vi.fn(),
   pickFromLibrary: vi.fn(),
+  push: vi.fn(),
 }));
 
 const gestureState = vi.hoisted(() => ({ pan: null as any, lastSpringToValue: null as number | null }));
@@ -73,7 +74,7 @@ vi.mock('react-native', () => ({
       <div style={flattenStyle(props.style)}>{props.children as never}</div>
     ),
     timing: () => ({ start: (cb?: () => void) => { cb?.(); } }),
-    Value: class { constructor(_v: number) {} setValue() {} },
+    Value: class { value: number; constructor(v: number) { this.value = v; } setValue(v: number) { this.value = v; } },
   },
   Easing: { out: (fn: unknown) => fn, cubic: (x: number) => x },
   TextInput: (props: { value?: string; placeholder?: string; onChangeText?: (t: string) => void }) => (
@@ -126,7 +127,7 @@ vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: (props: { children?: unknown }) => <div>{props.children as never}</div>,
 }));
 vi.mock('expo-router', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: stableMocks.push }),
   router: { back: vi.fn() },
 }));
 vi.mock('expo-image', () => ({ Image: () => null }));
@@ -150,31 +151,22 @@ vi.mock('@/services/uploads', () => ({
 }));
 vi.mock('@/lib/closet-storage', () => ({ incrementClosetItemCounter: vi.fn() }));
 vi.mock('@/components/ui/app-icon', () => ({
-  AppIcon: (props: { name?: string }) => <span data-icon={props.name} />,
+  AppIcon: (props: { name?: string; color?: string }) => <span data-icon={props.name} data-color={props.color} />,
 }));
 vi.mock('@/components/ui/pressable-scale', () => ({
   // A div, not a button: PressableScale nests inside PressableScale in the
   // image area, and nested <button>s are invalid HTML (React warns).
-  // Fires onLayout once after mount (matching the View mock above) — the
-  // image carousel's cellWidth comes from THIS component's onLayout, not a
-  // plain View's, since the outer image wrapper is a PressableScale.
-  PressableScale: (props: {
-    children?: unknown;
-    onPress?: () => void;
-    disabled?: boolean;
-    accessibilityLabel?: string;
-    onLayout?: (e: unknown) => void;
-  }) => {
-    useEffect(() => {
-      props.onLayout?.({ nativeEvent: { layout: { width: 300, height: 400, x: 0, y: 0 } } });
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-    return (
-      <div role="button" aria-label={props.accessibilityLabel} aria-disabled={props.disabled} onClick={props.disabled ? undefined : props.onPress}>
-        {props.children as never}
-      </div>
-    );
-  },
+  // The real cellWidth onLayout handler lives on the outer plain View
+  // wrapping the image area (see the View mock above), not on
+  // PressableScale — the image frame is deliberately not itself tappable
+  // (tap-anywhere-to-zoom used to conflict with the carousel's own
+  // swipe-to-change-image gesture — a real reported bug); only the
+  // dedicated "expand" button is. This mock stays a plain pass-through.
+  PressableScale: (props: { children?: unknown; onPress?: () => void; disabled?: boolean; accessibilityLabel?: string; testID?: string }) => (
+    <div role="button" data-testid={props.testID} aria-label={props.accessibilityLabel} aria-disabled={props.disabled} onClick={props.disabled ? undefined : props.onPress}>
+      {props.children as never}
+    </div>
+  ),
 }));
 vi.mock('@/components/ui/app-text', () => ({
   AppText: (props: { children?: unknown; variant?: string; numberOfLines?: number; testID?: string }) => (
@@ -579,5 +571,52 @@ describe('ClosetItemSheetView image provenance (#40)', () => {
     expect(gestureState.lastSpringToValue).toBe(-300); // advanced to index 1
     expect(screen.getByTestId('item-image-provenance-label').textContent).toBe('Original reference');
     expect(screen.getByRole('button', { name: 'View original reference full screen' })).toBeTruthy();
+  });
+});
+
+describe('ClosetItemSheetView — Package 05 (#39, #41, #43, #36)', () => {
+  it('#39: Close, Edit and More use the full text colour, not a faint muted tone', async () => {
+    const { container } = await renderSheet(makeItem());
+    const navRow = screen.getByTestId('item-detail-nav-row');
+    const icons = Array.from(navRow.querySelectorAll('[data-icon]'));
+    expect(icons.length).toBeGreaterThanOrEqual(3);
+    for (const icon of icons) expect(icon.getAttribute('data-color')).toBe('#1C1C1E');
+    expect(container).toBeTruthy();
+  });
+
+  it('#41: wardrobe membership sits directly under the primary action, above the property list', async () => {
+    const { container } = await renderSheet(makeItem({ title: 'Navy chinos', category: 'Trousers', subcategory: 'Chinos', size: '32' }));
+    const row = screen.getByTestId('item-detail-wardrobes-row');
+    const text = container.textContent ?? '';
+    expect(text.indexOf('Build around this')).toBeLessThan(text.indexOf('Wardrobes'));
+    expect(text.indexOf('Wardrobes')).toBeLessThan(text.indexOf('Essentials'));
+    expect(row.textContent).toContain('Only in your closet');
+  });
+
+  it('#41: a bag shows no "One size" row', async () => {
+    const { container } = await renderSheet(makeItem({ category: 'Bags', size: 'One size' }));
+    expect(container.textContent).not.toContain('One size');
+  });
+
+  it('#43: Build around this opens the styling configuration (/create-look), never a generation', async () => {
+    stableMocks.push.mockClear();
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const { onClose } = await renderSheet(makeItem());
+      fireEvent.click(screen.getByText('Build around this'));
+      expect(onClose).toHaveBeenCalledTimes(1);
+      act(() => { vi.advanceTimersByTime(60); });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(stableMocks.push).toHaveBeenCalledTimes(1);
+    expect(stableMocks.push.mock.calls[0][0]).toMatchObject({ pathname: '/create-look', params: { closetItemId: 'item-1' } });
+  });
+
+  it('#36: a stored "Speir & Mackay" displays as "Spier & Mackay"; the stored brand is unchanged', async () => {
+    const item = makeItem({ title: 'Navy chinos', brand: 'Speir & Mackay', category: 'Trousers', subcategory: 'Chinos' });
+    await renderSheet(item);
+    expect(screen.getByTestId('item-detail-metadata').textContent).toBe('Spier & Mackay · Trousers');
+    expect(item.brand).toBe('Speir & Mackay');
   });
 });

@@ -369,6 +369,14 @@ commentary. No planner or chat changes in this package.
   - The exact copy needs confirming (O-8).
 - Tool title copy (#31; the plan omits it). Proposed titles need confirming (O-8). **Wardrobe Intelligence placement is excluded (O-4, Round 10).**
 
+**Package 05 evaluation note — Wardrobe Intelligence placement (O-4, evaluate only, no move made).**
+Wardrobe intelligence stays the single row under the tools sheet's "Analysis" heading. With #31's shorter
+titles, the sheet now reads as three clear groups (Styling / Analysis / Wardrobe tools), and the
+destination is one tap from the Closet header. Its current placement does not compete with any Package 05
+change. What still argues for a review in Round 10: it is the only analysis destination and is not
+discoverable outside the tools sheet (Home and Create do not surface it), and its ≥10-item gating hint is
+the only sign it exists for a new closet. A move would be an IA decision for O-4, not a copy fix.
+
 **Findings.** Primary: #23, #24, #26, #28, #29, #30, #31, #32, #39, #41, #43. Touches: #25/#33/#37/#38
 (01), #35/#42 (02), #34/#36 (data), #40 (04).
 

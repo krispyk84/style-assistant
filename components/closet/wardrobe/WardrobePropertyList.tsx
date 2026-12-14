@@ -24,7 +24,13 @@ import {
   type ClosetItemLensShape,
   type ClosetItemSilhouette,
 } from '@/types/closet';
-import { getWardrobeStylingFields, wardrobeItemHasPersonalFit, type WardrobeStylingField } from './wardrobe-field-groups';
+import {
+  colorRepeatsColorFamily,
+  getWardrobeStylingFields,
+  shouldShowSizeInView,
+  wardrobeItemHasPersonalFit,
+  type WardrobeStylingField,
+} from './wardrobe-field-groups';
 
 // ── The shared wardrobe metadata presentation ───────────────────────────────
 //
@@ -153,9 +159,24 @@ export function WardrobePropertyList({ fields, setters }: Props) {
     );
   }
 
+  // Read-only Essentials rows (Project Swiss Package 05 — #41). A missing
+  // optional value renders no row at all (never a bare "—"); "One Size" is
+  // hidden where size has no meaning for the category (a duffel); and the
+  // free-text Color row is merged into the Color family swatch only when
+  // the two say exactly the same thing. Edit mode is unaffected.
+  const colorMerged = colorRepeatsColorFamily(fields.primaryColor, fields.colorFamily);
+  const readOnlyEssentials: { label: string; value: string }[] = editable
+    ? []
+    : [
+        ...(fields.subcategory ? [{ label: 'Subcategory', value: fields.subcategory }] : []),
+        ...(shouldShowSizeInView(fields.category, fields.subcategory, fields.size) ? [{ label: 'Size', value: fields.size }] : []),
+        ...(fields.primaryColor.trim() && !colorMerged ? [{ label: 'Color', value: fields.primaryColor }] : []),
+        ...(fields.material.trim() ? [{ label: 'Material', value: fields.material }] : []),
+      ];
+
   return (
     <View>
-      <SectionLabel label="Essentials" first />
+      {editable || readOnlyEssentials.length > 0 ? <SectionLabel label="Essentials" first /> : null}
       {editable && setters ? (
         <>
           <PropertyRow label="Title" value={fields.title} placeholder="e.g. Navy slim trousers" onChangeText={setters.setTitle} returnKeyType="next" />
@@ -175,19 +196,22 @@ export function WardrobePropertyList({ fields, setters }: Props) {
               it is the only surface for the subcategory in read-only view
               (edit mode keeps Title / Category / Subcategory / Brand as
               inputs). */}
-          {fields.subcategory ? <PropertyRow label="Subcategory" value={fields.subcategory} /> : null}
-          <PropertyRow label="Size" value={fields.size} />
-          <PropertyRow label="Color" value={fields.primaryColor} />
-          <PropertyRow label="Material" value={fields.material} last />
+          {readOnlyEssentials.map((row, index) => (
+            <PropertyRow key={row.label} label={row.label} value={row.value} last={index === readOnlyEssentials.length - 1} />
+          ))}
         </>
       )}
 
       {/* Color family — the one deliberate visual exception: restrained swatches rather than a text row. */}
+      {editable || fields.colorFamily || stylingFields.some((f) => fields[f]) ? (
+        <SectionLabel label="Styling details" first={!editable && readOnlyEssentials.length === 0} />
+      ) : null}
       {editable || fields.colorFamily ? (
         <>
-          <SectionLabel label="Styling details" />
           <View style={{ gap: spacing.xs }}>
-            <AppText variant="secondaryBody" tone="muted">Color family</AppText>
+            {/* Merged with an identical free-text Color (read-only only), so
+                the one remaining row is simply "Color". */}
+            <AppText variant="secondaryBody" tone="muted">{!editable && colorMerged ? 'Color' : 'Color family'}</AppText>
             {editable ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingVertical: spacing.xs }}>
                 {CLOSET_COLOR_FAMILY_OPTIONS.map((option) => {

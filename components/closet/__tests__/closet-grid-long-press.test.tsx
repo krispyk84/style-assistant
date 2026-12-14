@@ -6,11 +6,12 @@ import type { ClosetItem } from '@/types/closet';
 
 // ── Why this file exists ─────────────────────────────────────────────────────
 //
-/// CP04 (Phase 06): a closet tile's tap opens the item; its long-press now
-/// opens `ClosetItemActionsSheet` with the tile's contextual actions — View
-/// details (the tap equivalent), Edit, Pair with another item. All three are
-/// existing capabilities; Delete lives only in the item detail sheet, so
-/// there is deliberately no Delete row. In pair-select mode the tile has no
+/// CP04 (Phase 06): a closet tile's tap opens the item; its long-press
+/// opens `ClosetItemActionsSheet` with the tile's contextual actions.
+/// Project Swiss Package 05 (#43) set the reviewer's order — Build around
+/// this / Wardrobes / Edit details / Pair with another item — and removed
+/// "View details" (a plain tap already opens the item). Delete lives only in
+/// the item detail sheet, so there is deliberately no destructive row. In pair-select mode the tile has no
 /// long-press: its job there is selection. Actions run from the sheet's
 /// `onDismissed`, after the exit animation (the WeekDayActionsSheet timing
 /// contract), never on the tap itself. This file pins all of it, using the
@@ -89,6 +90,8 @@ function renderRow(props: { isSelectMode?: boolean } = {}) {
   const onPressItem = vi.fn();
   const onEditItem = vi.fn();
   const onPairItem = vi.fn();
+  const onBuildAroundItem = vi.fn();
+  const onItemWardrobes = vi.fn();
   render(
     <ClosetGridRow
       row={[item]}
@@ -96,24 +99,79 @@ function renderRow(props: { isSelectMode?: boolean } = {}) {
       onPressItem={onPressItem}
       onEditItem={onEditItem}
       onPairItem={onPairItem}
+      onBuildAroundItem={onBuildAroundItem}
+      onItemWardrobes={onItemWardrobes}
       isSelectMode={props.isSelectMode}
       selectedItemIds={new Set()}
     />,
   );
-  return { onPressItem, onEditItem, onPairItem };
+  return { onPressItem, onEditItem, onPairItem, onBuildAroundItem, onItemWardrobes };
 }
 
-describe('Closet tile — CP04 long-press', () => {
-  it('long-press opens the item actions sheet with View, Edit, and Pair — and no Delete', () => {
+/** The sheet's action rows, in render order (each row is a role=button with its label). */
+function menuLabels(): string[] {
+  const sheet = screen.getByTestId('sheet');
+  return Array.from(sheet.querySelectorAll('[role="button"]')).map((el) => el.getAttribute('aria-label') ?? '');
+}
+
+describe('Closet tile — long-press menu hierarchy (Package 05 — #43)', () => {
+  it('lists Build around this / Wardrobes / Edit details / Pair with another item — in that order', () => {
     renderRow();
 
     fireEvent.contextMenu(screen.getByLabelText('Navy blazer, Spier & Mackay'));
 
     expect(sheetState.props?.visible).toBe(true);
-    expect(screen.getByText('View details')).toBeTruthy();
-    expect(screen.getByText('Edit')).toBeTruthy();
-    expect(screen.getByText('Pair with another item')).toBeTruthy();
-    expect(screen.queryByText('Delete')).toBeNull();
+    expect(menuLabels()).toEqual(['Build around this', 'Wardrobes', 'Edit details', 'Pair with another item']);
+  });
+
+  it('has no redundant View details row — a plain tap already opens the item', () => {
+    const { onPressItem } = renderRow();
+
+    fireEvent.contextMenu(screen.getByLabelText('Navy blazer, Spier & Mackay'));
+    expect(screen.queryByText('View details')).toBeNull();
+
+    cleanup();
+    const second = renderRow();
+    fireEvent.click(screen.getByLabelText('Navy blazer, Spier & Mackay'));
+    expect(second.onPressItem).toHaveBeenCalledWith(item);
+    expect(onPressItem).not.toHaveBeenCalled();
+  });
+
+  it('never contains a destructive action', () => {
+    renderRow();
+
+    fireEvent.contextMenu(screen.getByLabelText('Navy blazer, Spier & Mackay'));
+
+    for (const label of menuLabels()) {
+      expect(label).not.toMatch(/delete|remove/i);
+    }
+    expect(screen.queryByText('Remove from closet')).toBeNull();
+  });
+
+  it('Build around this runs only after the sheet dismisses — the configuration handler, with the item', () => {
+    const { onBuildAroundItem } = renderRow();
+
+    fireEvent.contextMenu(screen.getByLabelText('Navy blazer, Spier & Mackay'));
+    fireEvent.click(screen.getByText('Build around this'));
+    expect(onBuildAroundItem).not.toHaveBeenCalled();
+
+    act(() => sheetState.props?.onDismissed?.());
+
+    expect(onBuildAroundItem).toHaveBeenCalledTimes(1);
+    expect(onBuildAroundItem).toHaveBeenCalledWith(item);
+  });
+
+  it('Wardrobes runs only after the sheet dismisses, with the item', () => {
+    const { onItemWardrobes } = renderRow();
+
+    fireEvent.contextMenu(screen.getByLabelText('Navy blazer, Spier & Mackay'));
+    fireEvent.click(screen.getByText('Wardrobes'));
+    expect(onItemWardrobes).not.toHaveBeenCalled();
+
+    act(() => sheetState.props?.onDismissed?.());
+
+    expect(onItemWardrobes).toHaveBeenCalledTimes(1);
+    expect(onItemWardrobes).toHaveBeenCalledWith(item);
   });
 
   it('Pair with another item runs only after the sheet dismisses, with the long-pressed item', () => {
@@ -131,11 +189,11 @@ describe('Closet tile — CP04 long-press', () => {
     expect(onPairItem).toHaveBeenCalledWith(item);
   });
 
-  it('Edit runs only after the sheet dismisses, with the long-pressed item', () => {
+  it('Edit details runs only after the sheet dismisses, with the long-pressed item', () => {
     const { onEditItem } = renderRow();
 
     fireEvent.contextMenu(screen.getByLabelText('Navy blazer, Spier & Mackay'));
-    fireEvent.click(screen.getByText('Edit'));
+    fireEvent.click(screen.getByText('Edit details'));
 
     expect(onEditItem).not.toHaveBeenCalled();
 
@@ -151,6 +209,53 @@ describe('Closet tile — CP04 long-press', () => {
     fireEvent.contextMenu(screen.getByLabelText('Navy blazer, Spier & Mackay'));
 
     expect(sheetState.props).toBeNull();
-    expect(screen.queryByText('View details')).toBeNull();
+    expect(screen.queryByText('Build around this')).toBeNull();
+  });
+});
+
+describe('Closet tile — captions and gallery chrome (Package 05 — #26, #29, #36)', () => {
+  const longItem = {
+    ...item,
+    id: 'item-2',
+    title: 'Navy wool double-breasted peak lapel blazer with patch pockets',
+    brand: 'Speir & Mackay',
+  } as unknown as ClosetItem;
+
+  function renderCaptionRow(compactCaptions: boolean) {
+    return render(
+      <ClosetGridRow
+        row={[longItem]}
+        cellWidth={80}
+        columnCount={4}
+        onPressItem={vi.fn()}
+        compactCaptions={compactCaptions}
+        selectedItemIds={new Set()}
+      />,
+    );
+  }
+
+  it('at 4 columns the visible caption is the deterministic short name; the full title stays in the accessibility label', () => {
+    const { container } = renderCaptionRow(true);
+    const tile = screen.getByLabelText(/^Navy wool double-breasted peak lapel blazer with patch pockets/);
+    expect(tile).toBeTruthy();
+    expect(container.textContent).not.toContain('with patch pockets');
+  });
+
+  it('below 4 columns the caption keeps the full title', () => {
+    const { container } = renderCaptionRow(false);
+    expect(container.textContent).toContain('Navy wool double-breasted peak lapel blazer with patch pockets');
+  });
+
+  it('displays the canonical brand spelling without changing the stored value (#36)', () => {
+    const { container } = renderCaptionRow(false);
+    expect(container.textContent).toContain('Spier & Mackay');
+    expect(container.textContent).not.toContain('Speir');
+    expect(longItem.brand).toBe('Speir & Mackay');
+  });
+
+  it('renders no per-row pagination dots (#29)', () => {
+    const { container } = renderCaptionRow(false);
+    expect(container.querySelector('[data-testid*="dot"]')).toBeNull();
+    expect(screen.queryByLabelText(/page \d/i)).toBeNull();
   });
 });

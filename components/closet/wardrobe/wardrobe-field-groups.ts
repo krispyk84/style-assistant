@@ -49,3 +49,44 @@ export function wardrobeItemHasPersonalFit(category: string, subcategory: string
   const group = extractGarmentGroup(`${category} ${subcategory}`);
   return !group || !NO_PERSONAL_FIT_GROUPS.has(group);
 }
+
+// ── Read-only presentation rules (Project Swiss Package 05 — #41) ──────────
+// Closet Item Detail's VIEW mode only; edit mode and Add to Closet's review
+// step always show every row as an input. Nothing here touches stored data
+// — these decide what a row SHOWS, never what is saved.
+
+// "One Size" and its shorthand forms: a size that carries no information.
+const ONE_SIZE_VALUES = new Set(['one size', 'onesize', 'one-size', 'os', 'o/s', 'one size fits all', 'osfa', 'n/a', 'na']);
+
+/** True when a stored size is a "one size" marker rather than a real size. */
+export function isOneSizeValue(size: string | null | undefined): boolean {
+  return ONE_SIZE_VALUES.has((size ?? '').trim().toLowerCase().replace(/\s+/g, ' '));
+}
+
+/**
+ * Whether the read-only Size row should render. Never for an empty value
+ * (no bare "—"), and never for "One Size" on an item whose category has no
+ * personal-fit concept (a bag, a watch, sunglasses, a belt, a scarf) — on a
+ * duffel, "Size: One Size" reads as a database field, not information.
+ * A garment with personal fit keeps a "One size" value: there it is real.
+ */
+export function shouldShowSizeInView(category: string, subcategory: string, size: string | null | undefined): boolean {
+  if (!(size ?? '').trim()) return false;
+  if (isOneSizeValue(size) && !wardrobeItemHasPersonalFit(category, subcategory)) return false;
+  return true;
+}
+
+/**
+ * True when the free-text primary colour says exactly what the colour
+ * family already says ("Navy" / navy) — the two rows would duplicate each
+ * other, so the read-only view keeps only the colour-family swatch. A more
+ * specific colour ("Midnight navy", "Ecru") is NOT a duplicate and keeps
+ * its own row: they are merged only when identical.
+ */
+export function colorRepeatsColorFamily(primaryColor: string | null | undefined, colorFamily: string | null | undefined): boolean {
+  const color = (primaryColor ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const family = (colorFamily ?? '').trim().toLowerCase();
+  if (!color || !family) return false;
+  const normalize = (value: string) => value.replace(/gray/g, 'grey');
+  return normalize(color) === normalize(family);
+}

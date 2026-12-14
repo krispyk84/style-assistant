@@ -10,7 +10,6 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/ui/app-text';
 import { CompactNavBar } from '@/components/ui/compact-nav-bar';
-import { LoadingState } from '@/components/ui/loading-state';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { SCREEN_HEADER_SLOT_WIDTH } from '@/components/ui/screen-header';
@@ -25,6 +24,8 @@ import { useCompactNav } from '@/hooks/use-compact-nav';
 import { useImagePicker } from '@/hooks/use-image-picker';
 import { buildItemImageSlides, ITEM_HERO_DEFAULT_ASPECT, resolveItemHeroAspectRatio } from './item-image-slides';
 import { useWardrobes, type WardrobeCollection } from '@/hooks/use-wardrobes';
+import { displayBrand } from '@/lib/brand-display';
+import { buildAroundClosetItemRoute } from '@/lib/look-route';
 import { incrementClosetItemCounter } from '@/lib/closet-storage';
 import { toSentenceCase } from '@/lib/garment-display-name';
 import { closetService } from '@/services/closet';
@@ -135,22 +136,13 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
   function handleAnchorToOutfit() {
     if (!item) return;
     const id = item.id;
-    const anchorImageUrl = item.sketchImageUrl ?? item.uploadedImageUrl ?? '';
     void incrementClosetItemCounter(id, 'anchorToOutfitCount');
     void closetService.recordAnchorUsed(id);
     onClose();
     // Defer navigation until after the modal close state update has flushed —
     // see the earlier version of this file for the full rationale (unchanged).
     setTimeout(() => {
-      router.push({
-        pathname: '/create-look',
-        params: {
-          closetItemId: id,
-          closetItemTitle: item.title,
-          closetItemImageUrl: anchorImageUrl,
-          closetItemFitStatus: item.fitStatus,
-        },
-      });
+      router.push(buildAroundClosetItemRoute(item));
     }, 50);
   }
 
@@ -246,6 +238,13 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
   // The nav row's controls, rendered inline at the top of the record and
   // again inside the compact bar. Slot geometry is identical in both; only
   // the inline copy carries the testIDs (one element per id).
+  // #39 (Project Swiss Package 05): the nav glyphs render in the full text
+  // colour, not muted — Close / Edit / More are the record's primary
+  // navigation and read as faint at mutedText. One glyph size (20pt) for
+  // the three, so no control looks more or less important than its
+  // neighbours. Slot geometry and the title's separate row are unchanged
+  // (DNT-R4: navigation controls and the garment title stay separate).
+  const navIconColor = theme.colors.text;
   function renderNavControls(placement: 'inline' | 'compact') {
     const inline = placement === 'inline';
     return (
@@ -253,7 +252,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
         <View testID={inline ? 'item-detail-nav-close-slot' : undefined} style={{ alignItems: 'center', justifyContent: 'center', width: SCREEN_HEADER_SLOT_WIDTH }}>
           {!editor.isEditing ? (
             <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Close" hitSlop={11} onPress={dismissAndClose}>
-              <AppIcon color={theme.colors.mutedText} name="close" size={22} />
+              <AppIcon color={navIconColor} name="close" size={22} />
             </PressableScale>
           ) : null}
         </View>
@@ -262,18 +261,18 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
             <>
               <View testID={inline ? 'item-detail-nav-edit-slot' : undefined} style={{ alignItems: 'center', justifyContent: 'center', width: SCREEN_HEADER_SLOT_WIDTH }}>
                 <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Edit item" hitSlop={12} onPress={() => editor.setIsEditing(true)}>
-                  <AppIcon color={theme.colors.mutedText} name="pencil" size={20} />
+                  <AppIcon color={navIconColor} name="pencil" size={20} />
                 </PressableScale>
               </View>
               <View testID={inline ? 'item-detail-nav-menu-slot' : undefined} style={{ alignItems: 'center', justifyContent: 'center', width: SCREEN_HEADER_SLOT_WIDTH }}>
                 <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="More actions" hitSlop={12} onPress={() => setMenuOpen(true)}>
-                  <AppIcon color={theme.colors.mutedText} name="more-horizontal" size={18} />
+                  <AppIcon color={navIconColor} name="more-horizontal" size={20} />
                 </PressableScale>
               </View>
             </>
           ) : (
             <PressableScale scaleOnPress={false} accessibilityRole="button" accessibilityLabel="Cancel" hitSlop={12} onPress={() => { editor.setIsEditing(false); editor.setError(null); submit.clearSketchError(); }}>
-              <AppText style={[typography.button, { color: theme.colors.mutedText }]}>Cancel</AppText>
+              <AppText style={[typography.button, { color: navIconColor }]}>Cancel</AppText>
             </PressableScale>
           )}
         </View>
@@ -329,7 +328,10 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                 </AppText>
                 {!editor.isEditing && (item?.brand || item?.category) ? (
                   <AppText variant="metadata" tone="muted" testID="item-detail-metadata">
-                    {[item?.brand, item?.category].filter(Boolean).join(' · ')}
+                    {/* Brand shown in its canonical display form (#36 code
+                        side — a known misspelling reads correctly); the
+                        stored brand is untouched and edit mode shows it raw. */}
+                    {[displayBrand(item?.brand), item?.category].filter(Boolean).join(' · ')}
                   </AppText>
                 ) : null}
               </View>
@@ -453,6 +455,42 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                 </View>
               ) : null}
 
+              {/* Wardrobes (C02) — which wardrobes this piece belongs to.
+                  #41 (Project Swiss Package 05): directly beneath the primary
+                  action rather than at the very bottom of the metadata, so
+                  membership is reachable without scrolling the whole record.
+                  View mode only; membership is not part of the edit form.
+                  Opens the per-item membership sheet (Package 02's
+                  temporary-selection model, unchanged). */}
+              {!editor.isEditing && !editor.confirmDelete ? (
+                <PressableScale
+                  scaleOnPress={false}
+                  onPress={() => setWardrobesSheetOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Wardrobes"
+                  testID="item-detail-wardrobes-row"
+                  style={{
+                    alignItems: 'center',
+                    borderBottomColor: theme.colors.border,
+                    borderBottomWidth: 1,
+                    flexDirection: 'row',
+                    gap: spacing.sm,
+                    marginTop: spacing.md,
+                    minHeight: 48,
+                    paddingVertical: spacing.sm,
+                  }}>
+                  <AppText variant="secondaryBody" tone="muted">Wardrobes</AppText>
+                  {/* #42: the closet is everything owned; wardrobes are
+                      curated groups inside it — never "Not in any wardrobe". */}
+                  <AppText variant="secondaryBody" style={{ flex: 1, textAlign: 'right' }} numberOfLines={2}>
+                    {itemWardrobes.length > 0
+                      ? itemWardrobes.map((w) => w.name).join(', ')
+                      : 'Only in your closet'}
+                  </AppText>
+                  <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
+                </PressableScale>
+              ) : null}
+
               {/* Delete confirmation */}
               {editor.confirmDelete ? (
                 <View style={{ gap: spacing.md, marginTop: spacing.lg }}>
@@ -570,33 +608,6 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                       lensShape: item?.lensShape ?? undefined, frameColor: item?.frameColor ?? undefined,
                     }}
                   />
-                  {/* Wardrobes (C02) — which wardrobes this piece belongs to.
-                      View mode only; membership is not part of the edit form.
-                      Opens the per-item membership sheet. */}
-                  <PressableScale
-                    scaleOnPress={false}
-                    onPress={() => setWardrobesSheetOpen(true)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Wardrobes"
-                    style={{
-                      alignItems: 'center',
-                      borderTopColor: theme.colors.border,
-                      borderTopWidth: 1,
-                      flexDirection: 'row',
-                      gap: spacing.sm,
-                      marginTop: spacing.md,
-                      paddingVertical: spacing.sm,
-                    }}>
-                    <AppText variant="label" tone="muted">Wardrobes</AppText>
-                    {/* #42: the closet is everything owned; wardrobes are
-                        curated groups inside it — never "Not in any wardrobe". */}
-                    <AppText variant="secondaryBody" style={{ flex: 1 }} numberOfLines={2}>
-                      {itemWardrobes.length > 0
-                        ? itemWardrobes.map((w) => w.name).join(', ')
-                        : 'Only in your closet'}
-                    </AppText>
-                    <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
-                  </PressableScale>
                 </View>
               )}
             </ScrollView>

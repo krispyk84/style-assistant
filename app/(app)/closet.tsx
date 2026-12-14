@@ -7,6 +7,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { spacing } from '@/constants/theme';
 import { ClosetItemSheetView } from '@/components/closet/ClosetItemSheetView';
 import { GenerateOutfitsModal } from '@/components/closet/GenerateOutfitsModal';
+import { ItemWardrobesSheet } from '@/components/closet/ItemWardrobesSheet';
 import { useGenerateOutfits } from '@/components/closet/useGenerateOutfits';
 import { WardrobeManagerSheet } from '@/components/closet/WardrobeManagerSheet';
 import { WardrobePickerSheet } from '@/components/closet/WardrobePickerSheet';
@@ -14,6 +15,8 @@ import { closetService } from '@/services/closet';
 import { useWardrobes } from '@/hooks/use-wardrobes';
 import { useToast } from '@/components/ui/toast-provider';
 import { loadAppSettings, saveAppSettings } from '@/lib/app-settings-storage';
+import { incrementClosetItemCounter } from '@/lib/closet-storage';
+import { buildAroundClosetItemRoute } from '@/lib/look-route';
 import type { ClosetItem } from '@/types/closet';
 import {
   buildCategories, cellWidthForDensity, chunkIntoRows, coerceClosetDensity,
@@ -235,6 +238,21 @@ export default function ClosetScreen() {
     void loadItems();
   }
 
+  // ── Tile long-press shortcuts (Project Swiss Package 05 — #43) ──────────
+  // "Build around this" mirrors Item Detail's primary action exactly: the
+  // same anchor bookkeeping and the same Style a piece CONFIGURATION route
+  // (buildAroundClosetItemRoute) — never a generation call. "Wardrobes"
+  // opens the item's membership sheet (Package 02's temporary checkmarks +
+  // single Done, unchanged). Both run from the sheet's onDismissed, so no
+  // navigation or sheet presents over the leaving menu.
+  const [wardrobesItem, setWardrobesItem] = useState<ClosetItem | null>(null);
+
+  function handleBuildAroundItem(item: ClosetItem) {
+    void incrementClosetItemCounter(item.id, 'anchorToOutfitCount');
+    void closetService.recordAnchorUsed(item.id);
+    router.push(buildAroundClosetItemRoute(item) as never);
+  }
+
   // ── Wardrobes (C02/C03) — picker/manager sheets + bulk assignment ──────
   // The picker closes itself after a selection (its onDismissed fires the
   // parent's onClose), so these handlers never hide it directly.
@@ -432,6 +450,8 @@ export default function ClosetScreen() {
         onPressItem={(item) => { setOpenInEditMode(false); setEditingItem(item); }}
         onEditItem={(item) => { setOpenInEditMode(true); setEditingItem(item); }}
         onStartPairWithItem={startPairSelectMode}
+        onBuildAroundItem={handleBuildAroundItem}
+        onItemWardrobes={setWardrobesItem}
         flatListRef={flatListRef}
         sectionListRef={sectionListRef}
         isPairSelectMode={isPairSelectMode}
@@ -462,6 +482,7 @@ export default function ClosetScreen() {
       {pickerVisible ? (
         <WardrobePickerSheet
           mode={pickerMode}
+          variant="curated"
           value={activeWardrobeId}
           onSelect={pickerMode === 'bulk-target' ? handleBulkTargetSelect : handleWardrobeSelect}
           onClose={() => setPickerVisible(false)}
@@ -469,7 +490,7 @@ export default function ClosetScreen() {
         />
       ) : null}
       {managerVisible ? (
-        <WardrobeManagerSheet onClose={() => setManagerVisible(false)} />
+        <WardrobeManagerSheet variant="curated" onClose={() => setManagerVisible(false)} />
       ) : null}
       {editingItem !== null ? (
         <ClosetItemSheetView
@@ -479,6 +500,13 @@ export default function ClosetScreen() {
           onSaved={handleItemSaved}
           onDeleted={handleItemDeleted}
           onRestore={handleItemRestored}
+        />
+      ) : null}
+      {wardrobesItem ? (
+        <ItemWardrobesSheet
+          itemId={wardrobesItem.id}
+          itemTitle={wardrobesItem.title}
+          onClose={() => setWardrobesItem(null)}
         />
       ) : null}
       <GenerateOutfitsModal hook={generateOutfits} />

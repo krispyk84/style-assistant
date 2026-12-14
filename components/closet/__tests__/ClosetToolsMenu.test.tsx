@@ -107,8 +107,8 @@ describe('ClosetToolsMenu — all five actions reachable', () => {
     expect(text).toContain('Style a piece');
     expect(text).toContain('Build from closet');
     expect(text).toContain('Wardrobe intelligence');
-    expect(text).toContain('Does this work in my closet?');
-    expect(text).toContain('Pair two items');
+    expect(text).toContain('Evaluate a piece');
+    expect(text).toContain('Create a set');
     expect(text).not.toContain('Wardrobe Score');
     expect(text).not.toContain('Generate 5 outfits');
     expect(text).not.toContain('Help me pick');
@@ -125,22 +125,22 @@ describe('ClosetToolsMenu — all five actions reachable', () => {
     expect(text).toContain('Add 3 more tops, bottoms, or outerwear to unlock Build from closet and Wardrobe intelligence.');
     // Ungated actions stay reachable.
     expect(text).toContain('Style a piece');
-    expect(text).toContain('Does this work in my closet?');
-    expect(text).toContain('Pair two items');
+    expect(text).toContain('Evaluate a piece');
+    expect(text).toContain('Create a set');
   });
 
   it('hides the Wardrobe tools section entirely when the closet is empty', () => {
     const { container } = render(<ClosetToolsMenu {...(baseProps({ eligibleItemCount: 0, itemCount: 0 }) as any)} />);
     const text = textOf(container);
-    expect(text).not.toContain('Does this work in my closet?');
-    expect(text).not.toContain('Pair two items');
+    expect(text).not.toContain('Evaluate a piece');
+    expect(text).not.toContain('Create a set');
     expect(text).not.toContain('Add 10 more');
   });
 
   it('shows "Cancel pairing" while pair-select mode is active', () => {
     const { container } = render(<ClosetToolsMenu {...(baseProps({ isPairSelectMode: true }) as any)} />);
     expect(textOf(container)).toContain('Cancel pairing');
-    expect(textOf(container)).not.toContain('Pair two items');
+    expect(textOf(container)).not.toContain('Create a set');
   });
 });
 
@@ -155,10 +155,10 @@ describe('ClosetToolsMenu — deferred actions (CreateSheet pattern)', () => {
     expect(props.onStyleAPiece).toHaveBeenCalledTimes(1);
   });
 
-  it('tapping "Pair two items" defers the pairing-mode toggle the same way', () => {
+  it('tapping "Create a set" defers the pairing-mode toggle the same way', () => {
     const props = baseProps();
     render(<ClosetToolsMenu {...(props as any)} />);
-    fireEvent.click(screen.getByLabelText('Pair two items'));
+    fireEvent.click(screen.getByLabelText('Create a set'));
     expect(props.onClose).toHaveBeenCalledTimes(1);
     expect(props.onTogglePairSelectMode).not.toHaveBeenCalled();
     lastSheetProps!.onDismissed!();

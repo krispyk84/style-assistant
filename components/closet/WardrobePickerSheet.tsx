@@ -48,13 +48,20 @@ type Props = {
    * opt in; every other consumer keeps the default.
    */
   purpose?: 'manage' | 'generation-scope';
+  /**
+   * Project Swiss Package 05 (#30), opt-in: the inline "New wardrobe" field
+   * drops the "Business wardrobe" example placeholder, matching the
+   * curated manager sheet. The Closet passes `curated`; every other
+   * consumer (Trips included) keeps the legacy default unchanged.
+   */
+  variant?: 'legacy' | 'curated';
 };
 
 function memberLabel(count: number): string {
   return count === 1 ? '1 piece' : `${count} pieces`;
 }
 
-export function WardrobePickerSheet({ mode, value, onSelect, onClose, onManageWardrobes, purpose = 'manage' }: Props) {
+export function WardrobePickerSheet({ mode, value, onSelect, onClose, onManageWardrobes, purpose = 'manage', variant = 'legacy' }: Props) {
   const showManagement = purpose === 'manage';
   const { theme } = useTheme();
   const { wardrobes, create } = useWardrobes();
@@ -84,7 +91,7 @@ export function WardrobePickerSheet({ mode, value, onSelect, onClose, onManageWa
     }
   }
 
-  const rows: Array<{ id: string | null; label: string; detail: string | null; selected: boolean }> = [];
+  const rows: { id: string | null; label: string; detail: string | null; selected: boolean }[] = [];
   if (mode === 'browse') {
     rows.push({ id: null, label: 'All my closet', detail: null, selected: value === null });
   }
@@ -139,7 +146,7 @@ export function WardrobePickerSheet({ mode, value, onSelect, onClose, onManageWa
           <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
             <TextInput
               label="New wardrobe"
-              placeholder="Business wardrobe"
+              placeholder={variant === 'curated' ? undefined : 'Business wardrobe'}
               testID="wardrobe-picker-new-name"
               value={newName}
               onChangeText={(text) => {

@@ -58,7 +58,6 @@ export function ClosetToolsMenu({
   onAddToWardrobe,
   onExitBulkSelectMode,
 }: ClosetToolsMenuProps) {
-  const { theme } = useTheme();
   const pendingActionRef = useRef<(() => void) | null>(null);
 
   function handleDismissed() {
@@ -131,21 +130,25 @@ export function ClosetToolsMenu({
           ) : null}
         </View>
 
-        {/* Wardrobe tools — contextual inventory-management and compatibility */}
+        {/* Wardrobe tools — contextual inventory-management and compatibility.
+            Titles shortened (Project Swiss Package 05 — #31, confirmed under
+            O-8): the title names the tool, the description carries the
+            meaning. Wardrobe intelligence stays where it is (O-4 — its
+            placement is evaluated in Round 10, not moved here). */}
         {itemCount > 0 ? (
           <View style={{ gap: spacing.xs }}>
             <AppText variant="eyebrow" tone="muted">Wardrobe tools</AppText>
             <View>
               <ToolRow
                 icon="search"
-                title="Does this work in my closet?"
+                title="Evaluate a piece"
                 description="Check a piece you're considering against your wardrobe"
                 onPress={() => runAfterDismiss(onFitCheck)}
               />
               {itemCount >= 2 ? (
                 <ToolRow
                   icon={isPairSelectMode ? 'close' : 'add-circle'}
-                  title={isPairSelectMode ? 'Cancel pairing' : 'Pair two items'}
+                  title={isPairSelectMode ? 'Cancel pairing' : 'Create a set'}
                   description={isPairSelectMode ? 'Tap two items below, or cancel' : 'Combine e.g. a blazer + trousers into a suit'}
                   onPress={() => runAfterDismiss(onTogglePairSelectMode)}
                   showChevron={!isPairSelectMode}
@@ -153,7 +156,7 @@ export function ClosetToolsMenu({
               ) : null}
               <ToolRow
                 icon={isBulkSelectMode ? 'close' : 'archive'}
-                title={isBulkSelectMode ? 'Cancel adding to wardrobe' : 'Add to wardrobe…'}
+                title={isBulkSelectMode ? 'Cancel adding to wardrobe' : 'Add to wardrobe'}
                 description={isBulkSelectMode ? 'Tap Done, or cancel' : 'Select pieces to add to a wardrobe'}
                 onPress={() => runAfterDismiss(isBulkSelectMode ? onExitBulkSelectMode : onAddToWardrobe)}
                 showChevron={!isBulkSelectMode}

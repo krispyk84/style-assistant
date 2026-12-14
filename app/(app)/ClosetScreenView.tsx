@@ -24,6 +24,8 @@ import { SkeletonGrid } from '@/components/ui/skeleton';
 import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useCompactNav } from '@/hooks/use-compact-nav';
+import { displayBrand } from '@/lib/brand-display';
+import { pluralizeCategoryLabel } from '@/lib/category-display';
 import { buildClosetViewKey, resolveScrollRestore, type BrowseSnapshot } from '@/lib/scroll-preservation';
 import type { ClosetItem } from '@/types/closet';
 import { primaryImageUrlForTile } from '@/lib/closet-item-images';
@@ -121,7 +123,7 @@ export type ClosetScreenViewProps = {
   onAnalysePress: () => void;
   // Build from closet — the same canonical config Create opens
   onGenerateOutfitsPress: () => void;
-  // Closet Fit Check ("Does this work in my closet?")
+  // Closet Fit Check — the "Evaluate a piece" tool row (#31)
   onFitCheckPress: () => void;
   // Search
   searchOpen: boolean;
@@ -136,6 +138,10 @@ export type ClosetScreenViewProps = {
   onEditItem: (item: ClosetItem) => void;
   /** Enters pair-select mode with the item already selected — the tile long-press menu's Pair row (CP04). */
   onStartPairWithItem: (item: ClosetItem) => void;
+  /** Tile long-press "Build around this" (Package 05 — #43): opens the Style a piece configuration. Never generates. */
+  onBuildAroundItem?: (item: ClosetItem) => void;
+  /** Tile long-press "Wardrobes" (Package 05 — #43): opens the item's membership sheet. */
+  onItemWardrobes?: (item: ClosetItem) => void;
   flatListRef: React.RefObject<FlatList<ClosetRow> | null>;
   sectionListRef: React.RefObject<SectionList<ClosetRow> | null>;
   // Pair 2 items into a new combined closet item (e.g. blazer + trousers -> suit)
@@ -208,6 +214,8 @@ export function ClosetScreenView({
   onPressItem,
   onEditItem,
   onStartPairWithItem,
+  onBuildAroundItem,
+  onItemWardrobes,
   flatListRef,
   sectionListRef,
   isPairSelectMode,
@@ -219,7 +227,9 @@ export function ClosetScreenView({
   pairError,
 }: ClosetScreenViewProps) {
   const { theme } = useTheme();
-  const activeLabel = selectedCategory ?? 'All items';
+  // Category labels are pluralized for display only (#28) — the stored
+  // category string stays the filter value everywhere.
+  const activeLabel = selectedCategory ? pluralizeCategoryLabel(selectedCategory) : 'All items';
   const pairSelectedIdSet = React.useMemo(() => new Set(pairSelectedIds), [pairSelectedIds]);
   const bulkSelectedIdSet = React.useMemo(() => new Set(bulkSelectedIds), [bulkSelectedIds]);
   // Destination members in bulk mode (F2) — a stable empty set while
@@ -445,6 +455,9 @@ export function ClosetScreenView({
           onPressItem={onPressItem}
           onEditItem={onEditItem}
           onPairItem={onStartPairWithItem}
+          onBuildAroundItem={onBuildAroundItem}
+          onItemWardrobes={onItemWardrobes}
+          compactCaptions={effectiveDensity === 4}
           isSelectMode={isPairSelectMode || isBulkSelectMode}
           selectedItemIds={isBulkSelectMode ? bulkSelectedIdSet : pairSelectedIdSet}
           onToggleSelect={isBulkSelectMode ? onToggleBulkItemSelected : onTogglePairItemSelected}
@@ -455,149 +468,36 @@ export function ClosetScreenView({
         />
       );
     },
-    [cellWidth, effectiveDensity, onPressItem, onEditItem, onStartPairWithItem, isPairSelectMode, isBulkSelectMode, pairSelectedIdSet, bulkSelectedIdSet, onTogglePairItemSelected, onToggleBulkItemSelected, bulkMemberIdSet, memberLabel, bulkTargetWardrobeName],
+    [cellWidth, effectiveDensity, onPressItem, onEditItem, onStartPairWithItem, onBuildAroundItem, onItemWardrobes, isPairSelectMode, isBulkSelectMode, pairSelectedIdSet, bulkSelectedIdSet, onTogglePairItemSelected, onToggleBulkItemSelected, bulkMemberIdSet, memberLabel, bulkTargetWardrobeName],
   );
 
   // Concise count line under the heading: the total, or the filtered count
   // when a category is active.
   const displayCount = filteredRows.reduce((n, row) => n + (Array.isArray(row) ? row.length : 0), 0);
   const countLine = selectedCategory
-    ? `${displayCount} of ${itemCount} · ${selectedCategory}`
+    ? `${displayCount} of ${itemCount} · ${activeLabel}`
     : `${itemCount} piece${itemCount === 1 ? '' : 's'}`;
 
-  const listHeaderContent = (
-    <View style={{ gap: spacing.md, paddingBottom: spacing.xs }}>
-      {/* The header's controls block — heading/toolbar, collection, wardrobe.
-          Measured so the compact bar appears exactly once these controls
-          have scrolled out of view (Package 01). Same gap as the outer
-          column, so wrapping changes nothing visually. */}
-      <View style={{ gap: spacing.md }} onLayout={onCompactNavHeaderLayout}>
-        {/* Heading + compact toolbar: one prominent "Closet." heading, the
-            count line, and the actions as stable header buttons -- search,
-            add, view options, tools. The Add action lives here, not in a
-            floating pill overlapping the imagery (WP3). View/tools act on
-            the grid, so they hide while searching or pairing. */}
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginTop: spacing.sm }}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <AppText variant="pageTitle">Closet.</AppText>
-            {itemCount > 0 ? (
-              <AppText variant="metadata" tone="muted" testID="closet-count-line">{countLine}</AppText>
-            ) : null}
-          </View>
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            {itemCount > 0 && !isPairSelectMode ? (
-              <PressableScale
-                scaleOnPress={false}
-                accessibilityRole="button"
-                accessibilityLabel={searchOpen ? 'Close search' : 'Search closet'}
-                hitSlop={8}
-                onPress={onSearchToggle}
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: searchOpen ? theme.colors.accent : theme.colors.surface,
-                  borderColor: searchOpen ? theme.colors.accent : theme.colors.border,
-                  borderRadius: radius.pill,
-                  borderWidth: 1,
-                  height: 40,
-                  justifyContent: 'center',
-                  width: 40,
-                }}>
-                <AppIcon
-                  color={searchOpen ? theme.colors.inverseText : theme.colors.text}
-                  name={searchOpen ? 'close' : 'search'}
-                  size={18}
-                />
-              </PressableScale>
-            ) : null}
-            {!isPairSelectMode ? (
-              <PressableScale
-                scaleOnPress={false}
-                accessibilityRole="button"
-                accessibilityLabel="Add a piece"
-                hitSlop={8}
-                onPress={onAddPress}
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: theme.colors.accent,
-                  borderRadius: radius.pill,
-                  height: 40,
-                  justifyContent: 'center',
-                  width: 40,
-                }}>
-                <AppIcon color={theme.colors.inverseText} name="add" size={22} />
-              </PressableScale>
-            ) : null}
-            {itemCount > 0 && !searchOpen && !isPairSelectMode ? (
-              <>
-                <PressableScale
-                  scaleOnPress={false}
-                  accessibilityRole="button"
-                  accessibilityLabel="View options"
-                  hitSlop={8}
-                  onPress={openViewOptions}
-                  style={{
-                    alignItems: 'center',
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.border,
-                    borderRadius: radius.pill,
-                    borderWidth: 1,
-                    height: 40,
-                    justifyContent: 'center',
-                    width: 40,
-                  }}>
-                  <AppIcon color={theme.colors.text} name="layers" size={18} />
-                </PressableScale>
-                <PressableScale
-                  scaleOnPress={false}
-                  accessibilityRole="button"
-                  accessibilityLabel="Closet tools"
-                  hitSlop={8}
-                  onPress={() => setToolsMenuVisible(true)}
-                  style={{
-                    alignItems: 'center',
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.border,
-                    borderRadius: radius.pill,
-                    borderWidth: 1,
-                    height: 40,
-                    justifyContent: 'center',
-                    width: 40,
-                  }}>
-                  <AppIcon color={theme.colors.text} name="more-horizontal" size={18} />
-                </PressableScale>
-              </>
-            ) : null}
-          </View>
-        </View>
+  // ── Focused search (Project Swiss Package 05 — #32) ───────────────────────
+  // While search is open, the editorial header (heading, toolbar, collection,
+  // wardrobe, category) steps aside: the field and a plain "Cancel" are the
+  // only controls above the keyboard, so there is no second black button
+  // competing with the Add button, and the results start high on screen.
+  // The count line distinguishes the result count from the total in the
+  // current scope ("4 of 274 pieces"). The placeholder alone says what to
+  // type — no duplicate instruction line under it. The query and results
+  // live in useClosetNavigation, so they survive opening and closing Item
+  // Detail exactly as before (R4 positive).
+  const searchTrimmedQuery = searchQuery.trim();
+  const searchOpenHere = searchOpen && !isPairSelectMode;
+  const searchCountLine =
+    searchTrimmedQuery && searchResults.length > 0
+      ? `${searchResults.length} of ${itemCount} piece${itemCount === 1 ? '' : 's'}`
+      : null;
 
-        {/* Collection — Clothing / Fragrances, directly under the heading */}
-        <SegmentedControl
-          options={CLOSET_COLLECTION_OPTIONS}
-          value={closetSection}
-          onChange={onSectionChange}
-        />
-
-        {/* Wardrobe — which slice of the closet this grid shows. One hairline
-            row, not a card or pill row (C03). This view IS the Clothing tab —
-            Fragrances returns early in closet.tsx — so the row is clothing-only.
-            In bulk mode the browsing scope is replaced by the mode banner:
-            the grid is the full inventory and the destination is fixed, so
-            the banner states both (F1) instead of showing a scope that no
-            longer describes what is on screen. */}
-        {isBulkSelectMode ? (
-          <View style={{ gap: 2, paddingVertical: spacing.sm }}>
-            <AppText variant="itemTitle" testID="bulk-mode-banner">Choose pieces.</AppText>
-            <AppText variant="secondaryBody" tone="muted" testID="bulk-mode-destination">
-              {bulkTargetWardrobeName ? `Adding to ${bulkTargetWardrobeName}.` : 'Adding to a wardrobe.'}
-            </AppText>
-          </View>
-        ) : (
-          <WardrobeSelector value={activeWardrobeId} wardrobes={wardrobes} isLoading={wardrobesLoading} onPress={onWardrobePress} />
-        )}
-      </View>
-
-      {/* Search input
-      {searchOpen && !isPairSelectMode ? (
+  const searchHeader = (
+    <View style={{ gap: spacing.xs, marginTop: spacing.sm }} onLayout={onCompactNavHeaderLayout}>
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.md }}>
         <View
           style={{
             alignItems: 'center',
@@ -605,6 +505,7 @@ export function ClosetScreenView({
             borderColor: theme.colors.border,
             borderRadius: radius.sm,
             borderWidth: 1,
+            flex: 1,
             flexDirection: 'row',
             gap: spacing.sm,
             paddingHorizontal: spacing.md,
@@ -618,6 +519,7 @@ export function ClosetScreenView({
             returnKeyType="search"
             placeholder="Search brand or description"
             placeholderTextColor={theme.colors.subtleText}
+            accessibilityLabel="Search closet"
             value={searchQuery}
             onChangeText={onSearchQueryChange}
             style={{
@@ -639,7 +541,132 @@ export function ClosetScreenView({
             </PressableScale>
           ) : null}
         </View>
+        <PressableScale
+          scaleOnPress={false}
+          accessibilityRole="button"
+          accessibilityLabel="Close search"
+          hitSlop={12}
+          onPress={onSearchToggle}>
+          <AppText variant="label">Cancel</AppText>
+        </PressableScale>
+      </View>
+      {searchCountLine ? (
+        <AppText variant="metadata" tone="muted" testID="closet-search-count">
+          {searchCountLine}
+        </AppText>
       ) : null}
+      {isBulkSelectMode ? (
+        <AppText variant="metadata" tone="muted">
+          {bulkTargetWardrobeName ? `Adding to ${bulkTargetWardrobeName}.` : 'Adding to a wardrobe.'}
+        </AppText>
+      ) : null}
+    </View>
+  );
+
+  const listHeaderContent = (
+    <View style={{ gap: spacing.md, paddingBottom: spacing.xs }}>
+      {searchOpenHere ? searchHeader : (
+      /* The header's controls block — heading/toolbar, collection, wardrobe,
+          category. Measured so the compact bar appears exactly once these
+          controls have scrolled out of view (Package 01). */
+      <View style={{ gap: spacing.md }} onLayout={onCompactNavHeaderLayout}>
+        {/* Heading + compact toolbar: one prominent "Closet." heading, the
+            count line, and the actions — search, view options, tools, add.
+            #23 (Project Swiss Package 05): only Add keeps the filled 40pt
+            circle — it is the one primary action. Search, View and Tools
+            are plain glyphs with 44pt targets (the CompactNavBar's own
+            treatment), so four equal circles no longer compete for
+            attention. View/tools act on the grid, so they hide while
+            pairing. */}
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginTop: spacing.sm }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <AppText variant="pageTitle">Closet.</AppText>
+            {itemCount > 0 ? (
+              <AppText variant="metadata" tone="muted" testID="closet-count-line">{countLine}</AppText>
+            ) : null}
+          </View>
+          <View style={{ alignItems: 'center', flexDirection: 'row' }}>
+            {itemCount > 0 && !isPairSelectMode ? (
+              <>
+                <HeaderGlyphButton icon="search" accessibilityLabel="Search closet" onPress={onSearchToggle} />
+                <HeaderGlyphButton icon="layers" accessibilityLabel="View options" onPress={openViewOptions} />
+                <HeaderGlyphButton icon="more-horizontal" accessibilityLabel="Closet tools" onPress={() => setToolsMenuVisible(true)} />
+              </>
+            ) : null}
+            {!isPairSelectMode ? (
+              <PressableScale
+                scaleOnPress={false}
+                accessibilityRole="button"
+                accessibilityLabel="Add a piece"
+                hitSlop={8}
+                onPress={onAddPress}
+                containerStyle={{ marginLeft: spacing.xs }}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: theme.colors.accent,
+                  borderRadius: radius.pill,
+                  height: 40,
+                  justifyContent: 'center',
+                  width: 40,
+                }}>
+                <AppIcon color={theme.colors.inverseText} name="add" size={22} />
+              </PressableScale>
+            ) : null}
+          </View>
+        </View>
+
+        {/* Collection — Clothing / Fragrances, directly under the heading */}
+        <SegmentedControl
+          options={CLOSET_COLLECTION_OPTIONS}
+          value={closetSection}
+          onChange={onSectionChange}
+        />
+
+        {/* Wardrobe and Category — two hairline rows, one block. Wardrobe is
+            which slice of the closet this grid shows (C03; this view IS the
+            Clothing tab — Fragrances returns early in closet.tsx). In bulk
+            mode the browsing scope is replaced by the mode banner: the grid
+            is the full inventory and the destination is fixed, so the banner
+            states both (F1). Category is directly reachable from browsing
+            (#24, Package 05): one tap opens the restrained category rows,
+            instead of View options → Filter → sheet. Hidden in pair mode,
+            mirroring the compact bar's gating. */}
+        <View>
+          {isBulkSelectMode ? (
+            <View style={{ gap: 2, paddingVertical: spacing.sm }}>
+              <AppText variant="itemTitle" testID="bulk-mode-banner">Choose pieces.</AppText>
+              <AppText variant="secondaryBody" tone="muted" testID="bulk-mode-destination">
+                {bulkTargetWardrobeName ? `Adding to ${bulkTargetWardrobeName}.` : 'Adding to a wardrobe.'}
+              </AppText>
+            </View>
+          ) : (
+            <WardrobeSelector value={activeWardrobeId} wardrobes={wardrobes} isLoading={wardrobesLoading} onPress={onWardrobePress} />
+          )}
+          {itemCount > 0 && !isPairSelectMode ? (
+            <PressableScale
+              scaleOnPress={false}
+              accessibilityRole="button"
+              accessibilityLabel={`Filter by category, currently ${activeLabel}`}
+              onPress={openCategoryFilter}
+              testID="closet-category-row"
+              style={{
+                alignItems: 'center',
+                borderBottomColor: theme.colors.border,
+                borderBottomWidth: 1,
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                paddingVertical: spacing.sm,
+              }}>
+              <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: spacing.sm }}>
+                <AppText variant="label" tone="muted">Category</AppText>
+                <AppText>{activeLabel}</AppText>
+              </View>
+              <AppIcon color={theme.colors.subtleText} name="chevron-down" size={18} />
+            </PressableScale>
+          ) : null}
+        </View>
+      </View>
+      )}
 
       {/* Closet loading — neutral, grid-shaped skeleton placeholders (DESIGN.md's
           loading hierarchy: "Closet loading -> neutral skeleton placeholders"),
@@ -753,11 +780,13 @@ export function ClosetScreenView({
             ItemSeparatorComponent={ClosetSearchSeparator}
             ListEmptyComponent={
               <View style={{ paddingVertical: spacing.xl }}>
-                <AppText variant="secondaryBody" tone="muted">
-                  {trimmedQuery
-                    ? `No items match "${trimmedQuery}".`
-                    : 'Type to search by brand or description.'}
-                </AppText>
+                {/* #32: no instruction line before typing — the field's
+                    placeholder already says it; only a real no-match speaks. */}
+                {trimmedQuery ? (
+                  <AppText variant="secondaryBody" tone="muted">
+                    {`No items match "${trimmedQuery}".`}
+                  </AppText>
+                ) : null}
               </View>
             }
             contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl }}
@@ -816,8 +845,10 @@ export function ClosetScreenView({
             renderItem={renderRow}
             renderSectionHeader={({ section: { title } }) => (
               <View accessibilityRole="header" style={{ paddingBottom: spacing.md, paddingTop: spacing.xl }}>
+                {/* Plural display heading (#28): "Bags", not "Bag". The
+                    section's grouping key stays the stored category. */}
                 <AppText variant="itemTitle" tone="muted">
-                  {title}
+                  {pluralizeCategoryLabel(title)}
                 </AppText>
               </View>
             )}
@@ -1099,7 +1130,37 @@ function CompactNavIconButton({
   );
 }
 
+// ── Expanded-header glyph action (Package 05 — #23) ─────────────────────────
+// Search / View / Tools in the editorial header: a plain 20pt glyph in the
+// text colour with a 44pt target, no circle and no border — the same
+// treatment as the compact bar's icon actions, so the header and the bar
+// read as one system and the filled Add circle is the only primary.
+
+function HeaderGlyphButton({
+  icon,
+  accessibilityLabel,
+  onPress,
+}: {
+  icon: 'search' | 'layers' | 'more-horizontal';
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
+  const { theme } = useTheme();
+  return (
+    <PressableScale
+      scaleOnPress={false}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      testID={`closet-header-${icon}`}
+      style={{ alignItems: 'center', height: 44, justifyContent: 'center', width: 40 }}>
+      <AppIcon color={theme.colors.text} name={icon} size={20} />
+    </PressableScale>
+  );
+}
+
 // ── Search separator ─────────────────────────────────────────────────────────
+
 
 const ClosetSearchSeparator = () => <View style={{ height: spacing.sm }} />;
 
@@ -1132,12 +1193,14 @@ const ClosetSearchResultRow = React.memo(function ClosetSearchResultRow({
   // full-resolution image (lib/closet-item-images.ts) — same preference
   // order as the grid tile's first page.
   const imageUri = primaryImageUrlForTile(item);
+  // Canonical display brand (#36 code side); the stored value is untouched.
+  const brand = displayBrand(item.brand);
   const accessibilityLabel = isMember && memberLabel
-    ? item.brand
-      ? `${item.title}, ${item.brand}, ${memberLabel}`
+    ? brand
+      ? `${item.title}, ${brand}, ${memberLabel}`
       : `${item.title}, ${memberLabel}`
-    : item.brand
-      ? `${item.title}, ${item.brand}`
+    : brand
+      ? `${item.title}, ${brand}`
       : item.title;
   return (
     <PressableScale
@@ -1177,9 +1240,9 @@ const ClosetSearchResultRow = React.memo(function ClosetSearchResultRow({
         <AppText variant="itemTitle" numberOfLines={2}>
           {item.title}
         </AppText>
-        {item.brand ? (
+        {brand ? (
           <AppText variant="metadata" tone="muted" numberOfLines={1}>
-            {item.brand}
+            {brand}
           </AppText>
         ) : null}
         {isMember && memberLabel ? (
