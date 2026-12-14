@@ -130,6 +130,17 @@ vi.mock('@/contexts/theme-context', () => ({
   useTheme: () => ({ theme: { colors: {}, fonts: { sansMedium: 'System' } } }),
 }));
 
+// D01 confirmation sheet (Package 02) — stand-in mirroring the real
+// contract: Confirm dismisses first (onClose), then runs onConfirm.
+vi.mock('@/components/generation/GenerationConfirmSheet', () => ({
+  GenerationConfirmSheet: (props: { triggers: string[]; confirmLabel: string; onConfirm: () => void; onClose: () => void }) => (
+    <div data-testid="confirm-sheet" data-triggers={props.triggers.join(',')}>
+      <button data-testid="confirm-sheet-confirm" onClick={() => { props.onClose(); props.onConfirm(); }}>{props.confirmLabel}</button>
+      <button data-testid="confirm-sheet-cancel" onClick={props.onClose}>Keep editing</button>
+    </div>
+  ),
+}));
+
 const { GenerateOutfitsModal } = await import('@/components/closet/GenerateOutfitsModal');
 
 function fakeHook(overrides: Partial<{ isOpen: boolean; formality: string; count: 1 | 3 | 5; additionalDetails: string; collectionId: string | null }> = {}) {
@@ -282,5 +293,72 @@ describe('GenerateOutfitsModal — wardrobe picker defect fix', () => {
     rerender(<GenerateOutfitsModal hook={{ ...hook, isOpen: true } as any} />);
 
     expect(screen.getByText('Build from closet.')).toBeTruthy();
+  });
+});
+
+// ── Package 02 / D01: generation commitment boundary (#47) ──────────────────
+//
+// Build from closet is closet-only by construction (no T2) and never
+// regenerates over a saved look (no T3); T1 fires when the count is above
+// the default of 3. router.push is the request boundary (mocked).
+describe('GenerateOutfitsModal — D01 commitment boundary', () => {
+  it('shows the inline summary — what and how many, nothing about cost', () => {
+    const { container } = render(<GenerateOutfitsModal hook={fakeHook({ count: 3 }) as any} />);
+    expect(textOf(container)).toContain('3 looks, using only pieces you own.');
+    expect(textOf(container)).not.toMatch(/token|cost|\$/i);
+  });
+
+  it('no trigger (3 looks): submits directly, no confirmation sheet', () => {
+    render(<GenerateOutfitsModal hook={fakeHook({ count: 3 }) as any} />);
+    fireEvent.click(screen.getByText('Create 3 looks'));
+    expect(screen.queryByTestId('confirm-sheet')).toBeNull();
+    expect(pushMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('T1 (5 looks, above the default of 3): asks first and submits nothing yet', () => {
+    const hook = fakeHook({ count: 5 });
+    render(<GenerateOutfitsModal hook={hook as any} />);
+    fireEvent.click(screen.getByText('Create 5 looks'));
+    expect(screen.getByTestId('confirm-sheet').dataset.triggers).toBe('look-count-above-default');
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(hook.close).not.toHaveBeenCalled();
+  });
+
+  it('T1: cancelling submits nothing', () => {
+    const hook = fakeHook({ count: 5 });
+    render(<GenerateOutfitsModal hook={hook as any} />);
+    fireEvent.click(screen.getByText('Create 5 looks'));
+    fireEvent.click(screen.getByTestId('confirm-sheet-cancel'));
+    expect(screen.queryByTestId('confirm-sheet')).toBeNull();
+    expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it('T1: confirming closes the sheet and submits exactly once', () => {
+    const hook = fakeHook({ count: 5 });
+    render(<GenerateOutfitsModal hook={hook as any} />);
+    fireEvent.click(screen.getByText('Create 5 looks'));
+    fireEvent.click(screen.getByTestId('confirm-sheet-confirm'));
+    expect(hook.close).toHaveBeenCalledTimes(1);
+    expect(pushMock).toHaveBeenCalledTimes(1);
+    expect(pushMock.mock.calls[0]![0].params.count).toBe('5');
+  });
+
+  it('double-submit: repeated taps produce exactly one request', () => {
+    // close() is a mock here, so the sheet stays open between taps — the
+    // worst case: only the in-flight guard stands between taps and pushes.
+    render(<GenerateOutfitsModal hook={fakeHook({ count: 3 }) as any} />);
+    const create = screen.getByText('Create 3 looks');
+    fireEvent.click(create);
+    fireEvent.click(create);
+    fireEvent.click(create);
+    expect(pushMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('opening the sheet and changing configuration starts no request', () => {
+    const hook = fakeHook({ count: 3 });
+    render(<GenerateOutfitsModal hook={hook as any} />);
+    fireEvent.click(screen.getByLabelText('Business'));
+    fireEvent.click(screen.getByLabelText('Expand preferences'));
+    expect(pushMock).not.toHaveBeenCalled();
   });
 });

@@ -48,13 +48,20 @@ vi.mock('@/components/ui/app-screen', () => ({
     </div>
   ),
 }));
-vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => <>{props.children}</> }));
+vi.mock('@/components/ui/app-text', () => ({
+  AppText: (props: { children?: unknown; testID?: string }) => <span data-testid={props.testID}>{props.children as any}</span>,
+}));
 vi.mock('@/components/ui/screen-header', () => ({ ScreenHeader: () => null }));
 vi.mock('@/components/closet/HelpMePickModal', () => ({ HelpMePickModal: () => null }));
+// Latest PrimaryButton props — lets a test call onPress twice inside ONE
+// act(), i.e. two taps landing in the same frame before any re-render.
+const { primaryProps } = vi.hoisted(() => ({ primaryProps: { current: null as null | { onPress?: () => void } } }));
 vi.mock('@/components/ui/primary-button', () => ({
-  PrimaryButton: (props: { label: string; disabled?: boolean; loading?: boolean; onPress?: () => void }) => (
+  PrimaryButton: (props: { label: string; disabled?: boolean; loading?: boolean; onPress?: () => void; accessibilityHint?: string }) => (
+    primaryProps.current = props,
     <button
       data-testid="primary-button"
+      aria-description={props.accessibilityHint}
       disabled={props.disabled || props.loading}
       data-loading={props.loading ? 'true' : 'false'}
       onClick={props.onPress}>
@@ -74,6 +81,19 @@ vi.mock('@/components/forms/CreateLookRequestFormView', () => ({
     </div>
   ),
 }));
+// D01 confirmation sheet (Package 02) — a thin stand-in mirroring the real
+// sheet's contract: Confirm dismisses first (onClose) and only then runs
+// onConfirm; Keep editing dismisses with no action.
+vi.mock('@/components/generation/GenerationConfirmSheet', () => ({
+  GenerationConfirmSheet: (props: { summary: string; triggers: string[]; confirmLabel: string; onConfirm: () => void; onClose: () => void }) => (
+    <div data-testid="confirm-sheet" data-triggers={props.triggers.join(',')}>
+      <div data-testid="confirm-summary">{props.summary}</div>
+      <button data-testid="confirm-sheet-confirm" onClick={() => { props.onClose(); props.onConfirm(); }}>{props.confirmLabel}</button>
+      <button data-testid="confirm-sheet-cancel" onClick={props.onClose}>Keep editing</button>
+    </div>
+  ),
+}));
+
 vi.mock('@/components/closet/useHelpMePick', () => ({ useHelpMePick: () => ({ open: vi.fn() }) }));
 
 const { startingPiecesMock } = vi.hoisted(() => ({
@@ -96,7 +116,9 @@ const { lookFormMock } = vi.hoisted(() => ({
     selectedSeason: null,
     includeBag: false,
     includeHat: false,
-    closetOnly: false,
+    // Closet-only ON + 2 looks: no D01 trigger applies, so the primary
+    // action submits directly (the pre-Package-02 path these tests pin).
+    closetOnly: true,
     additionalDetails: '',
     lookCount: 2,
     totalLookCount: 2,
@@ -140,7 +162,9 @@ beforeEach(() => {
     selectedSeason: null,
     includeBag: false,
     includeHat: false,
-    closetOnly: false,
+    // Closet-only ON + 2 looks: no D01 trigger applies, so the primary
+    // action submits directly (the pre-Package-02 path these tests pin).
+    closetOnly: true,
     additionalDetails: '',
     lookCount: 2,
     totalLookCount: 2,
@@ -292,5 +316,94 @@ describe('CreateLookRequestFormContainer — regains focus after a successful su
     expect(primaryButton().dataset.loading).toBe('false');
     // The return trip itself fired no second (paid) request.
     expect(pushMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ── Package 02 / D01: generation commitment boundary (#47) ──────────────────
+//
+// Inline summary always; the confirmation sheet only for T1/T2/T3 (Karim's
+// O-1 policy); double-submit → one logical request; a disabled action names
+// what's missing; a Trips swap keeps its pre-Package-02 behaviour. All
+// generation is mocked — router.push here is the request boundary (the
+// results screen it would open is what starts the paid call).
+describe('CreateLookRequestFormContainer — D01 commitment boundary', () => {
+  function setLookForm(overrides: Record<string, unknown>) {
+    lookFormMock.mockReturnValue({ ...lookFormMock(), ...overrides } as never);
+  }
+
+  it('no trigger: shows the inline summary and submits directly, with no confirmation sheet', async () => {
+    render(<CreateLookRequestForm />);
+    expect(screen.getByTestId('generation-footer-note').textContent).toBe('2 looks around your starting piece. Only pieces you own.');
+    await submitAndWaitForPush();
+    expect(screen.queryByTestId('confirm-sheet')).toBeNull();
+  });
+
+  it('T2 (closet-only off): the primary action opens the confirmation sheet and submits nothing yet', () => {
+    setLookForm({ closetOnly: false });
+    render(<CreateLookRequestForm />);
+    expect(screen.getByTestId('generation-footer-note').textContent).toBe("2 looks around your starting piece. May include pieces you don't own.");
+    fireEvent.click(primaryButton());
+    expect(screen.getByTestId('confirm-sheet').dataset.triggers).toBe('closet-only-off');
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(loadWeatherContextMock).not.toHaveBeenCalled();
+  });
+
+  it('cancelling the confirmation submits nothing', () => {
+    setLookForm({ closetOnly: false });
+    render(<CreateLookRequestForm />);
+    fireEvent.click(primaryButton());
+    fireEvent.click(screen.getByTestId('confirm-sheet-cancel'));
+    expect(screen.queryByTestId('confirm-sheet')).toBeNull();
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(loadWeatherContextMock).not.toHaveBeenCalled();
+  });
+
+  it('confirming submits exactly one request', async () => {
+    setLookForm({ closetOnly: false });
+    render(<CreateLookRequestForm />);
+    fireEvent.click(primaryButton());
+    fireEvent.click(screen.getByTestId('confirm-sheet-confirm'));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
+    expect(pushMock.mock.calls[0]![0].params.closetOnly).not.toBe('true');
+  });
+
+  it('repeated taps while the confirmation is open never submit twice', async () => {
+    setLookForm({ closetOnly: false });
+    render(<CreateLookRequestForm />);
+    fireEvent.click(primaryButton());
+    fireEvent.click(primaryButton());
+    fireEvent.click(screen.getByTestId('confirm-sheet-confirm'));
+    fireEvent.click(primaryButton());
+    await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
+    expect(loadWeatherContextMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('double-submit: two taps in the same frame produce exactly one request', async () => {
+    render(<CreateLookRequestForm />);
+    const { onPress } = primaryProps.current!;
+    act(() => {
+      onPress!();
+      onPress!();
+    });
+    await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
+    expect(loadWeatherContextMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('a disabled action names the missing prerequisite', () => {
+    startingPiecesMock.mockReturnValue({ ...startingPiecesMock(), items: [] } as never);
+    render(<CreateLookRequestForm />);
+    expect(primaryButton().disabled).toBe(true);
+    expect(screen.getByTestId('generation-footer-note').textContent).toBe('Add a starting piece to continue.');
+    expect(primaryButton().getAttribute('aria-description')).toBe('Add a starting piece to continue.');
+  });
+
+  it('Trips swap entry keeps its previous behaviour: no summary, no confirmation, direct submit', async () => {
+    setLookForm({ closetOnly: false, totalLookCount: 3, lookCount: 3 });
+    render(<CreateLookRequestForm lockedTier="smart-casual" swapDayTitle="Day 2" swapTripId="trip-fixture" />);
+    expect(screen.queryByTestId('generation-footer-note')).toBeNull();
+    fireEvent.click(primaryButton());
+    expect(screen.queryByTestId('confirm-sheet')).toBeNull();
+    await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
+    expect(pushMock.mock.calls[0]![0].params.swapDayTitle).toBe('Day 2');
   });
 });

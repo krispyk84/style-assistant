@@ -1,6 +1,9 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
+import { GenerationConfirmSheet } from '@/components/generation/GenerationConfirmSheet';
+import { buildGenerationSummary, describeMissingGenerationInput, evaluateGenerationTriggers } from '@/lib/generation-commitment';
+import { STYLISTS } from '@/lib/stylists';
 import { loadWeatherContext } from '@/lib/weather-storage';
 import { outfitsService } from '@/services/outfits';
 import { useAnchorItemsForm } from './useAnchorItemsForm';
@@ -32,6 +35,11 @@ export function StylistOutfitForm({ initialBrief, initialClosetOnly, swapDayTitl
   const stylistForm = useStylistOutfitForm({ initialBrief, initialClosetOnly });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  // Synchronous double-submit guard — see CreateLookRequestFormContainer.
+  // `isSubmitting` state alone can't stop two taps in the same frame, and
+  // `inferStylistTier` is itself an AI call that runs before navigation.
+  const submitLockRef = useRef(false);
 
   // A successful submit navigates away without resetting isSubmitting (see
   // the comment at the bottom of handleGenerate) — but expo-router's stack
@@ -44,13 +52,35 @@ export function StylistOutfitForm({ initialBrief, initialClosetOnly, swapDayTitl
   // was avoiding.
   useFocusEffect(
     useCallback(() => {
+      submitLockRef.current = false;
       setIsSubmitting(false);
       setSubmitError(null);
     }, [])
   );
 
-  async function handleGenerate() {
-    if (isSubmitting) return;
+  // D01 commitment boundary (Package 02, #47). A trip-day swap reaches this
+  // form from Trips — an unreviewed surface — so it keeps its pre-Package-02
+  // behaviour exactly: no inline summary, no confirmation sheet, no
+  // prerequisite line.
+  const isTripSwap = Boolean(swapDayTitle);
+  const pendingRequest = {
+    lookCount: STYLIST_LOOK_COUNT,
+    closetOnly: stylistForm.closetOnly,
+    // No Ask a stylist submission regenerates over a saved look today.
+    regeneratesSavedLook: false,
+  };
+  const triggers = evaluateGenerationTriggers(pendingRequest);
+  const stylistName = STYLISTS.find((s) => s.id === stylistForm.stylistId)?.name ?? null;
+  const summary = buildGenerationSummary({
+    ...pendingRequest,
+    mode: 'ask-a-stylist',
+    startingPieceCount: anchorForm.populatedAnchorItems.length,
+    stylistName,
+  });
+  const missingInput = isTripSwap ? null : describeMissingGenerationInput({ hasStartingPiece: anchorForm.populatedAnchorItems.length > 0 });
+
+  function handlePrimaryPress() {
+    if (isSubmitting || submitLockRef.current || confirmOpen) return;
 
     let hasError = false;
     if (!anchorForm.populatedAnchorItems.length) {
@@ -67,6 +97,18 @@ export function StylistOutfitForm({ initialBrief, initialClosetOnly, swapDayTitl
     }
     if (hasError) return;
 
+    if (!isTripSwap && triggers.length > 0) {
+      setConfirmOpen(true);
+      return;
+    }
+
+    void handleGenerate();
+  }
+
+  async function handleGenerate() {
+    if (isSubmitting || submitLockRef.current) return;
+    submitLockRef.current = true;
+
     setSubmitError(null);
     setIsSubmitting(true);
     try {
@@ -77,6 +119,7 @@ export function StylistOutfitForm({ initialBrief, initialClosetOnly, swapDayTitl
 
       if (!tierResult.success || !tierResult.data) {
         setSubmitError(tierResult.error?.message ?? 'Could not understand the brief. Please try rephrasing it.');
+        submitLockRef.current = false;
         setIsSubmitting(false);
         return;
       }
@@ -106,17 +149,33 @@ export function StylistOutfitForm({ initialBrief, initialClosetOnly, swapDayTitl
       // instant before the stack transition completes.
     } catch {
       setSubmitError('Something went wrong generating your looks. Please try again.');
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   }
 
+  const primaryLabel = `Generate ${stylistName ? `${stylistName}'s ` : ''}Looks`;
+
   return (
-    <StylistOutfitFormView
-      anchorForm={anchorForm}
-      stylistForm={stylistForm}
-      isSubmitting={isSubmitting}
-      submitError={submitError}
-      onGenerate={() => void handleGenerate()}
-    />
+    <>
+      <StylistOutfitFormView
+        anchorForm={anchorForm}
+        stylistForm={stylistForm}
+        isSubmitting={isSubmitting}
+        submitError={submitError}
+        summary={isTripSwap ? null : summary}
+        missingInput={missingInput}
+        onGenerate={handlePrimaryPress}
+      />
+      {confirmOpen ? (
+        <GenerationConfirmSheet
+          summary={summary}
+          triggers={triggers}
+          confirmLabel={primaryLabel}
+          onConfirm={() => void handleGenerate()}
+          onClose={() => setConfirmOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }

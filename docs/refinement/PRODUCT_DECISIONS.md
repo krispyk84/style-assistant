@@ -22,8 +22,8 @@ These six are closed. Packages 01–07 apply them and do not re-open them.
 - **Approved:** **C — Inline summary with conditional confirmation.**
 - **Status:** APPROVED by Karim, Dec 14, 2026 — all six recommendations accepted as recommended.
 - **Constraint carried with it (plan §5, not a new decision):** Karim must approve what counts as a request
-  needing additional confirmation. Do not invent token thresholds or dollar values. That policy is still
-  open: see **O-1**.
+  needing additional confirmation. Do not invent token thresholds or dollar values. That policy is now
+  **resolved** (Dec 14, 2026): see **O-1** in Part C.
 
 ### D02 — Default number of looks
 
@@ -98,7 +98,6 @@ the log or plan text that leaves it open.
 
 | ID | Open item | Source | Blocks |
 |---|---|---|---|
-| O-1 | **D01 confirmation policy:** which requests are "materially different / higher-usage" and get the extra confirmation. No invented thresholds | Plan §5 D01 ("Karim must approve what qualifies"); log #47 | Package 02 (2.3) final design; Package 03 commitment contract |
 | O-2 | **Planner-related actions on saved-look detail** (e.g. Add to week) | Plan §5 D04 / Package 07; log #60 nuance | Package 07 planner actions (rest of 07 can proceed) |
 | O-3 | **Home action semantics:** what "Wear this" actually does vs "Add to planner"; what counts as a planned look; how outfit identity is preserved | Log #3; log direction change ("decisions … stay Karim's"); plan 6.1/6.4 and Round 7 brief | Package 06 planner-dependent behaviour (6.1, 6.4) |
 | O-4 | **Wardrobe Intelligence placement** | Log #31: "its experience to be reviewed before deciding placement"; plan Round 10 | Any move of Wardrobe Intelligence (excluded from Package 05) |
@@ -110,6 +109,35 @@ the log or plan text that leaves it open.
 | O-10 | **Persisted outfit renames (#13/#14/#59) and #61 stored value**, one record at a time | Plan §6; plan 4.1 ("illustrative directions only, NOT authorized renames") | DCR-03 / DCR-04 |
 | O-11 | **Per-item legacy artwork regeneration** (paid) | Log #40 ("existing pieces updated selectively"); plan §6 | DCR-05. No items proposed |
 | O-12 | **Ask a stylist closet-only default** under D03 ("may be more exploratory when the user understands the distinction") | Plan §5 D03 | Package 03 default for that one mode |
+
+O-1 has moved to Part C (resolved). The remaining IDs keep their numbers.
+
+---
+
+## Part C — Resolved open items
+
+### O-1 — D01 confirmation policy (RESOLVED)
+
+- **Resolved:** Dec 14, 2026, by Karim (Package 02 authorization). Originally opened under D01 (plan §5:
+  "Karim must approve what qualifies"; log #47).
+- **Policy:** every generation-ready screen shows an inline summary of what the primary action will do —
+  what will be generated and how many looks. A usage/cost implication appears only where the app can
+  substantiate it from real data; no token counts, dollar values or other invented precision. An
+  additional confirmation sheet appears **only** when at least one of Karim's three triggers applies:
+  - **T1** — the requested look count is **above the default of 3**;
+  - **T2** — **closet-only is OFF** (the request may suggest pieces the user does not own);
+  - **T3** — the request **regenerates over an existing saved look**.
+
+  With no trigger, the inline summary plus the primary action is the whole commitment boundary.
+- **Binding regardless of triggers:** configuring never auto-initiates generation; opening or dismissing a
+  selector never initiates AI activity; disabled submission controls name the missing prerequisite;
+  repeated taps on the primary action submit one logical request only.
+- **Implemented by:** Package 02 (`lib/generation-commitment.ts` — the T1 threshold is the single named
+  constant `GENERATION_DEFAULT_LOOK_COUNT`; `components/generation/GenerationConfirmSheet.tsx`). Package 03
+  aligns the creation flows' actual look-count defaults (D02) to that constant and applies the same
+  contract to every creation mode.
+
+---
 
 Housekeeping, not a product decision: the log asks that Karim be reminded he can restore his usual
 Auto-Lock setting once no more device rounds are planned.

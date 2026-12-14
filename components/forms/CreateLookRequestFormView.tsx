@@ -5,7 +5,6 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { WardrobeManagerSheet } from '@/components/closet/WardrobeManagerSheet';
 import { WardrobePickerSheet } from '@/components/closet/WardrobePickerSheet';
 import { WardrobeSelector } from '@/components/closet/WardrobeSelector';
 import { radius, spacing } from '@/constants/theme';
@@ -44,7 +43,6 @@ export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier
   // the picker only appears once closet-only is on.
   const { wardrobes, isLoading: wardrobesLoading } = useWardrobes();
   const [pickerVisible, setPickerVisible] = useState(false);
-  const [managerVisible, setManagerVisible] = useState(false);
 
   return (
     <View style={{ gap: spacing.xl }}>
@@ -161,11 +159,8 @@ export function CreateLookRequestFormView({ startingPieces, lookForm, lockedTier
           value={collectionId ?? null}
           onSelect={(id) => selectCollection(id)}
           onClose={() => setPickerVisible(false)}
-          onManageWardrobes={() => { setPickerVisible(false); setManagerVisible(true); }}
+          purpose="generation-scope"
         />
-      ) : null}
-      {managerVisible ? (
-        <WardrobeManagerSheet onClose={() => setManagerVisible(false)} />
       ) : null}
     </View>
   );

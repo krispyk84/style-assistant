@@ -22,10 +22,14 @@ export type StylistOutfitFormViewProps = {
   stylistForm: ReturnType<typeof useStylistOutfitForm>;
   isSubmitting: boolean;
   submitError: string | null;
+  /** D01 inline summary of the pending request (null when not shown). */
+  summary?: string | null;
+  /** Why the primary action is disabled for missing input (#53), or null. */
+  missingInput?: string | null;
   onGenerate: () => void;
 };
 
-export function StylistOutfitFormView({ anchorForm, stylistForm, isSubmitting, submitError, onGenerate }: StylistOutfitFormViewProps) {
+export function StylistOutfitFormView({ anchorForm, stylistForm, isSubmitting, submitError, summary = null, missingInput = null, onGenerate }: StylistOutfitFormViewProps) {
   const { theme } = useTheme();
   const {
     anchorItems,
@@ -145,9 +149,18 @@ export function StylistOutfitFormView({ anchorForm, stylistForm, isSubmitting, s
 
       {submitError ? <AppText style={{ color: theme.colors.danger }}>{submitError}</AppText> : null}
 
+      {/* D01 inline summary when ready; the missing prerequisite when the
+          action is disabled for lack of input (#53). */}
+      {!hasAnyInput && missingInput ? (
+        <AppText variant="secondaryBody" tone="muted" testID="generation-footer-note">{missingInput}</AppText>
+      ) : hasAnyInput && !isSubmitting && summary ? (
+        <AppText variant="secondaryBody" tone="muted" testID="generation-footer-note">{summary}</AppText>
+      ) : null}
+
       <PrimaryButton
         disabled={!hasAnyInput || isSubmitting}
         label={isSubmitting ? 'Generating...' : `Generate ${selectedStylist ? `${selectedStylist.name}'s ` : ''}Looks`}
+        accessibilityHint={!hasAnyInput ? missingInput ?? undefined : undefined}
         onPress={onGenerate}
       />
     </View>

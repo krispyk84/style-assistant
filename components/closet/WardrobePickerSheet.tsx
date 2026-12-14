@@ -12,6 +12,15 @@
 // "New wardrobe" expands an inline create row; the created wardrobe is
 // selected immediately. "Manage wardrobes" hands off to the parent, which
 // swaps this sheet for the manager sheet.
+//
+// Purpose (Project Swiss Package 02, #48): `purpose="generation-scope"` is
+// the sourcing-only selector the creation flows (Build from closet, Style a
+// piece) use — which pieces a request draws from, with counts, and NO
+// management rows ("New wardrobe" / "Manage wardrobes" are management, not
+// a sourcing choice). The default, `purpose="manage"`, is today's behaviour
+// unchanged: Closet and Trips (`TripModeScreen`, an unreviewed surface)
+// pass no `purpose` and keep both rows. Management stays fully reachable
+// from Closet.
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -31,15 +40,22 @@ type Props = {
   value: string | null;
   onSelect: (collectionId: string | null) => void;
   onClose: () => void;
-  /** Open the manager sheet (create/rename/delete). The parent swaps sheets. */
-  onManageWardrobes: () => void;
+  /** Open the manager sheet (create/rename/delete). The parent swaps sheets. Unused for `generation-scope`. */
+  onManageWardrobes?: () => void;
+  /**
+   * `manage` (default) keeps the "New wardrobe" / "Manage wardrobes" rows.
+   * `generation-scope` shows sourcing options only (#48) — creation flows
+   * opt in; every other consumer keeps the default.
+   */
+  purpose?: 'manage' | 'generation-scope';
 };
 
 function memberLabel(count: number): string {
   return count === 1 ? '1 piece' : `${count} pieces`;
 }
 
-export function WardrobePickerSheet({ mode, value, onSelect, onClose, onManageWardrobes }: Props) {
+export function WardrobePickerSheet({ mode, value, onSelect, onClose, onManageWardrobes, purpose = 'manage' }: Props) {
+  const showManagement = purpose === 'manage';
   const { theme } = useTheme();
   const { wardrobes, create } = useWardrobes();
   const [visible, setVisible] = useState(true);
@@ -119,7 +135,7 @@ export function WardrobePickerSheet({ mode, value, onSelect, onClose, onManageWa
           ))}
         </View>
 
-        {creating ? (
+        {!showManagement ? null : creating ? (
           <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
             <TextInput
               label="New wardrobe"
@@ -153,7 +169,7 @@ export function WardrobePickerSheet({ mode, value, onSelect, onClose, onManageWa
               accessibilityRole="button"
               accessibilityLabel="Manage wardrobes"
               onPress={() => {
-                onManageWardrobes();
+                onManageWardrobes?.();
                 setVisible(false);
               }}
               style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.sm }}>

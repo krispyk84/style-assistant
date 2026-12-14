@@ -8,13 +8,14 @@ import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { WardrobeManagerSheet } from '@/components/closet/WardrobeManagerSheet';
+import { GenerationConfirmSheet } from '@/components/generation/GenerationConfirmSheet';
 import { WardrobePickerSheet } from '@/components/closet/WardrobePickerSheet';
 import { WardrobeSelector } from '@/components/closet/WardrobeSelector';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useWardrobes } from '@/hooks/use-wardrobes';
 import { buildGenerateOutfitsHref } from '@/lib/closet-outfits-route';
+import { buildGenerationSummary, evaluateGenerationTriggers } from '@/lib/generation-commitment';
 import { formatTierLabel } from '@/lib/outfit-utils';
 import { LOOK_TIER_OPTIONS } from '@/types/look-request';
 import type { useGenerateOutfits } from './useGenerateOutfits';
@@ -54,7 +55,6 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
   // sheet state.
   const { wardrobes, isLoading: wardrobesLoading } = useWardrobes();
   const [pickerVisible, setPickerVisible] = useState(false);
-  const [managerVisible, setManagerVisible] = useState(false);
   // Defect fix: this sheet and the picker/manager sheet were rendered as
   // SIBLINGS while both stayed "open" — `isOpen` never changed when
   // `pickerVisible` flipped true, so the picker's own BottomSheetModal (a
@@ -88,11 +88,41 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
       pendingAfterMainDismissRef.current = null;
       setMainSheetVisible(true);
       setPickerVisible(false);
-      setManagerVisible(false);
     }
   }, [isOpen]);
 
+
+  // D01 commitment boundary (Package 02, #47). Build from closet draws only
+  // on owned pieces by construction (closet-only is always on, so T2 never
+  // applies) and never regenerates over a saved look (no T3); T1 applies
+  // whenever the chosen count is above the default of 3.
+  const pendingRequest = { lookCount: count, closetOnly: true, regeneratesSavedLook: false };
+  const triggers = evaluateGenerationTriggers(pendingRequest);
+  const summary = buildGenerationSummary({ ...pendingRequest, mode: 'build-from-closet' });
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const primaryLabel = `Create ${count} look${count === 1 ? '' : 's'}`;
+
+  // Synchronous double-submit guard: one logical request per opening of
+  // this sheet. `close()` alone doesn't stop a second tap landing before
+  // the sheet re-renders, and each push mounts a fresh results screen
+  // with its own in-flight refs. Re-armed every time the sheet opens.
+  const submittedRef = useRef(false);
+  useEffect(() => {
+    if (isOpen) submittedRef.current = false;
+  }, [isOpen]);
+
+  function handlePrimaryPress() {
+    if (submittedRef.current || confirmOpen) return;
+    if (triggers.length > 0) {
+      setConfirmOpen(true);
+      return;
+    }
+    handleGenerate();
+  }
+
   function handleGenerate() {
+    if (submittedRef.current) return;
+    submittedRef.current = true;
     close();
     router.push(buildGenerateOutfitsHref(formality, additionalDetails, count, collectionId));
   }
@@ -235,30 +265,41 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
           ) : null}
         </View>
 
-        <PrimaryButton label={`Create ${count} look${count === 1 ? '' : 's'}`} onPress={handleGenerate} />
+        {/* D01 inline summary — what + how many, nothing about cost. */}
+        <View style={{ gap: spacing.sm }}>
+          <AppText variant="secondaryBody" tone="muted" testID="generation-footer-note">{summary}</AppText>
+          <PrimaryButton label={primaryLabel} onPress={handlePrimaryPress} />
+        </View>
       </ScrollView>
     </BottomSheetModal>
-    {/* Picker/manager sheets are siblings of the parent modal, not children
-        of its scroll content — each is its own native Modal window, and a
-        child would unmount with the parent mid-presentation. Rendered only
-        once the main sheet has fully hidden (mainSheetVisible false,
-        reached via openWardrobePicker above) — never alongside it. Both
-        `onClose` handlers below fire only once THEIR OWN sheet has fully
-        dismissed (WardrobePickerSheet/WardrobeManagerSheet's `onClose`
-        prop is wired to their internal BottomSheetModal's `onDismissed`,
-        not a raw tap), so reinstating `mainSheetVisible` here never
-        overlaps with a still-leaving child sheet either. */}
+    {/* The picker sheet is a sibling of the parent modal, not a child of its
+        scroll content — it's its own native Modal window, and a child
+        would unmount with the parent mid-presentation. Rendered only once
+        the main sheet has fully hidden (mainSheetVisible false, reached
+        via openWardrobePicker above) — never alongside it. Its `onClose`
+        fires only once it has fully dismissed (wired to its internal
+        BottomSheetModal's `onDismissed`, not a raw tap), so reinstating
+        `mainSheetVisible` here never overlaps with a still-leaving sheet.
+        `purpose="generation-scope"` (Package 02, #42): sourcing rows only —
+        this selector never offers New wardrobe / Manage wardrobes, which
+        stay reachable only from Closet's own wardrobe picker. */}
     {pickerVisible ? (
       <WardrobePickerSheet
         mode="browse"
         value={collectionId ?? null}
         onSelect={(id) => setCollectionId(id)}
         onClose={() => { setPickerVisible(false); setMainSheetVisible(true); }}
-        onManageWardrobes={() => { setPickerVisible(false); setManagerVisible(true); }}
+        purpose="generation-scope"
       />
     ) : null}
-    {managerVisible ? (
-      <WardrobeManagerSheet onClose={() => { setManagerVisible(false); setMainSheetVisible(true); }} />
+    {confirmOpen ? (
+      <GenerationConfirmSheet
+        summary={summary}
+        triggers={triggers}
+        confirmLabel={primaryLabel}
+        onConfirm={handleGenerate}
+        onClose={() => setConfirmOpen(false)}
+      />
     ) : null}
     </>
   );

@@ -389,6 +389,14 @@ describe('ClosetItemSheetView header — contextual menu Delete', () => {
   });
 });
 
+describe('ClosetItemSheetView — Wardrobes row wording (#42)', () => {
+  it('an item in no wardrobe reads "Only in your closet", never "Not in any wardrobe"', async () => {
+    await renderSheet(makeItem());
+    expect(screen.getByText('Only in your closet')).toBeTruthy();
+    expect(screen.queryByText('Not in any wardrobe')).toBeNull();
+  });
+});
+
 describe('ClosetItemSheetView header — Essentials and edit mode', () => {
   it('view mode does not repeat the heading in Essentials', async () => {
     await renderSheet(makeItem());

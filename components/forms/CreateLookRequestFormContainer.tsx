@@ -1,14 +1,16 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { HelpMePickModal } from '@/components/closet/HelpMePickModal';
 import { useHelpMePick } from '@/components/closet/useHelpMePick';
+import { GenerationConfirmSheet } from '@/components/generation/GenerationConfirmSheet';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { spacing } from '@/constants/theme';
+import { buildGenerationSummary, describeMissingGenerationInput, evaluateGenerationTriggers } from '@/lib/generation-commitment';
 import { loadWeatherContext } from '@/lib/weather-storage';
 import type { CreateLookInput, LookTierSlug } from '@/types/look-request';
 import { buildSubmitRouteParams } from './createLookRequest-mappers';
@@ -48,6 +50,14 @@ export function CreateLookRequestForm({
   const startingPieces = useStartingPieces(initialValue.anchorItems);
   const lookForm = useCreateLookRequestForm(initialValue, { initialLookCount: lockedTier ? 3 : undefined, rememberDefaults });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  // Synchronous double-submit guard (DESIGN.md: "an in-flight guard (a ref,
+  // visible synchronously before the first await)"). `isSubmitting` state
+  // alone can't stop two taps landing in the same frame — both closures
+  // still read the stale `false`. The service's `dedupeInFlight` can't
+  // either: each submit mints a fresh requestId, so two submits would be
+  // two distinct paid requests. Cleared on focus with isSubmitting.
+  const submitLockRef = useRef(false);
   // A successful submit navigates away without resetting isSubmitting (see
   // the comment at the bottom of handleContinue) — but expo-router's stack
   // keeps this screen instance mounted, so navigating back from results
@@ -61,6 +71,7 @@ export function CreateLookRequestForm({
   // tiers, look count, preferences) is deliberately left untouched.
   useFocusEffect(
     useCallback(() => {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }, [])
   );
@@ -90,8 +101,26 @@ export function CreateLookRequestForm({
     });
   }
 
-  async function handleContinue() {
-    if (isSubmitting) return;
+  // D01 commitment boundary (Package 02, #47). A trip-day swap reaches this
+  // form from Trips — an unreviewed surface — so it keeps its pre-Package-02
+  // behaviour exactly: no inline summary, no confirmation sheet, no
+  // prerequisite line.
+  const isTripSwap = Boolean(swapDayTitle);
+  const pendingRequest = {
+    lookCount: lookForm.totalLookCount,
+    closetOnly: lookForm.closetOnly,
+    // No Style a piece submission regenerates over a saved look today.
+    regeneratesSavedLook: false,
+  };
+  const triggers = evaluateGenerationTriggers(pendingRequest);
+  const summary = buildGenerationSummary({
+    ...pendingRequest,
+    mode: 'style-a-piece',
+    startingPieceCount: startingPieces.items.length,
+  });
+
+  function handlePrimaryPress() {
+    if (isSubmitting || submitLockRef.current || confirmOpen) return;
 
     if (!startingPieces.items.length) {
       startingPieces.setAnchorError('Add a photo, a description, or both before continuing.');
@@ -102,6 +131,18 @@ export function CreateLookRequestForm({
       lookForm.setTierError('Select at least one formality.');
       return;
     }
+
+    if (!isTripSwap && triggers.length > 0) {
+      setConfirmOpen(true);
+      return;
+    }
+
+    void handleContinue();
+  }
+
+  async function handleContinue() {
+    if (isSubmitting || submitLockRef.current) return;
+    submitLockRef.current = true;
 
     setIsSubmitting(true);
 
@@ -142,6 +183,10 @@ export function CreateLookRequestForm({
 
   const hasAnyInput = startingPieces.items.length > 0;
   const isDisabled = !hasAnyInput || startingPieces.isUploading || lookForm.selectedTiers.length === 0 || isSubmitting;
+  const missingInput = isTripSwap
+    ? null
+    : describeMissingGenerationInput({ hasStartingPiece: hasAnyInput, hasFormality: lookForm.selectedTiers.length > 0 });
+  const footerNote = missingInput ?? (!isTripSwap && !isDisabled ? summary : null);
   const primaryLabel = startingPieces.isUploading
     ? 'Uploading photo'
     : isSubmitting
@@ -157,12 +202,22 @@ export function CreateLookRequestForm({
       scrollable
       avoidsKeyboard
       footer={
-        <PrimaryButton
-          disabled={isDisabled}
-          loading={isSubmitting}
-          label={primaryLabel}
-          onPress={() => void handleContinue()}
-        />
+        <View style={{ gap: spacing.sm }}>
+          {/* D01 inline summary when the request is ready; the missing
+              prerequisite when the action is disabled for lack of input. */}
+          {footerNote ? (
+            <AppText variant="secondaryBody" tone="muted" testID="generation-footer-note">
+              {footerNote}
+            </AppText>
+          ) : null}
+          <PrimaryButton
+            disabled={isDisabled}
+            loading={isSubmitting}
+            label={primaryLabel}
+            accessibilityHint={missingInput ?? undefined}
+            onPress={handlePrimaryPress}
+          />
+        </View>
       }>
       <View style={{ gap: spacing.xl }}>
         <ScreenHeader showBack />
@@ -170,6 +225,15 @@ export function CreateLookRequestForm({
         <CreateLookRequestFormView startingPieces={startingPieces} lookForm={lookForm} lockedTier={lockedTier} onHelpMePick={helpMePick.open} />
       </View>
       <HelpMePickModal hook={helpMePick} onUseItem={handleHelpMePickUseItem} stayOnCurrentScreen />
+      {confirmOpen ? (
+        <GenerationConfirmSheet
+          summary={summary}
+          triggers={triggers}
+          confirmLabel={primaryLabel}
+          onConfirm={() => void handleContinue()}
+          onClose={() => setConfirmOpen(false)}
+        />
+      ) : null}
     </AppScreen>
   );
 }

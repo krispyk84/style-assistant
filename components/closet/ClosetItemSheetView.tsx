@@ -555,10 +555,12 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                       paddingVertical: spacing.sm,
                     }}>
                     <AppText variant="label" tone="muted">Wardrobes</AppText>
+                    {/* #42: the closet is everything owned; wardrobes are
+                        curated groups inside it — never "Not in any wardrobe". */}
                     <AppText variant="secondaryBody" style={{ flex: 1 }} numberOfLines={2}>
                       {itemWardrobes.length > 0
                         ? itemWardrobes.map((w) => w.name).join(', ')
-                        : 'Not in any wardrobe'}
+                        : 'Only in your closet'}
                     </AppText>
                     <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
                   </PressableScale>
