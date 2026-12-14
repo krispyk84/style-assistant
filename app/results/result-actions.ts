@@ -17,6 +17,13 @@ import type { CreateLookInput, LookRecommendation, LookTierSlug } from '@/types/
 
 type ShowToast = (message: string, tone?: 'error') => void;
 
+/**
+ * Success toast for every Results-family save. performSaveOutfit writes to
+ * Favourites (saveSavedOutfit), so the Results screens say so explicitly
+ * rather than inheriting the legacy default below.
+ */
+export const SAVED_TO_FAVOURITES_MESSAGE = 'Saved to favourites.';
+
 export async function performSaveOutfit(params: {
   requestId: string;
   tier: LookTierSlug;

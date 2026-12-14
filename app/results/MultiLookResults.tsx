@@ -55,7 +55,7 @@ import { buildSecondOpinionSubject } from '@/lib/outfit-utils';
 import { classifyGenerationError, type GenerationFailure } from '@/lib/generation-errors';
 import { STYLISTS } from '@/lib/stylists';
 import { useResultsPolling, type ResultsPollTarget } from './useResultsPolling';
-import { performSaveOutfit, performAssignToWeek, performOutfitFeedback } from './result-actions';
+import { performSaveOutfit, performAssignToWeek, performOutfitFeedback, SAVED_TO_FAVOURITES_MESSAGE } from './result-actions';
 
 type SlotState = {
   requestId: string;
@@ -678,6 +678,7 @@ export function MultiLookResults({
       setSaving: (isSaving) => setSavingRequestId(isSaving ? slot.requestId : null),
       onSaved: (savedOutfitId) => setSavedOutfitIds((prev) => [...prev, savedOutfitId]),
       showToast,
+      savedMessage: SAVED_TO_FAVOURITES_MESSAGE,
     });
   }
 

@@ -28,7 +28,7 @@ import { useToast } from '@/components/ui/toast-provider';
 import { useMatchSensitivity } from '@/hooks/use-match-sensitivity';
 import { normalizePiece, LOOK_TIER_OPTIONS, type LookTierSlug } from '@/types/look-request';
 import type { ClosetItem } from '@/types/closet';
-import { performAssignToWeek, performSaveOutfit } from './result-actions';
+import { performAssignToWeek, performSaveOutfit, SAVED_TO_FAVOURITES_MESSAGE } from './result-actions';
 import { useCompareData, type CompareLookData } from './useCompareData';
 
 // ── Side-by-Side Comparison (CP06, Phase 06; CP06b diff view) ───────────────
@@ -185,6 +185,7 @@ export function CompareScreen() {
       setSaving: (isSaving) => setSavingRequestId(isSaving ? look.requestId : null),
       onSaved: (savedOutfitId) => setSavedOutfitIds((prev) => [...prev, savedOutfitId]),
       showToast,
+      savedMessage: SAVED_TO_FAVOURITES_MESSAGE,
     });
   }
 

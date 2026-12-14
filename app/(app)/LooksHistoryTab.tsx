@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Alert } from 'react-native';
 import { router } from 'expo-router';
 
 import { LooksGalleryGrid, type LooksGalleryTile } from '@/components/cards/looks-gallery-grid';
@@ -10,6 +11,7 @@ import { SkeletonOutfitCards } from '@/components/ui/skeleton';
 import { spacing } from '@/constants/theme';
 import { applyLooksFilters, formatSeasonLabel, type LooksFilterState } from '@/lib/looks-filters';
 import { buildTierHref } from '@/lib/look-route';
+import { buildDeleteHistoryConfirmation } from '@/lib/look-detail-actions';
 import { buildVariationLabels } from '@/lib/generation-session';
 import { joinMetadata, lookProvenanceLabel } from '@/lib/look-provenance';
 import { buildOutfitHeadline, differentiateOutfitHeadlines, formatTierLabel } from '@/lib/outfit-utils';
@@ -87,6 +89,19 @@ export function LooksHistoryTab({ data, filters, onAddToWeek, onNavigateToDetail
       filtered.map((card) => ({ key: card.id, headline: buildOutfitHeadline(card.recommendation), recommendation: card.recommendation })),
     );
     const variationLabels = buildVariationLabels(historyCards);
+    // Follow-up B: "Delete from history" is gated by a native confirmation
+    // that names its scope (every tier of the request). The menu keeps its
+    // deferred-action pattern — this runs from the sheet's onDismissed, so the
+    // Alert is never presented over a sheet that is still leaving. Cancel
+    // leaves everything untouched; the delete itself is unchanged.
+    function confirmDelete(requestId: string, lookTitle: string) {
+      const versionCount = historyCards.filter((c) => c.requestId === requestId).length;
+      const copy = buildDeleteHistoryConfirmation(lookTitle, versionCount);
+      Alert.alert(copy.title, copy.message, [
+        { text: copy.cancelLabel, style: 'cancel' },
+        { text: copy.confirmLabel, style: 'destructive', onPress: () => void handleDelete(requestId) },
+      ]);
+    }
     return filtered.map((card) => {
         const result: SavedOutfit = {
           id: card.id,
@@ -103,9 +118,10 @@ export function LooksHistoryTab({ data, filters, onAddToWeek, onNavigateToDetail
           season ? formatSeasonLabel(season) : null,
           `Created ${formatDate(card.createdAt)}`,
         ]);
+        const title = titles.get(card.id) ?? buildOutfitHeadline(card.recommendation);
         return {
           id: card.id,
-          title: titles.get(card.id) ?? buildOutfitHeadline(card.recommendation),
+          title,
           metadata,
           image: { kind: 'remote', uri: card.recommendation.sketchImageUrl ?? null },
           onPress: () => {
@@ -133,7 +149,7 @@ export function LooksHistoryTab({ data, filters, onAddToWeek, onNavigateToDetail
                     label: 'Delete from history',
                     icon: 'trash' as const,
                     destructive: true,
-                    onPress: () => void handleDelete(card.requestId),
+                    onPress: () => confirmDelete(card.requestId, title),
                   },
                 ]),
           ],

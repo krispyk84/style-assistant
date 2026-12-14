@@ -9,6 +9,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 
 const gridState = vi.hoisted(() => ({ tiles: [] as { id: string; title: string; metadata: string }[] }));
 
+vi.mock('react-native', () => ({ Alert: { alert: vi.fn() } }));
 vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('@/components/cards/looks-gallery-grid', () => ({
   LooksGalleryGrid: (props: { tiles: { id: string; title: string; metadata: string }[] }) => {

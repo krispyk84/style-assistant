@@ -6,7 +6,7 @@ import { type LookTierSlug } from '@/types/look-request';
 import { loadSavedOutfits } from '@/lib/saved-outfits-storage';
 import { loadRecommendationFeedback } from '@/lib/recommendation-feedback-storage';
 import { useToast } from '@/components/ui/toast-provider';
-import { performSaveOutfit, performAssignToWeek, performOutfitFeedback } from './result-actions';
+import { performSaveOutfit, performAssignToWeek, performOutfitFeedback, SAVED_TO_FAVOURITES_MESSAGE } from './result-actions';
 
 type UseResultsActionsParams = {
   response: GenerateOutfitsResponse | null;
@@ -73,6 +73,7 @@ export function useResultsActions({
       setSaving: (isSaving) => setSavingTier(isSaving ? tier : null),
       onSaved: (savedOutfitId) => setSavedOutfitIds((current) => [...current, savedOutfitId]),
       showToast,
+      savedMessage: SAVED_TO_FAVOURITES_MESSAGE,
     });
   }
 

@@ -92,3 +92,22 @@ export function buildRemoveFavouriteConfirmation(lookTitle: string) {
     confirmLabel: 'Remove',
   };
 }
+
+/**
+ * Copy for the native confirmation shown before a History look is deleted
+ * (Follow-up B). The History tile menu's "Delete from history" removes every
+ * tier of the request at once, so the message names that consequence.
+ * `versionCount` is the number of loaded tier cards sharing the request —
+ * pagination is per request, so all of a request's tiers load together.
+ */
+export function buildDeleteHistoryConfirmation(lookTitle: string, versionCount: number) {
+  return {
+    title: 'Delete from history?',
+    message:
+      versionCount > 1
+        ? `All ${versionCount} versions of this look, including “${lookTitle}”, will be removed from History.`
+        : `“${lookTitle}” will be removed from History.`,
+    cancelLabel: 'Cancel',
+    confirmLabel: 'Delete',
+  };
+}

@@ -4,6 +4,7 @@ import {
   REMOVE_FROM_FAVOURITES_LABEL,
   SAVED_TO_FAVOURITES_LABEL,
   SAVE_TO_FAVOURITES_LABEL,
+  buildDeleteHistoryConfirmation,
   buildRemoveFavouriteConfirmation,
   encodeLookDetailContext,
   parseLookDetailContext,
@@ -113,5 +114,13 @@ describe('resolveLookDetailActions — D04 per state', () => {
     expect(copy.message).toContain('Brown corduroy layers');
     expect(copy.message).toContain('Favourites');
     expect(copy.confirmLabel).toBe('Remove');
+  });
+
+  it('the History delete confirmation names its scope: every version of the look (Follow-up B)', () => {
+    const many = buildDeleteHistoryConfirmation('Olive layers', 3);
+    expect(many.title).toBe('Delete from history?');
+    expect(many.message).toBe('All 3 versions of this look, including “Olive layers”, will be removed from History.');
+    expect([many.cancelLabel, many.confirmLabel]).toEqual(['Cancel', 'Delete']);
+    expect(buildDeleteHistoryConfirmation('Olive layers', 1).message).toBe('“Olive layers” will be removed from History.');
   });
 });
