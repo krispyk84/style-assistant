@@ -58,4 +58,8 @@ export type LookRouteParams = {
   variantRequestIds?: string;
   /** Total number of looks the user requested ("1" | "2" | "3"). Default "1". */
   lookCount?: string;
+  /** Set only when Outfit Details is opened from a Looks collection: 'favourite' | 'history' (lib/look-detail-actions.ts). */
+  lookSource?: string;
+  /** The saved favourite's own id — set only with lookSource 'favourite', so removal targets exactly the tapped look. */
+  savedOutfitId?: string;
 };

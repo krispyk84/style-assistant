@@ -231,6 +231,34 @@ describe('LookResultCardView — Save outfit / Add to week placement', () => {
     expect(screen.getByText('Saving')).toBeTruthy();
   });
 
+  it('Package 07 (D04): opt-in save labels state the consequence; the default stays "Save"/"Saved"', () => {
+    const onSave = vi.fn();
+    const { rerender } = render(
+      <LookResultCardView
+        recommendation={fakeRecommendation()}
+        detailHref="/results/req-1"
+        onSave={onSave}
+        saveLabel="Save to favourites"
+        savedLabel="Saved to favourites"
+      />,
+    );
+    fireEvent.click(screen.getByText('Save to favourites'));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Save')).toBeNull();
+
+    rerender(
+      <LookResultCardView
+        recommendation={fakeRecommendation()}
+        detailHref="/results/req-1"
+        onSave={onSave}
+        isSaved
+        saveLabel="Save to favourites"
+        savedLabel="Saved to favourites"
+      />,
+    );
+    expect(screen.getByText('Saved to favourites')).toBeTruthy();
+  });
+
   it('multi-card isolation: two cards for two different recommendations each invoke their OWN onSave/onAddToWeek', () => {
     const onSaveA = vi.fn();
     const onSaveB = vi.fn();

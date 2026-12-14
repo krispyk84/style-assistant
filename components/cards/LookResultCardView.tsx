@@ -51,6 +51,14 @@ export type LookResultCardViewProps = {
   isSaved?: boolean;
   isSaving?: boolean;
   onSave?: () => void;
+  /**
+   * Opt-in Save labels (Package 07, D04 — a primary action states its
+   * consequence). Tier Detail opened from History passes "Save to
+   * favourites" / "Saved to favourites". Default 'Save' / 'Saved' —
+   * every other caller is unchanged.
+   */
+  saveLabel?: string;
+  savedLabel?: string;
   onAddToWeek?: () => void;
   onSecondOpinion?: () => void;
   /** Closet items — used as fallback matching when matchMap is not yet populated. */
@@ -125,6 +133,8 @@ export function LookResultCardView({
   isSaved = false,
   isSaving = false,
   onSave,
+  saveLabel = 'Save',
+  savedLabel = 'Saved',
   onAddToWeek,
   onSecondOpinion,
   closetItems = [],
@@ -217,7 +227,7 @@ export function LookResultCardView({
               variant="secondary"
               size="compact"
               icon="bookmark"
-              label={isSaved ? 'Saved' : isSaving ? 'Saving' : 'Save'}
+              label={isSaved ? savedLabel : isSaving ? 'Saving' : saveLabel}
               disabled={isSaved || isSaving}
               loading={isSaving}
               onPress={onSave}

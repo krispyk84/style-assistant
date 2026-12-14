@@ -83,7 +83,12 @@ export function LooksFavouritesTab({ data, filters, onAddToWeek, onNavigateToDet
           onPress: () => {
             onNavigateToDetails();
             router.push(
-              buildTierHref(result.recommendation.tier, result.requestId, result.input, result.recommendation),
+              // Package 07 (D04): the favourite's own saved id rides the
+              // route, so the detail's actions target exactly this look.
+              buildTierHref(result.recommendation.tier, result.requestId, result.input, result.recommendation, {
+                source: 'favourite',
+                savedOutfitId: result.id,
+              }),
             );
           },
           actions: [

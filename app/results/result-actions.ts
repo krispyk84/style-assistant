@@ -27,8 +27,11 @@ export async function performSaveOutfit(params: {
   setSaving: (value: boolean) => void;
   onSaved: (savedOutfitId: string) => void;
   showToast: ShowToast;
+  /** Opt-in success toast (Package 07: Tier Detail from History says where the look went). Default unchanged. */
+  savedMessage?: string;
 }): Promise<void> {
   const { requestId, tier, tierGeneration, input, recommendation, savedOutfitIds, setSaving, onSaved, showToast } = params;
+  const savedMessage = params.savedMessage ?? 'Outfit saved to history.';
   const savedOutfitId = buildSavedOutfitId(requestId, tier, tierGeneration);
   if (savedOutfitIds.includes(savedOutfitId)) return;
   setSaving(true);
@@ -36,7 +39,7 @@ export async function performSaveOutfit(params: {
     await saveSavedOutfit(input, { ...recommendation }, requestId, tierGeneration);
     onSaved(savedOutfitId);
     trackSaveOutfit({ tier });
-    showToast('Outfit saved to history.');
+    showToast(savedMessage);
   } catch {
     showToast('Could not save this outfit.', 'error');
   }

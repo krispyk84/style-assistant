@@ -116,6 +116,7 @@ export function LooksHistoryTab({ data, filters, onAddToWeek, onNavigateToDetail
                 card.requestId,
                 card.input as SavedOutfit['input'],
                 card.recommendation,
+                { source: 'history' },
               ),
             );
           },

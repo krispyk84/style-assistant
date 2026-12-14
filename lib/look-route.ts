@@ -3,6 +3,7 @@ import type { Href } from 'expo-router';
 import { type CreateLookInput, type LookRecommendation, type LookTierSlug, LOOK_TIER_OPTIONS } from '@/types/look-request';
 import type { WeatherSeason } from '@/types/weather';
 import type { LookRouteParams } from './look-route-params';
+import { encodeLookDetailContext, type LookDetailContext } from './look-detail-actions';
 import {
   encodeList,
   encodePieceList,
@@ -97,13 +98,20 @@ export function buildTierHref(
   tier: LookTierSlug,
   requestId: string,
   input: CreateLookInput,
-  recommendation: LookRecommendation
+  recommendation: LookRecommendation,
+  /**
+   * Opt-in (Package 07, D04): only the Looks collections pass this, so the
+   * detail can offer state-appropriate actions. Week and Home omit it and
+   * their route params are byte-for-byte unchanged.
+   */
+  detailContext?: LookDetailContext
 ): Href {
   return {
     pathname: '/tier/[tier]',
     params: {
       tier,
       ...buildLookRouteParams(requestId, input),
+      ...encodeLookDetailContext(detailContext),
       recommendationTitle: recommendation.title,
       recommendationAnchorItem: recommendation.anchorItem,
       recommendationKeyPieces: encodePieceList(recommendation.keyPieces),
