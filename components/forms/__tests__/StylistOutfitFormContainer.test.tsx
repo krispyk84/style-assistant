@@ -37,19 +37,46 @@ vi.mock('@/lib/weather-storage', () => ({ loadWeatherContext: vi.fn().mockResolv
 const { inferStylistTierMock } = vi.hoisted(() => ({ inferStylistTierMock: vi.fn() }));
 vi.mock('@/services/outfits', () => ({ outfitsService: { inferStylistTier: inferStylistTierMock } }));
 
-const { viewProps } = vi.hoisted(() => ({ viewProps: { current: null as null | { onGenerate: () => void } } }));
+// Package 03: the container now owns its AppScreen, title and pinned
+// footer (inline summary / missing-input line + the primary action), like
+// Style a piece. The view is mocked down to the submit error it renders;
+// the footer is rendered for real through thin stand-ins below. The
+// PrimaryButton stand-in deliberately ignores `disabled` (exposing it as
+// data-disabled) so the container's own validation path stays testable.
 vi.mock('@/components/forms/StylistOutfitFormView', () => ({
-  StylistOutfitFormView: (props: { onGenerate: () => void; submitError: string | null; isSubmitting: boolean; summary?: string | null; missingInput?: string | null }) => (
-    viewProps.current = props,
+  StylistOutfitFormView: (props: { submitError: string | null }) => (
+    <div>{props.submitError ? <div>{props.submitError}</div> : null}</div>
+  ),
+}));
+vi.mock('react-native', () => ({ View: (props: { children?: unknown }) => <div>{props.children as any}</div> }));
+vi.mock('@/components/ui/app-screen', () => ({
+  AppScreen: (props: { children?: unknown; footer?: unknown }) => (
     <div>
-      <button onClick={props.onGenerate}>Generate</button>
-      <div data-testid="summary">{props.summary ?? ''}</div>
-      <div data-testid="missing-input">{props.missingInput ?? ''}</div>
-      <div>{props.isSubmitting ? 'submitting' : 'idle'}</div>
-      {props.submitError ? <div>{props.submitError}</div> : null}
+      {props.children as any}
+      <footer>{props.footer as any}</footer>
     </div>
   ),
 }));
+vi.mock('@/components/ui/screen-header', () => ({ ScreenHeader: () => null }));
+vi.mock('@/components/ui/app-text', () => ({
+  AppText: (props: { children?: unknown; testID?: string }) => <span data-testid={props.testID}>{props.children as any}</span>,
+}));
+vi.mock('@/components/ui/primary-button', () => ({
+  PrimaryButton: (props: { label: string; onPress: () => void; disabled?: boolean; loading?: boolean }) => (
+    <button data-testid="primary-button" data-disabled={props.disabled ? 'true' : 'false'} data-loading={props.loading ? 'true' : 'false'} onClick={props.onPress}>
+      {props.label}
+    </button>
+  ),
+}));
+const { readiness } = vi.hoisted(() => ({ readiness: { current: { ready: true, missing: [] as string[] } } }));
+vi.mock('@/lib/closet-readiness', () => ({ evaluateClosetReadiness: () => readiness.current }));
+
+function primary() {
+  return screen.getByTestId('primary-button') as HTMLButtonElement;
+}
+function footerNote() {
+  return screen.queryByTestId('generation-footer-note')?.textContent ?? '';
+}
 
 // D01 confirmation sheet (Package 02) — a thin stand-in mirroring the real
 // sheet's contract: Confirm dismisses first (onClose) and only then runs
@@ -91,12 +118,16 @@ const { stylistFormMock } = vi.hoisted(() => ({
     setBriefError: vi.fn(),
   })),
 }));
-vi.mock('@/components/forms/useStylistOutfitForm', () => ({ useStylistOutfitForm: stylistFormMock }));
+vi.mock('@/components/forms/useStylistOutfitForm', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/forms/useStylistOutfitForm')>()),
+  useStylistOutfitForm: stylistFormMock,
+}));
 
 const { StylistOutfitForm } = await import('@/components/forms/StylistOutfitFormContainer');
 
 beforeEach(() => {
   vi.clearAllMocks();
+  readiness.current = { ready: true, missing: [] };
   anchorFormMock.mockReturnValue({
     populatedAnchorItems: [{ id: 'a1', description: 'navy blazer', image: null, uploadedImage: null }],
     shouldAddAnchorToCloset: false,
@@ -126,7 +157,7 @@ describe('StylistOutfitFormContainer — validation', () => {
     anchorFormMock.mockReturnValue({ populatedAnchorItems: [], shouldAddAnchorToCloset: false, anchorError: null, setAnchorError });
 
     render(<StylistOutfitForm />);
-    fireEvent.click(screen.getByText('Generate'));
+    fireEvent.click(primary());
 
     expect(setAnchorError).toHaveBeenCalledWith('Add an image, a description, or both before continuing.');
     expect(inferStylistTierMock).not.toHaveBeenCalled();
@@ -141,7 +172,7 @@ describe('StylistOutfitFormContainer — validation', () => {
     });
 
     render(<StylistOutfitForm />);
-    fireEvent.click(screen.getByText('Generate'));
+    fireEvent.click(primary());
 
     expect(setStylistError).toHaveBeenCalledWith('Choose a stylist to continue.');
     expect(inferStylistTierMock).not.toHaveBeenCalled();
@@ -155,7 +186,7 @@ describe('StylistOutfitFormContainer — validation', () => {
     });
 
     render(<StylistOutfitForm />);
-    fireEvent.click(screen.getByText('Generate'));
+    fireEvent.click(primary());
 
     expect(setBriefError).toHaveBeenCalledWith('Tell your stylist what you need before generating.');
     expect(inferStylistTierMock).not.toHaveBeenCalled();
@@ -171,7 +202,7 @@ describe('StylistOutfitFormContainer — generation request', () => {
     });
 
     render(<StylistOutfitForm />);
-    fireEvent.click(screen.getByText('Generate'));
+    fireEvent.click(primary());
     await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
 
     expect(inferStylistTierMock).toHaveBeenCalledWith('Dinner downtown, keep it current.');
@@ -197,7 +228,7 @@ describe('StylistOutfitFormContainer — generation request', () => {
     inferStylistTierMock.mockResolvedValue({ success: false, data: null, error: { code: 'X', message: 'Could not understand the brief.' } });
 
     render(<StylistOutfitForm />);
-    fireEvent.click(screen.getByText('Generate'));
+    fireEvent.click(primary());
     await screen.findByText('Could not understand the brief.');
 
     expect(pushMock).not.toHaveBeenCalled();
@@ -208,9 +239,9 @@ describe('StylistOutfitFormContainer — generation request', () => {
     inferStylistTierMock.mockReturnValue(new Promise((resolve) => { resolveTier = resolve; }));
 
     render(<StylistOutfitForm />);
-    fireEvent.click(screen.getByText('Generate'));
-    fireEvent.click(screen.getByText('Generate'));
-    fireEvent.click(screen.getByText('Generate'));
+    fireEvent.click(primary());
+    fireEvent.click(primary());
+    fireEvent.click(primary());
 
     resolveTier({ success: true, data: { tier: 'casual' }, error: null });
     await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
@@ -233,19 +264,19 @@ describe('StylistOutfitFormContainer — regains focus after a successful submit
     inferStylistTierMock.mockResolvedValue({ success: true, data: { tier: 'smart-casual' }, error: null });
 
     render(<StylistOutfitForm />);
-    fireEvent.click(screen.getByText('Generate'));
+    fireEvent.click(primary());
     await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
 
     // Mirrors the screenshot: still mounted, still stuck submitting, exactly
     // as if the user just navigated back from results.
-    expect(screen.getByText('submitting')).toBeTruthy();
+    expect(primary().dataset.loading).toBe('true');
 
     const registeredFocusCallback = useFocusEffectMock.mock.calls.at(-1)![0] as () => void;
     act(() => {
       registeredFocusCallback();
     });
 
-    expect(screen.getByText('idle')).toBeTruthy();
+    expect(primary().dataset.loading).toBe('false');
   });
 });
 
@@ -260,13 +291,13 @@ describe('StylistOutfitFormContainer — D01 commitment boundary', () => {
 
   it('passes the inline summary built from the pending request', () => {
     render(<StylistOutfitForm />);
-    expect(screen.getByTestId('summary').textContent).toBe('Alessandra styles 3 looks around your starting piece. Only pieces you own.');
+    expect(footerNote()).toBe('Alessandra styles 3 looks around your starting piece. Only pieces you own.');
   });
 
   it('no trigger (3 looks, closet-only on): submits directly with no confirmation sheet', async () => {
     inferStylistTierMock.mockResolvedValue({ success: true, data: { tier: 'casual' }, error: null });
     render(<StylistOutfitForm />);
-    fireEvent.click(screen.getByText('Generate'));
+    fireEvent.click(primary());
     expect(screen.queryByTestId('confirm-sheet')).toBeNull();
     await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
   });
@@ -274,7 +305,7 @@ describe('StylistOutfitFormContainer — D01 commitment boundary', () => {
   it('T2 (closet-only off): confirmation first; cancel starts nothing', () => {
     setStylistForm({ closetOnly: false });
     render(<StylistOutfitForm />);
-    fireEvent.click(screen.getByText('Generate'));
+    fireEvent.click(primary());
     expect(screen.getByTestId('confirm-sheet').dataset.triggers).toBe('closet-only-off');
     fireEvent.click(screen.getByTestId('confirm-sheet-cancel'));
     expect(inferStylistTierMock).not.toHaveBeenCalled();
@@ -285,7 +316,7 @@ describe('StylistOutfitFormContainer — D01 commitment boundary', () => {
     inferStylistTierMock.mockResolvedValue({ success: true, data: { tier: 'casual' }, error: null });
     setStylistForm({ closetOnly: false });
     render(<StylistOutfitForm />);
-    fireEvent.click(screen.getByText('Generate'));
+    fireEvent.click(primary());
     fireEvent.click(screen.getByTestId('confirm-sheet-confirm'));
     await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
     expect(inferStylistTierMock).toHaveBeenCalledTimes(1);
@@ -294,7 +325,7 @@ describe('StylistOutfitFormContainer — D01 commitment boundary', () => {
   it('validation still runs before any confirmation', () => {
     setStylistForm({ closetOnly: false, stylistId: null });
     render(<StylistOutfitForm />);
-    fireEvent.click(screen.getByText('Generate'));
+    fireEvent.click(primary());
     expect(screen.queryByTestId('confirm-sheet')).toBeNull();
     expect(inferStylistTierMock).not.toHaveBeenCalled();
   });
@@ -302,10 +333,9 @@ describe('StylistOutfitFormContainer — D01 commitment boundary', () => {
   it('double-submit: two taps in the same frame produce exactly one request', async () => {
     inferStylistTierMock.mockResolvedValue({ success: true, data: { tier: 'casual' }, error: null });
     render(<StylistOutfitForm />);
-    const { onGenerate } = viewProps.current!;
     act(() => {
-      onGenerate();
-      onGenerate();
+      fireEvent.click(primary());
+      fireEvent.click(primary());
     });
     await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
     expect(inferStylistTierMock).toHaveBeenCalledTimes(1);
@@ -315,9 +345,9 @@ describe('StylistOutfitFormContainer — D01 commitment boundary', () => {
     inferStylistTierMock.mockResolvedValueOnce({ success: false, data: null, error: { code: 'X', message: 'Could not understand the brief.' } });
     inferStylistTierMock.mockResolvedValueOnce({ success: true, data: { tier: 'casual' }, error: null });
     render(<StylistOutfitForm />);
-    fireEvent.click(screen.getByText('Generate'));
+    fireEvent.click(primary());
     await screen.findByText('Could not understand the brief.');
-    fireEvent.click(screen.getByText('Generate'));
+    fireEvent.click(primary());
     await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
     expect(inferStylistTierMock).toHaveBeenCalledTimes(2);
   });
@@ -325,16 +355,117 @@ describe('StylistOutfitFormContainer — D01 commitment boundary', () => {
   it('names the missing starting piece when there is none', () => {
     anchorFormMock.mockReturnValue({ populatedAnchorItems: [], shouldAddAnchorToCloset: false, anchorError: null, setAnchorError: vi.fn() });
     render(<StylistOutfitForm />);
-    expect(screen.getByTestId('missing-input').textContent).toBe('Add a starting piece to continue.');
+    expect(footerNote()).toBe('Add a starting piece to continue.');
   });
 
   it('Trips swap entry keeps its previous behaviour: no summary, no confirmation', async () => {
     inferStylistTierMock.mockResolvedValue({ success: true, data: { tier: 'casual' }, error: null });
     setStylistForm({ closetOnly: false });
     render(<StylistOutfitForm swapDayTitle="Day 2" swapTripId="trip-fixture" />);
-    expect(screen.getByTestId('summary').textContent).toBe('');
-    fireEvent.click(screen.getByText('Generate'));
+    expect(footerNote()).toBe('');
+    fireEvent.click(primary());
     expect(screen.queryByTestId('confirm-sheet')).toBeNull();
     await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
+  });
+});
+
+// ── Package 03 — unified creation experience (#46, #52, #53) ────────────────
+describe('StylistOutfitFormContainer — Package 03', () => {
+  function setStylistForm(overrides: Record<string, unknown>) {
+    stylistFormMock.mockReturnValue({ ...stylistFormMock(), ...overrides } as never);
+  }
+  function setAnchorForm(overrides: Record<string, unknown>) {
+    anchorFormMock.mockReturnValue({ ...anchorFormMock(), ...overrides } as never);
+  }
+
+  it('#46: the primary action names the same intent as the entry and title', () => {
+    render(<StylistOutfitForm />);
+    expect(primary().textContent).toBe('Ask Alessandra for 3 looks');
+  });
+
+  it('#46: before a stylist is chosen it still reads as asking a stylist', () => {
+    setStylistForm({ stylistId: null });
+    render(<StylistOutfitForm />);
+    expect(primary().textContent).toBe('Ask a stylist for 3 looks');
+  });
+
+  it('#53b: a missing stylist is named exactly and the action is disabled', () => {
+    setStylistForm({ stylistId: null });
+    render(<StylistOutfitForm />);
+    expect(footerNote()).toBe('Choose a stylist to continue.');
+    expect(primary().dataset.disabled).toBe('true');
+  });
+
+  it('#53b: a missing brief is named exactly and the action is disabled', () => {
+    setStylistForm({ stylistBrief: '  ' });
+    render(<StylistOutfitForm />);
+    expect(footerNote()).toBe('Tell your stylist what you need to continue.');
+    expect(primary().dataset.disabled).toBe('true');
+  });
+
+  it('#53b: every missing required input is listed together, optional ones never', () => {
+    setAnchorForm({ populatedAnchorItems: [] });
+    setStylistForm({ stylistId: null, stylistBrief: '' });
+    render(<StylistOutfitForm />);
+    expect(footerNote()).toBe('Add a starting piece, choose a stylist and tell your stylist what you need to continue.');
+  });
+
+  it('Trips swap keeps the old disabled rule (piece only) and no prerequisite line', () => {
+    setStylistForm({ stylistId: null });
+    render(<StylistOutfitForm swapDayTitle="Day 2" swapTripId="trip-fixture" />);
+    expect(primary().dataset.disabled).toBe('false');
+    expect(footerNote()).toBe('');
+  });
+
+  it('#53d: a chosen formality is used as-is — no tier-inference AI call', async () => {
+    setStylistForm({ formality: 'business' });
+    render(<StylistOutfitForm />);
+    fireEvent.click(primary());
+    await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
+    expect(inferStylistTierMock).not.toHaveBeenCalled();
+    expect(pushMock.mock.calls[0]![0].params.tiers).toBe('business');
+  });
+
+  it('#53d: an occasion leads the brief sent to the stylist (and to tier inference)', async () => {
+    inferStylistTierMock.mockResolvedValue({ success: true, data: { tier: 'smart-casual' }, error: null });
+    setStylistForm({ occasion: 'Dinner' });
+    render(<StylistOutfitForm />);
+    fireEvent.click(primary());
+    await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
+    const expected = 'Occasion: Dinner.\nDinner downtown, keep it current.';
+    expect(inferStylistTierMock).toHaveBeenCalledWith(expected);
+    expect(pushMock.mock.calls[0]![0].params.additionalDetails).toBe(expected);
+  });
+
+  it('wardrobe scope reaches the request while closet-only is on', async () => {
+    inferStylistTierMock.mockResolvedValue({ success: true, data: { tier: 'casual' }, error: null });
+    setStylistForm({ collectionId: 'w-business' });
+    render(<StylistOutfitForm />);
+    fireEvent.click(primary());
+    await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
+    expect(pushMock.mock.calls[0]![0].params.collectionId).toBe('w-business');
+  });
+
+  it('#52: below closet readiness, closet-only is effectively OFF in the summary and the request', async () => {
+    inferStylistTierMock.mockResolvedValue({ success: true, data: { tier: 'casual' }, error: null });
+    readiness.current = { ready: false, missing: ['2 more bottoms'] };
+    setAnchorForm({ closetItems: [], isClosetLoaded: true });
+    setStylistForm({ closetOnly: true, collectionId: 'w-business' });
+    render(<StylistOutfitForm />);
+    // The summary states it; T2 then asks for confirmation as usual.
+    expect(footerNote()).toBe("Alessandra styles 3 looks around your starting piece. May include pieces you don't own.");
+    fireEvent.click(primary());
+    fireEvent.click(screen.getByTestId('confirm-sheet-confirm'));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
+    const params = pushMock.mock.calls[0]![0].params;
+    expect(params.closetOnly).not.toBe('true');
+    expect(params.collectionId).toBeUndefined();
+  });
+
+  it('AC8: opening and leaving the session without submitting makes no AI request and navigates nowhere', () => {
+    const { unmount } = render(<StylistOutfitForm />);
+    unmount();
+    expect(inferStylistTierMock).not.toHaveBeenCalled();
+    expect(pushMock).not.toHaveBeenCalled();
   });
 });

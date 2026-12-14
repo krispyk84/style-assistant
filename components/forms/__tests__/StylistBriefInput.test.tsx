@@ -87,12 +87,21 @@ describe('StylistBriefInput — typing', () => {
     expect(onChangeText).toHaveBeenCalledWith('drinks with friends');
   });
 
-  it("the placeholder reflects the selected stylist's name and persona pronoun", () => {
+  it("#53c (Package 03): the placeholder names the selected stylist and is gender-neutral for both", () => {
     const { rerender } = render(<StylistBriefInput value="" onChangeText={vi.fn()} stylist={vittorio} />);
-    expect(screen.getByPlaceholderText(/Tell Vittorio.*he should know/)).toBeTruthy();
+    const vittorioText = (screen.getByPlaceholderText(/Tell Vittorio/) as HTMLInputElement).placeholder;
+    expect(vittorioText).not.toMatch(/\b(he|she|him|her|his|hers)\b/i);
 
     rerender(<StylistBriefInput value="" onChangeText={vi.fn()} stylist={alessandra} />);
-    expect(screen.getByPlaceholderText(/Tell Alessandra.*she should know/)).toBeTruthy();
+    const alessandraText = (screen.getByPlaceholderText(/Tell Alessandra/) as HTMLInputElement).placeholder;
+    expect(alessandraText).not.toMatch(/\b(he|she|him|her|his|hers)\b/i);
+    // Same sentence for both — only the name differs.
+    expect(alessandraText.replace('Alessandra', 'X')).toBe(vittorioText.replace('Vittorio', 'X'));
+  });
+
+  it('with no stylist chosen yet, it addresses "your stylist"', () => {
+    render(<StylistBriefInput value="" onChangeText={vi.fn()} stylist={null} />);
+    expect(screen.getByPlaceholderText(/Tell your stylist/)).toBeTruthy();
   });
 });
 

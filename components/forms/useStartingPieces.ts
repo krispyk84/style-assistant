@@ -29,6 +29,9 @@ export function useStartingPieces(initialItems: LookAnchorItem[] = []) {
   const [items, setItems] = useState<LookAnchorItem[]>(initialItems);
   const [anchorError, setAnchorError] = useState<string | null>(null);
   const [closetItems, setClosetItems] = useState<ClosetItem[]>([]);
+  // True once the closet list has loaded — closet readiness (and therefore
+  // the closet-only state the form states, D03/#52) is unknown before then.
+  const [isClosetLoaded, setIsClosetLoaded] = useState(false);
   const [isClosetPickerVisible, setIsClosetPickerVisible] = useState(false);
   const [isAddMenuVisible, setIsAddMenuVisible] = useState(false);
   const [sheetItemId, setSheetItemId] = useState<string | null>(null);
@@ -46,7 +49,10 @@ export function useStartingPieces(initialItems: LookAnchorItem[] = []) {
 
   useEffect(() => {
     void closetService.getItems().then((r) => {
-      if (r.success && r.data) setClosetItems(r.data.items);
+      if (r.success && r.data) {
+        setClosetItems(r.data.items);
+        setIsClosetLoaded(true);
+      }
     });
   }, []);
 
@@ -207,6 +213,7 @@ export function useStartingPieces(initialItems: LookAnchorItem[] = []) {
     items,
     anchorError,
     closetItems,
+    isClosetLoaded,
     isClosetPickerVisible,
     isAddMenuVisible,
     sheetItem,

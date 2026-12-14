@@ -3,6 +3,7 @@ import { useLocalSearchParams } from 'expo-router';
 
 import { useToast } from '@/components/ui/toast-provider';
 import { loadAppSettings } from '@/lib/app-settings-storage';
+import { GENERATION_DEFAULT_LOOK_COUNT } from '@/lib/generation-commitment';
 import { classifyGenerationError, type GenerationFailure } from '@/lib/generation-errors';
 import { assignClosetOutfitToWeekDay, loadSavedClosetOutfits, saveClosetOutfitToFavourites } from '@/lib/closet-outfit-storage';
 import { record, persistTimings } from '@/lib/generation-timing';
@@ -19,7 +20,10 @@ export function useGenerateOutfitsResults() {
   const params = useLocalSearchParams<{ formality?: string; additionalDetails?: string; count?: string; collectionId?: string }>();
   const formality = (params.formality as LookTierSlug | undefined) ?? 'smart-casual';
   const additionalDetails = params.additionalDetails;
-  const requestedCount = (Number(params.count) === 1 || Number(params.count) === 3 ? (Number(params.count) as 1 | 3) : 5);
+  // D02 (Package 03): a missing/invalid count falls back to the shared
+  // default (3), not 5. The only caller always passes an explicit count.
+  const parsedCount = Number(params.count);
+  const requestedCount: 1 | 3 | 5 = parsedCount === 1 || parsedCount === 3 || parsedCount === 5 ? parsedCount : GENERATION_DEFAULT_LOOK_COUNT;
   // Wardrobe scope (C04) — threaded from the Build-from-closet modal via
   // the route; null means All my closet. The same scope governs the base
   // generation and the variations below — a variation must never widen

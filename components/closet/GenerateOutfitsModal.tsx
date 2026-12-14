@@ -11,11 +11,17 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { GenerationConfirmSheet } from '@/components/generation/GenerationConfirmSheet';
 import { WardrobePickerSheet } from '@/components/closet/WardrobePickerSheet';
 import { WardrobeSelector } from '@/components/closet/WardrobeSelector';
+import { FormalityRows } from '@/components/forms/FormalityRows';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useWardrobes } from '@/hooks/use-wardrobes';
 import { buildGenerateOutfitsHref } from '@/lib/closet-outfits-route';
-import { buildGenerationSummary, evaluateGenerationTriggers } from '@/lib/generation-commitment';
+import {
+  GENERATION_LOOK_COUNT_OPTIONS,
+  buildGenerationSummary,
+  evaluateGenerationTriggers,
+  type GenerationLookCount,
+} from '@/lib/generation-commitment';
 import { formatTierLabel } from '@/lib/outfit-utils';
 import { LOOK_TIER_OPTIONS } from '@/types/look-request';
 import type { useGenerateOutfits } from './useGenerateOutfits';
@@ -168,37 +174,22 @@ export function GenerateOutfitsModal({ hook }: GenerateOutfitsModalProps) {
         {/* Formality — plain selection rows, a discreet checkmark on the selected value */}
         <View style={{ gap: spacing.xs }}>
           <AppText variant="label" tone="muted">Formality</AppText>
-          <View>
-            {LOOK_TIER_OPTIONS.map((tier, index) => {
-              const isSelected = formality === tier;
-              return (
-                <PressableScale
-                  key={tier}
-                  scaleOnPress={false}
-                  accessibilityRole="button"
-                  accessibilityLabel={formatTierLabel(tier)}
-                  accessibilityState={{ selected: isSelected }}
-                  onPress={() => setFormality(tier)}
-                  style={{
-                    alignItems: 'center',
-                    borderTopColor: theme.colors.border,
-                    borderTopWidth: index === 0 ? 0 : 1,
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    paddingVertical: spacing.md,
-                  }}>
-                  <AppText>{formatTierLabel(tier)}</AppText>
-                  {isSelected ? <AppIcon color={theme.colors.accent} name="check" size={18} /> : null}
-                </PressableScale>
-              );
-            })}
-          </View>
+          <FormalityRows
+            options={LOOK_TIER_OPTIONS.map((tier) => ({ value: tier, label: formatTierLabel(tier) }))}
+            selected={[formality]}
+            onPress={setFormality}
+            selectionMode="single"
+          />
         </View>
 
         {/* Number of looks */}
         <View style={{ gap: spacing.xs }}>
           <AppText variant="label" tone="muted">Number of looks</AppText>
-          <SegmentedControl options={['1', '3', '5']} value={String(count)} onChange={(v) => setCount(Number(v) as 1 | 3 | 5)} />
+          <SegmentedControl
+            options={GENERATION_LOOK_COUNT_OPTIONS.map(String)}
+            value={String(count)}
+            onChange={(v) => setCount(Number(v) as GenerationLookCount)}
+          />
         </View>
 
         {/* Wardrobe scope (C04) — which pieces the looks are built from. */}

@@ -107,8 +107,14 @@ describe('#48 — Trips insulation: the default usage is unchanged', () => {
     expect(pickerCallSite('app/(app)/closet.tsx')).not.toContain('purpose=');
   });
 
-  it('both creation flows opt into the sourcing-only selector', () => {
+  it('every creation flow opts into the sourcing-only selector', () => {
     expect(pickerCallSite('components/closet/GenerateOutfitsModal.tsx')).toContain('purpose="generation-scope"');
-    expect(pickerCallSite('components/forms/CreateLookRequestFormView.tsx')).toContain('purpose="generation-scope"');
+    // Package 03: Style a piece and Ask a stylist share one sourcing
+    // section (ClosetSourcingSection), which mounts the picker.
+    expect(pickerCallSite('components/forms/ClosetSourcingSection.tsx')).toContain('purpose="generation-scope"');
+    for (const file of ['components/forms/CreateLookRequestFormView.tsx', 'components/forms/StylistOutfitFormView.tsx']) {
+      const source = readFileSync(join(root, file), 'utf8');
+      expect(source).toContain('<ClosetSourcingSection');
+    }
   });
 });

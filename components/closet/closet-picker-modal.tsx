@@ -15,6 +15,17 @@ type ClosetPickerModalProps = {
   items: ClosetItem[];
   onSelect: (item: ClosetItem) => void;
   onClose: () => void;
+  /**
+   * How the category filter is presented. `pills` (default) is the
+   * original horizontally-scrolling pill strip — kept unchanged for Trips
+   * (`TravelPlannerNewTripScreen`, `TripAnchorsScreen`), unreviewed
+   * surfaces. `rows` (Project Swiss Package 03, #54 — opt-in, used by the
+   * creation flows) replaces the clipped strip with one disclosure row that
+   * opens a restrained, hairline-divided list — full labels that wrap,
+   * a count per category and a trailing check on the selected one (the
+   * Looks Filter sheet's pattern, extending #24).
+   */
+  categoryFilter?: 'pills' | 'rows';
 };
 
 /**
@@ -26,10 +37,12 @@ type ClosetPickerModalProps = {
  * roles, hardcoded white → inverseText, literal radii → tokens); the
  * sheet itself was already on BottomSheetModal.
  */
-export function ClosetPickerModal({ visible, items, onSelect, onClose }: ClosetPickerModalProps) {
+export function ClosetPickerModal({ visible, items, onSelect, onClose, categoryFilter = 'pills' }: ClosetPickerModalProps) {
   const { theme } = useTheme();
   const { height: screenHeight } = useWindowDimensions();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [categoryListOpen, setCategoryListOpen] = useState(false);
+  const useRows = categoryFilter === 'rows';
 
   const categories = [...new Set(items.map((i) => i.category))].sort();
   const displayItems = selectedCategory ? items.filter((i) => i.category === selectedCategory) : items;
@@ -48,7 +61,7 @@ export function ClosetPickerModal({ visible, items, onSelect, onClose }: ClosetP
           padding: spacing.lg,
           paddingBottom: spacing.md,
         }}>
-        <AppText variant="itemTitle">Select from Closet</AppText>
+        <AppText variant="itemTitle">{useRows ? 'Choose from your closet' : 'Select from Closet'}</AppText>
         <PressableScale
           scaleOnPress={false}
           accessibilityRole="button"
@@ -59,8 +72,23 @@ export function ClosetPickerModal({ visible, items, onSelect, onClose }: ClosetP
         </PressableScale>
       </View>
 
-      {/* Category filter pills */}
-      {categories.length > 1 ? (
+      {/* Category filter — restrained rows (opt-in, #54) */}
+      {useRows && categories.length > 1 ? (
+        <CategoryRows
+          items={items}
+          categories={categories}
+          selected={selectedCategory}
+          open={categoryListOpen}
+          onToggleOpen={() => setCategoryListOpen((v) => !v)}
+          onSelect={(category) => {
+            setSelectedCategory(category);
+            setCategoryListOpen(false);
+          }}
+        />
+      ) : null}
+
+      {/* Category filter pills (default — Trips) */}
+      {!useRows && categories.length > 1 ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -93,7 +121,9 @@ export function ClosetPickerModal({ visible, items, onSelect, onClose }: ClosetP
         </ScrollView>
       ) : null}
 
-      {/* Item grid */}
+      {/* Item grid (hidden while the category list is open, so the list
+          never competes with the grid for the sheet's height) */}
+      {useRows && categoryListOpen ? null : (
       <ScrollView
         bounces={false}
         showsVerticalScrollIndicator={false}
@@ -142,7 +172,89 @@ export function ClosetPickerModal({ visible, items, onSelect, onClose }: ClosetP
           </View>
         ))}
       </ScrollView>
+      )}
     </BottomSheetModal>
+  );
+}
+
+// ── Restrained category rows (opt-in `categoryFilter="rows"`) ───────────────
+
+function CategoryRows({
+  items,
+  categories,
+  selected,
+  open,
+  onToggleOpen,
+  onSelect,
+}: {
+  items: ClosetItem[];
+  categories: string[];
+  selected: string | null;
+  open: boolean;
+  onToggleOpen: () => void;
+  onSelect: (category: string | null) => void;
+}) {
+  const { theme } = useTheme();
+  const countFor = (category: string | null) => (category ? items.filter((i) => i.category === category).length : items.length);
+  const currentLabel = selected ?? 'All';
+  const options: { key: string; value: string | null; label: string }[] = [
+    { key: '__all__', value: null, label: 'All' },
+    ...categories.map((category) => ({ key: category, value: category, label: category })),
+  ];
+
+  return (
+    <View style={{ paddingBottom: spacing.sm, paddingHorizontal: spacing.lg }}>
+      <PressableScale
+        scaleOnPress={false}
+        accessibilityRole="button"
+        accessibilityLabel={`Category, ${currentLabel}`}
+        accessibilityState={{ expanded: open }}
+        onPress={onToggleOpen}
+        style={{
+          alignItems: 'center',
+          borderBottomColor: theme.colors.border,
+          borderBottomWidth: 1,
+          flexDirection: 'row',
+          gap: spacing.md,
+          paddingVertical: spacing.sm,
+        }}>
+        <AppText variant="label" tone="muted">Category</AppText>
+        <AppText variant="label" style={{ flex: 1 }}>{`${currentLabel} · ${countFor(selected)}`}</AppText>
+        <AppIcon color={theme.colors.subtleText} name={open ? 'chevron-up' : 'chevron-down'} size={16} />
+      </PressableScale>
+      {open ? (
+        <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={{ maxHeight: 360 }}>
+          {options.map((option, index) => {
+            const isSelected = option.value === selected;
+            return (
+              <PressableScale
+                key={option.key}
+                scaleOnPress={false}
+                accessibilityRole="button"
+                accessibilityLabel={option.label}
+                accessibilityState={{ selected: isSelected }}
+                onPress={() => onSelect(option.value)}
+                style={{
+                  alignItems: 'center',
+                  borderTopColor: theme.colors.border,
+                  borderTopWidth: index === 0 ? 0 : 1,
+                  flexDirection: 'row',
+                  gap: spacing.md,
+                  paddingVertical: spacing.sm,
+                }}>
+                <AppText variant="label" style={isSelected ? { flex: 1 } : { color: theme.colors.mutedText, flex: 1 }}>
+                  {option.label}
+                </AppText>
+                <AppText variant="metadata" tone="muted">{countFor(option.value)}</AppText>
+                <View style={{ alignItems: 'flex-end', width: 18 }}>
+                  {isSelected ? <AppIcon name="check" size={18} color={theme.colors.text} /> : null}
+                </View>
+              </PressableScale>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+    </View>
   );
 }
 

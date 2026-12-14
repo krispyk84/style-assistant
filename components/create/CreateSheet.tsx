@@ -11,7 +11,7 @@ import { useTheme } from '@/contexts/theme-context';
 
 type CreateSheetProps = {
   onClose: () => void;
-  /** Opens the existing closet-only "Generate 5 Outfits" modal -- reuses that proven generation path verbatim. */
+  /** Opens the closet-only Build from closet configuration sheet (GenerateOutfitsModal). */
   onBuildFromCloset: () => void;
   /** Whether the closet currently has enough items for closet-only generation. */
   isClosetReady: boolean;
@@ -77,7 +77,10 @@ export function CreateSheet({ onClose, onBuildFromCloset, isClosetReady, closetR
       key: 'ask-a-stylist',
       icon: 'chat',
       title: 'Ask a stylist',
-      description: 'Tell us what you need. Get a personalized look.',
+      // #46 (Package 03): one name — "Ask a stylist" — here, on the
+      // screen title and in the primary action ("Ask Alessandra for 3
+      // looks"). The description says who you talk to and what comes back.
+      description: 'Tell a stylist what you need. Get looks in their style.',
       onPress: () => router.push('/stylist-outfit'),
     },
   ];

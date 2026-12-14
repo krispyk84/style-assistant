@@ -72,17 +72,109 @@ export type GenerationSummaryInput = GenerationRequestShape & {
 
 /**
  * Why a disabled primary action is disabled — #53's prerequisite
- * explanation on the surfaces this package owns. Returns null when the
- * control isn't blocked by missing input (an upload in progress already
- * says so in the button's own label).
+ * explanation. Names every missing REQUIRED input, in the order the form
+ * asks for them, and nothing optional. Returns null when the control isn't
+ * blocked by missing input (an upload in progress already says so in the
+ * button's own label). An omitted flag means "this mode doesn't ask for
+ * it"; only an explicit `false` counts as missing.
  */
-export function describeMissingGenerationInput(input: { hasStartingPiece: boolean; hasFormality?: boolean }): string | null {
-  const needsPiece = !input.hasStartingPiece;
-  const needsFormality = input.hasFormality === false;
-  if (needsPiece && needsFormality) return 'Add a starting piece and choose a formality to continue.';
-  if (needsPiece) return 'Add a starting piece to continue.';
-  if (needsFormality) return 'Choose a formality to continue.';
-  return null;
+export function describeMissingGenerationInput(input: {
+  hasStartingPiece: boolean;
+  hasFormality?: boolean;
+  /** Ask a stylist only. */
+  hasStylist?: boolean;
+  /** Ask a stylist only — the conversational brief. */
+  hasBrief?: boolean;
+}): string | null {
+  const missing: string[] = [];
+  if (!input.hasStartingPiece) missing.push('add a starting piece');
+  if (input.hasFormality === false) missing.push('choose a formality');
+  if (input.hasStylist === false) missing.push('choose a stylist');
+  if (input.hasBrief === false) missing.push('tell your stylist what you need');
+  if (!missing.length) return null;
+  const joined =
+    missing.length === 1 ? missing[0]! : `${missing.slice(0, -1).join(', ')} and ${missing[missing.length - 1]}`;
+  return `${joined.charAt(0).toUpperCase()}${joined.slice(1)} to continue.`;
+}
+
+// ── Look-count policy (D02, #51) ─────────────────────────────────────────────
+//
+// One vocabulary for every structured mode: 1 / 3 / 5, default 3. A mode
+// offers the subset its generation path actually supports — never a choice
+// the results screen would silently clamp.
+
+/** The structured look-count choices (D02). */
+export const GENERATION_LOOK_COUNT_OPTIONS = [1, 3, 5] as const;
+
+export type GenerationLookCount = (typeof GENERATION_LOOK_COUNT_OPTIONS)[number];
+
+/**
+ * Style a piece's ceiling. Its same-tier looks fan out into separate
+ * variant requests, and that machinery is capped at 3 end to end
+ * (`buildVariantRequestIds` / `parseLookCount` in lib/look-route.ts, the
+ * submit mapper's clamp). Raising it would multiply paid image requests,
+ * so 5 is not offered there — the UI says so instead of hiding it.
+ */
+export const STYLE_A_PIECE_MAX_LOOKS = 3;
+
+/** The D02 choices a mode can honestly offer, up to its own ceiling. */
+export function lookCountOptionsUpTo(max: number): GenerationLookCount[] {
+  return GENERATION_LOOK_COUNT_OPTIONS.filter((count) => count <= max);
+}
+
+// ── Closet sourcing (D03, #52) ───────────────────────────────────────────────
+
+export type ClosetSourcingState = {
+  /** The value the request will actually be sent with. */
+  effectiveClosetOnly: boolean;
+  /** Whether the closet-only switch is offered at all. */
+  showToggle: boolean;
+  /**
+   * The sentence that states the effective sourcing whenever the switch is
+   * NOT shown (null when the switch itself carries the state). Never
+   * silent: the user always knows whether looks are drawn from their
+   * wardrobe or may add pieces (D03's governing principle).
+   */
+  note: string | null;
+};
+
+/**
+ * Resolves what the closet-only setting really is for a pending request.
+ * Below the closet-readiness threshold the switch isn't offered and
+ * closet-only is effectively off — that state is stated, not hidden
+ * (Package 02 flagged the silent version: D01's T2 confirmation fired for
+ * a setting the user had never seen). While the closet is still loading,
+ * the requested value stands and nothing is claimed yet.
+ */
+export function resolveClosetSourcing(input: {
+  requestedClosetOnly: boolean;
+  closetLoaded: boolean;
+  closetReady: boolean;
+  /** The first readiness shortfall, e.g. "2 more bottoms". */
+  readinessShortfall?: string | null;
+}): ClosetSourcingState {
+  if (!input.closetLoaded) {
+    return { effectiveClosetOnly: input.requestedClosetOnly, showToggle: false, note: null };
+  }
+  if (input.closetReady) {
+    return { effectiveClosetOnly: input.requestedClosetOnly, showToggle: true, note: null };
+  }
+  const unlock = input.readinessShortfall
+    ? ` Add ${input.readinessShortfall} to style from your closet only.`
+    : '';
+  return {
+    effectiveClosetOnly: false,
+    showToggle: false,
+    note: `Your closet is still small, so looks may include pieces you don't own.${unlock}`,
+  };
+}
+
+/**
+ * Ask a stylist's primary action — "Ask Alessandra for 3 looks". The same
+ * intent as its Create-sheet entry and screen title (#46).
+ */
+export function buildAskStylistLabel(stylistName: string | null, lookCount: number): string {
+  return `Ask ${stylistName?.trim() || 'a stylist'} for ${looks(lookCount)}`;
 }
 
 function looks(count: number): string {

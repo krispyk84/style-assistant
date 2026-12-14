@@ -1,21 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { loadAppSettings, saveAppSettings } from '@/lib/app-settings-storage';
+import { GENERATION_DEFAULT_LOOK_COUNT } from '@/lib/generation-commitment';
 import type { CreateLookInput, LookTierSlug } from '@/types/look-request';
 import type { WeatherSeason } from '@/types/weather';
 
-export type LookCount = 1 | 2 | 3;
+// D02 (Package 03, #51): the structured 1/3/5 vocabulary, up to Style a
+// piece's own ceiling of 3 (STYLE_A_PIECE_MAX_LOOKS) — so 1 or 3.
+export type LookCount = 1 | 3;
 
 export function useCreateLookRequestForm(
   initialValue: CreateLookInput,
   options?: {
     initialLookCount?: LookCount;
     /**
-     * Remember this brief's formality + closet-only choice for next time, and
-     * hydrate from the last-remembered values on mount (DESIGN.md's
-     * "intelligent defaults" rule). Only true for a genuinely fresh brief —
-     * a swap/build-around-a-piece entry already has its own deliberate
-     * route-driven values that must never be silently overridden.
+     * Remember this brief's formality choice for next time, and hydrate from
+     * the last-remembered value on mount (DESIGN.md's "intelligent defaults"
+     * rule). Only true for a genuinely fresh brief — a swap/build-around-a-
+     * piece entry already has its own deliberate route-driven values that
+     * must never be silently overridden. Closet-only is deliberately NOT
+     * remembered any more: D03 chose intent-specific defaults over
+     * "remember the last-used preference" (a stale setting can silently
+     * mislead), so every fresh brief starts closet-only.
      */
     rememberDefaults?: boolean;
   },
@@ -28,7 +34,10 @@ export function useCreateLookRequestForm(
   const [selectedSeason, setSelectedSeason] = useState<WeatherSeason | null>(initialValue.manualSeason ?? null);
   const [includeBag, setIncludeBag] = useState<boolean>(initialValue.includeBag ?? false);
   const [includeHat, setIncludeHat] = useState<boolean>(initialValue.includeHat ?? false);
-  const [closetOnly, setClosetOnly] = useState<boolean>(initialValue.closetOnly ?? false);
+  // D03 (Package 03, #52): Style a piece prioritizes owned pieces, so a
+  // brief starts closet-only unless the route says otherwise; turning it off
+  // is the user's explicit permission to suggest unowned pieces.
+  const [closetOnly, setClosetOnly] = useState<boolean>(initialValue.closetOnly ?? true);
   // Wardrobe scope (C04) — the wardrobe this brief draws pieces from, or
   // null for All my closet. A wardrobe choice is per-brief: it is NOT
   // remembered in app settings (unlike formality/closetOnly above), so a
@@ -49,35 +58,31 @@ export function useCreateLookRequestForm(
       initialValue.manualSeason
     ),
   );
-  // Same-tier variation count — only meaningful when exactly one tier is selected.
-  const [lookCount, setLookCount] = useState<LookCount>(options?.initialLookCount ?? 1);
+  // Same-tier variation count — only meaningful when exactly one tier is
+  // selected. Defaults to the shared D02 default (3).
+  const [lookCount, setLookCount] = useState<LookCount>(options?.initialLookCount ?? GENERATION_DEFAULT_LOOK_COUNT);
 
   const hasHydratedRef = useRef(false);
 
-  // Hydrate the remembered formality/closet-only choice once, on mount.
+  // Hydrate the remembered formality choice once, on mount.
   useEffect(() => {
     if (!rememberDefaults || hasHydratedRef.current) return;
     hasHydratedRef.current = true;
     void loadAppSettings().then((settings) => {
       if (settings.lastStylingFormality?.length) setSelectedTiers(settings.lastStylingFormality);
-      if (typeof settings.lastStylingClosetOnly === 'boolean') setClosetOnly(settings.lastStylingClosetOnly);
     });
   }, [rememberDefaults]);
 
   // ...and remember the latest choice as the user changes it.
   useEffect(() => {
     if (!rememberDefaults || !hasHydratedRef.current) return;
-    void saveAppSettings({ lastStylingFormality: selectedTiers, lastStylingClosetOnly: closetOnly });
-  }, [rememberDefaults, selectedTiers, closetOnly]);
+    void saveAppSettings({ lastStylingFormality: selectedTiers });
+  }, [rememberDefaults, selectedTiers]);
 
-  // When the user selects more than one tier, force back to a single look — the
-  // multi-look option is only valid for a single-tier brief (see totalLookCount
-  // below for what a multi-tier brief requests instead: one look per tier).
-  useEffect(() => {
-    if (selectedTiers.length !== 1 && lookCount !== 1) {
-      setLookCount(1);
-    }
-  }, [selectedTiers.length, lookCount]);
+  // The look-count choice is kept while several formalities are selected
+  // (it simply doesn't apply — see totalLookCount) so narrowing back to one
+  // formality restores it instead of silently dropping to 1. The submit
+  // mapper already sends one look per tier for a multi-tier brief.
 
   function toggleTier(tier: LookTierSlug) {
     setSelectedTiers((current) => {

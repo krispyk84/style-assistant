@@ -99,6 +99,7 @@ export function StartingPiecesSection({ form, onHelpMePick }: { form: ReturnType
         items={closetItems}
         onSelect={handleClosetItemSelected}
         onClose={closeClosetPicker}
+        categoryFilter="rows"
       />
 
       <StartingPieceDetailSheet

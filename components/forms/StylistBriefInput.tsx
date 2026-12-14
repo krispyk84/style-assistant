@@ -40,9 +40,9 @@ export function StylistBriefInput({ value, onChangeText, stylist }: StylistBrief
 
   const voice = useVoiceTranscription({ onAutoStop: applyTranscript });
 
-  const stylistName = stylist?.name ?? 'your stylist';
-  const stylistPronoun = stylist?.id === 'alessandra' ? 'she' : 'he';
-  const placeholder = `Tell ${stylistName} what you're dressing for, the vibe you want, and anything else ${stylistPronoun} should know...`;
+  // #53c (Package 03): gender-neutral for every stylist — no pronoun at all,
+  // so the same sentence is correct for Vittorio and Alessandra alike.
+  const placeholder = buildStylistBriefPlaceholder(stylist?.name ?? null);
 
   async function handleMicPress() {
     if (voice.isRecording) {
@@ -58,9 +58,7 @@ export function StylistBriefInput({ value, onChangeText, stylist }: StylistBrief
   return (
     <View style={{ gap: spacing.sm }}>
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-        <AppText variant="eyebrow" tone="muted">
-          Tell Your Stylist
-        </AppText>
+        <AppText variant="sectionHeading">Your brief.</AppText>
         <PressableScale
           accessibilityRole="button"
           accessibilityLabel={voice.isRecording ? 'Stop recording' : 'Speak your stylist brief'}
@@ -114,4 +112,9 @@ export function StylistBriefInput({ value, onChangeText, stylist }: StylistBrief
       ) : null}
     </View>
   );
+}
+
+/** The brief's placeholder — names the stylist, never a pronoun. */
+export function buildStylistBriefPlaceholder(stylistName: string | null): string {
+  return `Tell ${stylistName ?? 'your stylist'} what you're dressing for, the vibe you want and anything to avoid…`;
 }

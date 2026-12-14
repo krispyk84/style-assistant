@@ -46,9 +46,9 @@ afterEach(() => {
 });
 
 describe('create-look screen — closetOnly cross-link param', () => {
-  it('defaults closetOnly to false on normal entry (no params)', () => {
+  it('D03 (Package 03): defaults closetOnly to true on normal entry (no params)', () => {
     render(<CreateLookScreen />);
-    expect(capturedInitialValue?.closetOnly).toBe(false);
+    expect(capturedInitialValue?.closetOnly).toBe(true);
   });
 
   it('sets closetOnly=true when the Build From My Closet cross-link param is present', () => {
@@ -57,7 +57,7 @@ describe('create-look screen — closetOnly cross-link param', () => {
     expect(capturedInitialValue?.closetOnly).toBe(true);
   });
 
-  it('the pre-existing closet-item entry path (Anchor to Outfit / Help Me Pick) is unaffected — closetOnly stays false and the item still pre-fills', () => {
+  it('the closet-item entry path (Anchor to Outfit / Help Me Pick) starts closet-only (D03) and the item still pre-fills', () => {
     mockParams = {
       closetItemId: 'item-1',
       closetItemTitle: 'Navy Blazer',
@@ -65,14 +65,28 @@ describe('create-look screen — closetOnly cross-link param', () => {
       closetItemFitStatus: 'fits-well',
     };
     render(<CreateLookScreen />);
-    expect(capturedInitialValue?.closetOnly).toBe(false);
+    expect(capturedInitialValue?.closetOnly).toBe(true);
     expect(capturedInitialValue?.anchorItems).toHaveLength(1);
     expect(capturedInitialValue?.anchorItems[0]?.description).toBe('Navy Blazer');
   });
 
-  it('an unset/garbage closetOnly param value is treated as false, not truthy-by-presence', () => {
+  it("an explicit closetOnly='false' param turns the default off", () => {
     mockParams = { closetOnly: 'false' };
     render(<CreateLookScreen />);
     expect(capturedInitialValue?.closetOnly).toBe(false);
+  });
+});
+
+describe('create-look screen — trip-day swap keeps its own closet-only value (Trips insulation)', () => {
+  it('a swap with swapClosetOnly unset stays closet-only OFF, exactly as before Package 03', () => {
+    mockParams = { swapDayTitle: 'Day 2', swapTripId: 't-1', swapFormality: 'casual' };
+    render(<CreateLookScreen />);
+    expect(capturedInitialValue?.closetOnly).toBe(false);
+  });
+
+  it("a swap with swapClosetOnly='true' stays closet-only ON", () => {
+    mockParams = { swapDayTitle: 'Day 2', swapTripId: 't-1', swapFormality: 'casual', swapClosetOnly: 'true' };
+    render(<CreateLookScreen />);
+    expect(capturedInitialValue?.closetOnly).toBe(true);
   });
 });

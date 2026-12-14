@@ -42,7 +42,11 @@ export function StartingPieceTile({ item, onPress }: { item: LookAnchorItem; onP
           <AppIcon color={theme.colors.subtleText} name="shirt" size={26} />
         )}
       </View>
-      <AppText variant="label" numberOfLines={1}>
+      {/* #50 (Package 03): the name wraps — never clipped mid-word
+          ("Grey medium herring…"). It is already the deterministic short
+          form, so wrapping stays compact; the full description is in the
+          detail sheet. */}
+      <AppText variant="label" testID="starting-piece-tile-name">
         {name}
       </AppText>
       {item.brand ? (

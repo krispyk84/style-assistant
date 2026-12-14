@@ -73,8 +73,13 @@ vi.mock('@/components/forms/CreateLookRequestFormView', () => ({
   CreateLookRequestFormView: (props: {
     startingPieces: { items: { description: string }[] };
     lookForm: { selectedTiers: string[]; lookCount: number };
+    sourcing?: { effectiveClosetOnly: boolean; showToggle: boolean; note: string | null };
+    onHelpMePick?: () => void;
   }) => (
     <div>
+      <div data-testid="sourcing-note">{props.sourcing?.note ?? ''}</div>
+      <div data-testid="sourcing-toggle">{props.sourcing?.showToggle ? 'shown' : 'hidden'}</div>
+      <div data-testid="help-me-choose">{props.onHelpMePick ? 'offered' : 'absent'}</div>
       <div data-testid="starting-pieces">{props.startingPieces.items.map((item) => item.description).join(', ')}</div>
       <div data-testid="selected-tiers">{props.lookForm.selectedTiers.join(', ')}</div>
       <div data-testid="look-count">{String(props.lookForm.lookCount)}</div>
@@ -95,6 +100,9 @@ vi.mock('@/components/generation/GenerationConfirmSheet', () => ({
 }));
 
 vi.mock('@/components/closet/useHelpMePick', () => ({ useHelpMePick: () => ({ open: vi.fn() }) }));
+
+const { readiness } = vi.hoisted(() => ({ readiness: { current: { ready: true, missing: [] as string[] } } }));
+vi.mock('@/lib/closet-readiness', () => ({ evaluateClosetReadiness: () => readiness.current }));
 
 const { startingPiecesMock } = vi.hoisted(() => ({
   startingPiecesMock: vi.fn(() => ({
@@ -146,6 +154,7 @@ function submitAndWaitForPush() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  readiness.current = { ready: true, missing: [] };
   loadWeatherContextMock.mockResolvedValue(null);
   startingPiecesMock.mockReturnValue({
     items: [{ id: 'a1', description: 'navy blazer', image: null, uploadedImage: null }],
@@ -405,5 +414,81 @@ describe('CreateLookRequestFormContainer — D01 commitment boundary', () => {
     expect(screen.queryByTestId('confirm-sheet')).toBeNull();
     await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
     expect(pushMock.mock.calls[0]![0].params.swapDayTitle).toBe('Day 2');
+  });
+});
+
+// ── Package 03 — unified creation experience (D02, D03/#52, AC8) ────────────
+describe('CreateLookRequestFormContainer — Package 03', () => {
+  function setLookForm(overrides: Record<string, unknown>) {
+    lookFormMock.mockReturnValue({ ...lookFormMock(), ...overrides } as never);
+  }
+  function setStartingPieces(overrides: Record<string, unknown>) {
+    startingPiecesMock.mockReturnValue({ ...startingPiecesMock(), ...overrides } as never);
+  }
+
+  it('D02: at the default of 3 looks with closet-only on, no confirmation — submits directly', async () => {
+    setLookForm({ lookCount: 3, totalLookCount: 3 });
+    render(<CreateLookRequestForm />);
+    expect(primaryButton().textContent).toBe('Create 3 looks');
+    await submitAndWaitForPush();
+    expect(screen.queryByTestId('confirm-sheet')).toBeNull();
+    expect(pushMock.mock.calls[0]![0].params.lookCount).toBe('3');
+  });
+
+  it('#52: ready closet — the switch carries the state; no note', () => {
+    setStartingPieces({ isClosetLoaded: true });
+    render(<CreateLookRequestForm />);
+    expect(screen.getByTestId('sourcing-toggle').textContent).toBe('shown');
+    expect(screen.getByTestId('sourcing-note').textContent).toBe('');
+    expect(screen.getByTestId('help-me-choose').textContent).toBe('offered');
+  });
+
+  it('#52: closet below readiness — closet-only is effectively OFF, stated in the form, and sent that way', async () => {
+    readiness.current = { ready: false, missing: ['3 more tops'] };
+    setStartingPieces({ isClosetLoaded: true });
+    setLookForm({ closetOnly: true, collectionId: 'w-business' });
+    render(<CreateLookRequestForm />);
+
+    expect(screen.getByTestId('sourcing-toggle').textContent).toBe('hidden');
+    expect(screen.getByTestId('sourcing-note').textContent).toBe(
+      "Your closet is still small, so looks may include pieces you don't own. Add 3 more tops to style from your closet only.",
+    );
+    // The inline summary agrees with what is stated — not the hidden toggle.
+    expect(screen.getByTestId('generation-footer-note').textContent).toBe("2 looks around your starting piece. May include pieces you don't own.");
+    expect(screen.getByTestId('help-me-choose').textContent).toBe('absent');
+
+    // T2 confirmation now concerns a state the user can see.
+    fireEvent.click(primaryButton());
+    expect(screen.getByTestId('confirm-sheet').dataset.triggers).toBe('closet-only-off');
+    fireEvent.click(screen.getByTestId('confirm-sheet-confirm'));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledTimes(1));
+    const params = pushMock.mock.calls[0]![0].params;
+    expect(params.closetOnly).not.toBe('true');
+    expect(params.collectionId).toBeUndefined();
+  });
+
+  it('Trips swap keeps its pre-Package-03 closet-only behaviour even below readiness', async () => {
+    readiness.current = { ready: false, missing: ['3 more tops'] };
+    setStartingPieces({ isClosetLoaded: true });
+    setLookForm({ closetOnly: true });
+    render(<CreateLookRequestForm swapDayTitle="Day 2" swapTripId="trip-fixture" lockedTier="casual" />);
+    expect(screen.getByTestId('sourcing-note').textContent).toBe('');
+    await submitAndWaitForPush();
+    expect(pushMock.mock.calls[0]![0].params.closetOnly).toBe('true');
+  });
+
+  it('a wardrobe scope reaches the request while closet-only is effectively on', async () => {
+    setStartingPieces({ isClosetLoaded: true });
+    setLookForm({ closetOnly: true, collectionId: 'w-business' });
+    render(<CreateLookRequestForm />);
+    await submitAndWaitForPush();
+    expect(pushMock.mock.calls[0]![0].params.collectionId).toBe('w-business');
+  });
+
+  it('AC8: opening and leaving the session without submitting starts nothing', () => {
+    const { unmount } = render(<CreateLookRequestForm />);
+    unmount();
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(loadWeatherContextMock).not.toHaveBeenCalled();
   });
 });

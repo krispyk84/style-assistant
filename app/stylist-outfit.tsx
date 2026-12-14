@@ -1,12 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';
-import { View } from 'react-native';
 
 import { StylistOutfitForm } from '@/components/forms/stylist-outfit-form';
-import { AppScreen } from '@/components/ui/app-screen';
-import { AppText } from '@/components/ui/app-text';
-import { ScreenHeader } from '@/components/ui/screen-header';
-import { spacing } from '@/constants/theme';
 import { trackAskStylistStarted } from '@/lib/analytics';
 
 export default function StylistOutfitScreen() {
@@ -22,24 +17,15 @@ export default function StylistOutfitScreen() {
     swapClosetOnly?: string;
   }>();
 
+  // The form owns its own AppScreen, title and pinned primary action
+  // (Package 03, #46/#55) — the same structure as Style a piece.
   return (
-    <AppScreen scrollable avoidsKeyboard>
-      <View style={{ gap: spacing.xl, paddingBottom: spacing.xl }}>
-        <ScreenHeader title="Ask a Stylist" showBack />
-
-        <View style={{ gap: spacing.xs }}>
-          <AppText variant="heroSmall">Talk It Through</AppText>
-          <AppText tone="muted">Pick your pieces, choose a stylist, and tell them what you need.</AppText>
-        </View>
-
-        <StylistOutfitForm
-          initialBrief={swapContextLine}
-          initialClosetOnly={swapClosetOnly === 'true'}
-          swapDayTitle={swapDayTitle}
-          swapTripId={swapTripId}
-          swapSavedTripId={swapSavedTripId}
-        />
-      </View>
-    </AppScreen>
+    <StylistOutfitForm
+      initialBrief={swapContextLine}
+      initialClosetOnly={swapClosetOnly === 'true'}
+      swapDayTitle={swapDayTitle}
+      swapTripId={swapTripId}
+      swapSavedTripId={swapSavedTripId}
+    />
   );
 }

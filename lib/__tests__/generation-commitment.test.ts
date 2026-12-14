@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
   GENERATION_DEFAULT_LOOK_COUNT,
+  GENERATION_LOOK_COUNT_OPTIONS,
+  STYLE_A_PIECE_MAX_LOOKS,
   buildGenerationSummary,
   describeGenerationTrigger,
   describeMissingGenerationInput,
   evaluateGenerationTriggers,
+  lookCountOptionsUpTo,
   requiresGenerationConfirmation,
+  resolveClosetSourcing,
 } from '@/lib/generation-commitment';
 
 // D01 (Project Swiss Package 02, #47) with Karim's O-1 policy, Dec 14, 2026:
@@ -117,5 +121,76 @@ describe('describeMissingGenerationInput (#53 cross-reference)', () => {
   it('returns null when nothing is missing', () => {
     expect(describeMissingGenerationInput({ hasStartingPiece: true, hasFormality: true })).toBeNull();
     expect(describeMissingGenerationInput({ hasStartingPiece: true })).toBeNull();
+  });
+});
+
+describe('describeMissingGenerationInput — Ask a stylist prerequisites (Package 03, #53b)', () => {
+  it('names a missing stylist or brief exactly', () => {
+    expect(describeMissingGenerationInput({ hasStartingPiece: true, hasStylist: false, hasBrief: true })).toBe('Choose a stylist to continue.');
+    expect(describeMissingGenerationInput({ hasStartingPiece: true, hasStylist: true, hasBrief: false })).toBe(
+      'Tell your stylist what you need to continue.',
+    );
+  });
+
+  it('lists every missing required input in form order', () => {
+    expect(describeMissingGenerationInput({ hasStartingPiece: false, hasStylist: false, hasBrief: false })).toBe(
+      'Add a starting piece, choose a stylist and tell your stylist what you need to continue.',
+    );
+  });
+
+  it('returns null once every required input is present', () => {
+    expect(describeMissingGenerationInput({ hasStartingPiece: true, hasStylist: true, hasBrief: true })).toBeNull();
+  });
+});
+
+describe('look-count policy (D02, #51)', () => {
+  it('the structured choices are 1/3/5 and the default is one of them', () => {
+    expect([...GENERATION_LOOK_COUNT_OPTIONS]).toEqual([1, 3, 5]);
+    expect(GENERATION_LOOK_COUNT_OPTIONS).toContain(GENERATION_DEFAULT_LOOK_COUNT);
+  });
+
+  it('a mode offers only the subset its generation path supports', () => {
+    expect(lookCountOptionsUpTo(5)).toEqual([1, 3, 5]);
+    expect(lookCountOptionsUpTo(STYLE_A_PIECE_MAX_LOOKS)).toEqual([1, 3]);
+  });
+
+  it("Style a piece's ceiling still includes the default", () => {
+    expect(STYLE_A_PIECE_MAX_LOOKS).toBeGreaterThanOrEqual(GENERATION_DEFAULT_LOOK_COUNT);
+  });
+});
+
+describe('resolveClosetSourcing (D03, #52) — never silent', () => {
+  it('ready closet: the switch is shown and carries the state', () => {
+    expect(resolveClosetSourcing({ requestedClosetOnly: true, closetLoaded: true, closetReady: true })).toEqual({
+      effectiveClosetOnly: true,
+      showToggle: true,
+      note: null,
+    });
+    expect(resolveClosetSourcing({ requestedClosetOnly: false, closetLoaded: true, closetReady: true }).effectiveClosetOnly).toBe(false);
+  });
+
+  it('closet below readiness: closet-only is effectively off and that is stated', () => {
+    const state = resolveClosetSourcing({
+      requestedClosetOnly: true,
+      closetLoaded: true,
+      closetReady: false,
+      readinessShortfall: '2 more bottoms',
+    });
+    expect(state.effectiveClosetOnly).toBe(false);
+    expect(state.showToggle).toBe(false);
+    expect(state.note).toBe("Your closet is still small, so looks may include pieces you don't own. Add 2 more bottoms to style from your closet only.");
+  });
+
+  it('closet below readiness with no shortfall detail still states the sourcing', () => {
+    const state = resolveClosetSourcing({ requestedClosetOnly: false, closetLoaded: true, closetReady: false });
+    expect(state.note).toBe("Your closet is still small, so looks may include pieces you don't own.");
+  });
+
+  it('while the closet is loading nothing is claimed yet', () => {
+    expect(resolveClosetSourcing({ requestedClosetOnly: true, closetLoaded: false, closetReady: false })).toEqual({
+      effectiveClosetOnly: true,
+      showToggle: false,
+      note: null,
+    });
   });
 });

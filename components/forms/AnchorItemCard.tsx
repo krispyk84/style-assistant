@@ -53,6 +53,8 @@ export function AnchorItemCard({
     removeImage,
   } = useUploadedImage('anchor-item', item.image, item.uploadedImage);
 
+  const isEmpty = !description.trim() && !image && !uploadedImage;
+
   // Skip the mount fire: the parent's anchorItems is already initialised from
   // buildInitialAnchorItems() with the exact same values useState() gives the child,
   // so calling onChange on mount just creates a new-reference object with identical
@@ -88,12 +90,18 @@ export function AnchorItemCard({
           padding: spacing.md,
           paddingBottom: 0,
         }}>
-        <AppText variant="eyebrow">
-          <AppText variant="eyebrow" style={{ color: theme.colors.accent }}>
-            {isPrimary ? 'Starting Piece' : 'Additional Piece'}
+        {/* #53a (Package 03): an empty card says what to do, not what it
+            already is — no "Starting piece · Fixed" tag against a blank
+            card. Once it has content, a single tag names its role. */}
+        {isEmpty ? (
+          <AppText variant="label" tone="muted" testID="anchor-card-badge">
+            {isPrimary ? 'Add your starting piece' : 'Add another piece'}
           </AppText>
-          {isPrimary ? <AppText variant="eyebrow" tone="subtle"> · Fixed</AppText> : null}
-        </AppText>
+        ) : (
+          <AppText variant="eyebrow" style={{ color: theme.colors.accent }} testID="anchor-card-badge">
+            {isPrimary ? 'Starting piece' : 'Additional piece'}
+          </AppText>
+        )}
         {!isPrimary && removable ? (
           <PressableScale
             accessibilityLabel="Remove item"
@@ -172,8 +180,8 @@ export function AnchorItemCard({
 
         {/* Description */}
         <View style={{ gap: spacing.xs }}>
-          <AppText variant="eyebrow" tone="muted">
-            Item Description
+          <AppText variant="label" tone="muted">
+            Description
           </AppText>
           <TextInput
             onChangeText={setDescription}

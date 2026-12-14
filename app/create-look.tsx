@@ -41,7 +41,7 @@ export default function CreateLookScreen() {
     swapFormality && LOOK_TIER_OPTIONS.includes(swapFormality as LookTierSlug) ? (swapFormality as LookTierSlug) : undefined;
 
   // Only a genuinely fresh brief (no swap, no "build around this closet
-  // piece" deep link) should adopt the last-remembered formality/closet-only
+  // piece" deep link) should adopt the last-remembered formality
   // choice — both of those other entry points already set their own
   // deliberate values from the route, which must never be silently clobbered.
   const rememberDefaults = !swapDayTitle && !closetItemId;
@@ -58,7 +58,11 @@ export default function CreateLookScreen() {
         photoPending: false,
         selectedTiers: lockedTier ? [lockedTier] : ['smart-casual'],
         weatherContext: null,
-        closetOnly: swapDayTitle ? swapClosetOnly === 'true' : closetOnly === 'true',
+        // D03 (Project Swiss Package 03, #52): Style a piece prioritizes
+        // owned pieces — closet-only starts ON for every non-swap entry
+        // unless the route explicitly says 'false'. A trip-day swap (Trips,
+        // an unreviewed surface) keeps the day's own value exactly as before.
+        closetOnly: swapDayTitle ? swapClosetOnly === 'true' : closetOnly !== 'false',
         additionalDetails: swapContextLine,
       }}
       lockedTier={lockedTier}

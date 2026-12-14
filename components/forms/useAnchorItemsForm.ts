@@ -11,6 +11,9 @@ export function useAnchorItemsForm(initialValue: CreateLookInput) {
   );
   const [shouldAddAnchorToCloset, setShouldAddAnchorToCloset] = useState(false);
   const [closetItems, setClosetItems] = useState<ClosetItem[]>([]);
+  // True once the closet list has loaded — closet readiness (and so the
+  // closet-only state Ask a stylist states, D03/#52) is unknown before then.
+  const [isClosetLoaded, setIsClosetLoaded] = useState(false);
   const [closetPickerVisible, setClosetPickerVisible] = useState(false);
   const [anchorError, setAnchorError] = useState<string | null>(null);
   const closetPickerTargetId = useRef<string | null>(null);
@@ -33,7 +36,10 @@ export function useAnchorItemsForm(initialValue: CreateLookInput) {
 
   useEffect(() => {
     void closetService.getItems().then((r) => {
-      if (r.success && r.data) setClosetItems(r.data.items);
+      if (r.success && r.data) {
+        setClosetItems(r.data.items);
+        setIsClosetLoaded(true);
+      }
     });
   }, []);
 
@@ -115,6 +121,7 @@ export function useAnchorItemsForm(initialValue: CreateLookInput) {
     anchorItems,
     shouldAddAnchorToCloset,
     closetItems,
+    isClosetLoaded,
     closetPickerVisible,
     anchorError,
     // Derived

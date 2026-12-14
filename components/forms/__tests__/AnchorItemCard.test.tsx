@@ -73,22 +73,32 @@ afterEach(() => {
 });
 
 describe('AnchorItemCard — badge terminology', () => {
-  it('the primary (first) card reads "Starting Piece", not "Primary Anchor"', () => {
+  it('the primary (first) card reads "Starting piece" once populated, not "Primary Anchor"', () => {
     const { container } = render(
-      <AnchorItemCard item={fakeItem()} isPrimary removable={false} onChange={vi.fn()} onRemove={vi.fn()} />,
+      <AnchorItemCard item={{ ...fakeItem(), description: 'Navy blazer' }} isPrimary removable={false} onChange={vi.fn()} onRemove={vi.fn()} />,
     );
-    expect(textOf(container)).toContain('Starting Piece');
+    expect(textOf(container)).toContain('Starting piece');
     expect(textOf(container)).not.toContain('Primary Anchor');
     expect(textOf(container)).not.toContain('Anchor');
   });
 
-  it('a non-primary (additional) card reads "Additional Piece", not "Anchor Item"', () => {
+  it('a non-primary (additional) card reads "Additional piece" once populated, not "Anchor Item"', () => {
     const { container } = render(
-      <AnchorItemCard item={fakeItem()} isPrimary={false} removable onChange={vi.fn()} onRemove={vi.fn()} />,
+      <AnchorItemCard item={{ ...fakeItem(), description: 'Loafers' }} isPrimary={false} removable onChange={vi.fn()} onRemove={vi.fn()} />,
     );
-    expect(textOf(container)).toContain('Additional Piece');
+    expect(textOf(container)).toContain('Additional piece');
     expect(textOf(container)).not.toContain('Anchor Item');
     expect(textOf(container)).not.toContain('Anchor');
+  });
+
+  it('#53a (Package 03): an EMPTY primary card never claims "Starting piece · Fixed" — it asks for the piece', () => {
+    const { container } = render(
+      <AnchorItemCard item={fakeItem()} isPrimary removable={false} onChange={vi.fn()} onRemove={vi.fn()} />,
+    );
+    const text = textOf(container);
+    expect(text).toContain('Add your starting piece');
+    expect(text).not.toMatch(/Starting piece/);
+    expect(text).not.toMatch(/Fixed/i);
   });
 
   it('the save-to-closet toggle reads "Save this piece to my closet"', () => {

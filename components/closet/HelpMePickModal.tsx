@@ -89,7 +89,7 @@ export function HelpMePickModal({ hook, onUseItem, stayOnCurrentScreen = false }
       visible={isOpen}
       onClose={hook.close}
       maxHeight="90%"
-      accessibilityLabel="Help me pick">
+      accessibilityLabel="Help me choose">
       <ScrollView
         bounces={false}
         keyboardShouldPersistTaps="handled"
@@ -99,8 +99,12 @@ export function HelpMePickModal({ hook, onUseItem, stayOnCurrentScreen = false }
         {/* Header */}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ gap: 2 }}>
-            <AppText variant="sectionHeading">Help Me Pick</AppText>
-            <AppText tone="muted" variant="secondaryBody">Let a stylist choose your starting piece</AppText>
+            {/* Named for what it is (Package 03, #45 / O-9): a stylist
+                chooses ONE starting piece from the closet. It generates no
+                looks — that is Ask a stylist — so its wording never says
+                "looks" and its action is "Ask … to choose". */}
+            <AppText variant="sectionHeading">Help me choose.</AppText>
+            <AppText tone="muted" variant="secondaryBody">A stylist picks one starting piece from your closet.</AppText>
           </View>
           <PressableScale accessibilityLabel="Close" accessibilityRole="button" hitSlop={11} onPress={hook.close}>
             <AppIcon color={theme.colors.mutedText} name="close" size={22} />
@@ -110,9 +114,9 @@ export function HelpMePickModal({ hook, onUseItem, stayOnCurrentScreen = false }
         {/* Content */}
         {modalState === 'loading' ? (
           <View style={{ alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl }}>
-            <VestureOrbit size="large" accessibilityLabel="Scanning your wardrobe" />
+            <VestureOrbit size="large" accessibilityLabel="Choosing a piece" />
             <AppText tone="muted" style={{ textAlign: 'center' }}>
-              {selectedStylist.name} is scanning your wardrobe...
+              {selectedStylist.name} is choosing a piece.
             </AppText>
           </View>
         ) : modalState === 'result' && result ? (
@@ -175,7 +179,7 @@ function IntentForm({
       {/* Stylist selector */}
       <View style={{ gap: spacing.sm }}>
         <AppText variant="eyebrow" tone="muted">
-          Your Stylist
+          Your stylist
         </AppText>
         <View style={{ flexDirection: 'row', gap: spacing.md }}>
           {STYLISTS.map((stylist) => {
@@ -262,7 +266,7 @@ function IntentForm({
         <AppText variant="secondaryBody" style={{ color: theme.colors.danger, textAlign: 'center' }}>{error}</AppText>
       ) : null}
 
-      <PrimaryButton label={`Ask ${STYLISTS.find((s) => s.id === stylistId)?.name ?? 'Stylist'}`} onPress={onPick} />
+      <PrimaryButton label={`Ask ${STYLISTS.find((s) => s.id === stylistId)?.name ?? 'a stylist'} to choose`} onPress={onPick} />
     </>
   );
 }
@@ -413,8 +417,8 @@ function ResultCard({ result, onUseItem, onPickAgain, onClose, stayOnCurrentScre
       </View>
 
       {/* Actions */}
-      <PrimaryButton label="Use this" onPress={handleUseItem} />
-      <PrimaryButton label="Pick again" onPress={onPickAgain} variant="secondary" />
+      <PrimaryButton label="Use this piece" onPress={handleUseItem} />
+      <PrimaryButton label="Choose another" onPress={onPickAgain} variant="secondary" />
     </View>
   );
 }

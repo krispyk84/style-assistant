@@ -1,35 +1,45 @@
-import { useMemo } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { ClosetPickerModal } from '@/components/closet/closet-picker-modal';
 import { PressableScale } from '@/components/ui/pressable-scale';
-import { PrimaryButton } from '@/components/ui/primary-button';
+import { SelectionSheet, type SelectionSheetOption } from '@/components/ui/selection-sheet';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
-import { evaluateClosetReadiness } from '@/lib/closet-readiness';
+import type { ClosetSourcingState } from '@/lib/generation-commitment';
+import { formatTierLabel } from '@/lib/outfit-utils';
 import { STYLISTS } from '@/lib/stylists';
+import { LOOK_TIER_OPTIONS, type LookTierSlug } from '@/types/look-request';
 import { AnchorItemCard } from './AnchorItemCard';
+import { ClosetSourcingSection } from './ClosetSourcingSection';
 import { StylistPicker } from './StylistPicker';
 import { StylistBriefInput } from './StylistBriefInput';
-import { OptionalItemRow } from './look-form-primitives';
 import type { useAnchorItemsForm } from './useAnchorItemsForm';
-import type { useStylistOutfitForm } from './useStylistOutfitForm';
+import { STYLIST_OCCASION_OPTIONS, type StylistOccasion, type useStylistOutfitForm } from './useStylistOutfitForm';
+
+const MAX_PIECES = 5;
 
 export type StylistOutfitFormViewProps = {
   anchorForm: ReturnType<typeof useAnchorItemsForm>;
   stylistForm: ReturnType<typeof useStylistOutfitForm>;
-  isSubmitting: boolean;
+  /** The resolved closet-only state (D03/#52) — computed and submitted by the container. */
+  sourcing: ClosetSourcingState;
   submitError: string | null;
-  /** D01 inline summary of the pending request (null when not shown). */
-  summary?: string | null;
-  /** Why the primary action is disabled for missing input (#53), or null. */
-  missingInput?: string | null;
-  onGenerate: () => void;
 };
 
-export function StylistOutfitFormView({ anchorForm, stylistForm, isSubmitting, submitError, summary = null, missingInput = null, onGenerate }: StylistOutfitFormViewProps) {
+type FormalityValue = 'stylist' | LookTierSlug;
+type OccasionValue = StylistOccasion;
+
+// Ask a stylist — the conversational brief (Package 03). Section structure
+// and headings match Style a piece wherever the concept is shared
+// (Starting pieces. / Your wardrobe.); the rest is deliberately lighter:
+// occasion and formality are two optional rows, not the full form (#53d).
+// The primary action and its inline summary live in the container's
+// pinned footer.
+
+export function StylistOutfitFormView({ anchorForm, stylistForm, sourcing, submitError }: StylistOutfitFormViewProps) {
   const { theme } = useTheme();
   const {
     anchorItems,
@@ -47,21 +57,35 @@ export function StylistOutfitFormView({ anchorForm, stylistForm, isSubmitting, s
     handleClosetItemSelected,
     handleClosetPickerClose,
   } = anchorForm;
-  const { stylistId, stylistBrief, closetOnly, stylistError, briefError, selectStylist, updateBrief, toggleClosetOnly } = stylistForm;
+  const {
+    stylistId, stylistBrief, closetOnly, collectionId, formality, occasion,
+    stylistError, briefError, selectStylist, updateBrief, toggleClosetOnly, selectCollection, setFormality, setOccasion,
+  } = stylistForm;
+  const [openSheet, setOpenSheet] = useState<'formality' | 'occasion' | null>(null);
 
   const selectedStylist = STYLISTS.find((s) => s.id === stylistId) ?? null;
-  const isClosetReady = useMemo(() => evaluateClosetReadiness(closetItems).ready, [closetItems]);
-  const hasAnyInput = populatedAnchorItems.length > 0;
+  const stylistDecides = `Let ${selectedStylist?.name ?? 'your stylist'} decide`;
+  const formalityOptions: SelectionSheetOption<FormalityValue>[] = [
+    { value: 'stylist', label: stylistDecides },
+    ...LOOK_TIER_OPTIONS.map((tier) => ({ value: tier, label: formatTierLabel(tier) })),
+  ];
+  const occasionOptions: SelectionSheetOption<OccasionValue>[] = STYLIST_OCCASION_OPTIONS.map((value) => ({ value, label: value }));
+
+  // #53a: the count reflects pieces actually given, and only once there is
+  // one — never "1/5" against an empty card. Another card is offered only
+  // once every existing card has content, so an empty card is never stacked.
+  const populatedCount = populatedAnchorItems.length;
+  const canAddAnother = populatedCount === anchorItems.length && anchorItems.length < MAX_PIECES;
 
   return (
     <View style={{ gap: spacing.xl }}>
-      {/* Starting Pieces — reuses the same anchor-item cards, hook, and 5-item
-          cap as the original Build Around a Piece flow. These are the pieces
-          the stylist is being asked to build around. */}
+      {/* Starting pieces — the pieces the stylist builds around. */}
       <View style={{ gap: spacing.md }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-          <AppText variant="eyebrow" tone="muted">Starting Pieces</AppText>
-          <AppText variant="eyebrow" tone="subtle">{anchorItems.length}/5 Items</AppText>
+          <AppText variant="sectionHeading">Starting pieces.</AppText>
+          {populatedCount > 0 ? (
+            <AppText variant="metadata" tone="subtle" testID="starting-piece-count">{`${populatedCount}/${MAX_PIECES}`}</AppText>
+          ) : null}
         </View>
 
         {anchorItems.map((item, index) => (
@@ -79,28 +103,28 @@ export function StylistOutfitFormView({ anchorForm, stylistForm, isSubmitting, s
           />
         ))}
 
-        {anchorError ? <AppText style={{ color: theme.colors.danger }}>{anchorError}</AppText> : null}
+        {anchorError ? <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>{anchorError}</AppText> : null}
 
-        <PressableScale
-          disabled={anchorItems.length >= 5}
-          onPress={addAnchorItem}
-          containerStyle={anchorItems.length >= 5 ? { opacity: 0.5 } : undefined}
-          style={{
-            alignItems: 'center',
-            borderColor: theme.colors.border,
-            borderRadius: radius.pill,
-            borderStyle: 'dashed',
-            borderWidth: 1,
-            flexDirection: 'row',
-            gap: spacing.xs,
-            justifyContent: 'center',
-            paddingVertical: spacing.md,
-          }}>
-          <AppIcon color={theme.colors.mutedText} name="add" size={16} />
-          <AppText tone="muted">
-            {anchorItems.length >= 5 ? 'Maximum of 5 items reached' : 'Add Item'}
-          </AppText>
-        </PressableScale>
+        {canAddAnother ? (
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="Add another piece"
+            onPress={addAnchorItem}
+            style={{
+              alignItems: 'center',
+              borderColor: theme.colors.border,
+              borderRadius: radius.sm,
+              borderStyle: 'dashed',
+              borderWidth: 1,
+              flexDirection: 'row',
+              gap: spacing.xs,
+              justifyContent: 'center',
+              paddingVertical: spacing.md,
+            }}>
+            <AppIcon color={theme.colors.mutedText} name="add" size={16} />
+            <AppText tone="muted">Add another piece</AppText>
+          </PressableScale>
+        ) : null}
       </View>
 
       <ClosetPickerModal
@@ -108,61 +132,99 @@ export function StylistOutfitFormView({ anchorForm, stylistForm, isSubmitting, s
         items={closetItems}
         onSelect={handleClosetItemSelected}
         onClose={handleClosetPickerClose}
+        categoryFilter="rows"
       />
 
-      {/* Choose Your Stylist */}
+      {/* Your stylist — portraits and descriptions unchanged (DNT-R5). */}
       <View style={{ gap: spacing.md }}>
-        <AppText variant="eyebrow" tone="muted">Choose Your Stylist</AppText>
+        <AppText variant="sectionHeading">Your stylist.</AppText>
         <StylistPicker selectedId={stylistId} onSelect={selectStylist} />
-        {stylistError ? <AppText style={{ color: theme.colors.danger }}>{stylistError}</AppText> : null}
+        {stylistError ? <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>{stylistError}</AppText> : null}
       </View>
 
-      {/* Tell Your Stylist — the single conversational brief, replacing the
-          original form's Season/Style Keywords/Optional Items/Additional
-          Details/Occasion Formality fields. */}
+      {/* Your brief — the conversational core (required). */}
       <View style={{ gap: spacing.sm }}>
         <StylistBriefInput value={stylistBrief} onChangeText={updateBrief} stylist={selectedStylist} />
-        {briefError ? <AppText style={{ color: theme.colors.danger }}>{briefError}</AppText> : null}
+        {briefError ? <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>{briefError}</AppText> : null}
       </View>
 
-      {/* Closet Only — same wording/semantics as the original flow, only
-          offered once the wardrobe is generative-ready. */}
-      {isClosetReady ? (
-        <View style={{ gap: spacing.md }}>
-          <AppText variant="eyebrow" tone="muted">From Your Closet</AppText>
-          <View style={{
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
-            borderRadius: radius.lg,
-            borderWidth: 1,
-            padding: spacing.md,
-          }}>
-            <OptionalItemRow
-              label="Pair only items from my closet"
-              description="Build these looks entirely from pieces you already own instead of AI-generated suggestions."
-              checked={closetOnly}
-              onToggle={toggleClosetOnly}
-            />
-          </View>
+      {/* Occasion and formality — optional structured guidance (#53d),
+          two property rows (the Preferences Season-row pattern), not the
+          full Style a piece form. Unset means the stylist decides. */}
+      <View style={{ gap: spacing.sm }}>
+        <View style={{ alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between' }}>
+          <AppText variant="sectionHeading">Occasion and formality.</AppText>
+          <AppText variant="metadata" tone="subtle">Optional</AppText>
         </View>
-      ) : null}
+        <View>
+          <GuidanceRow
+            label="Occasion"
+            value={occasion ?? 'Any'}
+            onPress={() => setOpenSheet('occasion')}
+          />
+          <GuidanceRow
+            label="Formality"
+            value={formality ? formatTierLabel(formality) : stylistDecides}
+            onPress={() => setOpenSheet('formality')}
+            divided
+          />
+        </View>
+      </View>
 
-      {submitError ? <AppText style={{ color: theme.colors.danger }}>{submitError}</AppText> : null}
-
-      {/* D01 inline summary when ready; the missing prerequisite when the
-          action is disabled for lack of input (#53). */}
-      {!hasAnyInput && missingInput ? (
-        <AppText variant="secondaryBody" tone="muted" testID="generation-footer-note">{missingInput}</AppText>
-      ) : hasAnyInput && !isSubmitting && summary ? (
-        <AppText variant="secondaryBody" tone="muted" testID="generation-footer-note">{summary}</AppText>
-      ) : null}
-
-      <PrimaryButton
-        disabled={!hasAnyInput || isSubmitting}
-        label={isSubmitting ? 'Generating...' : `Generate ${selectedStylist ? `${selectedStylist.name}'s ` : ''}Looks`}
-        accessibilityHint={!hasAnyInput ? missingInput ?? undefined : undefined}
-        onPress={onGenerate}
+      {/* Your wardrobe — closet-only + scope, never silent (D03; O-12). */}
+      <ClosetSourcingSection
+        sourcing={sourcing}
+        closetOnly={closetOnly}
+        onToggleClosetOnly={toggleClosetOnly}
+        collectionId={collectionId}
+        onSelectCollection={selectCollection}
       />
+
+      {submitError ? <AppText variant="secondaryBody" style={{ color: theme.colors.danger }}>{submitError}</AppText> : null}
+
+      {openSheet === 'occasion' ? (
+        <SelectionSheet
+          title="Occasion"
+          options={occasionOptions}
+          value={occasion ?? undefined}
+          onSelect={(next) => setOccasion(next ?? null)}
+          onClose={() => setOpenSheet(null)}
+        />
+      ) : null}
+      {openSheet === 'formality' ? (
+        <SelectionSheet
+          title="Formality"
+          options={formalityOptions}
+          value={formality ?? 'stylist'}
+          onSelect={(next) => setFormality(!next || next === 'stylist' ? null : next)}
+          onClose={() => setOpenSheet(null)}
+        />
+      ) : null}
     </View>
+  );
+}
+
+function GuidanceRow({ label, value, onPress, divided = false }: { label: string; value: string; onPress: () => void; divided?: boolean }) {
+  const { theme } = useTheme();
+  return (
+    <PressableScale
+      accessibilityLabel={`${label}, ${value}`}
+      accessibilityRole="button"
+      onPress={onPress}
+      scaleOnPress={false}
+      style={{
+        alignItems: 'center',
+        borderTopColor: theme.colors.border,
+        borderTopWidth: divided ? 1 : 0,
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        paddingVertical: spacing.md,
+      }}>
+      <AppText>{label}</AppText>
+      <View style={{ alignItems: 'center', flexDirection: 'row', flexShrink: 1, gap: spacing.xs, paddingLeft: spacing.md }}>
+        <AppText tone="muted" style={{ flexShrink: 1, textAlign: 'right' }}>{value}</AppText>
+        <AppIcon color={theme.colors.subtleText} name="chevron-right" size={16} />
+      </View>
+    </PressableScale>
   );
 }

@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 //
 // WP3 moved Help Me Pick from the Closet into Style a piece, mounted with
 // `stayOnCurrentScreen`. This file protects the one invariant that move
-// depends on: in that mode, "Use this" hands the piece to the form and
+// depends on: in that mode, "Use this piece" hands the piece to the form and
 // closes — it must NOT record the anchor itself (the form's own
 // `handleClosetItemSelected` records it — recording here too would
 // double-count `timesAnchored`) and must NOT navigate away from the form
@@ -109,11 +109,11 @@ afterEach(() => {
 });
 
 describe('HelpMePickModal — stayOnCurrentScreen (WP3, Style a piece)', () => {
-  it('"Use this" hands the piece to the form without recording or navigating', () => {
+  it('"Use this piece" hands the piece to the form without recording or navigating', () => {
     const hook = fakeHook();
     const onUseItem = vi.fn();
     render(<HelpMePickModal hook={hook as any} onUseItem={onUseItem} stayOnCurrentScreen />);
-    fireEvent.click(screen.getByText('Use this'));
+    fireEvent.click(screen.getByText('Use this piece'));
     expect(onUseItem).toHaveBeenCalledTimes(1);
     expect(onUseItem).toHaveBeenCalledWith({
       closetItemId: 'item-1',
@@ -131,11 +131,11 @@ describe('HelpMePickModal — stayOnCurrentScreen (WP3, Style a piece)', () => {
 });
 
 describe('HelpMePickModal — standalone mode (unchanged)', () => {
-  it('"Use this" records the anchor and navigates to /create-look', () => {
+  it('"Use this piece" records the anchor and navigates to /create-look', () => {
     const hook = fakeHook();
     const onUseItem = vi.fn();
     render(<HelpMePickModal hook={hook as any} onUseItem={onUseItem} />);
-    fireEvent.click(screen.getByText('Use this'));
+    fireEvent.click(screen.getByText('Use this piece'));
     expect(onUseItem).toHaveBeenCalledTimes(1);
     expect(recordAnchorUsedMock).toHaveBeenCalledWith('item-1');
     expect(pushMock).toHaveBeenCalledTimes(1);

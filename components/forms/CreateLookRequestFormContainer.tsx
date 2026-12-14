@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { HelpMePickModal } from '@/components/closet/HelpMePickModal';
@@ -10,7 +10,14 @@ import { AppText } from '@/components/ui/app-text';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { spacing } from '@/constants/theme';
-import { buildGenerationSummary, describeMissingGenerationInput, evaluateGenerationTriggers } from '@/lib/generation-commitment';
+import { evaluateClosetReadiness } from '@/lib/closet-readiness';
+import {
+  buildGenerationSummary,
+  describeMissingGenerationInput,
+  evaluateGenerationTriggers,
+  resolveClosetSourcing,
+  type ClosetSourcingState,
+} from '@/lib/generation-commitment';
 import { loadWeatherContext } from '@/lib/weather-storage';
 import type { CreateLookInput, LookTierSlug } from '@/types/look-request';
 import { buildSubmitRouteParams } from './createLookRequest-mappers';
@@ -37,6 +44,8 @@ const DEFAULT_INITIAL_VALUE: CreateLookInput = {
   uploadedAnchorImage: null,
   photoPending: false,
   selectedTiers: ['smart-casual'],
+  // D03: Style a piece starts closet-only (see useCreateLookRequestForm).
+  closetOnly: true,
 };
 
 export function CreateLookRequestForm({
@@ -106,9 +115,28 @@ export function CreateLookRequestForm({
   // behaviour exactly: no inline summary, no confirmation sheet, no
   // prerequisite line.
   const isTripSwap = Boolean(swapDayTitle);
+
+  // Closet sourcing (D03, #52). Below the readiness threshold the switch
+  // isn't offered and closet-only is effectively OFF — the request is sent
+  // that way and the form states it (ClosetSourcingSection), instead of
+  // D01's T2 confirmation firing for a setting the user never saw. A
+  // trip-day swap keeps its pre-Package-03 behaviour exactly: the switch
+  // appears only when the closet is ready, no note, and the route's value
+  // is submitted as-is.
+  const closetReadiness = useMemo(() => evaluateClosetReadiness(startingPieces.closetItems), [startingPieces.closetItems]);
+  const sourcing: ClosetSourcingState = isTripSwap
+    ? { effectiveClosetOnly: lookForm.closetOnly, showToggle: closetReadiness.ready, note: null }
+    : resolveClosetSourcing({
+        requestedClosetOnly: lookForm.closetOnly,
+        closetLoaded: startingPieces.isClosetLoaded,
+        closetReady: closetReadiness.ready,
+        readinessShortfall: closetReadiness.missing[0] ?? null,
+      });
+  const effectiveClosetOnly = sourcing.effectiveClosetOnly;
+
   const pendingRequest = {
     lookCount: lookForm.totalLookCount,
-    closetOnly: lookForm.closetOnly,
+    closetOnly: effectiveClosetOnly,
     // No Style a piece submission regenerates over a saved look today.
     regeneratesSavedLook: false,
   };
@@ -167,8 +195,9 @@ export function CreateLookRequestForm({
           manualSeason: lookForm.selectedSeason,
           includeBag: lookForm.includeBag,
           includeHat: lookForm.includeHat,
-          closetOnly: lookForm.closetOnly,
-          collectionId: lookForm.collectionId,
+          closetOnly: effectiveClosetOnly,
+          // A wardrobe scope implies closet-only; it never outlives it.
+          collectionId: effectiveClosetOnly ? lookForm.collectionId : null,
           additionalDetails: lookForm.additionalDetails,
           lookCount: lookForm.lookCount,
         }),
@@ -222,7 +251,13 @@ export function CreateLookRequestForm({
       <View style={{ gap: spacing.xl }}>
         <ScreenHeader showBack />
         <AppText variant="pageTitle">Style a piece.</AppText>
-        <CreateLookRequestFormView startingPieces={startingPieces} lookForm={lookForm} lockedTier={lockedTier} onHelpMePick={helpMePick.open} />
+        <CreateLookRequestFormView
+          startingPieces={startingPieces}
+          lookForm={lookForm}
+          lockedTier={lockedTier}
+          sourcing={sourcing}
+          onHelpMePick={closetReadiness.ready ? helpMePick.open : undefined}
+        />
       </View>
       <HelpMePickModal hook={helpMePick} onUseItem={handleHelpMePickUseItem} stayOnCurrentScreen />
       {confirmOpen ? (

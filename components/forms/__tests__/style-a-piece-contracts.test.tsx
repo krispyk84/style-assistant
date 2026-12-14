@@ -139,6 +139,18 @@ describe('StartingPieceTile — image-led option tile', () => {
     expect(tile.containerStyle).toEqual({ flex: 1 });
   });
 
+  it('#50 (Package 03): a long anchor name wraps in full — no line clamp, no mid-word truncation', () => {
+    const description = 'Grey medium herringbone wool blazer';
+    render(<StartingPieceTile item={fakeItem({ description })} onPress={vi.fn()} />);
+    const name = captured.texts.find((t) => t.testID === 'starting-piece-tile-name');
+    expect(name).toBeDefined();
+    expect(name.numberOfLines).toBeUndefined();
+    expect(name.variant).toBe('label');
+    // The whole shortened name is rendered — nothing is cut off in code.
+    expect(name.children).toBe(shortenGarmentDisplayName(description));
+    expect(String(name.children)).toMatch(/herringbone/i);
+  });
+
   it('the Add tile is a labelled button and rests at the token disabled opacity', () => {
     render(<AddStartingPieceTile onPress={vi.fn()} disabled />);
     const tile = captured.pressables.find((p) => p.accessibilityLabel === 'Add piece');
@@ -336,6 +348,8 @@ describe('PreferencesSection — disclosure, season row, style chips', () => {
   });
 });
 
+const NO_SOURCING = { effectiveClosetOnly: false, showToggle: false, note: null };
+
 describe('CreateLookRequestFormView — formality rows', () => {
   function fakeLookForm(overrides: Record<string, unknown> = {}) {
     return {
@@ -396,7 +410,7 @@ describe('CreateLookRequestFormView — formality rows', () => {
 
   it('each formality row is a labelled checkbox row', () => {
     render(
-      <CreateLookRequestFormView startingPieces={fakeStartingPieces()} lookForm={fakeLookForm()} />,
+      <CreateLookRequestFormView startingPieces={fakeStartingPieces()} lookForm={fakeLookForm()} sourcing={NO_SOURCING} />,
     );
     for (const label of ['Business', 'Smart Casual', 'Casual']) {
       const row = captured.pressables.find((p) => p.accessibilityLabel === label);
@@ -412,6 +426,7 @@ describe('CreateLookRequestFormView — formality rows', () => {
       <CreateLookRequestFormView
         startingPieces={fakeStartingPieces()}
         lookForm={fakeLookForm({ tierError: 'Select at least one formality.' })}
+        sourcing={NO_SOURCING}
       />,
     );
     const error = captured.texts.find((t) => t.children === 'Select at least one formality.');
@@ -425,6 +440,7 @@ describe('CreateLookRequestFormView — formality rows', () => {
         startingPieces={fakeStartingPieces()}
         lookForm={fakeLookForm()}
         lockedTier="business"
+        sourcing={NO_SOURCING}
       />,
     );
     const locked = captured.views.find((v) => v.style?.backgroundColor === lightTheme.colors.subtleSurface);
