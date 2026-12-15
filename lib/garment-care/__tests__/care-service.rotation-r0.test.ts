@@ -9,7 +9,7 @@ import { tryImportPendingModule } from '../../__tests__/rotation-r0-pending-modu
 
 type CareServiceModule = typeof import('../care-service');
 
-const careService = await tryImportPendingModule<CareServiceModule>('../care-service');
+const careService = await tryImportPendingModule<CareServiceModule>(() => import('../care-service'));
 if (!careService) {
   console.warn('[Rotation R0] lib/garment-care/care-service.ts does not exist yet — skipping care-service.rotation-r0.test.ts.');
 }

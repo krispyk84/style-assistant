@@ -11,7 +11,7 @@ import { tryImportPendingModule } from '../../__tests__/rotation-r0-pending-modu
 
 type ConflictsModule = typeof import('../week-plan-conflicts');
 
-const conflicts = await tryImportPendingModule<ConflictsModule>('../week-plan-conflicts');
+const conflicts = await tryImportPendingModule<ConflictsModule>(() => import('../week-plan-conflicts'));
 if (!conflicts) {
   console.warn('[Rotation R0] lib/availability/week-plan-conflicts.ts does not exist yet — skipping week-plan-conflicts.rotation-r0.test.ts.');
 }

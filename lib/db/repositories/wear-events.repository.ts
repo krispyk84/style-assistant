@@ -148,12 +148,15 @@ function insertWearEventRowsSync(
 
 /**
  * Upsert keyed on (sourceWeekPlanItemId, wornDate) for a 'planned'
- * confirmation — delete-then-insert, so re-confirming (or correcting)
- * the same planned day replaces its event+items atomically rather than
- * duplicating or leaving orphaned old items. The replaced row gets a
- * FRESH id deliberately (matching `upsertWeekPlanItemForDay`) — callers
- * that need a stable id across corrections should read it back via
- * `getPlannedWearEventForDay` after this returns, not cache the old id.
+ * confirmation. A TRUE in-place upsert — update the existing row and
+ * replace its items — rather than delete-then-insert, so the event's id
+ * stays STABLE across a re-confirmation or a correction. (An earlier
+ * version of this function deliberately mirrored
+ * `upsertWeekPlanItemForDay`'s delete-then-insert/fresh-id pattern, but
+ * the wear-service layer built on top of this needs a stable id — e.g.
+ * a UI "last logged event" reference, or Package 3's care-task seams
+ * keying off a wear event id — so this was corrected to update-in-place
+ * before Package 2 landed.)
  */
 export async function upsertPlannedWearEvent(
   row: Omit<NewWearEventRow, 'id' | 'createdAt' | 'updatedAt' | 'sourceType'> & { sourceWeekPlanItemId: string },
@@ -161,7 +164,9 @@ export async function upsertPlannedWearEvent(
   database: AnyVestureDb,
 ): Promise<WearEventWithItems> {
   return (database as unknown as SyncVestureDb).transaction((tx) => {
-    tx.delete(wearEvents)
+    const existingRows = tx
+      .select()
+      .from(wearEvents)
       .where(
         and(
           eq(wearEvents.sourceType, 'planned'),
@@ -169,8 +174,28 @@ export async function upsertPlannedWearEvent(
           eq(wearEvents.wornDate, row.wornDate),
         ),
       )
-      .run();
-    return insertWearEventRowsSync(tx, { ...row, sourceType: 'planned' }, items);
+      .all();
+    const existing = existingRows[0];
+    if (!existing) return insertWearEventRowsSync(tx, { ...row, sourceType: 'planned' }, items);
+
+    const now = new Date();
+    const updatedRows = tx
+      .update(wearEvents)
+      .set({ outfitLabel: row.outfitLabel, wasModified: row.wasModified, notes: row.notes ?? null, updatedAt: now, deletedAt: null })
+      .where(eq(wearEvents.id, existing.id))
+      .returning()
+      .all();
+    const updated = updatedRows[0]!;
+    tx.delete(wearEventItems).where(eq(wearEventItems.wearEventId, existing.id)).run();
+    const itemRows =
+      items.length === 0
+        ? []
+        : tx
+            .insert(wearEventItems)
+            .values(items.map((item) => ({ ...item, id: randomUuid(), wearEventId: existing.id, createdAt: now })))
+            .returning()
+            .all();
+    return { ...updated, items: itemRows };
   });
 }
 

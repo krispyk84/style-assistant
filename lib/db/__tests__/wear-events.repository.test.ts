@@ -99,10 +99,31 @@ describe('wear events (migration 0007)', () => {
       db,
     );
 
-    expect(second.id).not.toBe(first.id); // delete-then-insert gets a fresh id, matching upsertWeekPlanItemForDay
+    expect(second.id).toBe(first.id); // true in-place upsert — the event id stays stable across re-confirmation
     const events = await getWearEventsByDate('2026-12-12', db);
-    expect(events).toHaveLength(1); // but only ONE row ever exists for this (plan, day) pair
+    expect(events).toHaveLength(1); // and only ONE row ever exists for this (plan, day) pair
     expect(events[0]!.id).toBe(second.id);
+  });
+
+  it('re-confirming a planned day after it was undone (soft-deleted) revives the same row rather than erroring or duplicating', async () => {
+    const db: TestDb = createTestDb();
+    const item = await seedItem(db);
+    const planId = await seedWeekPlanItem(db, '2026-12-19');
+    const first = await upsertPlannedWearEvent(
+      { wornDate: '2026-12-19', sourceWeekPlanItemId: planId, outfitLabel: 'Look A', wasModified: false, notes: null },
+      [{ closetItemId: item.id, itemLabelSnapshot: item.title, role: 'anchor', wasPlanned: true }],
+      db,
+    );
+    await softDeleteWearEvent(first.id, db);
+    expect(await getWearEventsByDate('2026-12-19', db)).toHaveLength(0);
+
+    const revived = await upsertPlannedWearEvent(
+      { wornDate: '2026-12-19', sourceWeekPlanItemId: planId, outfitLabel: 'Look A', wasModified: false, notes: null },
+      [{ closetItemId: item.id, itemLabelSnapshot: item.title, role: 'anchor', wasPlanned: true }],
+      db,
+    );
+    expect(revived.id).toBe(first.id);
+    expect(await getWearEventsByDate('2026-12-19', db)).toHaveLength(1);
   });
 
   it('a different planned day for the same plan item does not collide with another day', async () => {

@@ -9,7 +9,7 @@ import { tryImportPendingModule } from '../../../lib/__tests__/rotation-r0-pendi
 
 type ReconcileModule = typeof import('../reconcile-care-batches');
 
-const reconcile = await tryImportPendingModule<ReconcileModule>('../reconcile-care-batches');
+const reconcile = await tryImportPendingModule<ReconcileModule>(() => import('../reconcile-care-batches'));
 if (!reconcile) {
   console.warn('[Rotation R0] domain/care/reconcile-care-batches.ts does not exist yet — skipping reconcile-care-batches.rotation-r0.test.ts.');
 }

@@ -18,7 +18,7 @@ type ClosetItemWithAvailability = ClosetItem & {
   expectedAvailableAt?: string | null;
 };
 
-const availability = await tryImportPendingModule<AvailabilityModule>('../garment-availability');
+const availability = await tryImportPendingModule<AvailabilityModule>(() => import('../garment-availability'));
 if (!availability) {
   console.warn('[Rotation R0] domain/closet/garment-availability.ts does not exist yet — skipping garment-availability.rotation-r0.test.ts.');
 }

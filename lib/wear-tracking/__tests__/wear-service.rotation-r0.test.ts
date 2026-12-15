@@ -8,11 +8,12 @@
 import { describe, expect, it } from 'vitest';
 import { createTestDb, type TestDb } from '../../db/__tests__/test-db';
 import { createClosetItem } from '../../db/repositories/closet-items.repository';
+import { upsertWeekPlanItemForDay } from '../../db/repositories/week-plan-items.repository';
 import { tryImportPendingModule } from '../../__tests__/rotation-r0-pending-module';
 
 type WearServiceModule = typeof import('../wear-service');
 
-const wearService = await tryImportPendingModule<WearServiceModule>('../wear-service');
+const wearService = await tryImportPendingModule<WearServiceModule>(() => import('../wear-service'));
 if (!wearService) {
   console.warn('[Rotation R0] lib/wear-tracking/wear-service.ts does not exist yet — skipping wear-service.rotation-r0.test.ts.');
 }
@@ -23,9 +24,30 @@ async function seedPlannedDay(db: TestDb, overrides: { itemId?: string } = {}) {
     { id: overrides.itemId ?? 'item-navy-blazer', title: 'Navy Blazer', category: 'Blazer', savedAt: now, createdAt: now, updatedAt: now } as never,
     db,
   );
-  // A real week_plan_items row would be inserted here once Package 1's
-  // repository exists; omitted — this fixture only needs the referenced id.
-  return { item, weekPlanItemId: 'wp-monday', dayKey: '2026-12-21' };
+  // Package 1's repository now exists (wear_events.sourceWeekPlanItemId is
+  // a real, enforced FK onto week_plan_items.id) — a real row is seeded
+  // here, superseding this fixture's original "omitted" comment.
+  // Deliberately in the past relative to any plausible test run — this
+  // fixture predates `logWearEvent`'s future-date validation (one of the
+  // R0 approval doc's approved decisions, implemented in Package 2), and
+  // its original hardcoded date was in the future by the time Package 2
+  // actually landed, which the validation correctly rejected. Fixed here
+  // rather than relaxing the validation.
+  const dayKey = '2026-06-15';
+  const weekPlanItem = await upsertWeekPlanItemForDay(
+    {
+      id: 'wp-monday',
+      dayKey,
+      dayLabel: dayKey,
+      source: 'create-a-look',
+      requestId: 'request-wp-monday',
+      input: {},
+      recommendation: {},
+      assignedAt: now,
+    },
+    db,
+  );
+  return { item, weekPlanItemId: weekPlanItem.id, dayKey };
 }
 
 describe.skipIf(!wearService)('wear-service — logging and correction (Rotation R0, Workstream D scenarios 1-5)', () => {
@@ -65,7 +87,7 @@ describe.skipIf(!wearService)('wear-service — logging and correction (Rotation
       db,
     );
     expect(event.wasModified).toBe(true);
-    expect(event.items.find((i: { closetItemId: string }) => i.closetItemId === substituteId)?.wasPlanned).toBe(false);
+    expect(event.items.find((i: { closetItemId: string | null }) => i.closetItemId === substituteId)?.wasPlanned).toBe(false);
   });
 
   it('scenario 3: a second confirmation of the same planned day upserts in place — no duplicate wear_event, per ROTATION_DATA_MODEL.md §4', async () => {
