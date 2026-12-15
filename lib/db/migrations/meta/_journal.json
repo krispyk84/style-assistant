@@ -43,6 +43,27 @@
       "when": 1796858633216,
       "tag": "0005_wardrobe_collections",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797353640233,
+      "tag": "0006_garment_care_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797353661651,
+      "tag": "0007_wear_tracking",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797353680032,
+      "tag": "0008_garment_care_tasks",
+      "breakpoints": true
     }
   ]
 }

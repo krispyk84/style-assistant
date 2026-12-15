@@ -147,6 +147,24 @@ export const closetItems = sqliteTable(
     createdAt: timestamp('created_at').notNull(),
     updatedAt: timestamp('updated_at').notNull(),
     deletedAt: timestamp('deleted_at'),
+    // ── Project Rotation availability/care projection (migration 0006) ─────
+    // Current-state projections ONLY — wear_events/care_tasks history
+    // (below) is the authoritative record. These columns exist so the
+    // generation choke points (which already load full ClosetItem rows)
+    // can read availability with zero extra joins, mirroring migration
+    // 0004's wardrobe-audit fields. See ROTATION_DATA_MODEL.md §2/§5.2.
+    /** Count since the last completed care task that resets it (home-steam does not reset — see care_tasks.resets_wear_counter). Reconciled by the wear/care services, never hand-edited. */
+    wearsSinceClean: integer('wears_since_clean').notNull().default(0),
+    lastWornAt: timestamp('last_worn_at'),
+    lastCleanedAt: timestamp('last_cleaned_at'),
+    /** 'available' | 'in-care' | 'awaiting-pickup' | 'at-cleaner' | 'overdue-return'; null = never entered care, treat as available. */
+    availabilityStatus: text('availability_status'),
+    /** "YYYY-MM-DD", getLocalDayKey convention — forward-looking expected-return date for a garment currently in care. */
+    expectedAvailableAt: text('expected_available_at'),
+    /** Per-garment override of the category default care method from domain/closet/garment-care-defaults.ts (Package 3). */
+    careMethodOverride: text('care_method_override'),
+    /** Per-garment override of the category default wears-before-clean threshold. */
+    wearsBeforeCleanOverride: integer('wears_before_clean_override'),
   },
   (t) => [index('closet_items_category_idx').on(t.category), index('closet_items_deleted_at_idx').on(t.deletedAt)],
 );
@@ -405,6 +423,107 @@ export const weekPlanItems = sqliteTable(
     deletedAt: timestamp('deleted_at'),
   },
   (t) => [uniqueIndex('week_plan_items_day_key_idx').on(t.dayKey)],
+);
+
+// ── Wear tracking (Project Rotation, migration 0007) ──────────────────────────
+// Planned-vs-actual separation (ROTATION_DATA_MODEL.md §1): week_plan_items /
+// saved_outfits represent what was recommended or planned and are never
+// mutated by wear tracking. wear_events represents what was actually worn,
+// on a specific date, optionally referencing the plan it confirms. A plan
+// can exist with no wear event; a wear event can exist with no plan
+// (ad-hoc logging). deletedAt soft-delete (not week_plan_items' hard
+// delete-then-insert) because undo/correction is an explicit requirement
+// here — see §4's state-machine rules.
+
+export const wearEvents = sqliteTable(
+  'wear_events',
+  {
+    id: text('id').primaryKey(),
+    wornDate: text('worn_date').notNull(), // "YYYY-MM-DD", getLocalDayKey convention
+    sourceType: text('source_type').notNull(), // 'planned' | 'ad-hoc'
+    sourceWeekPlanItemId: text('source_week_plan_item_id').references(() => weekPlanItems.id, { onDelete: 'set null' }),
+    /** Denormalized short display title (buildEditorialOutfitTitle-style) — the source plan/saved-outfit row may later be deleted; history should still read sensibly. */
+    outfitLabel: text('outfit_label').notNull(),
+    /** True if what was actually worn differs from the plan (substitution/addition). Stored at confirmation time, not recomputed, so a later edit to the source plan can't silently rewrite history. */
+    wasModified: integer('was_modified', { mode: 'boolean' }).notNull().default(false),
+    notes: text('notes'),
+    createdAt: timestamp('created_at').notNull(),
+    updatedAt: timestamp('updated_at').notNull(),
+    deletedAt: timestamp('deleted_at'),
+  },
+  (t) => [
+    index('wear_events_worn_date_idx').on(t.wornDate),
+    index('wear_events_source_plan_item_idx').on(t.sourceWeekPlanItemId),
+  ],
+);
+
+export const wearEventItems = sqliteTable(
+  'wear_event_items',
+  {
+    id: text('id').primaryKey(),
+    wearEventId: text('wear_event_id')
+      .notNull()
+      .references(() => wearEvents.id, { onDelete: 'cascade' }),
+    /** Nullable so history survives a later garment deletion — see ROTATION_DATA_MODEL.md §5.3. Closet items are soft-deleted in this app today (never hard-deleted), so this only fires for a genuine hard delete. */
+    closetItemId: text('closet_item_id').references(() => closetItems.id, { onDelete: 'set null' }),
+    /** Denormalized title/category at the time of logging, so the row still reads correctly after closetItemId goes null. */
+    itemLabelSnapshot: text('item_label_snapshot').notNull(),
+    /** Reuses the existing piece-role vocabulary: 'anchor' | 'key-piece' | 'shoes' | 'accessory' — no second taxonomy. */
+    role: text('role'),
+    /** True if this garment was already in the source plan's resolved piece list; false if substituted or added at confirmation time. */
+    wasPlanned: integer('was_planned', { mode: 'boolean' }).notNull().default(false),
+    createdAt: timestamp('created_at').notNull(),
+  },
+  (t) => [index('wear_event_items_event_idx').on(t.wearEventId), index('wear_event_items_closet_item_idx').on(t.closetItemId)],
+);
+
+// ── Garment care (Project Rotation, migration 0008) ───────────────────────────
+// Package 3 (Care Service) territory — not implemented in this pass beyond
+// the schema itself, so later work has a stable, already-reviewed shape to
+// build on (ROTATION_DATA_MODEL.md §2/§7). No professional_care_batch_items
+// join table: a batch's membership is just "the care_tasks whose
+// professional_care_batch_id equals this id" (mirrors how
+// ClosetOutfitFavourite+SavedOutfitSync were consolidated — module comment
+// #3 above).
+
+export const professionalCareBatches = sqliteTable('professional_care_batches', {
+  id: text('id').primaryKey(),
+  pickupDate: text('pickup_date').notNull(), // "YYYY-MM-DD" — the Monday
+  /** Computed once at creation (pickup_date + cadence) and stored, not re-derived — a later cadence-rule change can't rewrite a past batch's expectation. */
+  expectedReturnDate: text('expected_return_date').notNull(),
+  /** 'scheduled' | 'picked-up' | 'returned' | 'partially-returned' | 'delayed' — a rollup, recomputed from this batch's care_tasks by the service layer, never hand-set by the UI. */
+  status: text('status').notNull(),
+  actualReturnDate: text('actual_return_date'),
+  /** e.g. "2 of 3 items returned — 1 delayed", filled by the reconciliation routine. */
+  returnNote: text('return_note'),
+  createdAt: timestamp('created_at').notNull(),
+  updatedAt: timestamp('updated_at').notNull(),
+});
+
+export const careTasks = sqliteTable(
+  'care_tasks',
+  {
+    id: text('id').primaryKey(),
+    closetItemId: text('closet_item_id')
+      .notNull()
+      .references(() => closetItems.id, { onDelete: 'cascade' }), // a care task is meaningless without its garment — cascade is correct here, unlike wear_event_items
+    taskType: text('task_type').notNull(), // 'home-laundry' | 'home-steam' | 'professional-press' | 'professional-dry-clean'
+    status: text('status').notNull(), // 'queued' | 'in-progress' | 'done' | 'cancelled'
+    /** Captured from the task-type default at creation time, not recomputed later — "steam care without resetting cleaning counters" (home-steam defaults false; every other type defaults true). */
+    resetsWearCounter: integer('resets_wear_counter', { mode: 'boolean' }).notNull(),
+    professionalCareBatchId: text('professional_care_batch_id').references(() => professionalCareBatches.id, { onDelete: 'set null' }),
+    queuedAt: timestamp('queued_at').notNull(),
+    startedAt: timestamp('started_at'),
+    completedAt: timestamp('completed_at'), // idempotency anchor — see ROTATION_DATA_MODEL.md §4
+    cancelledAt: timestamp('cancelled_at'),
+    createdAt: timestamp('created_at').notNull(),
+    updatedAt: timestamp('updated_at').notNull(),
+  },
+  (t) => [
+    index('care_tasks_closet_item_idx').on(t.closetItemId),
+    index('care_tasks_batch_idx').on(t.professionalCareBatchId),
+    index('care_tasks_status_idx').on(t.status),
+  ],
 );
 
 // ── Fit checks ──────────────────────────────────────────────────────────────
