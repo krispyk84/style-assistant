@@ -89,7 +89,13 @@ import {
   scopeClosetItemsToWardrobe,
   CollectionCannotSupportError,
   tierCannotSupportDetail,
+  humanJoinMissing,
 } from '@/lib/wardrobes/wardrobe-scope';
+import { scopeGenerationItemsToAvailability } from '@/lib/availability/generation-availability-scope';
+import { InsufficientAvailableInventoryError } from '@/domain/closet/garment-availability';
+import { getLocalDayKey } from '@/lib/week-days';
+import { loadAppSettings } from '@/lib/app-settings-storage';
+import type { CarePreferenceOverrides } from '@/domain/closet/garment-care-defaults';
 import type { ClosetOutfitSlotShortlists } from '@/domain/ai-prompts/closet-outfits.prompts';
 import {
   buildGenerateOutfitsInstructions,
@@ -536,7 +542,19 @@ async function generateOutfitsLocallyInner(
   // only ever substitute an in-collection item — there is no wider pool
   // downstream to fall back to).
   const scope = await scopeClosetItemsToWardrobe(loadedClosetItems, input.collectionId ?? null, database);
-  const closetItems = scope.scopedItems;
+  const wardrobeScopedItems = scope.scopedItems;
+  // Project Rotation Package 6 (Workstream A, enforcement point 1):
+  // availability-scope AFTER wardrobe scoping, same C04 order. Everything
+  // downstream (shortlists, idSets, resolveClosetOnlyRecommendation's
+  // own fallback) draws from this filtered pool only — no second, wider
+  // pool to fall back to, mirroring closet-outfit-generation-service.ts.
+  const outfitsAsOfDateKey = getLocalDayKey(new Date());
+  const outfitsCarePreferences: CarePreferenceOverrides = closetConstrained
+    ? { dressShirtMandatoryPressing: (await loadAppSettings()).dressShirtMandatoryPressing }
+    : {};
+  const closetItems = closetConstrained
+    ? scopeGenerationItemsToAvailability(wardrobeScopedItems, outfitsAsOfDateKey, outfitsAsOfDateKey, outfitsCarePreferences)
+    : wardrobeScopedItems;
   const itemsById = new Map((closetItems as ClosetOnlyItem[]).map((item) => [item.id, item]));
   // C04: anchor exception — a closet anchor outside the wardrobe is
   // allowed as an explicit exception (the anchor never moves); complements
@@ -578,6 +596,27 @@ async function generateOutfitsLocallyInner(
         if (idSets.keyPieces.size === 0) missing.push('key pieces');
         if (idSets.shoes.size === 0) missing.push('shoes');
         if (missing.length > 0) {
+          // Rare error-path-only check: would this SAME required role
+          // also be empty without availability filtering? If so it's a
+          // genuine wardrobe-capacity problem (unchanged error below).
+          // If not, availability is specifically the cause.
+          const { includeThermalLayer, includeOuterwear } = weatherGates(temperatureC, tier);
+          const wardrobeOnly = buildTierRoleShortlists({
+            closetItems: wardrobeScopedItems as ClosetOnlyItem[],
+            tier,
+            includeThermalLayer,
+            includeOuterwear,
+            includeHat: !!input.includeHat,
+            includeBag: !!input.includeBag,
+          });
+          const isAvailabilityCaused =
+            (idSets.keyPieces.size === 0 ? wardrobeOnly.idSets.keyPieces.size > 0 : true) &&
+            (idSets.shoes.size === 0 ? wardrobeOnly.idSets.shoes.size > 0 : true);
+          if (isAvailabilityCaused) {
+            throw new InsufficientAvailableInventoryError(
+              `Too many of your pieces for ${humanJoinMissing(missing)} are currently unavailable to build a ${formatTierLabel(tier)} outfit.`,
+            );
+          }
           throw new CollectionCannotSupportError(
             scope.collectionId,
             scope.wardrobeName!,
@@ -829,7 +868,18 @@ async function regenerateTierLocallyInner(
   const closetConstrained = existing.input.closetOnly || !!existing.input.collectionId;
   const loadedClosetItems = closetConstrained ? await getClosetItems(database) : [];
   const scope = await scopeClosetItemsToWardrobe(loadedClosetItems, existing.input.collectionId ?? null, database);
-  const closetItems = scope.scopedItems;
+  const wardrobeScopedItems = scope.scopedItems;
+  // Project Rotation Package 6 (Workstream A, enforcement point 1) — same
+  // availability-scoping composed after wardrobe-scoping as first
+  // generation above; a regenerate must never silently draw an item that
+  // has become unavailable since the original generation either.
+  const regenAsOfDateKey = getLocalDayKey(new Date());
+  const regenCarePreferences: CarePreferenceOverrides = closetConstrained
+    ? { dressShirtMandatoryPressing: (await loadAppSettings()).dressShirtMandatoryPressing }
+    : {};
+  const closetItems = closetConstrained
+    ? scopeGenerationItemsToAvailability(wardrobeScopedItems, regenAsOfDateKey, regenAsOfDateKey, regenCarePreferences)
+    : wardrobeScopedItems;
   const itemsById = new Map((closetItems as ClosetOnlyItem[]).map((item) => [item.id, item]));
 
   let shortlists: ClosetOutfitSlotShortlists | undefined;
@@ -853,6 +903,22 @@ async function regenerateTierLocallyInner(
       if (idSets.keyPieces.size === 0) missing.push('key pieces');
       if (idSets.shoes.size === 0) missing.push('shoes');
       if (missing.length > 0) {
+        const wardrobeOnly = buildTierRoleShortlists({
+          closetItems: wardrobeScopedItems as ClosetOnlyItem[],
+          tier,
+          includeThermalLayer,
+          includeOuterwear,
+          includeHat: !!existing.input.includeHat,
+          includeBag: !!existing.input.includeBag,
+        });
+        const isAvailabilityCaused =
+          (idSets.keyPieces.size === 0 ? wardrobeOnly.idSets.keyPieces.size > 0 : true) &&
+          (idSets.shoes.size === 0 ? wardrobeOnly.idSets.shoes.size > 0 : true);
+        if (isAvailabilityCaused) {
+          throw new InsufficientAvailableInventoryError(
+            `Too many of your pieces for ${humanJoinMissing(missing)} are currently unavailable to build a ${formatTierLabel(tier)} outfit.`,
+          );
+        }
         throw new CollectionCannotSupportError(
           scope.collectionId,
           scope.wardrobeName!,

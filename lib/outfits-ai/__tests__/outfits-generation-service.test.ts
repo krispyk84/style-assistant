@@ -850,6 +850,65 @@ describe('generateOutfitsLocally — wardrobe-constrained generation (C04)', () 
   });
 });
 
+// Project Rotation Package 6 (Workstream A, enforcement point 1): the
+// closet-only tier-generation branch availability-scopes its pool the
+// same way Build-from-closet does.
+describe('generateOutfitsLocally — closet-only availability enforcement (Project Rotation Package 6)', () => {
+  const wardrobeClosetWithTwoShoes = [
+    { id: 'shirt-1', title: 'White Oxford shirt', category: 'Dress Shirt', colorFamily: 'white', formality: 'Formal', material: 'cotton' },
+    { id: 'trousers-1', title: 'Charcoal trousers', category: 'Trousers', colorFamily: 'charcoal', formality: 'Formal', material: 'wool' },
+    { id: 'shoes-1', title: 'Black Oxford shoes', category: 'Shoes', colorFamily: 'black', formality: 'Formal', material: 'leather', availabilityStatus: 'at-cleaner', expectedAvailableAt: '2099-01-01' },
+    { id: 'shoes-2', title: 'Brown Oxford shoes', category: 'Shoes', colorFamily: 'brown', formality: 'Formal', material: 'leather' },
+    { id: 'blazer-1', title: 'Navy blazer', category: 'Blazer', colorFamily: 'navy', formality: 'Formal', material: 'wool' },
+  ];
+
+  function closetOnlyTierRec(tier: OutfitTierSlug) {
+    return { ...tierRec(tier), keyPieceIds: ['shirt-1', 'trousers-1'], shoeIds: ['shoes-2'], accessoryIds: [] };
+  }
+
+  function wardrobeInput(requestId: string, overrides: Partial<GenerateOutfitsRequest> = {}): GenerateOutfitsRequest {
+    return {
+      requestId,
+      anchorItems: [{ description: 'Navy blazer' }],
+      anchorItemDescription: 'Navy blazer',
+      photoPending: false,
+      selectedTiers: ['business'],
+      closetOnly: true,
+      collectionId: 'wardrobe-1',
+      ...overrides,
+    };
+  }
+
+  it('an unavailable shoe is never resolved into the outfit, even though it is a wardrobe member', async () => {
+    const requestId = 'req-wardrobe-availability';
+    getClosetItemsMock.mockResolvedValue(wardrobeClosetWithTwoShoes);
+    getWardrobeCollectionItemIdsMock.mockResolvedValue(new Set(['shirt-1', 'trousers-1', 'shoes-1', 'shoes-2']));
+    const dStructured = deferred<StructuredResult>();
+    structuredQueue.push(dStructured);
+    const dSketch = sketchDeferredFor(requestId, 'business');
+
+    const resultPromise = generateOutfitsLocally(wardrobeInput(requestId), db);
+    await flush();
+    dStructured.resolve({ recommendations: [closetOnlyTierRec('business')] });
+    const result = await resultPromise;
+
+    const rec = result.recommendations.find((r) => r.tier === 'business')!;
+    expect(rec.closetItemIds).toContain('shoes-2');
+    expect(rec.closetItemIds).not.toContain('shoes-1');
+
+    dSketch.resolve({ imagePath: 'tier-sketch/w.jpg', thumbnailPath: 'tier-sketch/w-thumb.jpg', mimeType: 'image/jpeg' });
+    await flush();
+  });
+
+  it('a wardrobe whose only shoe is unavailable fails with the availability-specific error, not the generic wardrobe-capacity one', async () => {
+    const requestId = 'req-wardrobe-availability-insufficient';
+    getClosetItemsMock.mockResolvedValue(wardrobeClosetWithTwoShoes);
+    getWardrobeCollectionItemIdsMock.mockResolvedValue(new Set(['shirt-1', 'trousers-1', 'shoes-1'])); // shoes-2 not a member; shoes-1 is a member but unavailable
+    await expect(generateOutfitsLocally(wardrobeInput(requestId), db)).rejects.toThrow(/currently unavailable to build/);
+    expect(createStructuredResponseMock).not.toHaveBeenCalled();
+  });
+});
+
 // F7: a real, reported bug — a short-sleeve knit polo rendered over a
 // long-sleeve turtleneck. The AI-anchor pipeline (Style a piece / Ask a
 // Stylist / tier regeneration) has no structural slot concept at all, so
