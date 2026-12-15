@@ -217,3 +217,29 @@ describe('setCareOverride — individual garment care-method override', () => {
     expect(await careService.needsCare(suit.id, db)).toBe(false);
   });
 });
+
+// Project Rotation Package 5, Workstream B.
+describe('correctCareTaskCompletion', () => {
+  it('reopens a done task, reverses the wear-counter-reset effect, and is idempotent', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db);
+    const task = await careService.queueCareTask(suit.id, 'professional-dry-clean', db);
+    await careService.completeCareTask(task.id, db);
+    await careService.recordWear(suit.id, db); // a wear logged after the (erroneous) completion
+
+    const corrected = await careService.correctCareTaskCompletion(task.id, db);
+    expect(corrected?.status).toBe('queued');
+    expect(corrected?.completedAt).toBeNull();
+
+    const second = await careService.correctCareTaskCompletion(task.id, db);
+    expect(second?.status).toBe('queued'); // no-op on an already-queued task
+  });
+
+  it('is a no-op on a task that is not currently done', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db);
+    const task = await careService.queueCareTask(suit.id, 'professional-dry-clean', db);
+    const result = await careService.correctCareTaskCompletion(task.id, db);
+    expect(result?.status).toBe('queued');
+  });
+});

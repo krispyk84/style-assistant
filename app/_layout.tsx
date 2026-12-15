@@ -109,6 +109,7 @@ function AppNavigation() {
         <Stack.Screen name="auth" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="closet-fit-check" options={{ headerShown: false }} />
+        <Stack.Screen name="care-dashboard" options={{ headerShown: false }} />
         <Stack.Screen name="selfie-review" options={{ headerShown: false }} />
         <Stack.Screen name="outfit-chat" options={{ headerShown: false }} />
         <Stack.Screen name="outfit-chat-details" options={{ headerShown: false }} />

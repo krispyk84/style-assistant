@@ -125,6 +125,8 @@ export type ClosetScreenViewProps = {
   onGenerateOutfitsPress: () => void;
   // Closet Fit Check — the "Evaluate a piece" tool row (#31)
   onFitCheckPress: () => void;
+  // Project Rotation Package 5 — the Care tools-menu heading's "Care dashboard" row. Optional (like no other tool-row handler here) specifically so the many existing closet-screen-view test fixtures don't all need updating for an unrelated new feature.
+  onCareDashboardPress?: () => void;
   // Search
   searchOpen: boolean;
   searchQuery: string;
@@ -205,6 +207,7 @@ export function ClosetScreenView({
   onAnalysePress,
   onGenerateOutfitsPress,
   onFitCheckPress,
+  onCareDashboardPress,
   searchOpen,
   searchQuery,
   searchResults,
@@ -1059,6 +1062,7 @@ export function ClosetScreenView({
         onBuildFromCloset={onGenerateOutfitsPress}
         onWardrobeIntelligence={onAnalysePress}
         onFitCheck={onFitCheckPress}
+        onCareDashboard={onCareDashboardPress ?? (() => {})}
         onTogglePairSelectMode={onTogglePairSelectMode}
         onAddToWardrobe={onAddToWardrobePress}
         onExitBulkSelectMode={onExitBulkSelectMode}

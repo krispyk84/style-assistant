@@ -233,6 +233,33 @@ function parseCompletionDate(dayKey: string): Date {
   return new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1);
 }
 
+/**
+ * "Correct an erroneous completion" (Package 5, Workstream B) for a
+ * single, standalone care task — the individual-task sibling of
+ * `correctAssumedReturn`'s batch-wide reopen branch. A no-op (returns the
+ * row unchanged) on anything not currently 'done', mirroring this
+ * service's existing idempotency conventions rather than erroring on a
+ * double-tap. Reverses the wear-counter-reset effect via a live
+ * recompute when the completion had one, and clears a batch-linked
+ * garment's "returned" availability back to sent-out.
+ */
+export async function correctCareTaskCompletion(taskId: string, database: AnyVestureDb): Promise<CareTaskRow | null> {
+  const existing = await getCareTaskById(taskId, database);
+  if (!existing || existing.status !== 'done') return existing;
+  const reopened = await repoReopenCareTask(taskId, database);
+  if (!reopened) return reopened;
+
+  if (reopened.resetsWearCounter) {
+    await updateClosetItem(reopened.closetItemId, { lastCleanedAt: null }, database);
+    await recomputeGarmentProjection(reopened.closetItemId, database);
+  }
+  if (reopened.professionalCareBatchId) {
+    const batch = await getProfessionalCareBatchById(reopened.professionalCareBatchId, database);
+    await updateClosetItem(reopened.closetItemId, { availabilityStatus: 'at-cleaner', expectedAvailableAt: batch?.expectedReturnDate ?? null }, database);
+  }
+  return reopened;
+}
+
 export async function cancelCareTask(taskId: string, database: AnyVestureDb, now: Date = new Date()): Promise<CareTaskRow | null> {
   return repoCancelCareTask(taskId, now, database);
 }

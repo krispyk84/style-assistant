@@ -41,6 +41,10 @@ export type ClosetToolsMenuProps = {
   onAddToWardrobe: () => void;
   /** Exits bulk assignment — the tools row flips to this while bulk is active. */
   onExitBulkSelectMode: () => void;
+  /** Project Rotation Package 5 — opens the new Care dashboard. A new, fourth heading: Care is a status-triage destination, a genuinely different kind from Fit Check/Pair/Add-to-wardrobe's one-shot actions (ROTATION_INTERACTION_SPEC.md §5's own open decision, resolved in favor of a new heading rather than folding into Wardrobe tools). */
+  onCareDashboard: () => void;
+  /** A short, plain-text count of garments needing attention — omitted (no subtitle) when empty, never a numeric pill or colored dot. */
+  careNeedsAttentionCount?: number;
 };
 
 export function ClosetToolsMenu({
@@ -57,6 +61,8 @@ export function ClosetToolsMenu({
   onTogglePairSelectMode,
   onAddToWardrobe,
   onExitBulkSelectMode,
+  onCareDashboard,
+  careNeedsAttentionCount = 0,
 }: ClosetToolsMenuProps) {
   const pendingActionRef = useRef<(() => void) | null>(null);
 
@@ -128,6 +134,20 @@ export function ClosetToolsMenu({
               Add {unlockCount} more top{unlockCount === 1 ? '' : 's'}, bottom{unlockCount === 1 ? '' : 's'}, or outerwear to unlock Build from closet and Wardrobe intelligence.
             </AppText>
           ) : null}
+        </View>
+
+        {/* Care — Project Rotation Package 5 */}
+        <View style={{ gap: spacing.xs }}>
+          <AppText variant="eyebrow" tone="muted">Care</AppText>
+          <View>
+            <ToolRow
+              icon="layers"
+              title="Care dashboard"
+              description={careNeedsAttentionCount > 0 ? `${careNeedsAttentionCount} item${careNeedsAttentionCount === 1 ? '' : 's'} need attention` : 'Track laundering, pressing and dry cleaning'}
+              onPress={() => runAfterDismiss(onCareDashboard)}
+              showDivider={false}
+            />
+          </View>
         </View>
 
         {/* Wardrobe tools — contextual inventory-management and compatibility.
