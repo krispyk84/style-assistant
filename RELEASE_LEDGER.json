@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "version": "0.0.6",
+    "buildNumber": "10",
+    "gitRevision": "b5f68a556fc2afb65e1c30a551bd55e6033779a4",
+    "deployedAt": "2026-12-14T23:00:33.000Z",
+    "note": "Historical seed: the owner-accepted G0-G7 baseline (tag accepted-g0-g7-baseline), installed and confirmed working on Karim's physical iPhone before this guard existed. Recorded here so no later build can silently reuse 0.0.6 (10) for different code."
+  }
+]

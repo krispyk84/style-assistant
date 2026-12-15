@@ -58,7 +58,7 @@ const config: ExpoConfig = {
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
     },
-    buildNumber: '10',
+    buildNumber: '11',
   },
   plugins: [
     './plugins/with-modular-headers',
