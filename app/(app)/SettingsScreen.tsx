@@ -1,15 +1,20 @@
+import { useState } from 'react';
 import { View } from 'react-native';
 
+import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { PropertyRow } from '@/components/ui/property-row';
+import { SelectionSheet, type SelectionSheetOption } from '@/components/ui/selection-sheet';
 import { SensitivitySlider } from '@/components/ui/sensitivity-slider';
 import { TextInput } from '@/components/ui/text-input';
 import { radius, spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme, type AppearanceMode } from '@/contexts/theme-context';
 import { BuildInfoSection } from '@/components/settings/BuildInfoSection';
+import { useCarePreferences, upcomingDatesForWeekday, WEEKDAY_LABELS } from './useCarePreferences';
 import { useClosetExport } from './useClosetExport';
 import { useLogout } from './useLogout';
 import { useSettings } from './useSettings';
@@ -45,6 +50,8 @@ export function SettingsScreen() {
   } = useSettings();
   const { isExporting, exportMessage, exportCloset } = useClosetExport();
   const { handleLogout } = useLogout();
+  const care = useCarePreferences();
+  const [careSheet, setCareSheet] = useState<'weekday' | 'cadence' | 'anchor' | null>(null);
 
   const cardStyle = {
     backgroundColor: theme.colors.surface,
@@ -106,6 +113,61 @@ export function SettingsScreen() {
               );
             })}
           </View>
+        </View>
+
+        {/* Care — Project Rotation Package 5, Workstream E. Two rows,
+            parallel to Appearance/Sensitivity above (ROTATION_INTERACTION_
+            SPEC.md §12) — plus the actual anchor-date row and two
+            preference toggles the fuller Package 5 authorization adds on
+            top of that proposal. Every-other-Monday/Friday-evening are
+            SUGGESTED defaults only (surfaced via the SelectionSheet
+            options below); careServiceSchedule stays unset, and no
+            fictional schedule exists, until the user has explicitly
+            picked a real weekday AND a real anchor date. */}
+        <View style={cardStyle}>
+          <View style={{ gap: spacing.xs }}>
+            <AppText variant="itemTitle">Care</AppText>
+            <AppText tone="muted">Configure your professional-care pickup schedule.</AppText>
+          </View>
+
+          <View>
+            <PropertyRow label="Pickup day" value={care.weekdayLabel ?? 'Not set'} onPress={() => setCareSheet('weekday')} />
+            <PropertyRow
+              label="Cadence"
+              value={care.schedule ? (care.schedule.cadence === 'fortnightly' ? 'Every other week' : 'Every week') : 'Not set'}
+              onPress={() => (care.schedule ? setCareSheet('cadence') : undefined)}
+            />
+            <PropertyRow
+              label="Start date"
+              value={care.schedule?.anchorDate || 'Not set'}
+              onPress={() => (care.schedule ? setCareSheet('anchor') : undefined)}
+              last
+            />
+          </View>
+
+          {care.nextPickupDate ? (
+            <AppText variant="metadata" tone="muted">Next pickup: {care.nextPickupDate}</AppText>
+          ) : null}
+
+          <PressableScale
+            scaleOnPress={false}
+            accessibilityRole="button"
+            accessibilityLabel={care.autoAssumeReturn ? 'Auto-assume return is on' : 'Auto-assume return is off'}
+            onPress={() => void care.toggleAutoAssumeReturn(!care.autoAssumeReturn)}
+            style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.sm }}>
+            <AppIcon name={care.autoAssumeReturn ? 'check-circle' : 'circle'} size={18} color={care.autoAssumeReturn ? theme.colors.text : theme.colors.subtleText} />
+            <AppText variant="label" style={{ flex: 1 }}>Assume returned if not confirmed by the expected date</AppText>
+          </PressableScale>
+
+          <PressableScale
+            scaleOnPress={false}
+            accessibilityRole="button"
+            accessibilityLabel={care.dressShirtMandatoryPressing ? 'Mandatory pressing for dress shirts is on' : 'Mandatory pressing for dress shirts is off'}
+            onPress={() => void care.toggleDressShirtMandatoryPressing(!care.dressShirtMandatoryPressing)}
+            style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.sm }}>
+            <AppIcon name={care.dressShirtMandatoryPressing ? 'check-circle' : 'circle'} size={18} color={care.dressShirtMandatoryPressing ? theme.colors.text : theme.colors.subtleText} />
+            <AppText variant="label" style={{ flex: 1 }}>Require professional pressing for dress shirts</AppText>
+          </PressableScale>
         </View>
 
         {/* Closet Match Sensitivity */}
@@ -445,6 +507,45 @@ export function SettingsScreen() {
         <PrimaryButton label="Sign out" onPress={handleLogout} variant="danger" />
 
       </View>
+
+      {careSheet === 'weekday' ? (
+        <SelectionSheet
+          title="Pickup day"
+          options={WEEKDAY_LABELS.map((label, value) => ({ value: String(value), label }))}
+          value={care.schedule ? String(care.schedule.pickupWeekday) : undefined}
+          onSelect={(value) => {
+            if (value !== undefined) void care.setPickupWeekday(Number(value));
+            setCareSheet(null);
+          }}
+          onClose={() => setCareSheet(null)}
+        />
+      ) : null}
+
+      {careSheet === 'cadence' && care.schedule ? (
+        <SelectionSheet
+          title="Cadence"
+          options={[{ value: 'weekly', label: 'Every week' }, { value: 'fortnightly', label: 'Every other week' }] as SelectionSheetOption<'weekly' | 'fortnightly'>[]}
+          value={care.schedule.cadence}
+          onSelect={(value) => {
+            if (value) void care.setCadence(value);
+            setCareSheet(null);
+          }}
+          onClose={() => setCareSheet(null)}
+        />
+      ) : null}
+
+      {careSheet === 'anchor' && care.schedule ? (
+        <SelectionSheet
+          title="Start date"
+          options={upcomingDatesForWeekday(care.schedule.pickupWeekday).map((date) => ({ value: date, label: date }))}
+          value={care.schedule.anchorDate || undefined}
+          onSelect={(value) => {
+            if (value && care.schedule) void care.setAnchorDate(value, care.schedule.pickupWeekday, care.schedule.cadence);
+            setCareSheet(null);
+          }}
+          onClose={() => setCareSheet(null)}
+        />
+      ) : null}
     </AppScreen>
   );
 }
