@@ -28,6 +28,7 @@ export type AppTheme = {
     onImageInk: string;
     onImageBorder: string;
     imageScrim: string;
+    heroScrimInk: string;
     onImageCanvas: string;
   };
   fonts: {
@@ -102,6 +103,7 @@ export const darkTheme: AppTheme = {
     onImageInk: '#1C1C1E',
     onImageBorder: 'rgba(255, 255, 255, 0.5)',
     imageScrim: 'rgba(0, 0, 0, 0.42)',
+    heroScrimInk: '#000000',
     onImageCanvas: '#1C1C1E',
   },
   fonts: FONTS,

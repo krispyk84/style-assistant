@@ -21,7 +21,10 @@ import type { LookRecommendation } from '@/types/look-request';
 // just prop shapes.
 
 vi.mock('react-native', () => ({
-  View: (props: { children?: unknown }) => <div>{props.children as any}</div>,
+  // testID/width forwarded so Package 06's #18 preview sizing is observable.
+  View: (props: { children?: unknown; testID?: string; style?: { width?: string } }) => (
+    <div data-testid={props.testID} data-width={props.style?.width}>{props.children as any}</div>
+  ),
   Pressable: (props: { children?: unknown; onPress?: () => void; disabled?: boolean; accessibilityLabel?: string }) => (
     <button
       aria-label={props.accessibilityLabel}
@@ -33,7 +36,12 @@ vi.mock('react-native', () => ({
   ActivityIndicator: () => <div data-testid="activity-indicator" />,
 }));
 
-vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unknown }) => <>{props.children}</> }));
+// tone/colour forwarded so Package 06's #21 affordance (not muted) is observable.
+vi.mock('@/components/ui/app-text', () => ({
+  AppText: (props: { children?: unknown; tone?: string; style?: { color?: string } }) => (
+    <span data-tone={props.tone} data-color={props.style?.color}>{props.children as any}</span>
+  ),
+}));
 vi.mock('@/components/ui/app-icon', () => ({ AppIcon: () => null }));
 // PrimaryButton / PressableScale are mocked at the boundary (their own
 // contract is pinned by components/ui/__tests__/primary-button.test.tsx
@@ -59,7 +67,9 @@ vi.mock('@/components/ui/pressable-scale', () => ({
     </button>
   ),
 }));
-vi.mock('@/components/generated/GeneratedSketchPanel', () => ({ GeneratedSketchPanel: () => <div data-testid="sketch-panel" /> }));
+vi.mock('@/components/generated/GeneratedSketchPanel', () => ({
+  GeneratedSketchPanel: (props: { minHeight?: number }) => <div data-testid="sketch-panel" data-min-height={props.minHeight} />,
+}));
 vi.mock('@/components/cards/FragranceRecommendationCard', () => ({
   FragranceRecommendationCard: (props: { recommendations: { brand: string; name: string }[] }) => (
     <div data-testid="fragrance-card">
@@ -328,5 +338,64 @@ describe('LookResultCardView — fragrance recommendation card', () => {
     const fragranceCards = screen.getAllByTestId('fragrance-card');
     expect(fragranceCards).toHaveLength(1);
     expect(screen.getByText('Brand A — Scent A')).toBeTruthy();
+  });
+});
+
+// Project Swiss Package 06 (#18): on a drill-down (Tier Detail) the ready
+// illustration — already seen full-bleed on Home / in the viewer — renders
+// as a reduced-width preview so "The pieces." starts materially higher.
+// Every other caller keeps the full-width panel; non-ready states are never
+// shrunk.
+describe('LookResultCardView — illustration preview on drill-down (#18)', () => {
+  it('defaults to the full-width illustration (results/generation surfaces unchanged)', () => {
+    render(<LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" />);
+    expect(screen.getByTestId('outfit-details-illustration').getAttribute('data-width')).toBeNull();
+    expect(screen.queryByTestId('outfit-details-illustration-preview')).toBeNull();
+  });
+
+  it("'preview' renders the same panel at reduced width, ahead of the pieces grid", () => {
+    const { container } = render(
+      <LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" illustrationPresentation="preview" />,
+    );
+    const preview = screen.getByTestId('outfit-details-illustration-preview');
+    expect(preview.getAttribute('data-width')).toBe('60%');
+    // Still the canonical panel (tappable into the viewer), with a preview-sized floor.
+    expect(preview.querySelector('[data-testid="sketch-panel"]')?.getAttribute('data-min-height')).toBe('240');
+    // Order preserved: illustration, then the pieces grid.
+    const order = Array.from(container.querySelectorAll('[data-testid]')).map((el) => el.getAttribute('data-testid'));
+    expect(order.indexOf('outfit-details-illustration-preview')).toBeLessThan(order.indexOf('pieces-grid'));
+  });
+
+  it("'preview' never shrinks a pending illustration — only a ready image", () => {
+    render(
+      <LookResultCardView
+        recommendation={fakeRecommendation({ sketchStatus: 'pending', sketchImageUrl: null })}
+        detailHref="/results/req-1"
+        illustrationPresentation="preview"
+      />,
+    );
+    expect(screen.getByTestId('outfit-details-illustration')).toBeTruthy();
+    expect(screen.queryByTestId('outfit-details-illustration-preview')).toBeNull();
+  });
+});
+
+// Project Swiss Package 06 (#21): "Ask about this look" is enabled and must
+// read as enabled — ink label, not the muted tone it used to share with
+// disabled-looking text. Behaviour (Outfit Chat) unchanged.
+describe('LookResultCardView — "Ask about this look" affordance (#21)', () => {
+  it('renders in the primary ink colour, never the muted tone', () => {
+    render(<LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" />);
+    const label = screen.getByText('Ask about this look');
+    expect(label.getAttribute('data-tone')).not.toBe('muted');
+    expect(label.getAttribute('data-color')).toBe('#000');
+  });
+
+  it('still opens Outfit Chat exactly as before', async () => {
+    const { router } = await import('expo-router');
+    const { outfitChatFlow } = await import('@/lib/outfit-chat-flow');
+    render(<LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" />);
+    fireEvent.click(screen.getByText('Ask about this look'));
+    expect(outfitChatFlow.setPendingContext).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith('/outfit-chat');
   });
 });

@@ -110,6 +110,22 @@ describe('Home — outfit hero (planned / carousel state shows the real selected
     expect(onSecondaryAction).toHaveBeenCalledTimes(1);
   });
 
+  // Project Swiss Package 06 (#5, #17, #16): the context line under the
+  // title says why the look is here, any season conflict, and unmatched
+  // essential pieces — rendered verbatim, omitted when empty.
+  it('renders the context line under the title when provided', () => {
+    const { container } = render(
+      <HomeOutfitHeroContent {...outfitProps} contextLine="From your favourites · Styled for spring · No closet match for 1 piece" />,
+    );
+    expect(textOf(container)).toContain('From your favourites · Styled for spring · No closet match for 1 piece');
+  });
+
+  it('renders no context line (and no stray separator) when there is none', () => {
+    const { container } = render(<HomeOutfitHeroContent {...outfitProps} contextLine={null} />);
+    expect(textOf(container)).not.toContain('favourites');
+    expect(textOf(container)).not.toContain('closet match');
+  });
+
   it('omits the weather segment entirely when weather has not resolved', () => {
     const { container } = render(<HomeOutfitHeroContent {...outfitProps} weatherLabel={null} />);
     expect(textOf(container)).not.toContain('Partly cloudy');

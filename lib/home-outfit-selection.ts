@@ -9,7 +9,10 @@
 //      ranked by per-day formality (Mon–Thu business/smart-casual, Fri
 //      smart-casual/casual, Sat–Sun casual) and, where available, how
 //      closely the outfit's weather-at-save-time matches today's actual
-//      weather (season + temperature + rain/snow class).
+//      weather (season + temperature + rain/snow class), then curated for
+//      variety and recency (lib/home-carousel-curation.ts, Package 06 #15/#2).
+//      These slides are resurfaced favourites, never described as planned
+//      or chosen for today (lib/home-outfit-context.ts, #5).
 //   3. Otherwise, a placeholder state -- the caller renders an empty-state
 //      CTA, never a broken/fake outfit.
 //
@@ -25,6 +28,8 @@
 
 import type { Href } from 'expo-router';
 
+import { anchorClosetItemIdFrom } from '@/components/cards/look-result-card-helpers';
+import { curateHomeCarousel } from '@/lib/home-carousel-curation';
 import { buildTierHref } from '@/lib/look-route';
 import { buildLookRecommendationFromClosetOutfit } from '@/lib/closet-outfit-to-recommendation';
 import { buildOutfitHeadline, differentiateOutfitHeadlines } from '@/lib/outfit-utils';
@@ -37,7 +42,7 @@ import type { SavedOutfit, WeekPlannedOutfit } from '@/types/style';
 import type { SavedClosetOutfit } from '@/lib/closet-outfit-storage';
 import type { LookRecommendation, LookTierSlug } from '@/types/look-request';
 import type { ClosetGeneratedOutfit } from '@/types/api';
-import type { WeatherContext } from '@/types/weather';
+import type { WeatherContext, WeatherSeason } from '@/types/weather';
 
 /** Which slide this is — drives the hero's actions (Wear this / Change plan vs View outfit vs Add to planner). */
 export type HomeOutfitSlideKind = 'today' | 'upcoming' | 'curated';
@@ -65,6 +70,19 @@ export type HomeOutfitCandidate = {
   assignable?:
     | { source: 'create-a-look'; saved: SavedOutfit }
     | { source: 'closet-only'; saved: SavedClosetOutfit };
+  /**
+   * Package 06 (#16, #17) — what the hero's context line is derived from,
+   * all existing data, nothing inferred: the outfit itself (for the
+   * canonical closet-match resolver), its starting piece (text + direct
+   * closet id when it was picked from the closet), and the season the
+   * brief/generation was framed for (an explicit brief season, else the
+   * weather season at generation; null for closet-built looks, which never
+   * stored one).
+   */
+  recommendation: LookRecommendation;
+  anchorDescription: string | null;
+  anchorClosetItemId: string | null;
+  lookSeason: WeatherSeason | null;
 };
 
 export type HomeOutfitSelection =
@@ -98,6 +116,8 @@ function fromSavedOutfit(saved: SavedOutfit): HomeOutfitCandidate {
     dayKey: null,
     dateLabel: null,
     assignable: { source: 'create-a-look', saved },
+    recommendation: saved.recommendation,
+    ...anchorFieldsFromInput(saved.input),
   };
 }
 
@@ -118,6 +138,10 @@ function fromSavedClosetOutfit(saved: SavedClosetOutfit): HomeOutfitCandidate {
     dayKey: null,
     dateLabel: null,
     assignable: { source: 'closet-only', saved },
+    recommendation: closetRecommendation(saved.outfit, saved.formality),
+    anchorDescription: null,
+    anchorClosetItemId: null,
+    lookSeason: null,
   };
 }
 
@@ -137,6 +161,8 @@ function plannedWeekOutfitToCandidate(item: WeekPlannedOutfit, todayDayKey: stri
     kind: item.dayKey === todayDayKey ? 'today' : 'upcoming',
     dayKey: item.dayKey,
     dateLabel: dateLabelForDayKey(item.dayKey),
+    recommendation: item.recommendation,
+    ...anchorFieldsFromInput(item.input),
   };
 }
 
@@ -155,6 +181,19 @@ function plannedClosetOutfitToCandidate(item: ClosetWeekPlanItem, todayDayKey: s
     kind: item.dayKey === todayDayKey ? 'today' : 'upcoming',
     dayKey: item.dayKey,
     dateLabel: dateLabelForDayKey(item.dayKey),
+    recommendation: closetRecommendation(outfit, item.formality),
+    anchorDescription: null,
+    anchorClosetItemId: null,
+    lookSeason: null,
+  };
+}
+
+/** Starting-piece + season fields from a create-a-look brief (Package 06, #16/#17). */
+function anchorFieldsFromInput(input: SavedOutfit['input']): Pick<HomeOutfitCandidate, 'anchorDescription' | 'anchorClosetItemId' | 'lookSeason'> {
+  return {
+    anchorDescription: input?.anchorItemDescription ?? null,
+    anchorClosetItemId: anchorClosetItemIdFrom(input?.uploadedAnchorImage),
+    lookSeason: input?.manualSeason ?? input?.weatherContext?.season ?? null,
   };
 }
 
@@ -190,20 +229,10 @@ export async function resolveTodaysHomeOutfit(currentWeather: WeatherContext | n
   // dayKey space; a day holds at most one entry across both.
   const [weekPlan, closetWeekPlan] = await Promise.all([loadWeekPlan(), loadClosetWeekPlan()]);
   // The recommendation behind each slide, for collision differentiation.
-  const recommendations = new Map<string, LookRecommendation>();
-  const remember = (candidate: HomeOutfitCandidate, recommendation: LookRecommendation) => {
-    recommendations.set(candidate.id, recommendation);
-    return candidate;
-  };
-  const recommendationFor = (candidate: HomeOutfitCandidate) => recommendations.get(candidate.id)!;
+  const recommendationFor = (candidate: HomeOutfitCandidate) => candidate.recommendation;
   const planned = [
-    ...weekPlan.map((item) => remember(plannedWeekOutfitToCandidate(item, todayDayKey), item.recommendation)),
-    ...closetWeekPlan.map((item) =>
-      remember(
-        plannedClosetOutfitToCandidate(item, todayDayKey),
-        closetRecommendation(item.outfit as unknown as ClosetGeneratedOutfit, item.formality),
-      ),
-    ),
+    ...weekPlan.map((item) => plannedWeekOutfitToCandidate(item, todayDayKey)),
+    ...closetWeekPlan.map((item) => plannedClosetOutfitToCandidate(item, todayDayKey)),
   ]
     .filter((candidate) => candidate.dayKey != null && candidate.dayKey >= todayDayKey)
     .sort((a, b) => (a.dayKey as string).localeCompare(b.dayKey as string))
@@ -218,10 +247,14 @@ export async function resolveTodaysHomeOutfit(currentWeather: WeatherContext | n
   }
 
   const weatherBySavedOutfitId = new Map(savedOutfits.map((saved) => [saved.id, saved.input.weatherContext ?? null]));
+  const savedAtById = new Map<string, string>([
+    ...savedOutfits.map((saved) => [saved.id, saved.savedAt] as const),
+    ...savedClosetOutfits.map((saved) => [saved.id, saved.savedAt] as const),
+  ]);
 
   const ranked = [
-    ...savedOutfits.map((saved) => remember(fromSavedOutfit(saved), saved.recommendation)),
-    ...savedClosetOutfits.map((saved) => remember(fromSavedClosetOutfit(saved), closetRecommendation(saved.outfit, saved.formality))),
+    ...savedOutfits.map(fromSavedOutfit),
+    ...savedClosetOutfits.map(fromSavedClosetOutfit),
   ]
     .map((candidate) => {
       // A ready sketch always outranks a pending/failed one, regardless of
@@ -232,10 +265,21 @@ export async function resolveTodaysHomeOutfit(currentWeather: WeatherContext | n
         readyBonus +
         formalityScoreForDay(candidate.tier, today) * 2 +
         weatherScore(weatherBySavedOutfitId.get(candidate.id) ?? null, currentWeather);
-      return { candidate, score };
-    })
-    .sort((a, b) => b.score - a.score)
-    .map((ranked_) => ranked_.candidate);
+      return {
+        id: candidate.id,
+        relevance: score,
+        tier: candidate.tier,
+        savedAt: savedAtById.get(candidate.id) ?? null,
+        sketchImageUrl: candidate.sketchImageUrl,
+        recommendation: candidate.recommendation,
+        candidate,
+      };
+    });
 
-  return { state: 'carousel', outfits: withDistinctSlideTitles(ranked.slice(0, MAX_CAROUSEL_CANDIDATES), recommendationFor) };
+  // Package 06 (#15, #2): relevance stays the lead signal, but the slots
+  // favour useful variety (garment formula, tier) and newer saves over a
+  // straight top-N — existing looks only, nothing generated.
+  const curated = curateHomeCarousel(ranked, MAX_CAROUSEL_CANDIDATES).map((entry) => entry.candidate);
+
+  return { state: 'carousel', outfits: withDistinctSlideTitles(curated, recommendationFor) };
 }

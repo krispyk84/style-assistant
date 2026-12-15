@@ -1,11 +1,12 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
 import { FashionTrendReportModal } from '@/components/cards/fashion-trend-report-modal';
 import { HomeOutfitHeroContent, HomePlaceholderHeroContent } from '@/components/cards/HomeCards';
+import { HomeHeroScrim } from '@/components/cards/HomeHeroScrim';
 import { WeekPickerModal } from '@/components/week/week-picker-modal';
 import { WeatherForecastModal } from '@/components/weather/weather-forecast-modal';
 import { AppScreen } from '@/components/ui/app-screen';
@@ -17,10 +18,14 @@ import { hapticSaveSuccess } from '@/lib/haptics';
 import { fontFamilies, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
+import { useMatchSensitivity } from '@/hooks/use-match-sensitivity';
 import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
 import { formatTemperature, formatTemperatureRangeCompact } from '@/lib/temperature-format';
 import { shouldShowStylingHint } from '@/lib/home-weather-hint';
 import { assignClosetOutfitToWeekDay } from '@/lib/closet-outfit-storage';
+import { carouselIndexForViewerIndex, viewerIndexForSlide, viewerSlides } from '@/lib/home-carousel-viewer';
+import { buildHomeOutfitContextLine, countUnmatchedEssentialPieces } from '@/lib/home-outfit-context';
+import { joinMetadata } from '@/lib/look-provenance';
 import type { HomeOutfitCandidate } from '@/lib/home-outfit-selection';
 import { assignOutfitToWeekDay } from '@/lib/week-plan-storage';
 import { openProfileMenu } from '@/lib/profile-menu-bridge';
@@ -44,7 +49,8 @@ const HERO_ASPECT = 1.5; // 1536 / 1024
 const AVATAR_SIZE = 34;
 
 export function HomeScreen() {
-  const { weather, weatherLoading, weatherError, profile, homeOutfit, isHomeOutfitResolved, forecastByDayKey, refreshHomeOutfit } = useHomeData();
+  const { weather, weatherLoading, weatherError, profile, homeOutfit, isHomeOutfitResolved, forecastByDayKey, refreshHomeOutfit, closetItems } = useHomeData();
+  const matchSensitivity = useMatchSensitivity();
   const { theme } = useTheme();
   const trendReport = useFashionTrendReport();
   const { showToast } = useToast();
@@ -158,13 +164,41 @@ export function HomeScreen() {
   // to 7, curated: up to 5); the placeholder state renders separately.
   const heroSlides: HomeOutfitCandidate[] =
     homeOutfit?.state === 'planned' || homeOutfit?.state === 'carousel' ? homeOutfit.outfits : [];
-  const heroLooks: ImmersiveViewerLook[] = heroSlides
-    .filter((o) => Boolean(o.sketchImageUrl))
+  // Package 06 (#5, #17, #16): one honest context line per slide — why the
+  // look is here (planned vs a resurfaced favourite), a season-framing
+  // conflict with today, and how many essential pieces have no closet match
+  // (the same resolver Outfit Details uses; nothing claimed before the
+  // closet has loaded). See lib/home-outfit-context.ts.
+  const currentSeason = weather?.season ?? null;
+  const contextLineBySlideId = useMemo(
+    () =>
+      new Map(
+        heroSlides.map((slide) => [
+          slide.id,
+          buildHomeOutfitContextLine({
+            kind: slide.kind,
+            lookSeason: slide.lookSeason,
+            currentSeason,
+            unmatchedEssentialCount: countUnmatchedEssentialPieces({
+              recommendation: slide.recommendation,
+              closetItems,
+              anchorDescription: slide.anchorDescription,
+              anchorClosetItemId: slide.anchorClosetItemId,
+              sensitivity: matchSensitivity,
+            }),
+          }),
+        ]),
+      ),
+    // heroSlides is derived from homeOutfit on every render; homeOutfit is the real identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [homeOutfit, closetItems, currentSeason, matchSensitivity],
+  );
+  const heroLooks: ImmersiveViewerLook[] = viewerSlides(heroSlides)
     .map((o) => ({
       id: o.id,
       imageUrl: o.sketchImageUrl!,
       accessibilityLabel: o.title,
-      detail: { title: o.title, subtitle: slideDateLabel(o), whyItWorks: o.subtitle },
+      detail: { title: o.title, subtitle: joinMetadata([slideDateLabel(o), contextLineBySlideId.get(o.id)]), whyItWorks: o.subtitle },
       actions: [
         {
           key: 'wear-this',
@@ -263,7 +297,7 @@ export function HomeScreen() {
                 }
                 style={StyleSheet.absoluteFillObject}
               />
-              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.colors.imageScrim }]} />
+              <HomeHeroScrim showTopBand={false} />
               <HomePlaceholderHeroContent
                 onPress={() => router.push({ pathname: '/create-look', params: { fresh: String(Date.now()) } })}
               />
@@ -289,13 +323,16 @@ export function HomeScreen() {
                           containerStyle={StyleSheet.absoluteFillObject}
                           style={StyleSheet.absoluteFillObject}
                           onPress={() => {
-                            const index = heroLooks.findIndex((look) => look.id === outfit.id);
+                            // Selection continuity (#12 guard, lib/home-carousel-viewer.ts):
+                            // viewer and carousel indices are related by look id.
                             viewer.open({
                               looks: heroLooks,
-                              initialIndex: Math.max(0, index),
+                              initialIndex: viewerIndexForSlide(heroSlides, outfit.id),
                               onIndexChange: (i) => {
-                                setCarouselIndex(i);
-                                heroScrollRef.current?.scrollTo({ x: i * heroWidth, animated: false });
+                                const slideIndex = carouselIndexForViewerIndex(heroSlides, i);
+                                if (slideIndex == null) return;
+                                setCarouselIndex(slideIndex);
+                                heroScrollRef.current?.scrollTo({ x: slideIndex * heroWidth, animated: false });
                               },
                             });
                           }}>
@@ -312,7 +349,10 @@ export function HomeScreen() {
                   );
                 })}
               </ScrollView>
-              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.colors.imageScrim }]} pointerEvents="none" />
+              {/* Package 06 (#1): a graduated scrim behind the text and the
+                  position dots only, replacing the flat full-frame wash
+                  that muted the whole illustration. */}
+              <HomeHeroScrim showTopBand={heroSlides.length > 1} />
               {heroSlides.length > 1 ? (
                 <View style={{ position: 'absolute', top: spacing.md, right: spacing.md, flexDirection: 'row', gap: spacing.xs }}>
                   {heroSlides.map((outfit, i) => (
@@ -329,6 +369,7 @@ export function HomeScreen() {
                   weatherLabel={slideWeatherLabel(currentSlide)}
                   onWeatherPress={() => setForecastVisible(true)}
                   title={currentSlide.title}
+                  contextLine={contextLineBySlideId.get(currentSlide.id)}
                   detailHref={currentSlide.detailHref}
                   onWearThis={() => handleSlidePrimary(currentSlide)}
                   primaryActionLabel={slidePrimaryLabel(currentSlide)}
@@ -365,30 +406,41 @@ export function HomeScreen() {
             hero now IS the week's planned outfits, with full imagery, dates
             and actions, so the read-only two-row preview would only
             duplicate the carousel's slides in a lesser form. Removed, not
-            kept alongside. */}
+            kept alongside.
+
+            Package 06 (#6): the trend report opens a sheet, so it reads as
+            what it is — a hairline-divided navigation row with a chevron
+            (the profile menu's row pattern), not a centred label that
+            could be a heading. A new report says "New" in words rather than
+            an unlabeled dot. Behaviour unchanged.
+            (#7, #9, #10): the decorative 1pt vertical line and "Est. 2026"
+            footer that trailed below it are removed — Home ends on its last
+            piece of real content. Nothing was added in their place: no
+            other existing content earns a spot here (DESIGN.md's Home
+            brief; no invented modules). */}
         <PressableScale
           scaleOnPress={false}
           accessibilityRole="button"
-          accessibilityLabel="Fashion trend report"
-          accessibilityHint={trendReport.isNewReport ? 'New report available' : undefined}
+          accessibilityLabel={trendReport.isNewReport ? 'Fashion trend report, new' : 'Fashion trend report'}
+          accessibilityHint="Opens this season's trends and colours"
           onPress={() => void trendReport.open()}
-          hitSlop={7}
-          style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs, justifyContent: 'center', paddingVertical: spacing.xs }}>
+          style={{
+            alignItems: 'center',
+            borderBottomColor: theme.colors.border,
+            borderBottomWidth: 1,
+            borderTopColor: theme.colors.border,
+            borderTopWidth: 1,
+            flexDirection: 'row',
+            gap: spacing.md,
+            minHeight: 52,
+            paddingVertical: spacing.md,
+          }}>
+          <AppText style={{ flex: 1 }}>Fashion trend report</AppText>
           {trendReport.isNewReport ? (
-            <View style={{ backgroundColor: theme.colors.accent, borderRadius: 3, height: 6, width: 6 }} />
+            <AppText variant="metadata" tone="muted">New</AppText>
           ) : null}
-          <AppText variant="label" style={{ color: theme.colors.accent }}>
-            Fashion trend report
-          </AppText>
+          <AppIcon color={theme.colors.subtleText} name="chevron-right" size={14} />
         </PressableScale>
-
-        {/* Footer */}
-        <View style={{ alignItems: 'center', gap: spacing.sm, paddingTop: spacing.sm }}>
-          <View style={{ width: 1, height: 40, backgroundColor: theme.colors.border }} />
-          <AppText variant="metadata" tone="subtle">
-            Est. 2026
-          </AppText>
-        </View>
 
       </View>
 

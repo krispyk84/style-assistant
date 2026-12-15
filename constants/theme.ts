@@ -102,6 +102,8 @@ export const theme = {
     onImageBorder: 'rgba(255, 255, 255, 0.5)',
     /** Functional legibility scrim over full-bleed hero imagery (not a modal backdrop -- `overlay` is for those and differs per appearance). */
     imageScrim: 'rgba(0, 0, 0, 0.42)',
+    /** Fixed ink of Home's graduated hero legibility scrim (Package 06, #1) -- opacity comes from lib/home-hero-scrim.ts's stops, concentrated behind the overlay text instead of a flat wash over the whole illustration. */
+    heroScrimInk: '#000000',
     /** Fixed dark backdrop behind full-bleed hero imagery while it loads. */
     onImageCanvas: '#1C1C1E',
   },

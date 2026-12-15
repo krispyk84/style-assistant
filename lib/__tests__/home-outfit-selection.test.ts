@@ -233,6 +233,92 @@ describe('resolveTodaysHomeOutfit — planned carousel (Item 3)', () => {
   });
 });
 
+// Project Swiss Package 06 — the data the hero's context line and curation
+// read, all from existing stored fields (fixture data).
+describe('resolveTodaysHomeOutfit — Package 06 context fields and curation', () => {
+  it('a curated favourite carries its brief season (explicit season wins over the generation weather) and starting piece', async () => {
+    const saved = savedOutfit('spring', 'Stone bomber', 'casual');
+    saved.input = {
+      ...saved.input,
+      anchorItemDescription: 'Stone cotton bomber jacket',
+      manualSeason: 'spring',
+      weatherContext: { season: 'winter' },
+      uploadedAnchorImage: { id: 'closet-bomber', storageProvider: 'closet-ref' },
+    } as unknown as SavedOutfit['input'];
+    loadSavedOutfitsMock.mockResolvedValue([saved]);
+    const selection = await resolveTodaysHomeOutfit(null);
+    if (selection.state !== 'carousel') throw new Error('expected carousel');
+    const slide = selection.outfits[0]!;
+    expect(slide.kind).toBe('curated');
+    expect(slide.lookSeason).toBe('spring');
+    expect(slide.anchorDescription).toBe('Stone cotton bomber jacket');
+    expect(slide.anchorClosetItemId).toBe('closet-bomber');
+    expect(slide.recommendation.title).toBe('Stone bomber');
+  });
+
+  it('falls back to the weather season the look was generated in; a camera anchor has no closet id', async () => {
+    const saved = savedOutfit('w', 'Winter look', 'casual');
+    saved.input = {
+      ...saved.input,
+      weatherContext: { season: 'winter' },
+      uploadedAnchorImage: { id: 'upload-1', storageProvider: 'supabase' },
+    } as unknown as SavedOutfit['input'];
+    loadSavedOutfitsMock.mockResolvedValue([saved]);
+    const selection = await resolveTodaysHomeOutfit(null);
+    if (selection.state !== 'carousel') throw new Error('expected carousel');
+    expect(selection.outfits[0]!.lookSeason).toBe('winter');
+    expect(selection.outfits[0]!.anchorClosetItemId).toBeNull();
+  });
+
+  it('closet-built favourites claim no season (none was ever stored)', async () => {
+    loadSavedClosetOutfitsMock.mockResolvedValue([
+      {
+        id: 'closet-1',
+        formality: 'casual',
+        savedAt: new Date().toISOString(),
+        outfit: { title: 'Closet look', whyItWorks: 'For spring.', items: [], sketchStatus: 'ready', sketchImageUrl: 'file:///c.jpg' },
+      } as unknown as SavedClosetOutfit,
+    ]);
+    const selection = await resolveTodaysHomeOutfit(null);
+    if (selection.state !== 'carousel') throw new Error('expected carousel');
+    expect(selection.outfits[0]!.lookSeason).toBeNull();
+    expect(selection.outfits[0]!.source).toBe('closet-only');
+  });
+
+  it('a planned slide for today is kind "today" — the only kind the hero calls planned for today', async () => {
+    loadWeekPlanMock.mockResolvedValue([weekOutfit(dayKey(0), 'Today look')]);
+    const selection = await resolveTodaysHomeOutfit(null);
+    if (selection.state !== 'planned') throw new Error('expected planned');
+    expect(selection.outfits[0]!.kind).toBe('today');
+    expect(selection.outfits[0]!.recommendation.title).toBe('Today look');
+  });
+
+  it('the curated carousel favours variety over repeating one formula (#15)', async () => {
+    const withFormula = (id: string, anchor: string, pieces: string[], shoes: string) => {
+      const saved = savedOutfit(id, anchor, 'casual');
+      Object.assign(saved.recommendation, {
+        anchorItem: anchor,
+        keyPieces: pieces.map((display_name) => ({ display_name, metadata: null })),
+        shoes: [{ display_name: shoes, metadata: null }],
+      });
+      return saved;
+    };
+    loadSavedOutfitsMock.mockResolvedValue([
+      withFormula('j1', 'Stone bomber jacket', ['White tee', 'Indigo jeans'], 'White sneakers'),
+      withFormula('j2', 'Olive field jacket', ['White tee', 'Indigo jeans'], 'White sneakers'),
+      withFormula('j3', 'Navy harrington jacket', ['White tee', 'Indigo jeans'], 'White sneakers'),
+      withFormula('j4', 'Black suede jacket', ['White tee', 'Indigo jeans'], 'White sneakers'),
+      withFormula('j5', 'Tan suede jacket', ['White tee', 'Indigo jeans'], 'White sneakers'),
+      withFormula('coat', 'Camel overcoat', ['Grey merino crewneck', 'Charcoal wool trousers'], 'Brown leather boots'),
+    ]);
+    const selection = await resolveTodaysHomeOutfit(null);
+    if (selection.state !== 'carousel') throw new Error('expected carousel');
+    // A straight top-5 by an equal relevance score would be five copies of the jacket formula.
+    expect(selection.outfits.map((o) => o.id)).toContain('coat');
+    expect(selection.outfits).toHaveLength(5);
+  });
+});
+
 describe('dateLabelForDayKey', () => {
   it('formats "Wednesday, December 9" style labels from a dayKey', () => {
     expect(dateLabelForDayKey('2026-12-09')).toBe('Wednesday, December 9');

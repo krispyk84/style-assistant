@@ -125,6 +125,10 @@ export function TierDetailScreen() {
           anchorImageUrl={anchorImageUrl}
           anchorClosetItemId={anchorClosetItemId}
           metadataTags={matchedTier.bestFor.slice(0, 2)}
+          // Package 06 (#18): reached after the illustration was already
+          // seen full-bleed (Home hero / viewer / a Week or Looks thumbnail)
+          // — a reduced-width preview shortens the path to "The pieces."
+          illustrationPresentation="preview"
           onViewImage={
             viewerLooks.length
               ? () => viewer.open({ looks: viewerLooks, initialIndex: 0, openedFromLookIds: [tierSlug] })

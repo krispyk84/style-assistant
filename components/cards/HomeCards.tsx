@@ -17,7 +17,8 @@ import { useTheme } from '@/contexts/theme-context';
 // (components/create/CreateSheet.tsx) and no longer live here as separate
 // promotional cards.
 //
-// On-image colours: the hero sits over a darkened photograph, so all type
+// On-image colours: the hero's text sits over the graduated legibility
+// scrim (components/cards/HomeHeroScrim.tsx, Package 06 #1), so all type
 // and chrome here uses the fixed `onImage*` theme tokens (same value in
 // both appearances), never the theme-relative `inverseText`/`text` pair --
 // those invert the wrong way in dark mode (black title on a dark photo).
@@ -78,6 +79,7 @@ export function HomeOutfitHeroContent({
   weatherLabel,
   onWeatherPress,
   title,
+  contextLine,
   detailHref,
   onWearThis,
   primaryActionLabel = 'Wear this',
@@ -91,6 +93,14 @@ export function HomeOutfitHeroContent({
   /** Opens the full forecast -- only meaningful when weatherLabel is present. */
   onWeatherPress?: () => void;
   title: string;
+  /**
+   * Package 06 (#5, #17, #16) — one honest metadata line under the title:
+   * why the look is here ("Planned for today" / "From your favourites"), a
+   * season-framing conflict ("Styled for spring"), and unmatched essential
+   * pieces ("No closet match for 2 pieces"). Built by
+   * lib/home-outfit-context.ts; omitted when empty.
+   */
+  contextLine?: string | null;
   /** Link into the existing tier-detail screen for garments + the stylist's reasoning (progressive disclosure) -- null for closet-only outfits, which have no detail route. */
   detailHref?: Href | null;
   onWearThis: () => void;
@@ -135,6 +145,11 @@ export function HomeOutfitHeroContent({
       <AppText variant="editorialDisplay" numberOfLines={2} style={{ color: theme.colors.onImageText }}>
         {title}
       </AppText>
+      {contextLine ? (
+        <AppText variant="metadata" numberOfLines={2} style={{ color: theme.colors.onImageMutedText }}>
+          {contextLine}
+        </AppText>
+      ) : null}
     </View>
   );
 
@@ -145,7 +160,7 @@ export function HomeOutfitHeroContent({
           <PressableScale
             scaleOnPress={false}
             accessibilityRole="link"
-            accessibilityLabel={title}
+            accessibilityLabel={contextLine ? `${title}. ${contextLine}` : title}
             accessibilityHint="See garments and styling notes">
             {titleBlock}
           </PressableScale>

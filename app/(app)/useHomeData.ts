@@ -11,6 +11,7 @@ import { homeReadiness } from '@/lib/home-readiness';
 import { resolveTodaysHomeOutfit, type HomeOutfitSelection } from '@/lib/home-outfit-selection';
 import { loadNextSevenDayForecast, type WeekForecastDay } from '@/services/weather/current-weather-service';
 import { closetService } from '@/services/closet';
+import type { ClosetItem } from '@/types/closet';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -29,6 +30,10 @@ export function useHomeData() {
   // upcoming slides date-only (never blocks the hero).
   const [forecastByDayKey, setForecastByDayKey] = useState<Record<string, WeekForecastDay>>({});
   const [closetReadiness, setClosetReadiness] = useState<ClosetReadiness | null>(null);
+  // The real closet, for the hero's closet-match context line (Package 06,
+  // #16). Null until a load succeeds — the hero never makes a wearability
+  // claim from a closet it has not actually read.
+  const [closetItems, setClosetItems] = useState<ClosetItem[] | null>(null);
   const [closetCarouselImages, setClosetCarouselImages] = useState<string[]>([]);
   const [isClosetCarouselResolved, setIsClosetCarouselResolved] = useState(false);
   // Drives the "Generate from closet" card's own image carousel (unrelated to
@@ -130,6 +135,7 @@ export function useHomeData() {
         if (!response.success || !response.data) return;
 
         setClosetReadiness(evaluateClosetReadiness(response.data.items));
+        setClosetItems(response.data.items);
 
         // The carousel prefetches (and later displays) the 400px thumbnail
         // when one exists, not the full-resolution file — prefetching every
@@ -204,6 +210,7 @@ export function useHomeData() {
     // carousel without waiting for the next tab focus.
     refreshHomeOutfit: resolveHomeOutfit,
     closetReadiness,
+    closetItems,
     closetCurrentImageUrl,
     isClosetCarouselResolved,
   };

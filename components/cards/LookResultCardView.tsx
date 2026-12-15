@@ -29,6 +29,20 @@ import { buildLabeledPieces } from './look-result-card-helpers';
 // outfit is already planned) simply omits onSave/onAddToWeek and that row
 // disappears rather than rendering permanently-disabled buttons.
 
+/**
+ * Project Swiss Package 06 (#18): on a drill-down screen the user reaches
+ * AFTER already seeing this exact illustration full-bleed (Home's hero, the
+ * Immersive Viewer, a Week/Looks thumbnail → Tier Detail), the ready
+ * illustration renders as a reduced-width preview instead of a second
+ * full-width copy, so "The pieces." starts materially higher. The whole
+ * figure stays visible (same `contain` panel, same aspect, never cropped)
+ * and still opens the Immersive Viewer on tap. Non-ready states render as
+ * before.
+ */
+export const OUTFIT_DETAILS_PREVIEW_WIDTH = '60%';
+/** The preview's own floor — the full-width default (400) would force a letterboxed tall box at 60% width. */
+const OUTFIT_DETAILS_PREVIEW_MIN_HEIGHT = 240;
+
 // ── Props ──────────────────────────────────────────────────────────────────────
 
 export type LookResultCardViewProps = {
@@ -94,6 +108,13 @@ export type LookResultCardViewProps = {
    */
   pendingTitle?: string;
   pendingMessage?: string;
+  /**
+   * 'preview' (Package 06, #18) — a reduced-width ready illustration for
+   * drill-down screens whose user has just seen it full-bleed (Tier
+   * Detail). Default 'full' — every generation/results surface, where the
+   * illustration IS the reveal, is unchanged.
+   */
+  illustrationPresentation?: 'full' | 'preview';
 };
 
 // ── View ───────────────────────────────────────────────────────────────────────
@@ -126,11 +147,13 @@ export function LookResultCardView({
   onRetrySketch,
   pendingTitle,
   pendingMessage,
+  illustrationPresentation = 'full',
 }: LookResultCardViewProps) {
   const { theme } = useTheme();
   const sensitivity = useMatchSensitivity();
   const editorialTitle = useMemo(() => buildOutfitHeadline(recommendation), [recommendation]);
   const metadataLine = [formatTierLabel(recommendation.tier), ...(metadataTags ?? [])].join(' · ');
+  const isPreview = illustrationPresentation === 'preview' && recommendation.sketchStatus === 'ready' && Boolean(recommendation.sketchImageUrl);
   const labeledPieces = useMemo(
     () => buildLabeledPieces(recommendation, closetItems, matchMap, anchorDescription, anchorClosetItemId, sensitivity),
     [recommendation, closetItems, matchMap, anchorDescription, anchorClosetItemId, sensitivity],
@@ -162,18 +185,25 @@ export function LookResultCardView({
         <AppText variant="metadata" tone="muted">{metadataLine}</AppText>
       </View>
 
-      {/* Illustration — dominant, edge to edge, no enclosing card */}
-      <GeneratedSketchPanel
-        status={recommendation.sketchStatus}
-        imageUrl={recommendation.sketchImageUrl}
-        borderRadius={radius.md}
-        failedDetail={recommendation.sketchErrorMessage}
-        onAction={onRetrySketch}
-        {...(pendingTitle !== undefined ? { pendingTitle } : {})}
-        {...(pendingMessage !== undefined ? { pendingMessage } : {})}
-        onPressImage={onViewImage}
-        imageAccessibilityLabel={recommendation.title}
-      />
+      {/* Illustration — dominant, edge to edge, no enclosing card (or, on
+          a drill-down, a reduced-width preview of the same panel — see
+          OUTFIT_DETAILS_PREVIEW_WIDTH above). */}
+      <View
+        testID={isPreview ? 'outfit-details-illustration-preview' : 'outfit-details-illustration'}
+        style={isPreview ? { width: OUTFIT_DETAILS_PREVIEW_WIDTH } : undefined}>
+        <GeneratedSketchPanel
+          status={recommendation.sketchStatus}
+          imageUrl={recommendation.sketchImageUrl}
+          borderRadius={radius.md}
+          failedDetail={recommendation.sketchErrorMessage}
+          onAction={onRetrySketch}
+          {...(pendingTitle !== undefined ? { pendingTitle } : {})}
+          {...(pendingMessage !== undefined ? { pendingMessage } : {})}
+          {...(isPreview ? { minHeight: OUTFIT_DETAILS_PREVIEW_MIN_HEIGHT } : {})}
+          onPressImage={onViewImage}
+          imageAccessibilityLabel={recommendation.title}
+        />
+      </View>
 
       {/* Save / Add to week — only when this context actually offers them (an
           already-planned outfit, e.g. Tier Detail from Week, has neither). */}
@@ -311,9 +341,12 @@ export function LookResultCardView({
         </View>
       ) : null}
 
+      {/* Package 06 (#21): an enabled navigation action reads as one — ink
+          (not muted) label and glyph, a trailing chevron, a full 44pt row —
+          so it is never mistaken for a disabled control. Visual affordance
+          only; Outfit Chat behaviour is untouched (Round 9). */}
       <PressableScale
         scaleOnPress={false}
-        hitSlop={13}
         onPress={() => {
           outfitChatFlow.setPendingContext({
             ...buildSecondOpinionSubject(recommendation),
@@ -322,9 +355,11 @@ export function LookResultCardView({
           router.push('/outfit-chat');
         }}
         accessibilityRole="button"
-        style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
-        <AppIcon color={theme.colors.mutedText} name="chat" size={14} />
-        <AppText variant="label" tone="muted">Ask about this look</AppText>
+        accessibilityHint="Opens a chat about this outfit"
+        style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs, minHeight: 44 }}>
+        <AppIcon color={theme.colors.text} name="chat" size={16} />
+        <AppText variant="label" style={{ color: theme.colors.text, flex: 1 }}>Ask about this look</AppText>
+        <AppIcon color={theme.colors.subtleText} name="chevron-right" size={14} />
       </PressableScale>
 
       {/* The full outfit selfie review — independent of any per-garment
