@@ -49,6 +49,22 @@ export type WeekDayCardProps = {
   onRemove: () => void;
   /** Opens the existing week-picker to reassign this planned outfit to a different day. */
   onMove: () => void;
+  /**
+   * Project Rotation Package 5, Workstream A — present only for a planned
+   * day whose date is on or before today and has no wear_event logged yet.
+   * `onConfirmUnchanged`/`isConfirming` drive the 1-tap fast path (shown
+   * only when `fastPathEligible`); `onOpenChecklist` always backs the
+   * ellipsis menu's "I wore this differently…" row regardless of
+   * eligibility, since the exception path is always available.
+   */
+  wearConfirmation?: {
+    fastPathEligible: boolean;
+    isConfirming: boolean;
+    onConfirmUnchanged: () => void;
+    onOpenChecklist: () => void;
+  };
+  /** True once this day's outfit has a logged wear event — switches the trailing control to a static, non-tappable "Worn" state. */
+  isConfirmed?: boolean;
 };
 
 export function WeekDayCard({
@@ -61,6 +77,8 @@ export function WeekDayCard({
   onSave,
   onRemove,
   onMove,
+  wearConfirmation,
+  isConfirmed = false,
 }: WeekDayCardProps) {
   const { theme } = useTheme();
   const viewer = useImmersiveViewer();
@@ -108,6 +126,10 @@ export function WeekDayCard({
     { key: 'view', label: 'View outfit', icon: 'eye', onPress: () => router.push(detailHref) },
     { key: 'change', label: 'Change outfit', icon: 'shirt', onPress: () => router.push({ pathname: '/create-look', params: { fresh: String(Date.now()) } }) },
     { key: 'move', label: 'Move to another day', icon: 'calendar', onPress: onMove },
+    // Project Rotation Package 5, Workstream A — the exception path is
+    // always offered when a confirmation is awaited, regardless of
+    // whether the 1-tap fast path is also eligible.
+    ...(wearConfirmation ? [{ key: 'wear-differently', label: 'I wore this differently…', icon: 'swap' as const, onPress: wearConfirmation.onOpenChecklist }] : []),
     ...(isSaved
       ? []
       : [{ key: 'save', label: isSaving ? 'Saving…' : 'Save to Looks', icon: 'bookmark' as const, onPress: onSave }]),
@@ -135,64 +157,94 @@ export function WeekDayCard({
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <AppText variant="metadata" tone="muted" style={{ marginRight: spacing.sm }}>{formatTierLabel(assignment.recommendation.tier)}</AppText>
                 {forecast ? <WeekWeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
+                {isConfirmed ? <AppText variant="metadata" tone="muted" style={{ marginLeft: forecast ? spacing.sm : 0 }}>Worn</AppText> : null}
               </View>
             </View>
 
             <View style={WEEK_TRAILING_COLUMN_STYLE}>
-              <View
-                style={{
-                  alignItems: 'center',
-                  aspectRatio: 3 / 4,
-                  backgroundColor: theme.colors.subtleSurface,
-                  borderRadius: radius.sm,
-                  justifyContent: 'center',
-                  marginRight: spacing.sm,
-                  overflow: 'hidden',
-                  width: WEEK_THUMBNAIL_WIDTH,
-                }}>
-                <GeneratedSketchPanel
-                  mode="compact"
-                  status={assignment.recommendation.sketchStatus}
-                  imageUrl={assignment.recommendation.sketchImageUrl}
-                  aspectRatio={3 / 4}
-                  resizeMode="contain"
-                  imageAccessibilityLabel={editorialTitle}
-                  onPressImage={
-                    hasSketch
-                      ? () =>
-                          viewer.open({
-                            looks: [
-                              {
-                                id: assignment.requestId,
-                                imageUrl: assignment.recommendation.sketchImageUrl!,
-                                accessibilityLabel: editorialTitle,
-                                detail: {
-                                  title: editorialTitle,
-                                  subtitle: formatTierLabel(assignment.recommendation.tier),
-                                  whyItWorks: assignment.recommendation.whyItWorks,
-                                  fitNotes: assignment.recommendation.fitNotes,
+              {/* A single column wrapper as the trailing region's one direct child —
+                  WEEK_TRAILING_COLUMN_STYLE itself (row-direction) is never touched;
+                  the thumbnail and the confirm/ellipsis row stack INSIDE this one
+                  child, mirroring the date column's own existing numeral-over-weekday
+                  stacking precedent, per ROTATION_INTERACTION_SPEC.md §1+2. */}
+              <View style={{ alignItems: 'center' }}>
+                <View
+                  style={{
+                    alignItems: 'center',
+                    aspectRatio: 3 / 4,
+                    backgroundColor: theme.colors.subtleSurface,
+                    borderRadius: radius.sm,
+                    justifyContent: 'center',
+                    overflow: 'hidden',
+                    width: WEEK_THUMBNAIL_WIDTH,
+                  }}>
+                  <GeneratedSketchPanel
+                    mode="compact"
+                    status={assignment.recommendation.sketchStatus}
+                    imageUrl={assignment.recommendation.sketchImageUrl}
+                    aspectRatio={3 / 4}
+                    resizeMode="contain"
+                    imageAccessibilityLabel={editorialTitle}
+                    onPressImage={
+                      hasSketch
+                        ? () =>
+                            viewer.open({
+                              looks: [
+                                {
+                                  id: assignment.requestId,
+                                  imageUrl: assignment.recommendation.sketchImageUrl!,
+                                  accessibilityLabel: editorialTitle,
+                                  detail: {
+                                    title: editorialTitle,
+                                    subtitle: formatTierLabel(assignment.recommendation.tier),
+                                    whyItWorks: assignment.recommendation.whyItWorks,
+                                    fitNotes: assignment.recommendation.fitNotes,
+                                  },
+                                  detailHref,
                                 },
-                                detailHref,
-                              },
-                            ],
-                          })
-                      : undefined
-                  }
-                />
-              </View>
+                              ],
+                            })
+                        : undefined
+                    }
+                  />
+                </View>
 
-              <PressableScale
-                scaleOnPress={false}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="Outfit actions"
-                onPress={(event) => {
-                  event.stopPropagation();
-                  setMenuVisible(true);
-                }}
-                style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
-                <AppIcon color={theme.colors.mutedText} name="more-horizontal" size={18} />
-              </PressableScale>
+                {/* Explicit marginRight on the first child, never `gap` — CLAUDE.md's
+                    Week section rules `gap` out near this row's own layout history
+                    (a real, on-device-reported Yoga/gap discrepancy), so new
+                    composition here stays on the same explicit-margin discipline
+                    even though this particular row isn't one of the four pinned
+                    week-row-styles.ts constants. */}
+                <View style={{ alignItems: 'center', flexDirection: 'row', marginTop: spacing.xs }}>
+                  {wearConfirmation?.fastPathEligible && !isConfirmed ? (
+                    <PressableScale
+                      scaleOnPress={false}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel="Confirm you wore this outfit as planned"
+                      accessibilityState={{ busy: wearConfirmation.isConfirming }}
+                      onPress={(event) => {
+                        event.stopPropagation();
+                        wearConfirmation.onConfirmUnchanged();
+                      }}
+                      style={{ alignItems: 'center', height: 32, justifyContent: 'center', marginRight: spacing.sm, width: 32 }}>
+                      <AppIcon color={theme.colors.text} name="check-circle" size={20} />
+                    </PressableScale>
+                  ) : null}
+                  <PressableScale
+                    scaleOnPress={false}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel="Outfit actions"
+                    onPress={(event) => {
+                      event.stopPropagation();
+                      setMenuVisible(true);
+                    }}
+                    style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
+                    <AppIcon color={theme.colors.mutedText} name="more-horizontal" size={18} />
+                  </PressableScale>
+                </View>
+              </View>
             </View>
           </View>
         </PressableScale>

@@ -8,6 +8,10 @@ import { loadSavedOutfits } from '@/lib/saved-outfits-storage';
 import { withTimeout } from '@/lib/with-timeout';
 import { outfitsService } from '@/services/outfits';
 import { loadNextSevenDayForecast, type WeekForecastDay } from '@/services/weather/current-weather-service';
+import { getLocalDayKey } from '@/lib/week-days';
+import { db } from '@/lib/db/client';
+import { findWeekPlanAvailabilityConflicts, buildConflictCheckPlan, type WeekPlanAvailabilityConflict } from '@/lib/availability/week-plan-conflicts';
+import { hasLoggedWearForDate } from '@/lib/wear-tracking/week-wear-confirmation';
 import type { WeekPlannedOutfit } from '@/types/style';
 
 const OUTFIT_REFRESH_TIMEOUT_MS = 8000;
@@ -21,6 +25,27 @@ export function useWeekPlan() {
   const [isLoadingWeek, setIsLoadingWeek] = useState(true);
   const [closetItems, setClosetItems] = useState<ClosetWeekPlanItem[]>([]);
   const [closetSavedOutfitIds, setClosetSavedOutfitIds] = useState<string[]>([]);
+  // Project Rotation Package 5, Workstream F — a non-destructive notice
+  // list, never used to auto-remove/auto-swap a planned day. Computed
+  // AFTER items/closetItems are set, as its own best-effort background
+  // step (same "never block the screen" discipline as the per-item sketch
+  // refresh above) — a failure here never prevents the week from loading.
+  const [availabilityConflicts, setAvailabilityConflicts] = useState<WeekPlanAvailabilityConflict[]>([]);
+  // Project Rotation Package 5, Workstream A — which planned days (by their
+  // own dayKey, which doubles as the wear-tracking wornDate) already have a
+  // logged wear event. Drives the "awaiting confirmation" vs. "confirmed"
+  // trailing-region state per row. Refreshable on demand (after a
+  // confirm/undo) via refreshConfirmedDates, without needing a full
+  // useFocusEffect re-hydrate.
+  const [confirmedDayKeys, setConfirmedDayKeys] = useState<Set<string>>(new Set());
+
+  const refreshConfirmedDates = useCallback(async (dayKeys: string[]) => {
+    const todayKey = getLocalDayKey(new Date());
+    const pastOrToday = dayKeys.filter((key) => key <= todayKey);
+    const results = await Promise.all(pastOrToday.map(async (key) => [key, await hasLoggedWearForDate(key, db)] as const));
+    setConfirmedDayKeys(new Set(results.filter(([, confirmed]) => confirmed).map(([key]) => key)));
+  }, []);
+
   // Only the genuinely first load shows the full loading state — a refocus
   // with data already on screen refreshes silently in the background so
   // switching back into this tab never flickers back to a loading state.
@@ -60,6 +85,20 @@ export function useWeekPlan() {
           setIsLoadingWeek(false);
           hasLoadedOnceRef.current = true;
         }
+
+        // Never awaited by the main load path — a slow/failed conflict
+        // check must never delay or break the week's own render.
+        void (async () => {
+          try {
+            const plan = buildConflictCheckPlan(nextItems, nextClosetItems);
+            const conflicts = plan.length > 0 ? await findWeekPlanAvailabilityConflicts(plan, getLocalDayKey(new Date()), db) : [];
+            if (isMounted) setAvailabilityConflicts(conflicts);
+          } catch {
+            // Best-effort, read-only — leave whatever conflict list (if any) was already on screen.
+          }
+        })();
+
+        void refreshConfirmedDates([...nextItems.map((i) => i.dayKey), ...nextClosetItems.map((i) => i.dayKey)]).catch(() => {});
 
         const refreshedItems = await Promise.all(
           nextItems.map(async (item) => {
@@ -139,5 +178,7 @@ export function useWeekPlan() {
   return {
     items, setItems, savedOutfitIds, setSavedOutfitIds, forecastByDay, isLoadingWeek,
     closetItems, setClosetItems, closetSavedOutfitIds, setClosetSavedOutfitIds,
+    availabilityConflicts,
+    confirmedDayKeys, refreshConfirmedDates,
   };
 }

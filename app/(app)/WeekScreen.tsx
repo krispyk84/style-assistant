@@ -3,6 +3,7 @@ import { View } from 'react-native';
 
 import { ClosetWeekDayCard } from '@/components/cards/ClosetWeekDayCard';
 import { WeekDayCard } from '@/components/cards/WeekDayCard';
+import { WearConfirmationChecklist } from '@/components/cards/wear-confirmation-checklist';
 import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
@@ -15,10 +16,11 @@ import { spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useAppSession } from '@/hooks/use-app-session';
 import { buildSavedOutfitId } from '@/lib/saved-outfits-storage';
-import { formatWeekRange, getNextSevenDays } from '@/lib/week-days';
+import { formatWeekRange, getNextSevenDays, getLocalDayKey } from '@/lib/week-days';
 import type { WeekPlannedOutfit } from '@/types/style';
 import { useWeekPlan } from './useWeekPlan';
 import { useWeekPlanActions } from './useWeekPlanActions';
+import { useWeekWearConfirmation } from './useWeekWearConfirmation';
 
 // ── Screen ─────────────────────────────────────────────────────────────────────
 
@@ -28,11 +30,21 @@ export function WeekScreen() {
   const {
     items, setItems, savedOutfitIds, setSavedOutfitIds, forecastByDay, isLoadingWeek,
     closetItems, setClosetItems, closetSavedOutfitIds, setClosetSavedOutfitIds,
+    availabilityConflicts, confirmedDayKeys, refreshConfirmedDates,
   } = useWeekPlan();
   const { savingId, handleSave, handleRemove, handleMoveToDay, handleSaveClosetOutfit, handleRemoveClosetDay } = useWeekPlanActions({
     savedOutfitIds, setItems, setSavedOutfitIds,
     closetSavedOutfitIds, setClosetItems, setClosetSavedOutfitIds,
   });
+  const {
+    checklistTarget, confirmingDayKey,
+    buildAiDayPieces, buildClosetDayPieces,
+    confirmAiDayUnchanged, confirmClosetDayUnchanged,
+    openAiDayChecklist, openClosetDayChecklist,
+    submitChecklist, isDayFastPathEligible, closetPool,
+    setChecklistTarget,
+  } = useWeekWearConfirmation(refreshConfirmedDates);
+  const todayKey = getLocalDayKey(new Date());
 
   // Display-only navigation — which 7-day window is currently shown. The
   // underlying plan data is loaded once for every dayKey regardless (see
@@ -93,7 +105,22 @@ export function WeekScreen() {
               const assignment = items.find((item) => item.dayKey === day.dayKey);
               const closetAssignment = !assignment ? closetItems.find((item) => item.dayKey === day.dayKey) : undefined;
 
+              // Project Rotation Package 5, Workstream A — "awaiting
+              // confirmation" is any planned day on or before today with
+              // no wear_event logged yet (ROTATION_INTERACTION_SPEC.md §1+2's
+              // proposed cutoff rule — no time-of-day heuristic).
+              const isAwaitingConfirmation = day.dayKey <= todayKey;
+              const isConfirmed = confirmedDayKeys.has(day.dayKey);
+
               if (closetAssignment) {
+                const wearConfirmation = isAwaitingConfirmation
+                  ? {
+                      fastPathEligible: isDayFastPathEligible(buildClosetDayPieces(closetAssignment)),
+                      isConfirming: confirmingDayKey === day.dayKey,
+                      onConfirmUnchanged: () => void confirmClosetDayUnchanged(closetAssignment),
+                      onOpenChecklist: () => openClosetDayChecklist(closetAssignment),
+                    }
+                  : undefined;
                 return (
                   <ClosetWeekDayCard
                     key={day.dayKey}
@@ -105,6 +132,8 @@ export function WeekScreen() {
                     isSaving={savingId === closetAssignment.outfit.id}
                     onSave={() => void handleSaveClosetOutfit(closetAssignment)}
                     onRemove={() => handleRemoveClosetDay(closetAssignment)}
+                    wearConfirmation={wearConfirmation}
+                    isConfirmed={isConfirmed}
                   />
                 );
               }
@@ -112,6 +141,14 @@ export function WeekScreen() {
               const savedId = assignment
                 ? buildSavedOutfitId(assignment.requestId, assignment.recommendation.tier)
                 : null;
+              const wearConfirmation = assignment && isAwaitingConfirmation
+                ? {
+                    fastPathEligible: isDayFastPathEligible(buildAiDayPieces(assignment)),
+                    isConfirming: confirmingDayKey === day.dayKey,
+                    onConfirmUnchanged: () => void confirmAiDayUnchanged(assignment),
+                    onOpenChecklist: () => openAiDayChecklist(assignment),
+                  }
+                : undefined;
               return (
                 <WeekDayCard
                   key={day.dayKey}
@@ -124,11 +161,24 @@ export function WeekScreen() {
                   onSave={() => assignment && void handleSave(assignment)}
                   onRemove={() => assignment && handleRemove(assignment)}
                   onMove={() => assignment && setMoveCandidate(assignment)}
+                  wearConfirmation={wearConfirmation}
+                  isConfirmed={isConfirmed}
                 />
               );
             })
           : null}
         </View>
+
+        {/* Project Rotation Package 5, Workstream F — a restrained, non-
+            destructive notice; never auto-removes or auto-swaps a planned
+            day. Shown only when there's something to say. */}
+        {!isLoadingWeek && availabilityConflicts.length > 0 ? (
+          <AppText variant="secondaryBody" tone="muted">
+            {availabilityConflicts.length === 1
+              ? 'One planned outfit uses a garment that may not be available by then.'
+              : `${availabilityConflicts.length} planned outfits use a garment that may not be available by then.`}
+          </AppText>
+        ) : null}
 
         {!isLoadingWeek && !items.length && !closetItems.length ? (
           <EmptyState
@@ -155,6 +205,18 @@ export function WeekScreen() {
           setMoveCandidate(null);
         }}
       />
+
+      {checklistTarget ? (
+        <WearConfirmationChecklist
+          visible
+          dayLabel={checklistTarget.dayLabel}
+          outfitLabel={checklistTarget.outfitLabel}
+          initialPieces={checklistTarget.pieces}
+          closetItems={closetPool}
+          onClose={() => setChecklistTarget(null)}
+          onConfirm={submitChecklist}
+        />
+      ) : null}
     </AppScreen>
   );
 }

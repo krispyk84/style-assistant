@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { View } from 'react-native';
 
+import { AppIcon } from '@/components/ui/app-icon';
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { motion, radius, spacing } from '@/constants/theme';
@@ -30,9 +31,11 @@ type Props = {
   piece: AnatomyPiece;
   /** Opens the piece's own detail sheet (match-preview for an owned piece, SuggestedPieceSheet otherwise) — omitted entirely for an unmatched anchor, which has nothing to show. */
   onPress?: (piece: AnatomyPiece) => void;
+  /** Project Rotation Package 5, Workstream A — see PiecesGrid's own comment. Omitted entirely outside the wear-confirmation checklist. */
+  wearConfirmation?: { isWorn: boolean; onToggle: () => void };
 };
 
-export function GarmentTile({ piece, onPress }: Props) {
+export function GarmentTile({ piece, onPress, wearConfirmation }: Props) {
   const { theme } = useTheme();
 
   const content = (
@@ -73,9 +76,23 @@ export function GarmentTile({ piece, onPress }: Props) {
             Starting piece
           </AppText>
         ) : null}
-        <AppText variant="label" numberOfLines={2}>
-          {piece.displayName}
-        </AppText>
+        <View style={{ alignItems: 'flex-start', flexDirection: 'row', gap: spacing.xs, justifyContent: 'space-between' }}>
+          <AppText variant="label" numberOfLines={2} style={{ flex: 1 }}>
+            {piece.displayName}
+          </AppText>
+          {wearConfirmation ? (
+            <PressableScale
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={wearConfirmation.isWorn ? `Worn — tap to mark as not worn` : `Not worn — tap to mark as worn`}
+              onPress={(event) => {
+                event.stopPropagation();
+                wearConfirmation.onToggle();
+              }}>
+              <AppIcon name={wearConfirmation.isWorn ? 'check-circle' : 'circle'} size={18} color={wearConfirmation.isWorn ? theme.colors.text : theme.colors.subtleText} />
+            </PressableScale>
+          ) : null}
+        </View>
         {/* Brand and provenance share one line ("Lindbergh · Closet match")
             rather than two stacked captions — the same information, more
             concisely presented (DESIGN.md's "Garment provenance"). No color

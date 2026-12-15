@@ -25,6 +25,16 @@ vi.mock('@/components/ui/app-text', () => ({ AppText: (props: { children?: unkno
 vi.mock('@/components/ui/pressable-scale', () => ({
   PressableScale: (props: { children?: unknown }) => <div>{props.children as never}</div>,
 }));
+// Project Rotation Package 5, Workstream A — GarmentTile now optionally
+// renders a wearConfirmation toggle via AppIcon, which this test's
+// restrictive react-native mock (View only) can't transform for real
+// (react-native-svg's own source isn't transformable under this vitest
+// setup — see DESIGN.md's Vesture Orbit section for the same constraint).
+// None of this test's cases pass `wearConfirmation`, so the icon never
+// renders here regardless — mocked only so the import itself doesn't fail.
+vi.mock('@/components/ui/app-icon', () => ({
+  AppIcon: (props: { name?: string }) => <svg data-testid={`app-icon-${props.name}`} />,
+}));
 vi.mock('@/contexts/theme-context', () => ({
   useTheme: () => ({ theme: { colors: { card: '#F2F2F7', subtleSurface: '#FAFAFA', subtleText: '#8E8E93', brandAccent: '#C83B32' } } }),
 }));

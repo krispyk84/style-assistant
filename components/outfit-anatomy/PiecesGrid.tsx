@@ -39,6 +39,19 @@ export type PiecesGridProps = {
    * once every tile already says so individually.
    */
   isDirectWardrobeReference?: boolean;
+  /**
+   * Project Rotation Package 5, Workstream A — a wear-confirmation toggle,
+   * a different dimension from the ownership/provenance captioning above
+   * (never touches or replaces the "In your closet"/"Closet match"/"No
+   * closet match" caption, which still renders unchanged beside it). Every
+   * piece defaults IN (pre-checked) — the common case is "wore almost
+   * everything, one thing changed," so the user only acts on what actually
+   * differs. Omit entirely for every non-Rotation call site.
+   */
+  wearConfirmation?: {
+    wornPieceIds: Set<string>;
+    onToggleWorn: (pieceKey: string) => void;
+  };
 };
 
 export function PiecesGrid({
@@ -49,6 +62,7 @@ export function PiecesGrid({
   onMatchThumbsUp,
   onMatchThumbsDown,
   isDirectWardrobeReference = false,
+  wearConfirmation,
 }: PiecesGridProps) {
   const [selectedOwned, setSelectedOwned] = useState<{ suggestion: string; confidencePercent: number; isDirectReference: boolean; matchTier: MatchTier | null } | null>(null);
   const [selectedSuggested, setSelectedSuggested] = useState<AnatomyPiece | null>(null);
@@ -125,6 +139,11 @@ export function PiecesGrid({
                 <GarmentTile
                   piece={piece}
                   onPress={piece.isOwned || !piece.isAnchor ? handleTilePress : undefined}
+                  wearConfirmation={
+                    wearConfirmation
+                      ? { isWorn: wearConfirmation.wornPieceIds.has(piece.key), onToggle: () => wearConfirmation.onToggleWorn(piece.key) }
+                      : undefined
+                  }
                 />
               </View>
             ))}
