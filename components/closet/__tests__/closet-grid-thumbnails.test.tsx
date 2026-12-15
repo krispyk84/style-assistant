@@ -168,3 +168,64 @@ describe('ClosetGrid missing/corrupt image handling', () => {
     expect(screen.queryByText('Navy blazer')).toBeNull();
   });
 });
+
+// ── Historical stale-thumbnail-after-regeneration fix (597f4f77, e59a6164) ──
+// A regenerated sketch overwrites the same storage path in place, so the
+// rendered uri must be cache-busted by the item's updatedAt — otherwise
+// expo-image's uri-keyed cache keeps showing the pre-regeneration bitmap
+// for a textually-unchanged uri even after a successful regeneration.
+// Two local fixture images stand in for the pre- and post-regeneration
+// sketch file at the SAME storage path; only updatedAt changes between them,
+// mirroring a real in-place overwrite rather than a path rename.
+describe('ClosetGrid cache-busting after sketch regeneration', () => {
+  const FIXTURE_BEFORE = 'file:///images/closet-item-sketch/item-1.jpg';
+  const FIXTURE_BEFORE_THUMB = 'file:///images/closet-item-sketch/item-1.thumb.jpg';
+
+  it('cache-busts the thumbnail and full image by updatedAt, so a same-path regeneration is never shown stale', () => {
+    const preRegen = closetItem({
+      sketchImageUrl: FIXTURE_BEFORE,
+      sketchImageThumbnailUrl: FIXTURE_BEFORE_THUMB,
+      uploadedImageUrl: null,
+      uploadedImageThumbnailUrl: null,
+      updatedAt: '2026-12-10T00:00:00.000Z',
+    });
+    renderRow([preRegen]);
+    const preRegenUris = capturedImages.sources.map((s) => s.uri);
+    expect(preRegenUris).toEqual([`${FIXTURE_BEFORE_THUMB}?v=2026-12-10T00%3A00%3A00.000Z`]);
+    cleanup();
+    capturedImages.sources = [];
+
+    // Mocked successful regeneration: the AI pipeline overwrites the exact
+    // same storage path in place (same FIXTURE_BEFORE/_THUMB uri) and bumps
+    // updatedAt — no real AI call, no path change, matching how the real
+    // sketch-regeneration flow persists its result.
+    const postRegen = closetItem({
+      sketchImageUrl: FIXTURE_BEFORE,
+      sketchImageThumbnailUrl: FIXTURE_BEFORE_THUMB,
+      uploadedImageUrl: null,
+      uploadedImageThumbnailUrl: null,
+      updatedAt: '2026-12-14T00:00:00.000Z',
+    });
+    renderRow([postRegen]);
+    const postRegenUris = capturedImages.sources.map((s) => s.uri);
+    expect(postRegenUris).toEqual([`${FIXTURE_BEFORE_THUMB}?v=2026-12-14T00%3A00%3A00.000Z`]);
+
+    // The rendered uri differs across the two renders purely because of the
+    // cache-bust suffix, even though the underlying storage path never
+    // changed — this is the exact mechanism that defeats the stale-cache bug.
+    expect(postRegenUris[0]).not.toBe(preRegenUris[0]);
+  });
+
+  it('renders an unsuffixed uri when the item has no updatedAt yet (new item, nothing to bust)', () => {
+    renderRow([
+      closetItem({
+        sketchImageUrl: FIXTURE_BEFORE,
+        sketchImageThumbnailUrl: FIXTURE_BEFORE_THUMB,
+        uploadedImageUrl: null,
+        uploadedImageThumbnailUrl: null,
+        updatedAt: undefined,
+      }),
+    ]);
+    expect(capturedImages.sources.map((s) => s.uri)).toEqual([FIXTURE_BEFORE_THUMB]);
+  });
+});

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildGenerateOutfitsInstructions, buildRegenerateTierInstructions } from '../outfits.prompts';
+import type { GenerateOutfitsRequest, OutfitResponse } from '../../contracts/outfits.contracts';
+import {
+  buildGenerateOutfitsInstructions,
+  buildGenerateOutfitsUserPrompt,
+  buildRegenerateTierInstructions,
+  buildRegenerateTierUserPrompt,
+} from '../outfits.prompts';
 
 // A real, on-device-reported issue: an outfit the stylist labelled "Smart
 // Casual" was styled with a necktie, dress shirt, and dress shoes — reading
@@ -65,5 +71,105 @@ describe('buildGenerateOutfitsInstructions — neck treatment conflict', () => {
   it('includes the same rule in the regenerate-tier path', () => {
     const instructions = buildRegenerateTierInstructions();
     expect(instructions).toContain('exactly ONE neck treatment');
+  });
+});
+
+// #61: a photo-only anchor used to be listed as "No text description
+// provided." — the model echoed that sentence back as the anchor wording and
+// it was saved as if it were a real description. The prompt must never
+// present placeholder prose as the anchor's description, while still telling
+// the model a photo was supplied.
+describe('anchor prompt lines — no placeholder description (#61)', () => {
+  const PLACEHOLDER = 'No text description provided.';
+
+  function generateRequest(overrides: Partial<GenerateOutfitsRequest>): GenerateOutfitsRequest {
+    return {
+      requestId: 'req-61',
+      anchorItemDescription: '',
+      photoPending: false,
+      selectedTiers: ['casual'],
+      ...overrides,
+    };
+  }
+
+  function existingResponse(input: Partial<OutfitResponse['input']>): OutfitResponse {
+    return {
+      requestId: 'req-61',
+      status: 'completed',
+      provider: 'openai',
+      generatedAt: '2026-12-14T00:00:00.000Z',
+      input: {
+        anchorItemDescription: '',
+        anchorImageId: null,
+        anchorImageUrl: null,
+        photoPending: false,
+        selectedTiers: ['casual'],
+        ...input,
+      },
+      recommendations: [],
+    } as unknown as OutfitResponse;
+  }
+
+  it('generate prompt: lists an empty/whitespace anchor without a placeholder, keeping the image signal', () => {
+    const prompt = buildGenerateOutfitsUserPrompt(
+      generateRequest({
+        anchorItems: [
+          { description: '', imageUrl: 'https://example.test/a.jpg' },
+          { description: '   ', imageId: 'img-2' },
+          { description: 'Navy wool overcoat' },
+        ],
+      }),
+      null,
+    );
+    expect(prompt).not.toContain(PLACEHOLDER);
+    expect(prompt).toContain('- anchorItem 1 | hasImage: true');
+    expect(prompt).toContain('- anchorItem 2 | hasImage: true');
+    expect(prompt).toContain('- anchorItem 3: Navy wool overcoat | hasImage: false');
+  });
+
+  it('generate prompt: legacy single-anchor request with no description and a photo', () => {
+    const prompt = buildGenerateOutfitsUserPrompt(
+      generateRequest({ anchorItemDescription: '  ', anchorImageUrl: 'https://example.test/a.jpg' }),
+      null,
+    );
+    expect(prompt).not.toContain(PLACEHOLDER);
+    expect(prompt).toContain('- anchorItem 1 | hasImage: true');
+  });
+
+  it('regenerate prompt: anchorItems with empty/whitespace descriptions carry no placeholder', () => {
+    const prompt = buildRegenerateTierUserPrompt({
+      profile: null,
+      tier: 'casual',
+      existing: existingResponse({
+        anchorItems: [
+          { description: '', imageUrl: 'https://example.test/a.jpg' },
+          { description: ' \t ', imageId: 'img-2' },
+        ],
+      }),
+    });
+    expect(prompt).not.toContain(PLACEHOLDER);
+    expect(prompt).toContain('- anchorItem 1 | hasImage: true');
+    expect(prompt).toContain('- anchorItem 2 | hasImage: true');
+  });
+
+  it('regenerate prompt: legacy anchorItemDescription line is omitted when empty, hasAnchorImage kept', () => {
+    const prompt = buildRegenerateTierUserPrompt({
+      profile: null,
+      tier: 'casual',
+      existing: existingResponse({ anchorItemDescription: '   ', anchorImageId: 'img-1' }),
+    });
+    expect(prompt).not.toContain(PLACEHOLDER);
+    expect(prompt).not.toContain('- anchorItemDescription:');
+    expect(prompt).toContain('- hasAnchorImage: true');
+  });
+
+  it('regenerate prompt: a real legacy anchorItemDescription is still passed through', () => {
+    const prompt = buildRegenerateTierUserPrompt({
+      profile: null,
+      tier: 'casual',
+      existing: existingResponse({ anchorItemDescription: 'Brown suede loafers' }),
+    });
+    expect(prompt).toContain('- anchorItemDescription: Brown suede loafers');
+    expect(prompt).toContain('- hasAnchorImage: false');
   });
 });

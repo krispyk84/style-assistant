@@ -303,6 +303,18 @@ function buildVariantContextRule(variantContext: GenerateOutfitsRequest['variant
   return lines.join('\n');
 }
 
+// #61: an anchor with no text description (photo-only) is listed WITHOUT a
+// description, never with substituted prose — the model used to echo a
+// placeholder sentence back as the anchor wording, and it was then saved as if
+// it were a real description. `hasImage` stays on the line so the model still
+// knows a photo was supplied for that anchor.
+function formatAnchorItemLine(index: number, description: string | null | undefined, hasImage: boolean): string {
+  const text = description?.trim();
+  return text
+    ? `- anchorItem ${index + 1}: ${text} | hasImage: ${hasImage}`
+    : `- anchorItem ${index + 1} | hasImage: ${hasImage}`;
+}
+
 function buildSeasonInstruction(season: string, isManual: boolean): string {
   const seasonGuide: Record<string, string> = {
     summer: 'Hot-weather styling: lightweight fabrics (linen, cotton, breathable blends), minimal layering, no heavy jackets, coats, wool layers, sweaters, chunky knits, or cold-weather outerwear unless the user specifically requested them.',
@@ -365,7 +377,7 @@ export function buildGenerateOutfitsUserPrompt(
     'Styling request:',
     ...anchorItems.map(
       (item, index) =>
-        `- anchorItem ${index + 1}: ${item.description.trim() || 'No text description provided.'} | hasImage: ${Boolean(item.imageId || item.imageUrl)}`
+        formatAnchorItemLine(index, item.description, Boolean(item.imageId || item.imageUrl))
     ),
     input.vibeKeywords?.trim() ? `- vibeKeywords: ${input.vibeKeywords.trim()}` : '- vibeKeywords: none provided',
     `- selectedTiersFromClient: ${input.selectedTiers.join(', ')}`,
@@ -446,10 +458,12 @@ export function buildRegenerateTierUserPrompt(input: {
     ...(input.existing.input.anchorItems?.length
       ? input.existing.input.anchorItems.map(
           (item, index) =>
-            `- anchorItem ${index + 1}: ${item.description.trim() || 'No text description provided.'} | hasImage: ${Boolean(item.imageId || item.imageUrl)}`
+            formatAnchorItemLine(index, item.description, Boolean(item.imageId || item.imageUrl))
         )
       : [
-          `- anchorItemDescription: ${input.existing.input.anchorItemDescription.trim() || 'No text description provided.'}`,
+          ...(input.existing.input.anchorItemDescription?.trim()
+            ? [`- anchorItemDescription: ${input.existing.input.anchorItemDescription.trim()}`]
+            : []),
           `- hasAnchorImage: ${Boolean(input.existing.input.anchorImageId || input.existing.input.anchorImageUrl)}`,
         ]),
     input.existing.input.vibeKeywords?.trim()

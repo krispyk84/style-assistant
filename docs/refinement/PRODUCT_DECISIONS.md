@@ -47,8 +47,8 @@ These six are closed. Packages 01–07 apply them and do not re-open them.
   - Ask a stylist may be more exploratory once the user understands the distinction.
   - Principle: the user always knows whether Vesture is dressing them from their wardrobe or recommending additional pieces.
 - **Status:** APPROVED by Karim, Dec 14, 2026 — all six recommendations accepted as recommended.
-- The concrete toggle default for Ask a stylist ("may be more exploratory") is an implementation detail
-  that still needs confirming: see **O-12**.
+- The concrete toggle default for Ask a stylist ("may be more exploratory") is **confirmed** (Dec 14,
+  2026): closet-only starts OFF — see **O-12** in Part C.
 
 ### D04 — Saved-look detail
 
@@ -119,7 +119,6 @@ the log or plan text that leaves it open.
 | O-9 | **#45 semantics:** does the "Help me choose" stylist entry launch the same Ask-a-stylist conversation or a different capability? | Plan 03 #45 ("clarify"); log #45 | Package 03 naming for #45/#46. Needs read-only investigation, then Karim's naming confirmation |
 | O-10 | **Persisted outfit renames (#13/#14/#59) and #61 stored value**, one record at a time | Plan §6; plan 4.1 ("illustrative directions only, NOT authorized renames") | DCR-03 / DCR-04 |
 | O-11 | **Per-item legacy artwork regeneration** (paid) | Log #40 ("existing pieces updated selectively"); plan §6 | DCR-05. No items proposed |
-| O-12 | **Ask a stylist closet-only default** under D03 ("may be more exploratory when the user understands the distinction") | Plan §5 D03 | Package 03 default for that one mode |
 
 O-1, O-8 and O-12 have moved to Part C (resolved). The remaining IDs keep their numbers.
 
