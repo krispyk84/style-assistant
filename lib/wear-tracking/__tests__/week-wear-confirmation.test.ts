@@ -101,6 +101,20 @@ describe('isFastPathEligible', () => {
     expect(isFastPathEligible([owned, unowned])).toBe(false);
     expect(isFastPathEligible([])).toBe(false);
   });
+
+  it('Project Rotation Package 6, Workstream C — a direct/certain reference (matchTier omitted/null) is confident; an "exact" fuzzy tier is confident; "close" and "alternative" are NOT, even though matchedClosetItem is non-null', () => {
+    const direct = { matchedClosetItem: { id: 'x' } } as unknown as LabeledPiece; // Build-from-closet / closet-only — matchTier omitted
+    const exactFuzzy = { matchedClosetItem: { id: 'x' }, matchTier: 'exact' } as unknown as LabeledPiece;
+    const closeFuzzy = { matchedClosetItem: { id: 'x' }, matchTier: 'close' } as unknown as LabeledPiece;
+    const alternativeFuzzy = { matchedClosetItem: { id: 'x' }, matchTier: 'alternative' } as unknown as LabeledPiece;
+
+    expect(isFastPathEligible([direct])).toBe(true);
+    expect(isFastPathEligible([exactFuzzy])).toBe(true);
+    expect(isFastPathEligible([closeFuzzy])).toBe(false);
+    expect(isFastPathEligible([alternativeFuzzy])).toBe(false);
+    // One weak guess among otherwise-confident pieces still routes the WHOLE outfit to the checklist.
+    expect(isFastPathEligible([direct, exactFuzzy, alternativeFuzzy])).toBe(false);
+  });
 });
 
 describe('roleForLabel', () => {

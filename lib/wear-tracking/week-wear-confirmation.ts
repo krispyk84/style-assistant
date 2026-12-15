@@ -82,16 +82,30 @@ export async function hasLoggedWearForDate(wornDate: string, database: AnyVestur
 }
 
 /**
- * Fast-path eligibility: EVERY piece in the outfit must already carry a
- * resolved closet item id. Conservative by design — per the authorization,
- * "one-tap recording is acceptable only when every relevant garment has a
- * confidently established closet identity," and "when ownership or
- * garment matching is ambiguous, require the checklist rather than
- * offering an unsafe one-tap shortcut." An outfit with zero pieces is
- * never eligible (nothing to confirm).
+ * Fast-path eligibility: EVERY piece in the outfit must carry a
+ * CONFIDENTLY established closet identity — Project Rotation Package 6,
+ * Workstream C. A non-null `matchedClosetItem` alone is not enough: Build
+ * from closet / closet-only days resolve pieces by direct id
+ * (`matchTier: null`, confidencePercent 100 — a certainty, not a scored
+ * guess), but the free-text AI-anchor pipeline's pieces go through
+ * `findBestClosetMatch`'s FUZZY scorer, which can return a non-null match
+ * at the 'alternative' or 'close' tier — a real candidate, but explicitly
+ * NOT "exact" (see lib/closet-match.ts's MatchTier doc comment: a pair can
+ * score ~92% and still be the wrong garment). Before this fix,
+ * `isFastPathEligible` treated any non-null match — including a weak
+ * 'alternative'-tier guess — as fully resolved, which could have offered
+ * the irreversible-feeling one-tap wear confirmation for an outfit
+ * containing only a guessed match. The confidence rule is therefore:
+ * `matchTier === null` (a direct/certain reference) OR `matchTier ===
+ * 'exact'` (the one fuzzy tier with both category-exact AND no
+ * subtype/silhouette conflict) — 'close' and 'alternative' are real
+ * candidates but not confident enough for this specific, high-trust
+ * action, so they correctly route to the exception-path checklist
+ * instead. An outfit with zero pieces is never eligible (nothing to
+ * confirm).
  */
-export function isFastPathEligible(pieces: Pick<LabeledPiece, 'matchedClosetItem'>[]): boolean {
-  return pieces.length > 0 && pieces.every((p) => p.matchedClosetItem != null);
+export function isFastPathEligible(pieces: Pick<LabeledPiece, 'matchedClosetItem' | 'matchTier'>[]): boolean {
+  return pieces.length > 0 && pieces.every((p) => p.matchedClosetItem != null && (p.matchTier == null || p.matchTier === 'exact'));
 }
 
 /** Converts the already-resolved, fast-path-eligible pieces into logWearEvent's item shape — every piece here is owned by construction, so `wasPlanned` is always true. */
