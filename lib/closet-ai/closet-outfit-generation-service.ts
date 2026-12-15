@@ -80,7 +80,13 @@ import {
   scopeClosetItemsToWardrobe,
   CollectionCannotSupportError,
   tierCannotSupportDetail,
+  humanJoinMissing,
 } from '@/lib/wardrobes/wardrobe-scope';
+import { scopeGenerationItemsToAvailability } from '@/lib/availability/generation-availability-scope';
+import { InsufficientAvailableInventoryError } from '@/domain/closet/garment-availability';
+import { getLocalDayKey } from '@/lib/week-days';
+import { loadAppSettings } from '@/lib/app-settings-storage';
+import type { CarePreferenceOverrides } from '@/domain/closet/garment-care-defaults';
 import { createOutfitFeedbackRows, getRecentlyUsedItemIds, getPreferenceItemIds } from '@/lib/db/repositories/closet-outfit-feedback.repository';
 import type {
   ClosetGeneratedOutfit,
@@ -242,16 +248,35 @@ export async function generateOutfitsLocally(
   // against the SCOPED pool and throw the collection-aware error before
   // any paid AI call — never silently widen to All my closet.
   const scope = await scopeClosetItemsToWardrobe(loadedItems, request.collectionId ?? null, database);
-  const allItems = scope.scopedItems;
-  if (allItems.length < MIN_WARDROBE_SIZE) {
+  const wardrobeScopedItems = scope.scopedItems;
+  if (wardrobeScopedItems.length < MIN_WARDROBE_SIZE) {
     if (scope.collectionId) {
       throw new CollectionCannotSupportError(
         scope.collectionId,
         scope.wardrobeName!,
-        `That wardrobe holds only ${allItems.length} ${allItems.length === 1 ? 'piece' : 'pieces'} — Build from closet needs at least ${MIN_WARDROBE_SIZE} pieces to work with.`,
+        `That wardrobe holds only ${wardrobeScopedItems.length} ${wardrobeScopedItems.length === 1 ? 'piece' : 'pieces'} — Build from closet needs at least ${MIN_WARDROBE_SIZE} pieces to work with.`,
       );
     }
     throw new Error(`Add at least ${MIN_WARDROBE_SIZE} closet items before generating full outfits.`);
+  }
+
+  // Project Rotation Package 6 (Workstream A, enforcement point 1):
+  // availability-scope the pool AFTER wardrobe scoping (same C04 order
+  // wardrobe-then-formality already uses), composed right at the source
+  // so shortlists/accessoryShortlist/ensureFootwearPresent all draw from
+  // the filtered pool only — no second, wider pool anywhere downstream.
+  const asOfDateKey = getLocalDayKey(new Date());
+  const carePreferences: CarePreferenceOverrides = { dressShirtMandatoryPressing: (await loadAppSettings()).dressShirtMandatoryPressing };
+  const allItems = scopeGenerationItemsToAvailability(wardrobeScopedItems, asOfDateKey, asOfDateKey, carePreferences);
+  if (allItems.length < MIN_WARDROBE_SIZE && wardrobeScopedItems.length >= MIN_WARDROBE_SIZE) {
+    // The wardrobe itself is big enough — the shortfall is availability
+    // (pieces at the cleaner, over their mandatory care threshold, or
+    // manually marked unavailable), a different recovery story than
+    // "add more pieces," so this gets its own error rather than being
+    // reported as a wardrobe-capacity problem.
+    throw new InsufficientAvailableInventoryError(
+      `Only ${allItems.length} of your ${wardrobeScopedItems.length} ${wardrobeScopedItems.length === 1 ? 'piece is' : 'pieces are'} currently available — Build from closet needs at least ${MIN_WARDROBE_SIZE} available pieces to work with.`,
+    );
   }
   const itemsById = new Map(allItems.map((item) => [item.id, item]));
 
@@ -274,10 +299,30 @@ export async function generateOutfitsLocally(
 
   const slots = Object.keys(shortlists).filter((slot) => (shortlists[slot as keyof typeof shortlists]?.length ?? 0) > 0);
   if (!slots.includes('footwear') || !slots.includes('bottoms') || !slots.includes('primaryTop')) {
+    const missingSlots = (['footwear', 'bottoms', 'primaryTop'] as const).filter((slot) => !slots.includes(slot));
+    const missing = missingSlots.map((slot) => (slot === 'footwear' ? 'shoes' : slot === 'bottoms' ? 'bottoms' : 'a top'));
+    // Rare error-path-only check: would this SAME required slot also be
+    // missing without availability filtering? If so it's a genuine
+    // wardrobe-capacity problem (unchanged error below). If not, it's
+    // specifically availability's doing — report that instead of telling
+    // the user to add pieces they already own.
+    const wardrobeOnlyShortlists = buildOutfitSlotShortlists({
+      closetItems: wardrobeScopedItems,
+      targetFormalityRank,
+      tier,
+      includeThermalLayer,
+      includeOuterwear,
+    });
+    const wardrobeOnlySlots = Object.keys(wardrobeOnlyShortlists).filter(
+      (slot) => (wardrobeOnlyShortlists[slot as keyof typeof wardrobeOnlyShortlists]?.length ?? 0) > 0,
+    );
+    const isAvailabilityCaused = missingSlots.every((slot) => wardrobeOnlySlots.includes(slot));
+    if (isAvailabilityCaused) {
+      throw new InsufficientAvailableInventoryError(
+        `Too many of your pieces for ${humanJoinMissing(missing)} are currently unavailable to build a ${formatTierLabel(tier)} outfit.`,
+      );
+    }
     if (scope.collectionId) {
-      const missing = (['footwear', 'bottoms', 'primaryTop'] as const)
-        .filter((slot) => !slots.includes(slot))
-        .map((slot) => (slot === 'footwear' ? 'shoes' : slot === 'bottoms' ? 'bottoms' : 'a top'));
       throw new CollectionCannotSupportError(
         scope.collectionId,
         scope.wardrobeName!,
@@ -455,6 +500,17 @@ export async function generateOutfitVariationsLocally(
   const temperatureC = request.weatherContext?.apparentTemperatureC ?? request.weatherContext?.temperatureC ?? null;
   const targetFormalityRank = TIER_FORMALITY_TARGET[request.formality] ?? FORMALITY_RANK['Refined Casual'];
 
+  // Project Rotation Package 6 (Workstream A, enforcement point 1):
+  // availability-scope the SWAP CANDIDATE pool only — kept pieces
+  // (keepItemIds) are the user's own already-chosen pieces, not a new
+  // model pick, so their availability is a planned-outfit-conflict
+  // concern (Week's own existing notice), never a reason to block or
+  // silently reinterpret a variation request here.
+  const asOfDateKey = getLocalDayKey(new Date());
+  const carePreferences: CarePreferenceOverrides = { dressShirtMandatoryPressing: (await loadAppSettings()).dressShirtMandatoryPressing };
+  const availableItems = scopeGenerationItemsToAvailability(allItems, asOfDateKey, asOfDateKey, carePreferences);
+  const availableItemIds = new Set(availableItems.map((item) => item.id));
+
   const excludeIds = new Set(validBaseIds);
   const slots: string[] = [];
   const idsBySlot: Record<string, string[]> = {};
@@ -465,7 +521,7 @@ export async function generateOutfitVariationsLocally(
     const group = resolveGarmentGroup(originalItem);
     const slot = group ? GROUP_TO_SLOTS[group]?.[0] : undefined;
     if (!slot) continue;
-    const candidates = buildVariantCandidates(originalItem, allItems, targetFormalityRank, excludeIds);
+    const candidates = buildVariantCandidates(originalItem, availableItems, targetFormalityRank, excludeIds);
     if (candidates.length === 0) continue;
     slots.push(slot);
     idsBySlot[slot] = candidates.map((item) => item.id);
@@ -524,7 +580,7 @@ export async function generateOutfitVariationsLocally(
   recordTiming('recommendation-available', { requestId: variationsTimingId, model: modelConfig.textModel });
 
   const resolutionStartedAt = Date.now();
-  const resolved = resolveChoiceOutfits({
+  const resolvedBeforeAvailabilityBackstop = resolveChoiceOutfits({
     outfits: aiResult.outfits,
     idsBySlot,
     validAccessoryIds: new Set(),
@@ -534,6 +590,20 @@ export async function generateOutfitVariationsLocally(
     tier: tierForFormalityRank(targetFormalityRank),
     mapItem: toFrontendClosetItem,
   });
+
+  // Project Rotation Package 6 (Workstream A, enforcement point 3) —
+  // defense-in-depth backstop, same insertion point B4/F7 already uses
+  // (the full resolved composition, kept + new choice): idsBySlot was
+  // already built from availableItems only, so this should essentially
+  // never drop anything in practice; it exists to catch a required-slot
+  // fallback ever force-filling from a wider, unscoped pool, the same
+  // historical bug class wardrobe-scope.ts's own comments warn about.
+  // Only the MODEL'S new choices are checked — never a kept piece
+  // (keepItemIds), which was never drawn from this filtered pool and is
+  // out of scope here (see the kept-piece comment above).
+  const resolved = resolvedBeforeAvailabilityBackstop.filter((outfit) =>
+    outfit.items.every((item) => keepItemIds.includes(item.id) || availableItemIds.has(item.id)),
+  );
 
   if (resolved.length === 0) {
     throw new Error('Could not generate variations for that outfit. Please try again.');

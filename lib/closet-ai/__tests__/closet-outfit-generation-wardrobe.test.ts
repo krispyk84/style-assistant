@@ -71,7 +71,7 @@ vi.mock('../closet-outfit-sketch-service', () => ({
 
 const { generateOutfitsLocally, generateOutfitVariationsLocally } = await import('../closet-outfit-generation-service');
 
-function row(id: string, category: string, title: string): ClosetItemRow {
+function row(id: string, category: string, title: string, availability: Partial<ClosetItemRow> = {}): ClosetItemRow {
   return {
     id,
     title,
@@ -101,6 +101,17 @@ function row(id: string, category: string, title: string): ClosetItemRow {
     frameColor: null,
     timesAnchored: 0,
     matchCount: 0,
+    // Project Rotation Package 6 — availability projection columns, all
+    // "available/unknown" by default so every pre-existing fixture in
+    // this file stays eligible without needing to know about Rotation.
+    availabilityStatus: null,
+    expectedAvailableAt: null,
+    manualAvailabilityOverride: null,
+    wearsSinceClean: 0,
+    lastWornAt: null,
+    lastCleanedAt: null,
+    wearsBeforeCleanOverride: null,
+    ...availability,
   } as unknown as ClosetItemRow;
 }
 
@@ -268,6 +279,77 @@ describe('generateOutfitVariationsLocally — wardrobe-constrained swaps (C04)',
     await expect(generateOutfitVariationsLocally(variationsRequest(), db)).rejects.toThrow(
       'The selected outfit no longer matches your closet.',
     );
+    expect(createStructuredResponseMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('generateOutfitsLocally / generateOutfitVariationsLocally — Project Rotation Package 6, availability pool filter (enforcement point 1)', () => {
+  it('a sent-out garment is never offered to the model — resolves only from the available subset', async () => {
+    getClosetItemsMock.mockResolvedValue([
+      ...FULL_CLOSET.filter((item) => item.id !== 'shoes-1'),
+      row('shoes-1', 'Shoes', 'Black Oxford shoes', { availabilityStatus: 'at-cleaner', expectedAvailableAt: '2099-01-01' }),
+    ]);
+    createStructuredResponseMock.mockResolvedValue(
+      aiOutfit({ primaryTop: 'shirt-1', bottoms: 'trousers-1', footwear: 'shoes-3' }),
+    );
+    const { outfits } = await generateOutfitsLocally(generateRequest(), db);
+    expect(outfits).toHaveLength(1);
+    expect(outfits[0]!.items.map((item) => item.id)).not.toContain('shoes-1');
+    await flush();
+  });
+
+  it('a wardrobe that is big enough but mostly unavailable fails with a distinct, availability-specific error — never reported as a wardrobe-capacity problem', async () => {
+    getClosetItemsMock.mockResolvedValue(
+      FULL_CLOSET.map((item) =>
+        MEMBER_IDS.includes(item.id) && item.id !== 'shirt-1' && item.id !== 'trousers-1' && item.id !== 'shoes-1'
+          ? row(item.id, item.category, item.title, { manualAvailabilityOverride: 'unavailable' })
+          : item,
+      ),
+    );
+    await expect(generateOutfitsLocally(generateRequest(), db)).rejects.toThrow(/currently available/);
+    expect(createStructuredResponseMock).not.toHaveBeenCalled();
+  });
+
+  it('a wardrobe missing a required slot ONLY because of availability (not wardrobe capacity) reports the availability error, not "This wardrobe can\'t support that outfit"', async () => {
+    // Every in-wardrobe shoe is unavailable — footwear is structurally
+    // present in the wardrobe, just not available right now.
+    getClosetItemsMock.mockResolvedValue(
+      FULL_CLOSET.map((item) =>
+        item.id === 'shoes-1' || item.id === 'shoes-3'
+          ? row(item.id, item.category, item.title, { manualAvailabilityOverride: 'unavailable' })
+          : item,
+      ),
+    );
+    await expect(generateOutfitsLocally(generateRequest(), db)).rejects.toThrow(/currently unavailable to build/);
+    expect(createStructuredResponseMock).not.toHaveBeenCalled();
+  });
+
+  it('variations: a kept (base) item is preserved even if it has since become unavailable — availability is a planned-outfit-conflict concern, not a variation-blocking one', async () => {
+    getClosetItemsMock.mockResolvedValue(
+      FULL_CLOSET.map((item) => (item.id === 'shirt-1' ? row(item.id, item.category, item.title, { manualAvailabilityOverride: 'unavailable' }) : item)),
+    );
+    createStructuredResponseMock.mockResolvedValue(aiOutfit({ footwear: 'shoes-3' }));
+    const { outfits } = await generateOutfitVariationsLocally(
+      { formality: 'smart-casual', baseItemIds: ['shirt-1', 'trousers-1', 'shoes-1'], swapItemIds: ['shoes-1'], collectionId: 'wardrobe-1' },
+      db,
+    );
+    expect(outfits).toHaveLength(1);
+    expect(outfits[0]!.items.map((item) => item.id)).toContain('shirt-1'); // kept, unavailable or not
+    await flush();
+  });
+
+  it('variations: an unavailable item is never offered as a NEW swap candidate', async () => {
+    getClosetItemsMock.mockResolvedValue(
+      FULL_CLOSET.map((item) => (item.id === 'shoes-3' ? row(item.id, item.category, item.title, { manualAvailabilityOverride: 'unavailable' }) : item)),
+    );
+    // shoes-3 is the only other in-wardrobe formal shoe; with it
+    // unavailable, there is no eligible swap candidate left for footwear.
+    await expect(
+      generateOutfitVariationsLocally(
+        { formality: 'smart-casual', baseItemIds: ['shirt-1', 'trousers-1', 'shoes-1'], swapItemIds: ['shoes-1'], collectionId: 'wardrobe-1' },
+        db,
+      ),
+    ).rejects.toThrow('Your closet does not have another item in the same category to swap in.');
     expect(createStructuredResponseMock).not.toHaveBeenCalled();
   });
 });
