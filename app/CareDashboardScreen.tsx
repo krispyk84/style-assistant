@@ -67,7 +67,7 @@ export function CareDashboardScreen() {
     setMenuTarget({ title: row.item.title, actions });
   }
 
-  const hasAnything = dashboard.needsAttention.length > 0 || dashboard.activeTasks.length > 0;
+  const hasAnything = dashboard.needsAttention.length > 0 || dashboard.activeTasks.length > 0 || dashboard.pendingBatches.length > 0;
   const unscheduledQueuedCount = dashboard.activeTasks.filter((r) => r.task.status === 'queued' && !r.task.professionalCareBatchId).length;
 
   return (
@@ -91,6 +91,28 @@ export function CareDashboardScreen() {
           <EmptyState title="Nothing needs care right now" message="" />
         ) : (
           <View style={{ gap: spacing.xl }}>
+            {dashboard.pendingBatches.length > 0 ? (
+              <View style={{ gap: spacing.xs }}>
+                <AppText variant="sectionHeading">At the cleaner</AppText>
+                <View>
+                  {dashboard.pendingBatches.map((batch, index) => (
+                    <PressableScale
+                      key={batch.id}
+                      scaleOnPress={false}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Batch picked up ${batch.pickupDate}`}
+                      onPress={() => router.push({ pathname: '/care-batch-detail', params: { batchId: batch.id } } as never)}
+                      style={{ borderTopColor: theme.colors.border, borderTopWidth: index === 0 ? 0 : 1, paddingVertical: spacing.sm }}>
+                      <AppText variant="label">
+                        {batch.status === 'draft' ? 'Draft pickup' : `Picked up ${batch.pickupDate} · back by ${batch.expectedReturnDate}`}
+                      </AppText>
+                      {batch.returnNote ? <AppText variant="metadata" tone="muted">{batch.returnNote}</AppText> : null}
+                    </PressableScale>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
             {dashboard.needsAttention.length > 0 ? (
               <View style={{ gap: spacing.xs }}>
                 <AppText variant="sectionHeading">Needs attention</AppText>
