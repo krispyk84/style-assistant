@@ -88,7 +88,7 @@ type Props = {
   setters?: WardrobeFieldSetters;
 };
 
-function SectionLabel({ label, first }: { label: string; first?: boolean }) {
+export function SectionLabel({ label, first }: { label: string; first?: boolean }) {
   return (
     <AppText variant="label" tone="muted" style={{ marginTop: first ? 0 : spacing.lg, marginBottom: spacing.xs }}>
       {label}

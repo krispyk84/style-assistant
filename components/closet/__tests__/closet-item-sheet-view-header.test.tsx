@@ -214,6 +214,13 @@ vi.mock('@/components/ui/primary-button', () => ({
 vi.mock('@/components/ui/loading-state', () => ({ LoadingState: () => null }));
 vi.mock('@/components/closet/wardrobe/ClosetItemImmersiveViewer', () => ({ ClosetItemImmersiveViewer: () => null }));
 vi.mock('@/components/closet/ItemWardrobesSheet', () => ({ ItemWardrobesSheet: () => null }));
+// Project Rotation Package 5, Workstream D — this test is about the
+// header, not wear/care content; WearAndCareSection pulls in
+// lib/db/client.ts's real expo-sqlite singleton, which (like
+// expo-sqlite/react-native-svg elsewhere in this codebase) can't be
+// transformed under vitest. Mocked away as an opaque leaf, same as the
+// other closet sheets above.
+vi.mock('@/components/closet/wardrobe/WearAndCareSection', () => ({ WearAndCareSection: () => null }));
 vi.mock('@/components/ui/selection-sheet', () => ({ SelectionSheet: () => null }));
 vi.mock('@/lib/outfit-color-swatch', () => ({ resolveOutfitColorHex: () => '#000000' }));
 

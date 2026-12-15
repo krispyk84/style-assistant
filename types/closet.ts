@@ -437,4 +437,22 @@ export type ClosetItem = {
   // ── Usage counters (backend DB) ────────────────────────────────────────────
   anchorCount?: number;
   matchCount?: number;
+
+  // ── Project Rotation (wear tracking / garment care / availability) ────────
+  // Additive columns from migrations 0006/0009 — see ROTATION_DATA_MODEL.md
+  // §2. Current-state PROJECTIONS, never authoritative (wear_events/
+  // care_tasks history is) — see domain/closet/garment-care-defaults.ts and
+  // domain/closet/garment-availability.ts for how these are interpreted.
+  /** Count of active (non-deleted) wear_event_items newer than lastCleanedAt — 0 at the DB level, optional here (like every other additive field group above) so existing fixtures/mocks across the app don't all need updating. */
+  wearsSinceClean?: number;
+  lastWornAt?: string | null;
+  lastCleanedAt?: string | null;
+  availabilityStatus?: string | null;
+  /** "YYYY-MM-DD", forward-looking — set when availabilityStatus indicates the garment is away. */
+  expectedAvailableAt?: string | null;
+  /** Overrides the category default's primary care action for this one garment — see garment-care-defaults.ts's resolveEffectiveCareMethod. */
+  careMethodOverride?: string | null;
+  wearsBeforeCleanOverride?: number | null;
+  /** Explicit, reversible manual override (Package 4) — 'unavailable' or null. Checked first by garment-availability.ts, ahead of the care-driven state. */
+  manualAvailabilityOverride?: string | null;
 };

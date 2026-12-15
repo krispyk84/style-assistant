@@ -16,6 +16,7 @@ import { SCREEN_HEADER_SLOT_WIDTH } from '@/components/ui/screen-header';
 import { VestureOrbit } from '@/components/ui/vesture-orbit';
 import { ClosetItemActionsSheet } from '@/components/closet/ClosetItemActionsSheet';
 import { WardrobePropertyList } from '@/components/closet/wardrobe/WardrobePropertyList';
+import { WearAndCareSection } from '@/components/closet/wardrobe/WearAndCareSection';
 import { ClosetItemImmersiveViewer } from '@/components/closet/wardrobe/ClosetItemImmersiveViewer';
 import { ItemWardrobesSheet } from '@/components/closet/ItemWardrobesSheet';
 import { motion, radius, spacing, typography } from '@/constants/theme';
@@ -608,6 +609,7 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                       lensShape: item?.lensShape ?? undefined, frameColor: item?.frameColor ?? undefined,
                     }}
                   />
+                  {item ? <WearAndCareSection item={item} /> : null}
                 </View>
               )}
             </ScrollView>

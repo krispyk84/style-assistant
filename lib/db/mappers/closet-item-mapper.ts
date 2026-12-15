@@ -57,5 +57,13 @@ export function toFrontendClosetItem(row: ClosetItemRow): ClosetItem {
     collar: row.collar as ClosetItem['collar'],
     anchorCount: row.timesAnchored,
     matchCount: row.matchCount,
+    wearsSinceClean: row.wearsSinceClean,
+    lastWornAt: row.lastWornAt ? row.lastWornAt.toISOString() : null,
+    lastCleanedAt: row.lastCleanedAt ? row.lastCleanedAt.toISOString() : null,
+    availabilityStatus: row.availabilityStatus,
+    expectedAvailableAt: row.expectedAvailableAt,
+    careMethodOverride: row.careMethodOverride,
+    wearsBeforeCleanOverride: row.wearsBeforeCleanOverride,
+    manualAvailabilityOverride: row.manualAvailabilityOverride,
   };
 }
