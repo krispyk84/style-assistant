@@ -9,21 +9,21 @@ import { createTestDb } from './test-db';
 import { createClosetItem, getClosetItemById } from '../repositories/closet-items.repository';
 
 // ── Why this file exists ─────────────────────────────────────────────────────
-// Project Rotation, Packages 1 & 3/4 — real acceptance coverage for the
-// garment-care/wear-tracking/availability migration chain (0006-0009),
-// now that it has actually landed in lib/db/migrations/ (previously this
-// file exercised a dry-run copy under docs/refinement/rotation-r0-
-// proposed-migrations/ — see ROTATION_MIGRATION_AND_ROLLBACK.md for that
-// earlier pass's narrative). `createTestDb()` already migrates a fresh
-// in-memory database through the FULL real chain (0000-0009), exactly
+// Project Rotation, Packages 1, 3/4 & 5 — real acceptance coverage for the
+// garment-care/wear-tracking/availability/batch-lifecycle migration chain
+// (0006-0010), now that it has actually landed in lib/db/migrations/
+// (previously this file exercised a dry-run copy under docs/refinement/
+// rotation-r0-proposed-migrations/ — see ROTATION_MIGRATION_AND_ROLLBACK.md
+// for that earlier pass's narrative). `createTestDb()` already migrates a
+// fresh in-memory database through the FULL real chain (0000-0010), exactly
 // as the on-device migrator does, so most of this file's setup is now
 // just "build an old-schema database by hand, then apply the new real
 // SQL files on top of it" — the genuine upgrade path a real device goes
-// through, not a fresh install. 0009 (Package 3/4's manual-availability-
-// override and professional-care-batch return-time/return-confirmed
-// columns) is included in ROTATION_MIGRATION_FILES below, not
-// PRE_ROTATION_MIGRATION_FILES — it depends on 0008's tables, so it must
-// never be applied before them.
+// through, not a fresh install. Every Rotation migration (0006-0010) is
+// listed in ROTATION_MIGRATION_FILES below, never PRE_ROTATION_MIGRATION_
+// FILES — each one depends on an earlier one's tables (0009/0010 both
+// touch professional_care_batches, created in 0008), so none may be
+// applied out of this order.
 
 const MIGRATIONS_DIR = join(__dirname, '../migrations');
 const ROTATION_MIGRATION_FILES = [
@@ -31,6 +31,7 @@ const ROTATION_MIGRATION_FILES = [
   '0007_wear_tracking.sql',
   '0008_garment_care_tasks.sql',
   '0009_care_schedule_and_overrides.sql',
+  '0010_professional_care_batch_lifecycle.sql',
 ];
 const PRE_ROTATION_MIGRATION_FILES = readdirSync(MIGRATIONS_DIR)
   .filter((f) => f.endsWith('.sql') && !ROTATION_MIGRATION_FILES.includes(f))
@@ -65,7 +66,9 @@ describe('Rotation Package 1 — migrations 0006-0008 (the real, shipped files) 
     const tableNames = (sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(
       (r) => r.name,
     );
-    expect(tableNames).toEqual(expect.arrayContaining(['wear_events', 'wear_event_items', 'care_tasks', 'professional_care_batches']));
+    expect(tableNames).toEqual(
+      expect.arrayContaining(['wear_events', 'wear_event_items', 'care_tasks', 'professional_care_batches', 'care_batch_membership_events']),
+    );
 
     const closetItemColumns = (sqlite.prepare('PRAGMA table_info(closet_items)').all() as { name: string }[]).map((c) => c.name);
     expect(closetItemColumns).toEqual(
@@ -82,7 +85,7 @@ describe('Rotation Package 1 — migrations 0006-0008 (the real, shipped files) 
     );
 
     const batchColumns = (sqlite.prepare('PRAGMA table_info(professional_care_batches)').all() as { name: string }[]).map((c) => c.name);
-    expect(batchColumns).toEqual(expect.arrayContaining(['expected_return_time', 'return_confirmed']));
+    expect(batchColumns).toEqual(expect.arrayContaining(['expected_return_time', 'return_confirmed', 'handed_off_at']));
   });
 
   it('preserves a pre-existing closet_items row exactly across the forward migration', () => {
@@ -145,6 +148,7 @@ describe('Rotation Package 1 — migrations 0006-0008 (the real, shipped files) 
     for (const file of ROTATION_MIGRATION_FILES) applyMigrationFile(sqlite, file);
 
     const rollback = sqlite.transaction(() => {
+      sqlite.exec('DROP TABLE care_batch_membership_events');
       sqlite.exec('DROP TABLE care_tasks');
       sqlite.exec('DROP TABLE professional_care_batches');
       sqlite.exec('DROP TABLE wear_event_items');
@@ -168,7 +172,9 @@ describe('Rotation Package 1 — migrations 0006-0008 (the real, shipped files) 
     expect(row.title).toBe('White Oxford Shirt');
     const remainingTables = (
       sqlite
-        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('wear_events','wear_event_items','care_tasks','professional_care_batches')")
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('wear_events','wear_event_items','care_tasks','professional_care_batches','care_batch_membership_events')",
+        )
         .all() as { name: string }[]
     ).length;
     expect(remainingTables).toBe(0);

@@ -45,6 +45,11 @@ import {
   updateProfessionalCareBatch,
   type ProfessionalCareBatchRow,
 } from '../db/repositories/professional-care-batches.repository';
+import {
+  recordCareBatchMembershipEvent,
+  getCareBatchMembershipEvents,
+  type CareBatchMembershipEventRow,
+} from '../db/repositories/care-batch-membership-events.repository';
 import { logWearEvent, recomputeGarmentProjection } from '../wear-tracking/wear-service';
 import { getLocalDayKey, computeExpectedReturnDate } from '../week-days';
 import {
@@ -117,16 +122,23 @@ export async function setManualAvailabilityOverride(closetItemId: string, value:
 
 export type QueueCareTaskOptions = { batchId?: string; now?: Date };
 
-/**
- * Manual addition to the care queue works for ANY garment regardless of
- * category (an explicit action is never blocked) — only the AUTOMATIC
- * reconciliation path (none implemented in this pass; Package 5/6's own
- * job to call this) would need to consult `isAccessoryGarmentGroup`
- * before calling this on a garment's behalf. Duplicate-active-task
- * prevention: an existing queued/in-progress task of the SAME taskType
- * for this garment is returned unchanged rather than creating a second.
- */
-export async function queueCareTask(closetItemId: string, taskType: CareMethod, database: AnyVestureDb, opts: QueueCareTaskOptions = {}): Promise<CareTaskRow> {
+type QueueCareTaskCoreOptions = QueueCareTaskOptions & {
+  /**
+   * Package 5 Decision 1 hook: whether a successful queue against
+   * `batchId` should mark the garment sent-out. Omitted (the default)
+   * resolves from the batch's own status — `undefined`/non-'draft' marks
+   * sent-out (preserves every pre-Decision-1 caller's behavior exactly,
+   * since `createProfessionalCareBatch` still produces an immediately-
+   * handed-off batch); `'draft'` does not, which is the whole point of
+   * the draft/preparation state (ROTATION_PACKAGE_5_REPORT.md §4) — being
+   * queued into a draft batch is purely a to-do list entry, never an
+   * availability change. `addGarmentToDraftBatch`/`correctBatchMembership`
+   * pass an explicit `forceSentOut` instead of relying on this inference.
+   */
+  forceSentOut?: boolean;
+};
+
+async function queueCareTaskCore(closetItemId: string, taskType: CareMethod, database: AnyVestureDb, opts: QueueCareTaskCoreOptions = {}): Promise<CareTaskRow> {
   const existingActive = (await getCareTasksByClosetItem(closetItemId, database)).find(
     (t) => t.taskType === taskType && (t.status === 'queued' || t.status === 'in-progress'),
   );
@@ -142,11 +154,30 @@ export async function queueCareTask(closetItemId: string, taskType: CareMethod, 
   );
 
   if (opts.batchId) {
-    // Garments only become "sent out" when explicitly included in a handoff batch (Package 3 authorization) — never implicitly from a home task.
     const batch = await getProfessionalCareBatchById(opts.batchId, database);
-    await updateClosetItem(closetItemId, { availabilityStatus: 'at-cleaner', expectedAvailableAt: batch?.expectedReturnDate ?? null }, database);
+    const shouldMarkSentOut = opts.forceSentOut ?? batch?.status !== 'draft';
+    if (shouldMarkSentOut) {
+      // Garments only become "sent out" when explicitly included in a HANDED-OFF batch (Package 3 authorization, refined by Package 5 Decision 1) — never implicitly from a home task, and never merely from being added to a batch still in 'draft'.
+      await updateClosetItem(closetItemId, { availabilityStatus: 'at-cleaner', expectedAvailableAt: batch?.expectedReturnDate ?? null }, database);
+    }
   }
   return created;
+}
+
+/**
+ * Manual addition to the care queue works for ANY garment regardless of
+ * category (an explicit action is never blocked) — only the AUTOMATIC
+ * reconciliation path (none implemented in this pass) would need to
+ * consult `isAccessoryGarmentGroup` before calling this on a garment's
+ * behalf. Duplicate-active-task prevention: an existing queued/in-progress
+ * task of the SAME taskType for this garment is returned unchanged rather
+ * than creating a second. Passing a `batchId` whose batch is already
+ * handed off (not 'draft') marks the garment sent-out immediately, exactly
+ * as before Decision 1 — this function's own external behavior is
+ * unchanged; only the new draft-aware functions below behave differently.
+ */
+export async function queueCareTask(closetItemId: string, taskType: CareMethod, database: AnyVestureDb, opts: QueueCareTaskOptions = {}): Promise<CareTaskRow> {
+  return queueCareTaskCore(closetItemId, taskType, database, opts);
 }
 
 export type CompleteCareTaskOptions = {
@@ -240,9 +271,24 @@ export type CreateProfessionalCareBatchInput = {
   returnOffsetDays?: number;
   expectedReturnDate?: string;
   expectedReturnTime?: string;
+  now?: Date;
 };
 
-/** A garment becomes "sent out" only once its care task is queued with this batch's id (see queueCareTask) — creating a batch on its own has no effect on any garment. Starts 'picked-up': this call itself represents the moment of handoff, never a future-dated plan (there is no separate "pick up" transition modeled in this pass). */
+/**
+ * A garment becomes "sent out" only once its care task is queued with
+ * this batch's id (see queueCareTask) — creating a batch on its own has
+ * no effect on any garment. Starts 'picked-up': this call itself
+ * represents the moment of handoff, never a future-dated plan.
+ *
+ * Kept for back-compat (every pre-Decision-1 caller and test fixture
+ * uses this immediate-handoff entry point) and for a genuine one-step ad
+ * hoc handoff where there is nothing to prepare. **New UI call sites
+ * should prefer `createDraftBatch` + `confirmBatchHandoff` below** — the
+ * two-phase lifecycle Decision 1 introduces specifically so a batch being
+ * assembled never marks its candidate garments unavailable before the
+ * real handoff happens (see `createDraftBatch`'s own comment for the
+ * disclosed ambiguity this resolves).
+ */
 export async function createProfessionalCareBatch(input: CreateProfessionalCareBatchInput, database: AnyVestureDb): Promise<ProfessionalCareBatchRow> {
   const expectedReturnDate = input.expectedReturnDate ?? computeExpectedReturnDate(input.pickupDate, input.returnOffsetDays ?? DEFAULT_RETURN_OFFSET_DAYS);
   return repoCreateBatch(
@@ -254,9 +300,166 @@ export async function createProfessionalCareBatch(input: CreateProfessionalCareB
       actualReturnDate: null,
       returnNote: null,
       returnConfirmed: false,
+      handedOffAt: input.now ?? new Date(),
     },
     database,
   );
+}
+
+export type CreateDraftBatchInput = { pickupDate: string; returnOffsetDays?: number; now?: Date };
+
+/**
+ * Package 5 Decision 1 — resolves the ambiguity Package 3/4 disclosed:
+ * `getBatch`'s read-time rollup couldn't distinguish "genuinely the only
+ * garment in this batch" from "more garments are coming," because nothing
+ * tracked intended membership. A batch now starts here, in 'draft':
+ * garments can be freely added via `addGarmentToDraftBatch` and removed
+ * via `removeGarmentFromDraftBatch` with NO effect on their availability
+ * (draft membership is purely a to-do list), and a draft batch can never
+ * reach 'returned'/'partially-returned'/'delayed' (`getBatch` and
+ * `reconcilePastDueBatches` both skip it explicitly). `expectedReturnDate`
+ * is only ever a provisional placeholder while draft — never displayed to
+ * the user in this status (Package 5 UI obligation) — and is recomputed
+ * for real at `confirmBatchHandoff`, which is the only transition out of
+ * 'draft'.
+ */
+export async function createDraftBatch(input: CreateDraftBatchInput, database: AnyVestureDb): Promise<ProfessionalCareBatchRow> {
+  const provisionalExpectedReturn = computeExpectedReturnDate(input.pickupDate, input.returnOffsetDays ?? DEFAULT_RETURN_OFFSET_DAYS);
+  return repoCreateBatch(
+    {
+      pickupDate: input.pickupDate,
+      expectedReturnDate: provisionalExpectedReturn,
+      expectedReturnTime: null,
+      status: 'draft',
+      actualReturnDate: null,
+      returnNote: null,
+      returnConfirmed: false,
+      handedOffAt: null,
+    },
+    database,
+  );
+}
+
+async function assertBatchIsDraft(batchId: string, database: AnyVestureDb, callerName: string): Promise<ProfessionalCareBatchRow> {
+  const batch = await getProfessionalCareBatchById(batchId, database);
+  if (!batch) throw new Error(`${callerName}: batch ${batchId} not found.`);
+  if (batch.status !== 'draft') {
+    throw new Error(`${callerName}: batch ${batchId} is not in draft status (status: "${batch.status}") — use correctBatchMembership for a post-handoff change.`);
+  }
+  return batch;
+}
+
+/**
+ * Adds one garment's care task to a batch still being prepared. Throws if
+ * the batch has already been handed off (use `correctBatchMembership`
+ * instead) — a draft batch's whole point is that membership is still
+ * changing freely. Logged to the audit trail (`isCorrection: false`) so a
+ * batch's full history is reconstructable even before handoff.
+ */
+export async function addGarmentToDraftBatch(batchId: string, closetItemId: string, taskType: CareMethod, database: AnyVestureDb, opts: { now?: Date } = {}): Promise<CareTaskRow> {
+  await assertBatchIsDraft(batchId, database, 'addGarmentToDraftBatch');
+  const task = await queueCareTaskCore(closetItemId, taskType, database, { batchId, now: opts.now, forceSentOut: false });
+  await recordCareBatchMembershipEvent(
+    { professionalCareBatchId: batchId, closetItemId, careTaskId: task.id, action: 'added', isCorrection: false, note: null, occurredAt: opts.now ?? new Date() },
+    database,
+  );
+  return task;
+}
+
+/**
+ * Removes a garment's care task from a batch still being prepared.
+ * Cancels the task outright (it was never really "queued" meaningfully
+ * outside the draft) rather than hard-deleting, consistent with this
+ * service's existing cancellation convention. A no-op if the task isn't
+ * actually a member of this batch.
+ */
+export async function removeGarmentFromDraftBatch(batchId: string, taskId: string, database: AnyVestureDb, opts: { now?: Date } = {}): Promise<void> {
+  await assertBatchIsDraft(batchId, database, 'removeGarmentFromDraftBatch');
+  const task = await getCareTaskById(taskId, database);
+  if (!task || task.professionalCareBatchId !== batchId) return;
+  const now = opts.now ?? new Date();
+  await repoCancelCareTask(taskId, now, database);
+  await recordCareBatchMembershipEvent(
+    { professionalCareBatchId: batchId, closetItemId: task.closetItemId, careTaskId: taskId, action: 'removed', isCorrection: false, note: null, occurredAt: now },
+    database,
+  );
+}
+
+export type ConfirmBatchHandoffOptions = { expectedReturnDate?: string; expectedReturnTime?: string; returnOffsetDays?: number; now?: Date };
+
+/**
+ * The explicit, one-way transition out of 'draft'. Finalizes the batch's
+ * initial membership (every current, non-cancelled task at the moment of
+ * the call), records the real handoff timestamp (`handedOffAt`),
+ * establishes the real expected return (an ad hoc override, else computed
+ * from the configured cadence — never the draft's own provisional
+ * placeholder), and marks EVERY included garment unavailable in one pass.
+ * Throws on an empty or already-handed-off batch — there is nothing to
+ * confirm in either case.
+ */
+export async function confirmBatchHandoff(batchId: string, database: AnyVestureDb, opts: ConfirmBatchHandoffOptions = {}): Promise<ProfessionalCareBatchRow> {
+  const batch = await assertBatchIsDraft(batchId, database, 'confirmBatchHandoff');
+  const tasks = (await getCareTasksByBatch(batchId, database)).filter((t) => t.status !== 'cancelled');
+  if (tasks.length === 0) throw new Error(`confirmBatchHandoff: batch ${batchId} has no garments to hand off.`);
+
+  const now = opts.now ?? new Date();
+  const expectedReturnDate = opts.expectedReturnDate ?? computeExpectedReturnDate(batch.pickupDate, opts.returnOffsetDays ?? DEFAULT_RETURN_OFFSET_DAYS);
+  const expectedReturnTime = opts.expectedReturnTime ?? '18:00';
+
+  for (const task of tasks) {
+    await updateClosetItem(task.closetItemId, { availabilityStatus: 'at-cleaner', expectedAvailableAt: expectedReturnDate }, database);
+  }
+
+  const updated = await updateProfessionalCareBatch(batchId, { status: 'picked-up', expectedReturnDate, expectedReturnTime, handedOffAt: now }, database);
+  if (!updated) throw new Error(`confirmBatchHandoff: failed to update batch ${batchId}.`);
+  return updated;
+}
+
+export type BatchMembershipCorrection =
+  | { action: 'add'; closetItemId: string; taskType: CareMethod; note?: string }
+  | { action: 'remove'; taskId: string; note?: string };
+
+/**
+ * Post-handoff membership changes (Package 5 Decision 1 — "subsequent
+ * membership corrections must be explicit, auditable actions," never a
+ * silent edit). Throws if the batch is still 'draft' — use
+ * `addGarmentToDraftBatch`/`removeGarmentFromDraftBatch` there instead,
+ * since a draft correction isn't really a "correction" of anything yet.
+ * An 'add' here marks the newly-added garment sent-out immediately
+ * (matching the batch's own already-handed-off state); a 'remove' here
+ * restores the removed garment's availability (it was mistakenly
+ * included). Every call is logged with `isCorrection: true`.
+ */
+export async function correctBatchMembership(batchId: string, correction: BatchMembershipCorrection, database: AnyVestureDb, now: Date = new Date()): Promise<void> {
+  const batch = await getProfessionalCareBatchById(batchId, database);
+  if (!batch) throw new Error(`correctBatchMembership: batch ${batchId} not found.`);
+  if (batch.status === 'draft') {
+    throw new Error(`correctBatchMembership: batch ${batchId} is still in draft — use addGarmentToDraftBatch/removeGarmentFromDraftBatch instead.`);
+  }
+
+  if (correction.action === 'add') {
+    const task = await queueCareTaskCore(correction.closetItemId, correction.taskType, database, { batchId, now, forceSentOut: true });
+    await updateClosetItem(correction.closetItemId, { availabilityStatus: 'at-cleaner', expectedAvailableAt: batch.expectedReturnDate }, database);
+    await recordCareBatchMembershipEvent(
+      { professionalCareBatchId: batchId, closetItemId: correction.closetItemId, careTaskId: task.id, action: 'added', isCorrection: true, note: correction.note ?? null, occurredAt: now },
+      database,
+    );
+    return;
+  }
+
+  const task = await getCareTaskById(correction.taskId, database);
+  if (!task || task.professionalCareBatchId !== batchId) return;
+  await repoCancelCareTask(correction.taskId, now, database);
+  await updateClosetItem(task.closetItemId, { availabilityStatus: null, expectedAvailableAt: null }, database);
+  await recordCareBatchMembershipEvent(
+    { professionalCareBatchId: batchId, closetItemId: task.closetItemId, careTaskId: correction.taskId, action: 'removed', isCorrection: true, note: correction.note ?? null, occurredAt: now },
+    database,
+  );
+}
+
+/** A batch's full membership audit trail, oldest first — every draft add/remove and every post-handoff correction. */
+export async function getBatchMembershipHistory(batchId: string, database: AnyVestureDb): Promise<CareBatchMembershipEventRow[]> {
+  return getCareBatchMembershipEvents(batchId, database);
 }
 
 /**
@@ -272,7 +475,7 @@ export async function createProfessionalCareBatch(input: CreateProfessionalCareB
  */
 export async function getBatch(batchId: string, database: AnyVestureDb): Promise<ProfessionalCareBatchRow | null> {
   const batch = await getProfessionalCareBatchById(batchId, database);
-  if (!batch || batch.status === 'returned') return batch;
+  if (!batch || batch.status === 'returned' || batch.status === 'draft') return batch; // a draft batch can never be rolled up — see createDraftBatch's comment
   const tasks = (await getCareTasksByBatch(batchId, database)).filter((t) => t.status !== 'cancelled');
   if (tasks.length === 0 || !tasks.every((t) => t.status === 'done')) return batch;
   const latestCompletedAt = tasks.reduce<Date | null>((max, t) => (t.completedAt && (!max || t.completedAt > max) ? t.completedAt : max), null);

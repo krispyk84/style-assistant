@@ -52,15 +52,16 @@ export type BuildInfo = {
 
 // Local SQLite schema version. Pinned to the number of drizzle migrations
 // in lib/db/migrations (see meta/_journal.json — entries 0000 through
-// 0009, 0006-0008 being Project Rotation Package 1's additive garment-care/
-// wear-tracking schema, and 0009 being Package 3/4's additive manual-
+// 0010, 0006-0008 being Project Rotation Package 1's additive garment-care/
+// wear-tracking schema, 0009 being Package 3/4's additive manual-
 // availability-override and professional-care-batch return-time/
-// return-confirmed columns). useVestureMigrations() is mounted at
-// the app root (app/_layout.tsx) and gates first paint, so the migrator
-// runs the bundled SQL on launch; the test pins this constant to the
-// journal entry count so it cannot drift silently. Bump together with a
-// new migration.
-export const DB_SCHEMA_VERSION = 10;
+// return-confirmed columns, and 0010 being Package 5 Decision 1's additive
+// professional-care-batch handoff timestamp + membership-event audit
+// table). useVestureMigrations() is mounted at the app root
+// (app/_layout.tsx) and gates first paint, so the migrator runs the
+// bundled SQL on launch; the test pins this constant to the journal entry
+// count so it cannot drift silently. Bump together with a new migration.
+export const DB_SCHEMA_VERSION = 11;
 
 export function generationArchitectureLabel(architecture: GenerationArchitecture): string {
   switch (architecture) {

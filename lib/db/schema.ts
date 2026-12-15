@@ -502,6 +502,8 @@ export const professionalCareBatches = sqliteTable('professional_care_batches', 
   expectedReturnTime: text('expected_return_time'),
   /** Project Rotation Package 3: true only when a garment's return was explicitly confirmed (an explicit completeCareTask call) — false when the cold-launch reconciliation routine auto-assumed it. See ROTATION_PACKAGE_3_4_REPORT.md §2/§4 for the assumed-vs-confirmed distinction this preserves. */
   returnConfirmed: integer('return_confirmed', { mode: 'boolean' }).notNull().default(false),
+  /** Project Rotation Package 5 (Decision 1): the real moment `confirmBatchHandoff` ran — distinct from `pickupDate` (the planned day) and `createdAt` (when the draft was started). Null while the batch is still 'draft'. */
+  handedOffAt: timestamp('handed_off_at'),
   createdAt: timestamp('created_at').notNull(),
   updatedAt: timestamp('updated_at').notNull(),
 });
@@ -530,6 +532,31 @@ export const careTasks = sqliteTable(
     index('care_tasks_batch_idx').on(t.professionalCareBatchId),
     index('care_tasks_status_idx').on(t.status),
   ],
+);
+
+// Project Rotation Package 5 (Decision 1): an explicit, append-only audit
+// trail for professional-care batch membership changes. Draft-stage
+// additions/removals are logged here too (isCorrection: false) so a
+// batch's full membership history is reconstructable, but the table
+// exists specifically to make POST-handoff corrections auditable rather
+// than silent row edits (ROTATION_PACKAGE_5_REPORT.md §4) — never read
+// to derive batch status itself (that stays care_tasks-derived, per
+// ROTATION_DATA_MODEL.md §2).
+export const careBatchMembershipEvents = sqliteTable(
+  'care_batch_membership_events',
+  {
+    id: text('id').primaryKey(),
+    professionalCareBatchId: text('professional_care_batch_id')
+      .notNull()
+      .references(() => professionalCareBatches.id, { onDelete: 'cascade' }),
+    closetItemId: text('closet_item_id').references(() => closetItems.id, { onDelete: 'set null' }),
+    careTaskId: text('care_task_id').references(() => careTasks.id, { onDelete: 'set null' }),
+    action: text('action').notNull(), // 'added' | 'removed'
+    isCorrection: integer('is_correction', { mode: 'boolean' }).notNull().default(false),
+    note: text('note'),
+    occurredAt: timestamp('occurred_at').notNull(),
+  },
+  (t) => [index('care_batch_membership_events_batch_idx').on(t.professionalCareBatchId)],
 );
 
 // ── Fit checks ──────────────────────────────────────────────────────────────
