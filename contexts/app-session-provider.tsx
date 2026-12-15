@@ -6,6 +6,9 @@ import { resetSubjectBriefCache } from '@/lib/closet-ai/closet-outfit-sketch-ser
 import { defaultProfile } from '@/lib/default-profile';
 import { ensureSeasonalTrends } from '@/lib/seasonal-trends-ensure';
 import { ensureClosetSketchReconciliation } from '@/lib/closet-sketch-reconcile';
+import { ensureCareBatchesReconciliation } from '@/domain/care/care-batches-reconcile';
+import { db } from '@/lib/db/client';
+import { loadAppSettings } from '@/lib/app-settings-storage';
 import type { Profile } from '@/types/profile';
 import { profileService } from '@/services/profile';
 import { AppSessionContext } from '@/contexts/app-session-context';
@@ -33,6 +36,20 @@ export function AppSessionProvider({ children }: PropsWithChildren) {
   const lastBackgroundedAtRef = useRef<number | null>(null);
   // undefined = not yet initialized (auth still loading); null = signed out
   const prevUserIdRef = useRef<string | null | undefined>(undefined);
+
+  // Project Rotation Package 5, Workstream G — fire-and-forget, never
+  // throws (ensureCareBatchesReconciliation already swallows its own
+  // errors; loadAppSettings itself never throws per its own try/catch).
+  // Reads careServiceAutoAssumeReturn fresh on every call rather than
+  // caching it, since this fires rarely (cold launch, resume) and a
+  // stale cached preference is a worse failure mode than one extra
+  // AsyncStorage read.
+  const triggerCareBatchesReconciliation = useCallback(() => {
+    void (async () => {
+      const settings = await loadAppSettings();
+      ensureCareBatchesReconciliation(db, { autoAssumeReturn: settings.careServiceAutoAssumeReturn });
+    })();
+  }, []);
 
   const loadFromDevice = useCallback(async () => {
     const response = await profileService.loadSession();
@@ -85,9 +102,18 @@ export function AppSessionProvider({ children }: PropsWithChildren) {
       if (elapsed > APP_RELAUNCH_RESET_MS) {
         setAppInstanceKey((current) => current + 1);
       }
+
+      // Project Rotation Package 5, Workstream G: app-resume reconciliation —
+      // unconditional on every return to 'active' (not gated by the 10-minute
+      // nav-reset threshold above), since even a short background could cross
+      // a pickup/return date's own cutoff. ensureCareBatchesReconciliation's
+      // in-flight guard makes this safe to also fire alongside the cold-start
+      // effect's own call without double-running.
+      triggerCareBatchesReconciliation();
     });
 
     return () => subscription.remove();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── React to user identity changes (sign-out / sign-in after sign-out) ───
@@ -165,6 +191,11 @@ export function AppSessionProvider({ children }: PropsWithChildren) {
     if (!isHydrated) return;
     ensureSeasonalTrends(profile.gender);
     ensureClosetSketchReconciliation();
+    // Project Rotation Package 5, Workstream G: cold-launch reconciliation.
+    // Runs only after this provider has mounted and hydrated, which itself
+    // only happens after app/_layout.tsx's migrations.success gate — never
+    // before DB init/migration readiness.
+    triggerCareBatchesReconciliation();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHydrated, profile.gender]);
 
