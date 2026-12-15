@@ -114,8 +114,17 @@ async function resolveItemInputs(items: LogWearEventItemInput[], database: AnyVe
   );
 }
 
-/** Recomputes wearsSinceClean/lastWornAt for one garment directly from its active wear history — see module comment for why this is recompute-based rather than incremental. */
-async function recomputeGarmentProjection(closetItemId: string, database: AnyVestureDb): Promise<void> {
+/**
+ * Recomputes wearsSinceClean/lastWornAt for one garment directly from its
+ * active wear history — see module comment for why this is recompute-based
+ * rather than incremental. Exported specifically as the seam Package 3
+ * (Care Service) calls after writing a new `lastCleanedAt` on a care-task
+ * completion — the wear-service's own log/undo/correct call sites above
+ * already call it themselves; this export is for callers OUTSIDE this
+ * module whose action also changes which wear rows count (a cleaning
+ * event), not a second parallel implementation.
+ */
+export async function recomputeGarmentProjection(closetItemId: string, database: AnyVestureDb): Promise<void> {
   const closetItem = await getClosetItemById(closetItemId, database);
   if (!closetItem) return; // hard-deleted — nothing to project onto (history itself survives via item_label_snapshot)
   const activeRows = await getActiveWearEventItemsForClosetItem(closetItemId, database);

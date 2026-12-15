@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import { createTestDb, type TestDb } from '../../db/__tests__/test-db';
+import { createClosetItem } from '../../db/repositories/closet-items.repository';
+import * as careService from '../care-service';
+
+async function seedSuit(db: TestDb, id = 'suit-1') {
+  const now = new Date();
+  return createClosetItem({ id, title: 'Grey Suit', category: 'Suit', savedAt: now, createdAt: now, updatedAt: now } as never, db);
+}
+
+async function seedShirt(db: TestDb, id = 'shirt-1') {
+  const now = new Date();
+  return createClosetItem({ id, title: 'White Dress Shirt', category: 'Shirt', savedAt: now, createdAt: now, updatedAt: now } as never, db);
+}
+
+async function seedWatch(db: TestDb, id = 'watch-1') {
+  const now = new Date();
+  return createClosetItem({ id, title: 'Steel Watch', category: 'Watch', savedAt: now, createdAt: now, updatedAt: now } as never, db);
+}
+
+describe('queueCareTask — duplicate-active-task prevention', () => {
+  it('a second queueCareTask call for the same garment/task-type while one is still active returns the SAME row, not a second one', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db);
+    const first = await careService.queueCareTask(suit.id, 'professional-dry-clean', db);
+    const second = await careService.queueCareTask(suit.id, 'professional-dry-clean', db);
+    expect(second.id).toBe(first.id);
+    const history = await careService.getCareTaskHistory(suit.id, db);
+    expect(history).toHaveLength(1);
+  });
+
+  it('a different task type for the same garment is never blocked by an unrelated active task', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db);
+    const press = await careService.queueCareTask(suit.id, 'professional-press', db);
+    const dryClean = await careService.queueCareTask(suit.id, 'professional-dry-clean', db);
+    expect(press.id).not.toBe(dryClean.id);
+  });
+
+  it('a COMPLETED task never blocks a fresh queue of the same type — only queued/in-progress counts as active', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db);
+    const first = await careService.queueCareTask(suit.id, 'professional-dry-clean', db);
+    await careService.completeCareTask(first.id, db);
+    const second = await careService.queueCareTask(suit.id, 'professional-dry-clean', db);
+    expect(second.id).not.toBe(first.id);
+  });
+});
+
+describe('accessories — never auto-create care tasks by default, but a manual queue call still works', () => {
+  it('queueCareTask (an explicit, manual call) succeeds for a watch even though it has no automatic care profile', async () => {
+    const db = createTestDb();
+    const watch = await seedWatch(db);
+    const task = await careService.queueCareTask(watch.id, 'home-laundry', db);
+    expect(task.closetItemId).toBe(watch.id);
+  });
+
+  it('needsCare is always false for a watch, regardless of wear count, since it has no auto threshold', async () => {
+    const db = createTestDb();
+    const watch = await seedWatch(db);
+    for (let i = 0; i < 20; i++) await careService.recordWear(watch.id, db);
+    expect(await careService.needsCare(watch.id, db)).toBe(false);
+  });
+});
+
+describe('optional vs. mandatory care steps', () => {
+  it('skipOptionalCareStep cancels an optional step (professional-press on a shirt) rather than completing it', async () => {
+    const db = createTestDb();
+    const shirt = await seedShirt(db);
+    const pressTask = await careService.queueCareTask(shirt.id, 'professional-press', db);
+    const result = await careService.skipOptionalCareStep(pressTask.id, db);
+    expect(result?.status).toBe('cancelled');
+    expect(result?.completedAt).toBeNull();
+  });
+
+  it('skipOptionalCareStep refuses to skip a MANDATORY step (home-laundry on a shirt)', async () => {
+    const db = createTestDb();
+    const shirt = await seedShirt(db);
+    const laundryTask = await careService.queueCareTask(shirt.id, 'home-laundry', db);
+    await expect(careService.skipOptionalCareStep(laundryTask.id, db)).rejects.toThrow(/mandatory/i);
+  });
+});
+
+describe('postponeCareTask', () => {
+  it('reverts an in-progress task back to queued without cancelling it', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db);
+    const task = await careService.queueCareTask(suit.id, 'professional-dry-clean', db);
+    // No startCareTask seam exposed on care-service.ts yet (Package 5's own job to wire a "start" UI action) —
+    // exercise the repository-level transition directly to get the task into 'in-progress' for this test.
+    const { startCareTask } = await import('../../db/repositories/care-tasks.repository');
+    await startCareTask(task.id, new Date(), db);
+    const postponed = await careService.postponeCareTask(task.id, db);
+    expect(postponed?.status).toBe('queued');
+    expect(postponed?.startedAt).toBeNull();
+  });
+
+  it('is a no-op on an already-queued task', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db);
+    const task = await careService.queueCareTask(suit.id, 'professional-dry-clean', db);
+    const result = await careService.postponeCareTask(task.id, db);
+    expect(result?.status).toBe('queued');
+  });
+});
+
+describe('professional-care batch rollup — reflects whatever the batch\'s CURRENT task set looks like at read time', () => {
+  it('a batch queried only after every intended garment has been queued rolls up correctly, even if some finished earlier than others', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db);
+    const shirt = await seedShirt(db);
+    const batch = await careService.createProfessionalCareBatch({ pickupDate: '2026-12-22' }, db);
+    const suitTask = await careService.queueCareTask(suit.id, 'professional-dry-clean', db, { batchId: batch.id });
+    await careService.completeCareTask(suitTask.id, db);
+    // Deliberately NOT reading the batch here — see module comment in
+    // care-service.ts: getBatch's rollup only ever reflects the tasks
+    // that exist AT READ TIME, so a batch is legitimately read as
+    // "returned" if queried while only its first (now-done) task exists
+    // — that's exactly what scenario 11a/11c require for a genuinely
+    // single-task batch. The real guarantee this test pins is narrower:
+    // once every intended garment IS queued before the batch is ever
+    // read, the rollup reflects the true combined state, not a stale
+    // snapshot from an earlier read.
+    await careService.queueCareTask(shirt.id, 'professional-dry-clean', db, { batchId: batch.id });
+    expect((await careService.getBatch(batch.id, db))?.status).toBe('picked-up'); // one of two outstanding — not 'returned'
+  });
+});
+
+describe('correctAssumedReturn', () => {
+  it('{ stillOutstanding: true } reopens the auto-completed task, restores sent-out availability, and reverses the wear-counter reset', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db);
+    await careService.recordWear(suit.id, db);
+    const batch = await careService.createProfessionalCareBatch({ pickupDate: '2026-12-08' }, db); // expected return 2026-12-12
+    const task = await careService.queueCareTask(suit.id, 'professional-dry-clean', db, { batchId: batch.id });
+    await careService.completeCareTask(task.id, db, { completedOn: '2026-12-20' }); // "assumed" in spirit for this test — resets the counter
+    expect(await careService.getWearsSinceClean(suit.id, db)).toBe(0);
+
+    const corrected = await careService.correctAssumedReturn(batch.id, { stillOutstanding: true }, db);
+    expect(corrected?.status).toBe('delayed');
+    expect(corrected?.returnConfirmed).toBe(false);
+
+    const reopenedTask = (await careService.getCareTaskHistory(suit.id, db))[0];
+    expect(reopenedTask?.status).toBe('queued');
+    expect(reopenedTask?.completedAt).toBeNull();
+    // The wear from before the (now-reversed) cleaning counts again.
+    expect(await careService.getWearsSinceClean(suit.id, db)).toBe(1);
+  });
+
+  it('{ confirmedReturnDate } just upgrades the confidence flag — no task/garment state changes needed', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db);
+    const batch = await careService.createProfessionalCareBatch({ pickupDate: '2026-12-08' }, db);
+    const task = await careService.queueCareTask(suit.id, 'professional-dry-clean', db, { batchId: batch.id });
+    await careService.completeCareTask(task.id, db);
+    const confirmed = await careService.correctAssumedReturn(batch.id, { confirmedReturnDate: '2026-12-11' }, db);
+    expect(confirmed?.status).toBe('returned');
+    expect(confirmed?.returnConfirmed).toBe(true);
+    expect(confirmed?.actualReturnDate).toBe('2026-12-11');
+  });
+});
+
+describe('setManualAvailabilityOverride — explicit and reversible', () => {
+  it('setting then clearing the override round-trips through resolveAvailability', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db);
+    const { resolveAvailability } = await import('@/domain/closet/garment-availability');
+    const { getClosetItemById } = await import('../../db/repositories/closet-items.repository');
+
+    await careService.setManualAvailabilityOverride(suit.id, 'unavailable', db);
+    let item = await getClosetItemById(suit.id, db);
+    expect(resolveAvailability(item!, '2026-12-20').status).toBe('unavailable');
+
+    await careService.setManualAvailabilityOverride(suit.id, null, db);
+    item = await getClosetItemById(suit.id, db);
+    expect(resolveAvailability(item!, '2026-12-20').status).toBe('available');
+  });
+});
+
+describe('setCareOverride — individual garment care-method override', () => {
+  it('overriding careMethodOverride to \'none\' suppresses needsCare regardless of wear count or category default', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db);
+    for (let i = 0; i < 5; i++) await careService.recordWear(suit.id, db); // well past the category default of 3
+    expect(await careService.needsCare(suit.id, db)).toBe(true);
+
+    await careService.setCareOverride(suit.id, { careMethodOverride: 'none' }, db);
+    expect(await careService.needsCare(suit.id, db)).toBe(false);
+  });
+});

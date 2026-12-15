@@ -73,3 +73,50 @@ export function formatWeekRange(days: { dayKey: string }[]): string {
   const startMonth = start.toLocaleDateString(undefined, { month: 'short' });
   return `${start.getDate()} ${startMonth} – ${end.getDate()} ${endMonth} ${year}`;
 }
+
+// ── Professional-care scheduling date math (Project Rotation Package 3) ─────
+// Pure calendar arithmetic, same spirit as getNextSevenDays above — no DB/
+// AsyncStorage dependency, so care-service.ts and the reconciliation routine
+// never need to touch app-settings-storage.ts just to answer a date
+// question, and this stays directly unit-testable. date.setDate(date.getDate()
+// + n) below is DST-safe: JS Date's local getters/setters operate on
+// wall-clock calendar fields, not raw millisecond/UTC-offset arithmetic, so a
+// day added across a DST transition still lands on the correct next calendar
+// day at local midnight.
+
+export type CareServiceCadenceSchedule = {
+  cadence: 'weekly' | 'fortnightly';
+  /** 0 (Sunday) – 6 (Saturday). */
+  pickupWeekday: number;
+  /** "YYYY-MM-DD" — a real pickup date the fortnight is anchored to (ROTATION_DATA_MODEL.md §3: never an invented/hardcoded anchor — this must come from user configuration). */
+  anchorDate: string;
+};
+
+/**
+ * Whether `dateKey` is a scheduled pickup day under `schedule`. For
+ * `cadence: 'weekly'`, every occurrence of `pickupWeekday` qualifies. For
+ * `'fortnightly'`, only every OTHER occurrence qualifies, counted in whole
+ * weeks from `anchorDate` (which must itself fall on `pickupWeekday` — the
+ * caller's configuration responsibility, not validated here).
+ */
+export function isScheduledPickupDate(dateKey: string, schedule: CareServiceCadenceSchedule): boolean {
+  const date = parseDayKey(dateKey);
+  if (date.getDay() !== schedule.pickupWeekday) return false;
+  if (schedule.cadence === 'weekly') return true;
+  const anchor = parseDayKey(schedule.anchorDate);
+  // Whole-week difference via UTC-noon instants for each calendar date
+  // (never raw local-midnight ms subtraction) — noon UTC sits far from any
+  // local DST transition, so the difference is always an exact multiple of
+  // 24h regardless of which side of a DST change either date falls on.
+  const anchorUtcNoon = Date.UTC(anchor.getFullYear(), anchor.getMonth(), anchor.getDate(), 12);
+  const dateUtcNoon = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12);
+  const weeksSinceAnchor = Math.round((dateUtcNoon - anchorUtcNoon) / (7 * 24 * 60 * 60 * 1000));
+  return weeksSinceAnchor % 2 === 0;
+}
+
+/** `pickupDateKey` plus `returnOffsetDays` calendar days — e.g. a Monday pickup with offset 4 returns the following Friday. The offset is caller-supplied, never hardcoded here, so a different service's cadence isn't forced through this same "4". */
+export function computeExpectedReturnDate(pickupDateKey: string, returnOffsetDays: number): string {
+  const date = parseDayKey(pickupDateKey);
+  date.setDate(date.getDate() + returnOffsetDays);
+  return getLocalDayKey(date);
+}

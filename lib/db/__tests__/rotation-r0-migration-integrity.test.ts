@@ -9,20 +9,29 @@ import { createTestDb } from './test-db';
 import { createClosetItem, getClosetItemById } from '../repositories/closet-items.repository';
 
 // ── Why this file exists ─────────────────────────────────────────────────────
-// Project Rotation, Package 1 — real acceptance coverage for the
-// garment-care/wear-tracking migration chain (0006-0008), now that it
-// has actually landed in lib/db/migrations/ (previously this file
-// exercised a dry-run copy under docs/refinement/rotation-r0-proposed-
-// migrations/ — see ROTATION_MIGRATION_AND_ROLLBACK.md for that earlier
-// pass's narrative). `createTestDb()` already migrates a fresh in-memory
-// database through the FULL real chain (0000-0008), exactly as the
-// on-device migrator does, so most of this file's setup is now just
-// "build an old-schema database by hand, then apply the new real SQL
-// files on top of it" — the genuine upgrade path a real device goes
-// through, not a fresh install.
+// Project Rotation, Packages 1 & 3/4 — real acceptance coverage for the
+// garment-care/wear-tracking/availability migration chain (0006-0009),
+// now that it has actually landed in lib/db/migrations/ (previously this
+// file exercised a dry-run copy under docs/refinement/rotation-r0-
+// proposed-migrations/ — see ROTATION_MIGRATION_AND_ROLLBACK.md for that
+// earlier pass's narrative). `createTestDb()` already migrates a fresh
+// in-memory database through the FULL real chain (0000-0009), exactly
+// as the on-device migrator does, so most of this file's setup is now
+// just "build an old-schema database by hand, then apply the new real
+// SQL files on top of it" — the genuine upgrade path a real device goes
+// through, not a fresh install. 0009 (Package 3/4's manual-availability-
+// override and professional-care-batch return-time/return-confirmed
+// columns) is included in ROTATION_MIGRATION_FILES below, not
+// PRE_ROTATION_MIGRATION_FILES — it depends on 0008's tables, so it must
+// never be applied before them.
 
 const MIGRATIONS_DIR = join(__dirname, '../migrations');
-const ROTATION_MIGRATION_FILES = ['0006_garment_care_columns.sql', '0007_wear_tracking.sql', '0008_garment_care_tasks.sql'];
+const ROTATION_MIGRATION_FILES = [
+  '0006_garment_care_columns.sql',
+  '0007_wear_tracking.sql',
+  '0008_garment_care_tasks.sql',
+  '0009_care_schedule_and_overrides.sql',
+];
 const PRE_ROTATION_MIGRATION_FILES = readdirSync(MIGRATIONS_DIR)
   .filter((f) => f.endsWith('.sql') && !ROTATION_MIGRATION_FILES.includes(f))
   .sort();
@@ -68,8 +77,12 @@ describe('Rotation Package 1 — migrations 0006-0008 (the real, shipped files) 
         'expected_available_at',
         'care_method_override',
         'wears_before_clean_override',
+        'manual_availability_override', // Package 3/4, migration 0009
       ]),
     );
+
+    const batchColumns = (sqlite.prepare('PRAGMA table_info(professional_care_batches)').all() as { name: string }[]).map((c) => c.name);
+    expect(batchColumns).toEqual(expect.arrayContaining(['expected_return_time', 'return_confirmed']));
   });
 
   it('preserves a pre-existing closet_items row exactly across the forward migration', () => {
@@ -144,6 +157,7 @@ describe('Rotation Package 1 — migrations 0006-0008 (the real, shipped files) 
         'expected_available_at',
         'care_method_override',
         'wears_before_clean_override',
+        'manual_availability_override', // Package 3/4, migration 0009
       ]) {
         sqlite.exec(`ALTER TABLE closet_items DROP COLUMN ${col}`);
       }

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { LookTierSlug } from '@/types/look-request';
 import type { ClosetAuditMode } from '@/domain/closet/closet-audit';
+import type { CareServiceCadenceSchedule } from '@/lib/week-days';
 
 const STORAGE_KEY = 'style-assistant/app-settings';
 
@@ -69,6 +70,24 @@ export type AppSettings = {
    * per-item approval. Defaults to 'unset'.
    */
   closetAuditMode?: ClosetAuditMode;
+  /**
+   * Project Rotation Package 3 — one active recurring professional-care
+   * pickup schedule (approved decision #1: single schedule in V1, plus ad
+   * hoc batches created directly via care-service). `undefined` until
+   * Karim actually configures it (Package 5 UI) — per ROTATION_DATA_MODEL.md
+   * §3 and the Package 3/4 authorization, the app must never invent a real
+   * anchor date on its own. care-service.ts itself has no dependency on
+   * this file (or AsyncStorage) at all — a future caller reads this
+   * preference and passes its fields explicitly into
+   * createProfessionalCareBatch/reconcileCareBatchesOnLaunch.
+   */
+  careServiceSchedule?: CareServiceCadenceSchedule;
+  /** Calendar days from pickup to expected return. Default 4 (Karim's stated Monday-pickup/Friday-return preference) — configurable, never hardcoded into care-service.ts itself. */
+  careServiceReturnOffsetDays?: number;
+  /** "HH:MM", 24h. Default "18:00" (Friday evening) — the suggested, configurable default per the Package 3 authorization. */
+  careServiceReturnTime?: string;
+  /** Whether the cold-launch reconciliation routine auto-assumes a past-due batch has been returned. Default true (enabled by default per approved decision #8); set false to require an explicit confirmation instead. */
+  careServiceAutoAssumeReturn?: boolean;
 };
 
 /** OpenAI's current Images API quality tiers (gpt-image-2.5/2.6 models). */
@@ -82,6 +101,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   lastStylingFormality: ['smart-casual'],
   lastStylingClosetOnly: false,
   closetAuditMode: 'unset',
+  careServiceReturnOffsetDays: 4,
+  careServiceReturnTime: '18:00',
+  careServiceAutoAssumeReturn: true,
 };
 
 export async function loadAppSettings(): Promise<AppSettings> {

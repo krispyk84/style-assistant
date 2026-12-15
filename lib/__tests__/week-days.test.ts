@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatWeekRange, getLocalDayKey, getNextSevenDays, parseDayKey } from '../week-days';
+import { computeExpectedReturnDate, formatWeekRange, getLocalDayKey, getNextSevenDays, isScheduledPickupDate, parseDayKey } from '../week-days';
 
 describe('getNextSevenDays', () => {
   it('returns exactly 7 days, not 8 — a real off-by-one in the original implementation', () => {
@@ -65,5 +65,32 @@ describe('formatWeekRange', () => {
 
   it('returns an empty string for an empty day list rather than throwing', () => {
     expect(formatWeekRange([])).toBe('');
+  });
+});
+
+describe('isScheduledPickupDate / computeExpectedReturnDate — DST correctness (Project Rotation Package 3)', () => {
+  const FORTNIGHTLY = { cadence: 'fortnightly' as const, pickupWeekday: 1, anchorDate: '2026-03-02' }; // a real Monday
+
+  it('a fortnight spanning the US spring-forward transition (2026-03-08) still lands "off" one week later, not thrown off by the lost hour', () => {
+    expect(isScheduledPickupDate('2026-03-02', FORTNIGHTLY)).toBe(true); // the anchor itself
+    expect(isScheduledPickupDate('2026-03-09', FORTNIGHTLY)).toBe(false); // one week later, straddling 2026-03-08's spring-forward
+  });
+
+  it('two Mondays later, having fully crossed the spring-forward transition, is back "on"', () => {
+    expect(isScheduledPickupDate('2026-03-16', FORTNIGHTLY)).toBe(true);
+  });
+
+  it('computeExpectedReturnDate crosses the spring-forward boundary (2026-03-08) as a plain calendar-day addition', () => {
+    expect(computeExpectedReturnDate('2026-03-06', 4)).toBe('2026-03-10'); // Friday pickup -> the following Tuesday, 4 calendar days later, spanning the lost hour
+  });
+
+  it('computeExpectedReturnDate crosses the US fall-back transition (2026-11-01) the same way', () => {
+    expect(computeExpectedReturnDate('2026-10-30', 3)).toBe('2026-11-02');
+  });
+
+  it('a weekly cadence ignores the fortnight math entirely — every matching weekday qualifies, DST or not', () => {
+    const WEEKLY = { cadence: 'weekly' as const, pickupWeekday: 1, anchorDate: '2026-03-02' };
+    expect(isScheduledPickupDate('2026-03-09', WEEKLY)).toBe(true);
+    expect(isScheduledPickupDate('2026-03-16', WEEKLY)).toBe(true);
   });
 });

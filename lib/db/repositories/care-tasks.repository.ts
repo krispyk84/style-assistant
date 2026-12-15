@@ -92,3 +92,42 @@ export async function getCareTasksByIds(ids: string[], database: AnyVestureDb): 
   if (ids.length === 0) return [];
   return database.select().from(careTasks).where(inArray(careTasks.id, ids));
 }
+
+/**
+ * Project Rotation Package 3 — "postpone": revert an in-progress task back
+ * to queued (clearing startedAt) without cancelling it. A no-op on an
+ * already-queued, already-done, or already-cancelled task (returns the row
+ * unchanged) — postponement only ever applies to a task actually underway.
+ */
+export async function postponeCareTask(id: string, database: AnyVestureDb): Promise<CareTaskRow | null> {
+  const existing = await getCareTaskById(id, database);
+  if (!existing) return null;
+  if (existing.status !== 'in-progress') return existing;
+  const rows = await database
+    .update(careTasks)
+    .set({ status: 'queued', startedAt: null, updatedAt: new Date() })
+    .where(and(eq(careTasks.id, id), eq(careTasks.status, 'in-progress')))
+    .returning();
+  return rows[0] ?? existing;
+}
+
+/**
+ * Project Rotation Package 3 — reverses an auto-assumed completion
+ * (`reconcileCareBatchesOnLaunch`'s optimistic "nothing confirmed it, but
+ * assume it happened" pass) back to queued, so a subsequent correction
+ * that the assumption was WRONG can restore an honest state rather than
+ * leaving a stale `completedAt`. Never used for a genuinely, explicitly
+ * confirmed completion — see care-service.ts's `correctAssumedReturn`,
+ * the only caller.
+ */
+export async function reopenCareTask(id: string, database: AnyVestureDb): Promise<CareTaskRow | null> {
+  const existing = await getCareTaskById(id, database);
+  if (!existing) return null;
+  if (existing.status !== 'done') return existing;
+  const rows = await database
+    .update(careTasks)
+    .set({ status: 'queued', completedAt: null, updatedAt: new Date() })
+    .where(and(eq(careTasks.id, id), eq(careTasks.status, 'done')))
+    .returning();
+  return rows[0] ?? existing;
+}

@@ -38,3 +38,25 @@ describe('app settings — remembered styling defaults', () => {
     expect(settings.trendiness).toBe(80);
   });
 });
+
+describe('app settings — professional-care schedule (Project Rotation Package 3)', () => {
+  it('has a configured return offset/time/auto-assume default, but no pickup schedule, before Karim configures one', async () => {
+    const settings = await loadAppSettings();
+    expect(settings.careServiceSchedule).toBeUndefined();
+    expect(settings.careServiceReturnOffsetDays).toBe(4);
+    expect(settings.careServiceReturnTime).toBe('18:00');
+    expect(settings.careServiceAutoAssumeReturn).toBe(true);
+  });
+
+  it('remembers a configured fortnightly pickup schedule across loads, without altering the unrelated return-offset default', async () => {
+    await saveAppSettings({ careServiceSchedule: { cadence: 'fortnightly', pickupWeekday: 1, anchorDate: '2026-12-07' } });
+    const settings = await loadAppSettings();
+    expect(settings.careServiceSchedule).toEqual({ cadence: 'fortnightly', pickupWeekday: 1, anchorDate: '2026-12-07' });
+    expect(settings.careServiceReturnOffsetDays).toBe(4);
+  });
+
+  it('allows disabling auto-assumed returns', async () => {
+    await saveAppSettings({ careServiceAutoAssumeReturn: false });
+    expect((await loadAppSettings()).careServiceAutoAssumeReturn).toBe(false);
+  });
+});

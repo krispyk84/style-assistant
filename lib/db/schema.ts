@@ -165,6 +165,8 @@ export const closetItems = sqliteTable(
     careMethodOverride: text('care_method_override'),
     /** Per-garment override of the category default wears-before-clean threshold. */
     wearsBeforeCleanOverride: integer('wears_before_clean_override'),
+    /** Project Rotation Package 4: an explicit, reversible manual override — 'unavailable' | null. Takes precedence over any computed availability state. Reversed by setting back to null. */
+    manualAvailabilityOverride: text('manual_availability_override'),
   },
   (t) => [index('closet_items_category_idx').on(t.category), index('closet_items_deleted_at_idx').on(t.deletedAt)],
 );
@@ -496,6 +498,10 @@ export const professionalCareBatches = sqliteTable('professional_care_batches', 
   actualReturnDate: text('actual_return_date'),
   /** e.g. "2 of 3 items returned — 1 delayed", filled by the reconciliation routine. */
   returnNote: text('return_note'),
+  /** "HH:MM", 24h — Project Rotation Package 3. Defaults to the care service's configured return time (Friday evening by default) when a batch doesn't override it. */
+  expectedReturnTime: text('expected_return_time'),
+  /** Project Rotation Package 3: true only when a garment's return was explicitly confirmed (an explicit completeCareTask call) — false when the cold-launch reconciliation routine auto-assumed it. See ROTATION_PACKAGE_3_4_REPORT.md §2/§4 for the assumed-vs-confirmed distinction this preserves. */
+  returnConfirmed: integer('return_confirmed', { mode: 'boolean' }).notNull().default(false),
   createdAt: timestamp('created_at').notNull(),
   updatedAt: timestamp('updated_at').notNull(),
 });

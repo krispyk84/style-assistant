@@ -64,6 +64,13 @@
       "when": 1797353680032,
       "tag": "0008_garment_care_tasks",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797369669888,
+      "tag": "0009_care_schedule_and_overrides",
+      "breakpoints": true
     }
   ]
 }

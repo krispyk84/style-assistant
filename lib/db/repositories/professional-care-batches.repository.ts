@@ -9,7 +9,7 @@
 // just "the care_tasks whose professionalCareBatchId equals this id"
 // (care-tasks.repository.ts's `getCareTasksByBatch`).
 
-import { eq, desc } from 'drizzle-orm';
+import { eq, desc, inArray } from 'drizzle-orm';
 import type { AnyVestureDb } from './closet-items.repository';
 import { professionalCareBatches } from '../schema';
 import { randomUuid } from '@/lib/uuid';
@@ -24,6 +24,12 @@ export async function getProfessionalCareBatches(database: AnyVestureDb): Promis
 export async function getProfessionalCareBatchById(id: string, database: AnyVestureDb): Promise<ProfessionalCareBatchRow | null> {
   const rows = await database.select().from(professionalCareBatches).where(eq(professionalCareBatches.id, id)).limit(1);
   return rows[0] ?? null;
+}
+
+/** Project Rotation Package 3 — the reconciliation/rollup routines' read path: every batch currently in one of the given statuses. */
+export async function getProfessionalCareBatchesByStatuses(statuses: string[], database: AnyVestureDb): Promise<ProfessionalCareBatchRow[]> {
+  if (statuses.length === 0) return [];
+  return database.select().from(professionalCareBatches).where(inArray(professionalCareBatches.status, statuses));
 }
 
 export async function createProfessionalCareBatch(
