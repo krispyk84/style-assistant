@@ -55,9 +55,12 @@ import { getLocalDayKey, computeExpectedReturnDate } from '../week-days';
 import {
   resolveGarmentGroupForCategory,
   getCareProfile,
+  getEffectiveCareProfile,
+  isCareStepMandatory,
   resolveResetsWearCounter,
   resolveEffectiveCareMethod,
   type CareMethod,
+  type CarePreferenceOverrides,
 } from '@/domain/closet/garment-care-defaults';
 
 const DEFAULT_RETURN_OFFSET_DAYS = 4; // Monday pickup -> Friday return, Karim's stated preference; always overridable, never the only path.
@@ -247,13 +250,19 @@ export async function postponeCareTask(taskId: string, database: AnyVestureDb): 
  * MANDATORY step — correct the garment's needsCare state via a real
  * completion (or a category/override change) instead.
  */
-export async function skipOptionalCareStep(taskId: string, database: AnyVestureDb, now: Date = new Date()): Promise<CareTaskRow | null> {
+export async function skipOptionalCareStep(
+  taskId: string,
+  database: AnyVestureDb,
+  now: Date = new Date(),
+  preferences: CarePreferenceOverrides = {},
+): Promise<CareTaskRow | null> {
   const task = await getCareTaskById(taskId, database);
   if (!task) return null;
   const item = await getClosetItemById(task.closetItemId, database);
-  const profile = getCareProfile(resolveGarmentGroupForCategory(item?.category));
-  const step = profile.steps.find((s) => s.taskType === task.taskType);
-  if (step?.mandatory) {
+  const group = resolveGarmentGroupForCategory(item?.category);
+  // Individual override > category preference > generic default: a garment with careMethodOverride: 'none' never reaches this function via automatic task creation in the first place, but a manually-queued task is still checked against the EFFECTIVE profile (the dress-shirt-mandatory-pressing preference included), never the raw generic default.
+  const profile = getEffectiveCareProfile(group, preferences);
+  if (isCareStepMandatory(profile, task.taskType as CareMethod)) {
     throw new Error(`skipOptionalCareStep: "${task.taskType}" is a mandatory care step for this garment and cannot be skipped.`);
   }
   return cancelCareTask(taskId, database, now);

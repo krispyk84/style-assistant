@@ -13,6 +13,11 @@ async function seedShirt(db: TestDb, id = 'shirt-1') {
   return createClosetItem({ id, title: 'White Dress Shirt', category: 'Shirt', savedAt: now, createdAt: now, updatedAt: now } as never, db);
 }
 
+async function seedCoat(db: TestDb, id = 'coat-1') {
+  const now = new Date();
+  return createClosetItem({ id, title: 'Camel Overcoat', category: 'Coat', savedAt: now, createdAt: now, updatedAt: now } as never, db);
+}
+
 async function seedWatch(db: TestDb, id = 'watch-1') {
   const now = new Date();
   return createClosetItem({ id, title: 'Steel Watch', category: 'Watch', savedAt: now, createdAt: now, updatedAt: now } as never, db);
@@ -78,6 +83,30 @@ describe('optional vs. mandatory care steps', () => {
     const shirt = await seedShirt(db);
     const laundryTask = await careService.queueCareTask(shirt.id, 'home-laundry', db);
     await expect(careService.skipOptionalCareStep(laundryTask.id, db)).rejects.toThrow(/mandatory/i);
+  });
+
+  // Project Rotation Package 5, Decision 2.
+  it('the dressShirtMandatoryPressing preference makes professional pressing on a shirt refuse to skip', async () => {
+    const db = createTestDb();
+    const shirt = await seedShirt(db);
+    const pressTask = await careService.queueCareTask(shirt.id, 'professional-press', db);
+    await expect(careService.skipOptionalCareStep(pressTask.id, db, new Date(), { dressShirtMandatoryPressing: true })).rejects.toThrow(/mandatory/i);
+  });
+
+  it('without the preference, professional pressing on a shirt is still skippable (today\'s unchanged behavior)', async () => {
+    const db = createTestDb();
+    const shirt = await seedShirt(db);
+    const pressTask = await careService.queueCareTask(shirt.id, 'professional-press', db);
+    const result = await careService.skipOptionalCareStep(pressTask.id, db, new Date(), { dressShirtMandatoryPressing: false });
+    expect(result?.status).toBe('cancelled');
+  });
+
+  it('the preference never affects a non-shirt garment\'s own optional steps', async () => {
+    const db = createTestDb();
+    const coat = await seedCoat(db); // coat's professional-dry-clean is genuinely optional in the generic profile
+    const dryCleanTask = await careService.queueCareTask(coat.id, 'professional-dry-clean', db);
+    const result = await careService.skipOptionalCareStep(dryCleanTask.id, db, new Date(), { dressShirtMandatoryPressing: true });
+    expect(result?.status).toBe('cancelled'); // still skippable — the shirt-only preference doesn't leak into other categories
   });
 });
 

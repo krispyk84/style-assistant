@@ -88,6 +88,19 @@ export type AppSettings = {
   careServiceReturnTime?: string;
   /** Whether the cold-launch reconciliation routine auto-assumes a past-due batch has been returned. Default true (enabled by default per approved decision #8); set false to require an explicit confirmation instead. */
   careServiceAutoAssumeReturn?: boolean;
+  /**
+   * Project Rotation Package 5, Decision 2 — Karim's personal preference
+   * that professional pressing is MANDATORY after home laundering for
+   * his dress shirts, overriding the generic shirt profile's own
+   * "pressing is optional" default. `undefined`/`false` (the default)
+   * behaves exactly as the unmodified category default — this is a
+   * narrow, settings-level override consulted by
+   * `domain/closet/garment-care-defaults.ts`'s `getEffectiveCareProfile`,
+   * never a hardcoded constant and never written to any individual
+   * closet_items row (an individual garment's own `careMethodOverride`
+   * still wins over this category-level preference).
+   */
+  dressShirtMandatoryPressing?: boolean;
 };
 
 /** OpenAI's current Images API quality tiers (gpt-image-2.5/2.6 models). */

@@ -103,6 +103,38 @@ export function isPrimaryCareStepMandatory(profile: GarmentCareProfile): boolean
   return profile.steps[0]?.mandatory ?? false;
 }
 
+/** Whether a specific step within a profile is mandatory — used by `skipOptionalCareStep` to refuse skipping a mandatory step. Distinct from `isPrimaryCareStepMandatory`, which only ever asks about the first step. */
+export function isCareStepMandatory(profile: GarmentCareProfile, taskType: CareMethod): boolean {
+  return profile.steps.find((s) => s.taskType === taskType)?.mandatory ?? false;
+}
+
+/**
+ * Project Rotation Package 5, Decision 2 — Karim needs to configure
+ * "professional pressing is mandatory after home laundering" for HIS
+ * dress shirts specifically, without hardcoding it as a global constant
+ * in `GARMENT_CARE_PROFILES.shirt` (which would apply to every user) and
+ * without mutating any individual garment's stored `careMethodOverride`.
+ * `preferences.dressShirtMandatoryPressing` (read from
+ * `lib/app-settings-storage.ts` by the caller, never imported here —
+ * this module stays a pure, settings-free data layer, same as
+ * `getCareProfile` itself) flips ONLY the shirt profile's
+ * `professional-press` step to mandatory when set; every other category,
+ * and the shirt profile's other step, are untouched. Unset (the default)
+ * returns the exact same profile `getCareProfile` would.
+ */
+export type CarePreferenceOverrides = {
+  dressShirtMandatoryPressing?: boolean;
+};
+
+export function getEffectiveCareProfile(garmentGroupKey: string | null, preferences: CarePreferenceOverrides = {}): GarmentCareProfile {
+  const base = getCareProfile(garmentGroupKey);
+  if (garmentGroupKey !== 'shirt' || !preferences.dressShirtMandatoryPressing) return base;
+  return {
+    ...base,
+    steps: base.steps.map((step) => (step.taskType === 'professional-press' ? { ...step, mandatory: true } : step)),
+  };
+}
+
 /**
  * A garment's individual `careMethodOverride` (Package 1's column)
  * overrides the category default's PRIMARY care action — e.g. a
