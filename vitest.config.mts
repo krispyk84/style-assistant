@@ -30,6 +30,10 @@ export default defineConfig({
       // natural place to run its tests since it already resolves
       // @/domain/... imports directly (no symlink hop).
       'domain/**/__tests__/**/*.test.{ts,tsx}',
+      // Deploy-time Node tooling (deploy-preflight.js) — its pure helpers
+      // are unit-tested like anything else; the script itself still runs
+      // directly via plain `node`, not through this test runner.
+      'scripts/**/__tests__/**/*.test.{ts,tsx}',
     ],
     exclude: ['node_modules/**', 'node_modules.nosync/**', 'ios/**', 'android/**'],
   },
