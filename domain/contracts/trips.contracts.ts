@@ -30,6 +30,16 @@ export type TripOutfitDayDto = {
   framework?: OutfitFrameworkDto;
   /** Additive, optional — old clients/results without this field remain fully valid. Up to 3, ranked best-first; empty/absent whenever the user owns no eligible fragrances. */
   fragranceRecommendations?: FragranceRecommendationDto[];
+  /**
+   * Project Rotation Package 7A — set only when a closet-sourced
+   * "definitely bring" anchor is unavailable for this day's date and was
+   * excluded from pinning as a result. Never silently dropped: the caller
+   * surfaces this as an actionable conflict (replace the anchor, remove
+   * the pin, or explicitly override via `anchorAvailabilityOverrides` on
+   * the next generate/regenerate call). Absent once the conflict is
+   * resolved one of those three ways.
+   */
+  pinnedAnchorConflict?: { closetItemId: string; label: string } | null;
 };
 
 export type FragranceRecommendationDto = {
@@ -96,6 +106,18 @@ export type GenerateTripOutfitsRequest = {
   usedFootwear?: string[];
   /** Closet-sourced "definitely bring" anchor item ids already featured on earlier days — fullCloset mode only. */
   usedAnchorItemIds?: string[];
+  /**
+   * Project Rotation Package 7A — closet-sourced "definitely bring"
+   * anchor item ids the user has explicitly confirmed are fine to use
+   * despite currently reading as unavailable (e.g. "it'll be back from
+   * the cleaner in time, I know my own schedule"). Never written
+   * automatically — only ever set by an explicit user action in response
+   * to a surfaced `pinnedAnchorConflict`. Purely a generation-eligibility
+   * override: never writes a completed-care record or a confirmed
+   * return, and never persists past this request unless the caller
+   * re-sends it on a later call.
+   */
+  anchorAvailabilityOverrides?: string[];
   carryOnOnly: boolean;
   rewearOk?: boolean;
   specialNeeds?: string;
@@ -158,6 +180,15 @@ export type RegenerateTripDayRequest = {
   previousShoes?: string;
   profileId?: string;
   isFullCloset?: boolean;
+  /**
+   * Project Rotation Package 7A — resolving a surfaced
+   * `pinnedAnchorConflict`: the specific closet-sourced "definitely
+   * bring" anchor to force back into this one day. Paired with
+   * `anchorAvailabilityOverride`; absent on an ordinary regenerate.
+   */
+  anchorItemId?: string;
+  /** True only when the user explicitly confirmed this anchor despite reading as unavailable — see GenerateTripOutfitsRequest.anchorAvailabilityOverrides' doc comment for the same non-mutating guarantee. */
+  anchorAvailabilityOverride?: boolean;
 };
 
 export type GenerateTripDayVariantsRequest = {

@@ -75,6 +75,7 @@ export function TripResultsScreen() {
     handleGenerateSketch,
     handleLove,
     handleHate,
+    resolveAnchorConflictByOverride,
     handleGenerateVariants,
     handleSwapOutfit,
     handleSaveTrip,
@@ -226,6 +227,7 @@ export function TripResultsScreen() {
                 onGenerateSketch={() => void handleGenerateSketch(day)}
                 onLove={() => void handleLove(day)}
                 onHate={() => void handleHate(day)}
+                onResolveAnchorConflict={(targetDay) => void resolveAnchorConflictByOverride(targetDay)}
                 onGenerateVariants={handleGenerateVariants}
                 onToggleAccessory={(targetDay, toggle) => void handleToggleDayAccessory(targetDay, toggle)}
                 isUpdatingAccessories={updatingAccessoryDayId === day.id}

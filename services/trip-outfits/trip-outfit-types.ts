@@ -38,6 +38,8 @@ export type TripOutfitDay = {
   feedback?: 'love' | 'hate' | null;
   /** Additive, optional — up to 3, ranked best-first; empty/absent whenever the user owns no eligible fragrances. */
   fragranceRecommendations?: FragranceRecommendationDto[];
+  /** Project Rotation Package 7A — set when a pinned "definitely bring" anchor was excluded from this day for being unavailable; see TripOutfitDayDto's own doc comment. */
+  pinnedAnchorConflict?: { closetItemId: string; label: string } | null;
 };
 
 export type RegenerateTripDayParams = {
@@ -61,6 +63,10 @@ export type RegenerateTripDayParams = {
   previousPieces: string[];
   previousShoes?: string;
   isFullCloset?: boolean;
+  /** Project Rotation Package 7A — see RegenerateTripDayRequest's doc comment. */
+  anchorItemId?: string;
+  /** Project Rotation Package 7A — see RegenerateTripDayRequest's doc comment. */
+  anchorAvailabilityOverride?: boolean;
 };
 
 export type GenerateTripDayVariantsParams = {
@@ -135,6 +141,8 @@ export type GenerateTripOutfitsParams = {
   usedFootwear?: string[];
   /** Closet-sourced "definitely bring" anchor item ids already featured on earlier days — fullCloset mode only, threaded so each anchor gets pinned into a day once rather than reconsidered (or ignored) every request. */
   usedAnchorItemIds?: string[];
+  /** Project Rotation Package 7A — anchor item ids the user has explicitly confirmed despite a surfaced availability conflict; see GenerateTripOutfitsRequest's own doc comment. Never set automatically. */
+  anchorAvailabilityOverrides?: string[];
   carryOnOnly: boolean;
   rewearOk?: boolean;
   specialNeeds?: string;

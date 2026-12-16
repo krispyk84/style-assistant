@@ -201,6 +201,56 @@ export function useTripResultsActions({
     }
   }, [persistDay, plan, setDays, stopSketchPoll, tripId]);
 
+  // Project Rotation Package 7A: resolving a surfaced pinnedAnchorConflict
+  // via the "Use anyway" action — regenerates just this one day, forcing
+  // the pinned anchor back in despite reading as unavailable. Mirrors
+  // handleHate's regenerate shape exactly; only the two anchor fields
+  // differ. The override is a one-off argument on this single call, never
+  // persisted — a later conflict on this same anchor surfaces again.
+  const resolveAnchorConflictByOverride = useCallback(async (day: TripOutfitDay) => {
+    const activeTripId = plan?.tripId ?? tripId;
+    if (!activeTripId || !plan || !day.pinnedAnchorConflict) return;
+
+    stopSketchPoll(day.id);
+    setRegeneratingDays((prev) => new Set(prev).add(day.id));
+
+    try {
+      const newDay = await tripOutfitsService.regenerateDay({
+        tripId: activeTripId,
+        dayIndex: day.dayIndex,
+        date: day.date,
+        dayType: day.dayType,
+        formalityTier: day.formalityTier,
+        destination: plan.destination,
+        country: plan.country,
+        climateLabel: plan.climateLabel,
+        avgHighC: plan.avgHighC,
+        avgLowC: plan.avgLowC,
+        activities: plan.activities,
+        dressCode: plan.dressCode,
+        styleVibe: plan.styleVibe,
+        purposes: plan.purposes,
+        previousPieces: day.pieces,
+        previousShoes: day.shoes,
+        isFullCloset: !!day.closetItemIds?.length,
+        collectionId: plan.collectionId ?? null,
+        anchorItemId: day.pinnedAnchorConflict.closetItemId,
+        anchorAvailabilityOverride: true,
+      });
+
+      setDays((prev) => prev.map((current) => (current.id === day.id ? newDay : current)));
+      await persistDay(activeTripId, newDay);
+    } catch {
+      // Resolution failed: leave the card (and its conflict notice) as-is.
+    } finally {
+      setRegeneratingDays((prev) => {
+        const next = new Set(prev);
+        next.delete(day.id);
+        return next;
+      });
+    }
+  }, [persistDay, plan, setDays, stopSketchPoll, tripId]);
+
   // Swap 1-2 items on a fullCloset day: push a request for the dedicated
   // variant-selection screen, then wait for it to hand back the chosen day.
   const handleGenerateVariants = useCallback((day: TripOutfitDay, swapItemIds: string[], swappedItems: OutfitThumbnailItem[]) => {
@@ -431,6 +481,7 @@ export function useTripResultsActions({
     handleGenerateSketch,
     handleLove,
     handleHate,
+    resolveAnchorConflictByOverride,
     handleGenerateVariants,
     handleSwapOutfit,
     handleSaveTrip,

@@ -260,6 +260,11 @@ async function generateFullClosetTripOutfits(
       return group !== 'hat' && group !== 'bag';
     });
   const usedAnchorItemIds = new Set(request.usedAnchorItemIds ?? []);
+  // Project Rotation Package 7A: an explicit, per-request, never-persisted
+  // escape hatch — set only by the user actively resolving a surfaced
+  // pinnedAnchorConflict. Never excludes the anchor from pinning silently;
+  // see the field's own doc comment on trips.contracts.ts.
+  const anchorAvailabilityOverrides = new Set(request.anchorAvailabilityOverrides ?? []);
 
   const days: TripOutfitDayDto[] = [];
   for (const shape of shapeResult.days) {
@@ -267,16 +272,31 @@ async function generateFullClosetTripOutfits(
       request.formalityTier && request.generateOnlyDayIndex === shape.dayIndex ? request.formalityTier : null;
     const resolvedTier = formalityOverride ?? shape.formalityTier;
     const targetFormalityRank = TIER_FORMALITY_TARGET[resolvedTier] ?? FORMALITY_RANK['Smart Casual'];
-    // This day's own availability-filtered pool — a garment force-pinned
-    // by the user ("definitely bring") is never silently pinned into a
-    // day's outfit while unavailable for that day's date; it's simply
-    // excluded from the candidate pool pickAnchorForDay chooses from
-    // (never surfaced as an error — see the Package 6 report's disclosed
-    // scoping decision on why a hard block was not chosen here).
+    // This day's own availability-filtered pool. Project Rotation Package
+    // 7A: a garment force-pinned by the user ("definitely bring") that is
+    // unavailable for this day's date is NEVER silently excluded from
+    // pinning — unless the user has explicitly overridden it via
+    // anchorAvailabilityOverrides, it's left out of the pinnable pool for
+    // THIS call, but the exclusion is surfaced as pinnedAnchorConflict on
+    // the returned day so the caller can present an actionable choice
+    // (replace the anchor, remove the pin, or override) rather than the
+    // anchor just quietly vanishing from the trip.
     const dayAvailableClosetItems = scopeGenerationItemsToAvailability(closetItems, tripAsOfDateKey, shape.date, tripCarePreferences);
-    const dayAvailableAnchorItems = closetAnchorItems.filter((item) => isGenerationEligible(item, tripAsOfDateKey, shape.date, tripCarePreferences));
+    const dayAnchorEligibility = closetAnchorItems.map((item) => ({
+      item,
+      eligible: isGenerationEligible(item, tripAsOfDateKey, shape.date, tripCarePreferences) || anchorAvailabilityOverrides.has(item.id),
+    }));
+    const dayAvailableAnchorItems = dayAnchorEligibility.filter((entry) => entry.eligible).map((entry) => entry.item);
+    const unavailableUnresolvedAnchor = dayAnchorEligibility.find((entry) => !entry.eligible)?.item ?? null;
     const pinnedItem = pickAnchorForDay({ dayIndex: shape.dayIndex, targetFormalityRank, closetAnchorItems: dayAvailableAnchorItems, usedAnchorItemIds });
     if (pinnedItem) usedAnchorItemIds.add(pinnedItem.id);
+    // Only a real conflict when there's no pinned item already satisfying
+    // this day (e.g. a second anchor filled the slot) — report the
+    // specific unavailable anchor so the UI can name it.
+    const pinnedAnchorConflict =
+      !pinnedItem && unavailableUnresolvedAnchor
+        ? { closetItemId: unavailableUnresolvedAnchor.id, label: unavailableUnresolvedAnchor.title }
+        : null;
 
     const chosen = await chooseFullClosetDay({
       index: shape.dayIndex,
@@ -310,6 +330,7 @@ async function generateFullClosetTripOutfits(
       rationale: chosen.rationale,
       contextTags: shape.contextTags,
       ...mapDaySlotsToDto(chosen.bySlot, chosen.accessoryItems, resolvedTier),
+      pinnedAnchorConflict,
       fragranceRecommendations: scoreLoadedFragrancesLocally(ownedFragrances, {
         season: request.dressSeason === 'summer' || request.dressSeason === 'tropical' ? 'summer' : request.dressSeason === 'winter' ? 'winter' : undefined,
         temperatureC: request.avgHighC,
@@ -357,6 +378,28 @@ async function regenerateFullClosetDay(
     closetItems.filter((item) => previousTitles.has(item.title.toLowerCase())).map((item) => item.id),
   );
 
+  // Project Rotation Package 7A: resolving a surfaced pinnedAnchorConflict
+  // for this one day. Resolved against the FULL closet (not the
+  // availability- or wardrobe-scoped pool), matching the same "an anchor
+  // outside the wardrobe is still honoured" precedent generateFullClosetTripOutfits
+  // already follows for its own pinned anchors.
+  let pinnedItem: BuilderClosetItem | undefined;
+  let pinnedAnchorConflict: { closetItemId: string; label: string } | null = null;
+  if (request.anchorItemId) {
+    const anchorItem = loadedClosetItems.find((item) => item.id === request.anchorItemId);
+    if (anchorItem) {
+      const eligible = request.anchorAvailabilityOverride || isGenerationEligible(anchorItem, getLocalDayKey(new Date()), request.date, {
+        dressShirtMandatoryPressing: (await loadAppSettings()).dressShirtMandatoryPressing,
+      });
+      if (eligible) {
+        pinnedItem = anchorItem;
+        excludeItemIds.delete(anchorItem.id);
+      } else {
+        pinnedAnchorConflict = { closetItemId: anchorItem.id, label: anchorItem.title };
+      }
+    }
+  }
+
   const chosen = await chooseFullClosetDay({
     index: 0,
     closetItems: regenDayAvailableClosetItems,
@@ -371,6 +414,7 @@ async function regenerateFullClosetDay(
     usedFootwearTitles: [],
     jacketsCap: Number.MAX_SAFE_INTEGER,
     shoesCap: Number.MAX_SAFE_INTEGER,
+    pinnedItem,
     askForDayChoice: makeAskForDayChoice(onUsage),
     buildInstructions: buildTripDayChoiceSystemPrompt,
   });
@@ -390,6 +434,7 @@ async function regenerateFullClosetDay(
     rationale: chosen.rationale,
     contextTags: [],
     ...mapDaySlotsToDto(chosen.bySlot, chosen.accessoryItems, resolvedTier),
+    pinnedAnchorConflict,
   };
 }
 

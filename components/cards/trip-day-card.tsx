@@ -14,6 +14,7 @@ import { useTheme } from '@/contexts/theme-context';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { useMatchSensitivity } from '@/hooks/use-match-sensitivity';
 import { outfitChatFlow } from '@/lib/outfit-chat-flow';
+import { buildTripAnchorsHref } from '@/lib/trip-route';
 import { buildTripDayLabeledPieces } from '@/lib/outfit-piece-display';
 import type { TripOutfitDay } from '@/services/trip-outfits';
 import type { ClosetItem } from '@/types/closet';
@@ -62,6 +63,8 @@ type Props = {
   onRemoveFromOutfit?: (day: TripOutfitDay, itemId: string, accessoryState: { includeHat: boolean; includeBag: boolean }) => void;
   /** Replaces this day's entire outfit via Build Around a Piece or Ask a Stylist. */
   onSwapOutfit?: (day: TripOutfitDay, workflow: SwapOutfitWorkflow) => void;
+  /** fullCloset days only — resolves a surfaced `pinnedAnchorConflict` by forcing the anchor back in despite reading as unavailable ("Use anyway"). Omit to suppress the conflict notice entirely. */
+  onResolveAnchorConflict?: (day: TripOutfitDay) => void;
 };
 
 export function TripDayCard({
@@ -76,6 +79,7 @@ export function TripDayCard({
   isUpdatingAccessories = false,
   onRemoveFromOutfit,
   onSwapOutfit,
+  onResolveAnchorConflict,
 }: Props) {
   const { theme } = useTheme();
   const viewer = useImmersiveViewer();
@@ -253,6 +257,29 @@ export function TripDayCard({
           </View>
           <AppText variant="sectionHeading">{day.title}</AppText>
         </View>
+
+        {/* Project Rotation Package 7A — a pinned "definitely bring" anchor
+            that couldn't be used for this day's date. Never silent: a
+            restrained notice plus two concrete actions, matching Week's
+            own availability-conflict notice in spirit (informational,
+            non-destructive) but with real resolution actions since this
+            conflict blocks a specific, user-chosen anchor rather than
+            merely flagging a planned outfit. */}
+        {day.pinnedAnchorConflict && onResolveAnchorConflict ? (
+          <View style={{ gap: spacing.xs, paddingVertical: spacing.xs }}>
+            <AppText tone="muted" variant="metadata">
+              {`"${day.pinnedAnchorConflict.label}" may not be available by this day — it wasn't pinned in.`}
+            </AppText>
+            <View style={{ flexDirection: 'row', gap: spacing.md }}>
+              <PressableScale onPress={() => onResolveAnchorConflict(day)} disabled={isRegenerating}>
+                <AppText variant="link">Use anyway</AppText>
+              </PressableScale>
+              <PressableScale onPress={() => router.push(buildTripAnchorsHref('fullCloset'))} disabled={isRegenerating}>
+                <AppText variant="link">Edit anchors</AppText>
+              </PressableScale>
+            </View>
+          </View>
+        ) : null}
 
         {/* Outfit pieces */}
         {isFullClosetDay ? (

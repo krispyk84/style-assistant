@@ -432,7 +432,7 @@ describe('Project Rotation Package 6 — per-day availability enforcement (trip 
     expect(result.days[0]!.closetItemIds ?? []).toContain('shoes-1');
   });
 
-  it('generateTripOutfitsLocally: a pinned "definitely bring" anchor that is currently unavailable for this day is excluded from pinning, not force-included', async () => {
+  it('generateTripOutfitsLocally: a pinned "definitely bring" anchor that is currently unavailable for this day is excluded from pinning AND surfaced as an actionable conflict, never silently dropped', async () => {
     getClosetItemsMock.mockResolvedValue([
       ...FULL_CLOSET,
       row('anchor-unavailable', 'Blazer', 'Pinned unavailable blazer', { manualAvailabilityOverride: 'unavailable' }),
@@ -447,6 +447,28 @@ describe('Project Rotation Package 6 — per-day availability enforcement (trip 
     choice.resolve();
     const result = await promise;
     expect(result.days[0]!.closetItemIds ?? []).not.toContain('anchor-unavailable');
+    expect(result.days[0]!.pinnedAnchorConflict).toEqual({ closetItemId: 'anchor-unavailable', label: 'Pinned unavailable blazer' });
+  });
+
+  it('generateTripOutfitsLocally: an explicit anchorAvailabilityOverride lets the unavailable pinned anchor through with no conflict reported', async () => {
+    getClosetItemsMock.mockResolvedValue([
+      ...FULL_CLOSET,
+      row('anchor-unavailable', 'Blazer', 'Pinned unavailable blazer', { manualAvailabilityOverride: 'unavailable' }),
+    ]);
+    const dShape = queueShape();
+    const choice = queueChoice({ primaryTop: 'shirt-1', bottoms: 'trousers-1', footwear: 'shoes-1', secondaryTop: 'anchor-unavailable' });
+    const promise = generateTripOutfitsLocally(
+      tripRequest({
+        anchors: [{ source: 'closet', closetItemId: 'anchor-unavailable', label: 'Pinned unavailable blazer', category: 'Blazer' }],
+        anchorAvailabilityOverrides: ['anchor-unavailable'],
+      }),
+      db,
+    );
+    dShape.resolve(shapeResponse());
+    choice.resolve();
+    const result = await promise;
+    expect(result.days[0]!.closetItemIds ?? []).toContain('anchor-unavailable');
+    expect(result.days[0]!.pinnedAnchorConflict ?? null).toBeNull();
   });
 
   it('regenerateTripDayLocally: respects this day\'s own date for availability, same as first generation', async () => {
@@ -461,6 +483,50 @@ describe('Project Rotation Package 6 — per-day availability enforcement (trip 
     choice.resolve();
     const day = await promise;
     expect(day.closetItemIds ?? []).not.toContain('shoes-1');
+  });
+
+  it('regenerateTripDayLocally: resolving a pinnedAnchorConflict via anchorItemId + anchorAvailabilityOverride forces the anchor back in and clears the conflict', async () => {
+    getClosetItemsMock.mockResolvedValue([
+      ...FULL_CLOSET,
+      row('anchor-unavailable', 'Blazer', 'Pinned unavailable blazer', { manualAvailabilityOverride: 'unavailable' }),
+    ]);
+    const choice = queueChoice({ primaryTop: 'anchor-unavailable', bottoms: 'trousers-2', footwear: 'shoes-3' });
+    const promise = regenerateTripDayLocally(
+      {
+        tripId: 'trip-1', dayIndex: 0, date: '2027-03-01', dayType: 'sightseeing', formalityTier: 'smart-casual',
+        destination: 'Paris', country: 'France', climateLabel: 'Mild', styleVibe: 'Relaxed', purposes: ['Leisure'],
+        previousPieces: ['White Oxford shirt', 'Charcoal trousers'], previousShoes: 'Black Oxford shoes',
+        isFullCloset: true, collectionId: 'wardrobe-1',
+        anchorItemId: 'anchor-unavailable', anchorAvailabilityOverride: true,
+      },
+      db,
+    );
+    choice.resolve();
+    const day = await promise;
+    expect(day.closetItemIds ?? []).toContain('anchor-unavailable');
+    expect(day.pinnedAnchorConflict ?? null).toBeNull();
+  });
+
+  it('regenerateTripDayLocally: an anchorItemId WITHOUT an override still surfaces the conflict rather than silently dropping it', async () => {
+    getClosetItemsMock.mockResolvedValue([
+      ...FULL_CLOSET,
+      row('anchor-unavailable', 'Blazer', 'Pinned unavailable blazer', { manualAvailabilityOverride: 'unavailable' }),
+    ]);
+    const choice = queueChoice({ primaryTop: 'shirt-2', bottoms: 'trousers-2', footwear: 'shoes-3' });
+    const promise = regenerateTripDayLocally(
+      {
+        tripId: 'trip-1', dayIndex: 0, date: '2027-03-01', dayType: 'sightseeing', formalityTier: 'smart-casual',
+        destination: 'Paris', country: 'France', climateLabel: 'Mild', styleVibe: 'Relaxed', purposes: ['Leisure'],
+        previousPieces: ['White Oxford shirt', 'Charcoal trousers'], previousShoes: 'Black Oxford shoes',
+        isFullCloset: true, collectionId: 'wardrobe-1',
+        anchorItemId: 'anchor-unavailable',
+      },
+      db,
+    );
+    choice.resolve();
+    const day = await promise;
+    expect(day.closetItemIds ?? []).not.toContain('anchor-unavailable');
+    expect(day.pinnedAnchorConflict).toEqual({ closetItemId: 'anchor-unavailable', label: 'Pinned unavailable blazer' });
   });
 
   it('generateTripDayVariantsLocally: an unavailable item is never offered as a new swap candidate for this day', async () => {
