@@ -417,6 +417,23 @@ describe('Project Rotation Package 6 — per-day availability enforcement (trip 
     expect(result.days[0]!.closetItemIds ?? []).not.toContain('shoes-1');
   });
 
+  it('Package 7A.3: generateTripOutfitsLocally — a mocked provider response that names the sent-out shoe anyway (never in its offered pool) is rejected, not silently honoured', async () => {
+    getClosetItemsMock.mockResolvedValue(
+      FULL_CLOSET.map((item) => (item.id === 'shoes-1' ? row(item.id, item.category, item.title, { availabilityStatus: 'at-cleaner' }) : item)),
+    );
+    const dShape = queueShape();
+    // "Hallucinated" pick: shoes-1 was excluded from this day's availability-
+    // filtered pool (point 1), so the model naming it anyway must be caught
+    // by the same invalid-id resolution the wardrobe-scope test above relies
+    // on — never trusted straight through into the day's result.
+    const choice = queueChoice({ primaryTop: 'shirt-1', bottoms: 'trousers-1', footwear: 'shoes-1' });
+    const promise = generateTripOutfitsLocally(tripRequest(), db);
+    dShape.resolve(shapeResponse());
+    choice.resolve();
+    const result = await promise;
+    expect(result.days[0]!.closetItemIds ?? []).not.toContain('shoes-1');
+  });
+
   it('generateTripOutfitsLocally: a sent-out shoe expected back BEFORE this trip day IS eligible for it — "available-future", not "right now"', async () => {
     getClosetItemsMock.mockResolvedValue(
       FULL_CLOSET.map((item) =>

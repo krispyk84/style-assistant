@@ -907,6 +907,29 @@ describe('generateOutfitsLocally — closet-only availability enforcement (Proje
     await expect(generateOutfitsLocally(wardrobeInput(requestId), db)).rejects.toThrow(/currently unavailable to build/);
     expect(createStructuredResponseMock).not.toHaveBeenCalled();
   });
+
+  it('Package 7A.3: a mocked provider response that names the unavailable shoe anyway (never in its offered shortlist) is rejected, not silently honoured', async () => {
+    const requestId = 'req-wardrobe-availability-hallucination';
+    getClosetItemsMock.mockResolvedValue(wardrobeClosetWithTwoShoes);
+    getWardrobeCollectionItemIdsMock.mockResolvedValue(new Set(['shirt-1', 'trousers-1', 'shoes-1', 'shoes-2']));
+    const dStructured = deferred<StructuredResult>();
+    structuredQueue.push(dStructured);
+    const dSketch = sketchDeferredFor(requestId, 'business');
+
+    const resultPromise = generateOutfitsLocally(wardrobeInput(requestId), db);
+    await flush();
+    // "Hallucinated" pick: the model names shoes-1, the unavailable shoe
+    // that was never in its offered shortlist because point 1 already
+    // excluded it from the scoped pool this request resolved against.
+    dStructured.resolve({ recommendations: [{ ...tierRec('business'), keyPieceIds: ['shirt-1', 'trousers-1'], shoeIds: ['shoes-1'], accessoryIds: [] }] });
+    const result = await resultPromise;
+
+    const rec = result.recommendations.find((r) => r.tier === 'business')!;
+    expect(rec.closetItemIds ?? []).not.toContain('shoes-1');
+
+    dSketch.resolve({ imagePath: 'tier-sketch/w.jpg', thumbnailPath: 'tier-sketch/w-thumb.jpg', mimeType: 'image/jpeg' });
+    await flush();
+  });
 });
 
 // F7: a real, reported bug — a short-sleeve knit polo rendered over a
