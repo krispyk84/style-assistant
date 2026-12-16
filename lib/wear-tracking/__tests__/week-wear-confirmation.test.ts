@@ -3,7 +3,7 @@ import { createTestDb } from '../../db/__tests__/test-db';
 import { createClosetItem } from '../../db/repositories/closet-items.repository';
 import { upsertWeekPlanItemForDay } from '../../db/repositories/week-plan-items.repository';
 import { confirmPlannedDay, hasLoggedWearForDate, isFastPathEligible, buildUnchangedWearItems, roleForLabel } from '../week-wear-confirmation';
-import { listWearEventsForDate, undoWearEvent } from '../wear-service';
+import { listWearEventsForDate, undoWearEvent, logWearEvent } from '../wear-service';
 import type { LabeledPiece } from '../../outfit-piece-display';
 
 // Project Rotation Package 5, Workstream A — the practical upsert this
@@ -141,6 +141,62 @@ describe('Project Rotation Package 6, Workstream D — wear-event identity regre
     expect(await hasLoggedWearForDate('2026-12-09', 'req-same', db)).toBe(true);
     const second = await confirmPlannedDay({ dayKey: '2026-12-09', outfitLabel: 'Grey Suit Look', items: [{ closetItemId: suit.id, role: 'key-piece', wasPlanned: true }] }, db);
     expect(second.id).toBe(first.id);
+  });
+
+  it('the full 5-step scenario: plan → confirm → sketch-refresh recreates the planner row → reopen → confirm/correct again — exactly one wear_events row, and a separate same-day ad hoc event is untouched throughout', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db, 'suit-full-scenario');
+    const sneakers = await seedSuit(db, 'sneakers-full-scenario');
+    const dayKey = '2026-12-08';
+
+    // An unrelated, separately-logged ad hoc wear event on the SAME date
+    // — "multiple legitimate wear events on a single date" — seeded
+    // first so every step below can confirm it stays completely
+    // untouched, never merged with or confused for the planned event.
+    const adHoc = await logWearEvent(
+      { sourceType: 'ad-hoc', wornDate: dayKey, outfitLabel: 'Quick gym run', items: [{ closetItemId: sneakers.id, role: 'key-piece', wasPlanned: false }] },
+      db,
+    );
+
+    // 1. Plan an outfit for the day.
+    await seedWeekPlanItem(db, 'planner-row-v1', dayKey, 'req-full-scenario');
+
+    // 2. Confirm actual wear ("Yes, as planned").
+    const firstConfirmation = await confirmPlannedDay(
+      { dayKey, outfitLabel: 'Grey Suit Look', items: [{ closetItemId: suit.id, role: 'key-piece', wasPlanned: true }] },
+      db,
+    );
+
+    // 3. A sketch refresh recreates the day's week_plan_items row — same
+    // requestId (the outfit itself hasn't changed), brand-new row id,
+    // exactly what useWeekPlan.ts's hydrate()/replaceWeekPlan() does on
+    // every screen focus.
+    await seedWeekPlanItem(db, 'planner-row-v2-after-refresh', dayKey, 'req-full-scenario');
+
+    // 4. Reopen the planned outfit — the day still correctly reads as
+    // confirmed for its (unchanged) current plan.
+    expect(await hasLoggedWearForDate(dayKey, 'req-full-scenario', db)).toBe(true);
+
+    // 5. Confirm (or correct) actual wear again.
+    const secondConfirmation = await confirmPlannedDay(
+      { dayKey, outfitLabel: 'Grey Suit Look', items: [{ closetItemId: suit.id, role: 'key-piece', wasPlanned: true }] },
+      db,
+    );
+
+    // The SAME logical wear confirmation — stable event id, never a duplicate.
+    expect(secondConfirmation.id).toBe(firstConfirmation.id);
+    const allEventsForDate = await listWearEventsForDate(dayKey, db);
+    const activePlanned = allEventsForDate.filter((e) => e.sourceType === 'planned' && !e.deletedAt);
+    expect(activePlanned).toHaveLength(1);
+
+    // The separate ad hoc event is exactly as it was — a genuinely
+    // different wear event, never touched by any of the above.
+    const stillAdHoc = allEventsForDate.find((e) => e.id === adHoc.id);
+    expect(stillAdHoc?.deletedAt).toBeNull();
+    expect(stillAdHoc?.items.map((i) => i.closetItemId)).toEqual([sneakers.id]);
+
+    // All told: exactly two active events for the day — one planned, one ad hoc — never collapsed into one, never duplicated.
+    expect(allEventsForDate.filter((e) => !e.deletedAt)).toHaveLength(2);
   });
 });
 
