@@ -165,17 +165,34 @@ export function findBestClosetMatchWithTier(
 
   let bestItem: ClosetItem | null = null;
   let bestResult: ReturnType<typeof scoreClosetMatch> | null = null;
+  // Project Rotation Package 7A.4 — a second, qualifying candidate tied
+  // with the winner at the SAME total score. Two genuinely different
+  // closet items (e.g. two identical navy crew-neck sweaters bought as a
+  // pair) can score identically; picking one as "exact" with no signal
+  // that a second, equally-valid candidate exists would be false
+  // confidence, not a real identification.
+  let tiedWithBest = false;
 
   for (const item of candidates) {
     const result = scoreClosetMatch(piece, item);
-    if (result.total >= threshold && result.total > (bestResult?.total ?? -Infinity)) {
+    if (result.total < threshold) continue;
+    if (!bestResult || result.total > bestResult.total) {
       bestResult = result;
       bestItem = item;
+      tiedWithBest = false;
+    } else if (result.total === bestResult.total) {
+      tiedWithBest = true;
     }
   }
 
   if (!bestItem || !bestResult) return null;
-  return { item: bestItem, tier: tierForMatch(bestResult) };
+  // A genuine tie is never confident enough to call "exact"/"close" — it's
+  // a real candidate, but an ambiguous one between two or more owned
+  // items, so it's labelled "alternative" regardless of what the gates
+  // alone would have said. Downstream (e.g. isFastPathEligible), this
+  // correctly routes to the checklist rather than an unsafe one-tap.
+  const tier = tiedWithBest ? 'alternative' : tierForMatch(bestResult);
+  return { item: bestItem, tier };
 }
 
 /**

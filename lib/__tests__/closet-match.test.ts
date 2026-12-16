@@ -349,3 +349,36 @@ describe('closet-match — gate-based tiers (Item 2 P0)', () => {
     expect(findBestClosetMatchWithTier(p, [item])).toBeNull();
   });
 });
+
+describe('findBestClosetMatchWithTier — genuinely tied candidates never claim false confidence (Project Rotation Package 7A.4)', () => {
+  it('two identical closet items (a navy crew-neck sweater bought as a pair) tie at the same score — the tier is "alternative", never "exact"', () => {
+    const p = piece('Navy crew-neck wool sweater', { category: 'Knitwear', color: 'Navy', formality: 'Smart Casual' });
+    const twin1 = closetItem({ id: 'sweater-a', title: 'Navy crew-neck sweater', category: 'Knitwear', colorFamily: 'navy', material: 'wool', formality: 'Smart Casual' });
+    const twin2 = closetItem({ id: 'sweater-b', title: 'Navy crew-neck sweater', category: 'Knitwear', colorFamily: 'navy', material: 'wool', formality: 'Smart Casual' });
+
+    const result = findBestClosetMatchWithTier(p, [twin1, twin2]);
+    expect(result).not.toBeNull();
+    expect(result!.tier).toBe('alternative');
+    // A real, usable match is still returned (one of the two) — ambiguity
+    // demotes confidence, it never turns into "no match at all".
+    expect(['sweater-a', 'sweater-b']).toContain(result!.item.id);
+  });
+
+  it('against the SAME two items, isFastPathEligible correctly refuses one-tap confirmation (routes to the checklist)', async () => {
+    const { isFastPathEligible } = await import('@/lib/wear-tracking/week-wear-confirmation');
+    const p = piece('Navy crew-neck wool sweater', { category: 'Knitwear', color: 'Navy', formality: 'Smart Casual' });
+    const twin1 = closetItem({ id: 'sweater-a', title: 'Navy crew-neck sweater', category: 'Knitwear', colorFamily: 'navy', material: 'wool', formality: 'Smart Casual' });
+    const twin2 = closetItem({ id: 'sweater-b', title: 'Navy crew-neck sweater', category: 'Knitwear', colorFamily: 'navy', material: 'wool', formality: 'Smart Casual' });
+    const { item, tier } = findBestClosetMatchWithTier(p, [twin1, twin2])!;
+    expect(isFastPathEligible([{ matchedClosetItem: item, matchTier: tier }])).toBe(false);
+  });
+
+  it('a single clear winner with no tie is unaffected — still "exact" when the gates say so', () => {
+    const p = piece('Navy crew-neck wool sweater', { category: 'Knitwear', color: 'Navy', formality: 'Smart Casual' });
+    const clearWinner = closetItem({ id: 'sweater-a', title: 'Navy crew-neck sweater', category: 'Knitwear', colorFamily: 'navy', material: 'wool', formality: 'Smart Casual' });
+    const weakerCandidate = closetItem({ id: 'sweater-c', title: 'Grey ribbed sweater', category: 'Knitwear', colorFamily: 'grey', material: 'cotton', formality: 'Casual' });
+    const result = findBestClosetMatchWithTier(p, [clearWinner, weakerCandidate]);
+    expect(result!.tier).toBe('exact');
+    expect(result!.item.id).toBe('sweater-a');
+  });
+});
