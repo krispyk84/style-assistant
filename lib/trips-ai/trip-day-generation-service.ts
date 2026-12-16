@@ -48,6 +48,10 @@ import {
   CollectionCannotSupportError,
   tierCannotSupportDetail,
 } from '@/lib/wardrobes/wardrobe-scope';
+import { scopeGenerationItemsToAvailability, isGenerationEligible } from '@/lib/availability/generation-availability-scope';
+import { getLocalDayKey } from '@/lib/week-days';
+import { loadAppSettings } from '@/lib/app-settings-storage';
+import type { CarePreferenceOverrides } from '@/domain/closet/garment-care-defaults';
 import type { ClosetOutfitSlotShortlists } from '@/domain/ai-prompts/closet-outfits.prompts';
 import {
   buildTripOutfitsPrompt,
@@ -195,6 +199,14 @@ async function generateFullClosetTripOutfits(
   const scope = await scopeClosetItemsToWardrobe(loadedClosetItems, request.collectionId ?? null, database);
   const closetItems = scope.scopedItems;
   const fullItemsById = new Map(loadedClosetItems.map((item) => [item.id, item]));
+  // Project Rotation Package 6 (Workstream A): availability is evaluated
+  // PER DAY (each day has its own date — a garment sent out today may be
+  // back well before a later day in the same trip), never once for the
+  // whole trip. asOfDateKey is fixed (the moment this request runs); each
+  // day below calls isGenerationEligible/scopeGenerationItemsToAvailability
+  // with its own `shape.date` as forWearDateKey.
+  const tripAsOfDateKey = getLocalDayKey(new Date());
+  const tripCarePreferences: CarePreferenceOverrides = { dressShirtMandatoryPressing: (await loadAppSettings()).dressShirtMandatoryPressing };
 
   const { instructions, userContent, jsonSchema } = buildTripDayShapePrompt(request, profile, undefined);
   const modelConfig = await resolveModelConfig();
@@ -255,12 +267,20 @@ async function generateFullClosetTripOutfits(
       request.formalityTier && request.generateOnlyDayIndex === shape.dayIndex ? request.formalityTier : null;
     const resolvedTier = formalityOverride ?? shape.formalityTier;
     const targetFormalityRank = TIER_FORMALITY_TARGET[resolvedTier] ?? FORMALITY_RANK['Smart Casual'];
-    const pinnedItem = pickAnchorForDay({ dayIndex: shape.dayIndex, targetFormalityRank, closetAnchorItems, usedAnchorItemIds });
+    // This day's own availability-filtered pool — a garment force-pinned
+    // by the user ("definitely bring") is never silently pinned into a
+    // day's outfit while unavailable for that day's date; it's simply
+    // excluded from the candidate pool pickAnchorForDay chooses from
+    // (never surfaced as an error — see the Package 6 report's disclosed
+    // scoping decision on why a hard block was not chosen here).
+    const dayAvailableClosetItems = scopeGenerationItemsToAvailability(closetItems, tripAsOfDateKey, shape.date, tripCarePreferences);
+    const dayAvailableAnchorItems = closetAnchorItems.filter((item) => isGenerationEligible(item, tripAsOfDateKey, shape.date, tripCarePreferences));
+    const pinnedItem = pickAnchorForDay({ dayIndex: shape.dayIndex, targetFormalityRank, closetAnchorItems: dayAvailableAnchorItems, usedAnchorItemIds });
     if (pinnedItem) usedAnchorItemIds.add(pinnedItem.id);
 
     const chosen = await chooseFullClosetDay({
       index: shape.dayIndex,
-      closetItems,
+      closetItems: dayAvailableClosetItems,
       dayType: shape.dayType,
       formalityTier: resolvedTier,
       destination: request.destination,
@@ -319,6 +339,17 @@ async function regenerateFullClosetDay(
     request.formalityTier ?? tierForFormalityRank(TRIP_DAY_TYPE_FORMALITY_TARGET[request.dayType] ?? FORMALITY_RANK['Smart Casual']);
   assertWardrobeSupportsTier(scope, closetItems, resolvedTier, request.avgHighC ?? request.avgLowC ?? null);
 
+  // Project Rotation Package 6 (Workstream A): availability-scope for
+  // THIS day's own date — a regenerate must never silently draw an item
+  // that has become unavailable for that date since the original
+  // generation either.
+  const regenDayAvailableClosetItems = scopeGenerationItemsToAvailability(
+    closetItems,
+    getLocalDayKey(new Date()),
+    request.date,
+    { dressShirtMandatoryPressing: (await loadAppSettings()).dressShirtMandatoryPressing },
+  );
+
   const previousTitles = new Set(
     [...request.previousPieces, ...(request.previousShoes ? [request.previousShoes] : [])].map((t) => t.toLowerCase()),
   );
@@ -328,7 +359,7 @@ async function regenerateFullClosetDay(
 
   const chosen = await chooseFullClosetDay({
     index: 0,
-    closetItems,
+    closetItems: regenDayAvailableClosetItems,
     dayType: request.dayType,
     formalityTier: resolvedTier,
     destination: request.destination,
@@ -487,6 +518,18 @@ export async function generateTripDayVariantsLocally(
   const targetFormalityRank = TIER_FORMALITY_TARGET[resolvedTier] ?? FORMALITY_RANK['Smart Casual'];
   const excludeIds = new Set([...validKeepIds, ...validSwapIds]);
 
+  // Project Rotation Package 6 (Workstream A, enforcement point 1):
+  // availability-scope the SWAP CANDIDATE pool only, for THIS day's own
+  // date — kept pieces (validKeepIds) are the user's own prior choice,
+  // not a new model pick, so their availability stays a planned-outfit-
+  // conflict concern (same reasoning as Build-from-closet variations).
+  const dayAvailableClosetItems = scopeGenerationItemsToAvailability(
+    closetItems,
+    getLocalDayKey(new Date()),
+    request.date,
+    { dressShirtMandatoryPressing: (await loadAppSettings()).dressShirtMandatoryPressing },
+  );
+
   const slots: string[] = [];
   const idsBySlot: Record<string, string[]> = {};
   const swapShortlists: ClosetOutfitSlotShortlists = {};
@@ -496,7 +539,7 @@ export async function generateTripDayVariantsLocally(
     const group = resolveGarmentGroup(originalItem);
     const slot = group ? GROUP_TO_SLOTS[group]?.[0] : undefined;
     if (!slot) continue;
-    const candidates = buildVariantCandidates(originalItem, closetItems, targetFormalityRank, excludeIds);
+    const candidates = buildVariantCandidates(originalItem, dayAvailableClosetItems, targetFormalityRank, excludeIds);
     if (candidates.length === 0) continue;
     slots.push(slot);
     idsBySlot[slot] = candidates.map((item) => item.id);

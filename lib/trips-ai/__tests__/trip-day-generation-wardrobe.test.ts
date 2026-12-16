@@ -80,7 +80,7 @@ const {
   generateTripDayVariantsLocally,
 } = await import('../trip-day-generation-service');
 
-function row(id: string, category: string, title: string): ClosetItemRow {
+function row(id: string, category: string, title: string, availability: Partial<ClosetItemRow> = {}): ClosetItemRow {
   return {
     id,
     title,
@@ -110,6 +110,16 @@ function row(id: string, category: string, title: string): ClosetItemRow {
     frameColor: null,
     timesAnchored: 0,
     matchCount: 0,
+    // Project Rotation Package 6 — default "available/unknown" so every
+    // pre-existing fixture stays eligible without knowing about Rotation.
+    availabilityStatus: null,
+    expectedAvailableAt: null,
+    manualAvailabilityOverride: null,
+    wearsSinceClean: 0,
+    lastWornAt: null,
+    lastCleanedAt: null,
+    wearsBeforeCleanOverride: null,
+    ...availability,
   } as unknown as ClosetItemRow;
 }
 
@@ -390,5 +400,95 @@ describe('generateTripDayVariantsLocally — wardrobe-constrained swaps (C04)', 
       'This day no longer matches your closet.',
     );
     expect(createStructuredResponseMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('Project Rotation Package 6 — per-day availability enforcement (trip generation)', () => {
+  it('generateTripOutfitsLocally: a sent-out shoe with no expected return is never offered for this trip day', async () => {
+    getClosetItemsMock.mockResolvedValue(
+      FULL_CLOSET.map((item) => (item.id === 'shoes-1' ? row(item.id, item.category, item.title, { availabilityStatus: 'at-cleaner' }) : item)),
+    );
+    const dShape = queueShape();
+    const choice = queueChoice({ primaryTop: 'shirt-1', bottoms: 'trousers-1', footwear: 'shoes-3' });
+    const promise = generateTripOutfitsLocally(tripRequest(), db);
+    dShape.resolve(shapeResponse());
+    choice.resolve();
+    const result = await promise;
+    expect(result.days[0]!.closetItemIds ?? []).not.toContain('shoes-1');
+  });
+
+  it('generateTripOutfitsLocally: a sent-out shoe expected back BEFORE this trip day IS eligible for it — "available-future", not "right now"', async () => {
+    getClosetItemsMock.mockResolvedValue(
+      FULL_CLOSET.map((item) =>
+        item.id === 'shoes-1' ? row(item.id, item.category, item.title, { availabilityStatus: 'at-cleaner', expectedAvailableAt: '2027-02-15' }) : item,
+      ),
+    );
+    const dShape = queueShape();
+    const choice = queueChoice({ primaryTop: 'shirt-1', bottoms: 'trousers-1', footwear: 'shoes-1' });
+    const promise = generateTripOutfitsLocally(tripRequest(), db); // day date is 2027-03-01, after the expected return
+    dShape.resolve(shapeResponse());
+    choice.resolve();
+    const result = await promise;
+    expect(result.days[0]!.closetItemIds ?? []).toContain('shoes-1');
+  });
+
+  it('generateTripOutfitsLocally: a pinned "definitely bring" anchor that is currently unavailable for this day is excluded from pinning, not force-included', async () => {
+    getClosetItemsMock.mockResolvedValue([
+      ...FULL_CLOSET,
+      row('anchor-unavailable', 'Blazer', 'Pinned unavailable blazer', { manualAvailabilityOverride: 'unavailable' }),
+    ]);
+    const dShape = queueShape();
+    const choice = queueChoice({ primaryTop: 'shirt-1', bottoms: 'trousers-1', footwear: 'shoes-1' });
+    const promise = generateTripOutfitsLocally(
+      tripRequest({ anchors: [{ source: 'closet', closetItemId: 'anchor-unavailable', label: 'Pinned unavailable blazer', category: 'Blazer' }] }),
+      db,
+    );
+    dShape.resolve(shapeResponse());
+    choice.resolve();
+    const result = await promise;
+    expect(result.days[0]!.closetItemIds ?? []).not.toContain('anchor-unavailable');
+  });
+
+  it('regenerateTripDayLocally: respects this day\'s own date for availability, same as first generation', async () => {
+    getClosetItemsMock.mockResolvedValue(
+      FULL_CLOSET.map((item) => (item.id === 'shoes-1' ? row(item.id, item.category, item.title, { manualAvailabilityOverride: 'unavailable' }) : item)),
+    );
+    const choice = queueChoice({ primaryTop: 'shirt-2', bottoms: 'trousers-2', footwear: 'shoes-3' });
+    const promise = regenerateTripDayLocally(
+      { tripId: 'trip-1', dayIndex: 0, date: '2027-03-01', dayType: 'sightseeing', formalityTier: 'smart-casual', destination: 'Paris', country: 'France', climateLabel: 'Mild', styleVibe: 'Relaxed', purposes: ['Leisure'], previousPieces: ['White Oxford shirt', 'Charcoal trousers'], previousShoes: 'Black Oxford shoes', isFullCloset: true, collectionId: 'wardrobe-1' },
+      db,
+    );
+    choice.resolve();
+    const day = await promise;
+    expect(day.closetItemIds ?? []).not.toContain('shoes-1');
+  });
+
+  it('generateTripDayVariantsLocally: an unavailable item is never offered as a new swap candidate for this day', async () => {
+    getClosetItemsMock.mockResolvedValue(
+      FULL_CLOSET.map((item) => (item.id === 'shoes-3' ? row(item.id, item.category, item.title, { manualAvailabilityOverride: 'unavailable' }) : item)),
+    );
+    // shoes-3 is the only other in-wardrobe formal shoe; with it
+    // unavailable, there is no eligible swap candidate left for footwear.
+    await expect(
+      generateTripDayVariantsLocally(
+        { tripId: 'trip-1', dayIndex: 0, date: '2027-03-01', dayType: 'sightseeing', formalityTier: 'smart-casual', destination: 'Paris', country: 'France', climateLabel: 'Mild', styleVibe: 'Relaxed', purposes: ['Leisure'], keepItemIds: ['shirt-1', 'trousers-1'], swapItemIds: ['shoes-1'], collectionId: 'wardrobe-1' },
+        db,
+      ),
+    ).rejects.toThrow('Your closet does not have another item in the same category to swap in.');
+    expect(createStructuredResponseMock).not.toHaveBeenCalled();
+  });
+
+  it('generateTripDayVariantsLocally: a kept item stays in the variant even if it has since become unavailable', async () => {
+    getClosetItemsMock.mockResolvedValue(
+      FULL_CLOSET.map((item) => (item.id === 'shirt-1' ? row(item.id, item.category, item.title, { manualAvailabilityOverride: 'unavailable' }) : item)),
+    );
+    const choice = queueChoice({ footwear: 'shoes-3' });
+    const promise = generateTripDayVariantsLocally(
+      { tripId: 'trip-1', dayIndex: 0, date: '2027-03-01', dayType: 'sightseeing', formalityTier: 'smart-casual', destination: 'Paris', country: 'France', climateLabel: 'Mild', styleVibe: 'Relaxed', purposes: ['Leisure'], keepItemIds: ['shirt-1', 'trousers-1'], swapItemIds: ['shoes-1'], collectionId: 'wardrobe-1' },
+      db,
+    );
+    choice.resolve();
+    const { variants } = await promise;
+    expect(variants[0]!.closetItemIds ?? []).toContain('shirt-1');
   });
 });
