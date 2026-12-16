@@ -26,7 +26,7 @@
 import type { AnyVestureDb } from '../db/repositories/closet-items.repository';
 import type { WearEventWithItems } from '../db/repositories/wear-events.repository';
 import { getWeekPlanItemByDayKey } from '../db/repositories/week-plan-items.repository';
-import { logWearEvent, correctWearEvent, listWearEventsForDate, type LogWearEventItemInput } from './wear-service';
+import { logWearEvent, correctWearEvent, undoWearEvent, listWearEventsForDate, type LogWearEventItemInput } from './wear-service';
 import type { LabeledPiece } from '../outfit-piece-display';
 
 export type WeekWearConfirmationRole = 'anchor' | 'key-piece' | 'shoes' | 'accessory';
@@ -43,42 +43,84 @@ export function roleForLabel(label: string, isAnchor?: boolean): WeekWearConfirm
  * The one entry point BOTH the fast path (unchanged outfit) and the
  * exception-path checklist call — they differ only in which `items` they
  * pass, never in which function. Looks up any existing PLANNED wear event
- * already logged for this exact date; if one exists, corrects it in place
- * (stable event id — a true re-confirmation, never a duplicate); otherwise
- * creates a fresh one.
+ * already logged for this exact date, and compares it against the
+ * CURRENT plan before deciding what to do with it (Project Rotation
+ * Package 6, Workstream D — see the module header comment for why a
+ * plain date-only lookup, Package 5's original fix, is not by itself
+ * enough):
  *
- * `sourceWeekPlanItemId` is deliberately resolved HERE, fresh, via
- * `getWeekPlanItemByDayKey(dayKey)`, rather than accepted as a caller-
- * supplied param — the caller (Week's own UI) may be holding an id captured
- * before the LAST background refresh replaced the row (see module header
- * comment), and `wear_events.source_week_plan_item_id` is a real enforced
- * FK: passing a stale id would fail the constraint outright, not just
- * silently misbehave. Resolving it at the moment of the actual write
- * sidesteps that correctly. Throws if no week_plan_items row exists for
- * `dayKey` at all (a genuine caller error — there is no plan to confirm).
+ * - No existing event → log a fresh one.
+ * - An existing event whose `sourceRequestId` matches the CURRENT plan's
+ *   `requestId` (or is `null` — a confirmation logged before this column
+ *   existed, never retroactively judged) → this is the SAME logical
+ *   outfit, just a planner-row recreation (a sketch refresh, or any other
+ *   write that re-upserts the identical outfit) — correct the existing
+ *   event in place (stable event id, never a duplicate).
+ * - An existing event whose `sourceRequestId` genuinely DIFFERS from the
+ *   current plan's `requestId` → the plan was legitimately REPLACED with
+ *   a different outfit since that confirmation was logged (e.g. "Change
+ *   outfit"). That old confirmation is now stale and describes an outfit
+ *   that is no longer the day's plan — retiring it (soft-delete, never a
+ *   silent overwrite of its own historical item list) and logging a
+ *   genuinely fresh event for the outfit actually being confirmed now.
+ *   The retired event's own record is preserved, intact, as history.
+ *
+ * `sourceWeekPlanItemId`/`sourceRequestId` are deliberately resolved
+ * HERE, fresh, via `getWeekPlanItemByDayKey(dayKey)`, rather than
+ * accepted as caller-supplied params — the caller (Week's own UI) may be
+ * holding values captured before the LAST background refresh replaced
+ * the row (see module header comment), and `wear_events.
+ * source_week_plan_item_id` is a real enforced FK: passing a stale id
+ * would fail the constraint outright, not just silently misbehave.
+ * Throws if no week_plan_items row exists for `dayKey` at all (a genuine
+ * caller error — there is no plan to confirm).
  */
 export async function confirmPlannedDay(
   input: { dayKey: string; outfitLabel: string; items: LogWearEventItemInput[] },
   database: AnyVestureDb,
   now: Date = new Date(),
 ): Promise<WearEventWithItems> {
-  const existing = (await listWearEventsForDate(input.dayKey, database)).find((e) => e.sourceType === 'planned');
-  if (existing) {
-    return correctWearEvent(existing.id, { items: input.items }, database);
-  }
   const planRow = await getWeekPlanItemByDayKey(input.dayKey, database);
   if (!planRow) throw new Error(`confirmPlannedDay: no week_plan_items row found for ${input.dayKey} — nothing to confirm.`);
+
+  const existing = (await listWearEventsForDate(input.dayKey, database)).find((e) => e.sourceType === 'planned');
+  const existingIsStale = existing != null && existing.sourceRequestId != null && existing.sourceRequestId !== planRow.requestId;
+
+  if (existing && !existingIsStale) {
+    return correctWearEvent(existing.id, { items: input.items }, database);
+  }
+  if (existingIsStale) {
+    await undoWearEvent(existing!.id, database);
+  }
   return logWearEvent(
-    { sourceType: 'planned', sourceWeekPlanItemId: planRow.id, wornDate: input.dayKey, outfitLabel: input.outfitLabel, items: input.items },
+    {
+      sourceType: 'planned',
+      sourceWeekPlanItemId: planRow.id,
+      sourceRequestId: planRow.requestId,
+      wornDate: input.dayKey,
+      outfitLabel: input.outfitLabel,
+      items: input.items,
+    },
     database,
     now,
   );
 }
 
-/** Whether a planned day already has a logged (non-deleted) wear event for its date — the "awaiting confirmation" gate's other half (besides date <= today). */
-export async function hasLoggedWearForDate(wornDate: string, database: AnyVestureDb): Promise<boolean> {
+/**
+ * Whether the day's CURRENT plan (identified by `currentRequestId` — the
+ * week_plan_items row's own requestId, stable across a sketch refresh,
+ * different after a real "Change outfit") already has a logged
+ * (non-deleted) wear event that is actually FOR that plan — the
+ * "awaiting confirmation" gate's other half (besides date <= today).
+ * Project Rotation Package 6, Workstream D: a stale confirmation left
+ * behind by a since-replaced outfit (`sourceRequestId` differs) must
+ * never read as "this day is confirmed" — the caller never confirmed
+ * wearing the CURRENT plan. A `null` `sourceRequestId` (logged before
+ * this column existed) is treated as matching, same as confirmPlannedDay.
+ */
+export async function hasLoggedWearForDate(wornDate: string, currentRequestId: string, database: AnyVestureDb): Promise<boolean> {
   const events = await listWearEventsForDate(wornDate, database);
-  return events.some((e) => e.sourceType === 'planned');
+  return events.some((e) => e.sourceType === 'planned' && (e.sourceRequestId == null || e.sourceRequestId === currentRequestId));
 }
 
 /**

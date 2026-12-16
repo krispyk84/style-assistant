@@ -1,0 +1,1 @@
+ALTER TABLE `wear_events` ADD `source_request_id` text;

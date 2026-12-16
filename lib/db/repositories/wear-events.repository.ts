@@ -181,7 +181,14 @@ export async function upsertPlannedWearEvent(
     const now = new Date();
     const updatedRows = tx
       .update(wearEvents)
-      .set({ outfitLabel: row.outfitLabel, wasModified: row.wasModified, notes: row.notes ?? null, updatedAt: now, deletedAt: null })
+      .set({
+        outfitLabel: row.outfitLabel,
+        sourceRequestId: row.sourceRequestId ?? null,
+        wasModified: row.wasModified,
+        notes: row.notes ?? null,
+        updatedAt: now,
+        deletedAt: null,
+      })
       .where(eq(wearEvents.id, existing.id))
       .returning()
       .all();

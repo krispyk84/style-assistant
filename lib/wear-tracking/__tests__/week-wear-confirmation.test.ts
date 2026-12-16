@@ -26,10 +26,10 @@ async function seedSuit(db: ReturnType<typeof createTestDb>, id = 'suit-1') {
  * brand-new row id — the real-world trigger confirmPlannedDay is built
  * to tolerate.
  */
-async function seedWeekPlanItem(db: ReturnType<typeof createTestDb>, id: string, dayKey: string) {
+async function seedWeekPlanItem(db: ReturnType<typeof createTestDb>, id: string, dayKey: string, requestId = 'req-1') {
   const now = new Date();
   return upsertWeekPlanItemForDay(
-    { id, dayKey, dayLabel: 'Thursday', source: 'create-a-look', requestId: 'req-1', input: {}, recommendation: {}, assignedAt: now, deletedAt: null },
+    { id, dayKey, dayLabel: 'Thursday', source: 'create-a-look', requestId, input: {}, recommendation: {}, assignedAt: now, deletedAt: null },
     db,
   );
 }
@@ -74,11 +74,73 @@ describe('confirmPlannedDay', () => {
     await seedWeekPlanItem(db, 'row-id-A', '2026-12-12');
     const first = await confirmPlannedDay({ dayKey: '2026-12-12', outfitLabel: 'Grey Suit Look', items }, db);
     await undoWearEvent(first.id, db);
-    expect(await hasLoggedWearForDate('2026-12-12', db)).toBe(false);
+    expect(await hasLoggedWearForDate('2026-12-12', 'req-1', db)).toBe(false);
 
     const second = await confirmPlannedDay({ dayKey: '2026-12-12', outfitLabel: 'Grey Suit Look', items }, db);
     expect(second.id).toBe(first.id);
     expect(second.deletedAt).toBeNull();
+  });
+});
+
+describe('Project Rotation Package 6, Workstream D — wear-event identity regression investigation', () => {
+  it('REPRODUCTION: confirming Outfit A, then legitimately replacing the day with Outfit B, must NOT leave Outfit A\'s stale confirmation misattributed to Outfit B', async () => {
+    const db = createTestDb();
+    const suitA = await seedSuit(db, 'suit-a');
+    const suitB = await seedSuit(db, 'suit-b');
+
+    // 1. Plan Outfit A for the day, confirm it was worn as planned.
+    await seedWeekPlanItem(db, 'row-A', '2026-12-14', 'req-outfit-a');
+    const confirmedA = await confirmPlannedDay(
+      { dayKey: '2026-12-14', outfitLabel: 'Outfit A', items: [{ closetItemId: suitA.id, role: 'key-piece', wasPlanned: true }] },
+      db,
+    );
+    expect(await hasLoggedWearForDate('2026-12-14', 'req-outfit-a', db)).toBe(true);
+
+    // 2. The user legitimately replaces the day's plan with a DIFFERENT
+    // outfit (Outfit B) — a real "Change outfit" action, not a sketch
+    // refresh. This is the exact same repository call a sketch refresh
+    // uses (upsertWeekPlanItemForDay), but with a genuinely different
+    // requestId/recommendation — the signal a mere refresh never has.
+    await seedWeekPlanItem(db, 'row-B', '2026-12-14', 'req-outfit-b');
+
+    // 3. The day must NOT read as "already confirmed" for the CURRENT
+    // plan (Outfit B) — the user never confirmed wearing Outfit B's
+    // garments. Before the fix, hasLoggedWearForDate found Outfit A's
+    // stale 'planned' event by date alone and wrongly reported the day
+    // as confirmed, regardless of which outfit was actually asked about.
+    expect(await hasLoggedWearForDate('2026-12-14', 'req-outfit-b', db)).toBe(false);
+
+    // 4. Confirming Outfit B "as planned" must create/correct an event
+    // that actually reflects Outfit B's real garments — never silently
+    // keep Outfit A's stale item list under the hood.
+    const confirmedB = await confirmPlannedDay(
+      { dayKey: '2026-12-14', outfitLabel: 'Outfit B', items: [{ closetItemId: suitB.id, role: 'key-piece', wasPlanned: true }] },
+      db,
+    );
+    expect(confirmedB.items.map((i) => i.closetItemId)).toEqual([suitB.id]);
+
+    // 5. Outfit A's original, separate historical record must still
+    // exist and still be correct — replacing the PLAN must never rewrite
+    // or delete a genuinely already-recorded past wear event.
+    const allEventsForDate = await (await import('../wear-service')).listWearEventsForDate('2026-12-14', db);
+    const planned = allEventsForDate.filter((e) => e.sourceType === 'planned' && !e.deletedAt);
+    // Exactly one ACTIVE planned record for the date (Outfit B's) — Outfit
+    // A's superseded confirmation is retired (soft-deleted), never a
+    // second simultaneously-active "planned" row for the same date.
+    expect(planned).toHaveLength(1);
+    expect(planned[0]!.items.map((i) => i.closetItemId)).toEqual([suitB.id]);
+  });
+
+  it('a mere sketch refresh (same requestId, new week_plan_items row id) still corrects in place — confirmed above in the "second confirmation" tests; this pins that the DISTINGUISHING signal is requestId, not the row id', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db);
+    await seedWeekPlanItem(db, 'row-A', '2026-12-09', 'req-same');
+    const first = await confirmPlannedDay({ dayKey: '2026-12-09', outfitLabel: 'Grey Suit Look', items: [{ closetItemId: suit.id, role: 'key-piece', wasPlanned: true }] }, db);
+    // Sketch refresh: SAME requestId, brand-new row id.
+    await seedWeekPlanItem(db, 'row-A-refreshed', '2026-12-09', 'req-same');
+    expect(await hasLoggedWearForDate('2026-12-09', 'req-same', db)).toBe(true);
+    const second = await confirmPlannedDay({ dayKey: '2026-12-09', outfitLabel: 'Grey Suit Look', items: [{ closetItemId: suit.id, role: 'key-piece', wasPlanned: true }] }, db);
+    expect(second.id).toBe(first.id);
   });
 });
 
@@ -87,9 +149,9 @@ describe('hasLoggedWearForDate', () => {
     const db = createTestDb();
     const suit = await seedSuit(db);
     await seedWeekPlanItem(db, 'row-id-A', '2026-12-13');
-    expect(await hasLoggedWearForDate('2026-12-13', db)).toBe(false);
+    expect(await hasLoggedWearForDate('2026-12-13', 'req-1', db)).toBe(false);
     await confirmPlannedDay({ dayKey: '2026-12-13', outfitLabel: 'Grey Suit Look', items: [{ closetItemId: suit.id, role: 'key-piece', wasPlanned: true }] }, db);
-    expect(await hasLoggedWearForDate('2026-12-13', db)).toBe(true);
+    expect(await hasLoggedWearForDate('2026-12-13', 'req-1', db)).toBe(true);
   });
 });
 

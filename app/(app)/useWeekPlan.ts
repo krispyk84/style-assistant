@@ -39,10 +39,16 @@ export function useWeekPlan() {
   // useFocusEffect re-hydrate.
   const [confirmedDayKeys, setConfirmedDayKeys] = useState<Set<string>>(new Set());
 
-  const refreshConfirmedDates = useCallback(async (dayKeys: string[]) => {
+  // Project Rotation Package 6, Workstream D — each day's CURRENT plan
+  // requestId travels alongside its dayKey, so hasLoggedWearForDate can
+  // tell a stale confirmation (left behind by a since-replaced outfit)
+  // apart from a genuine re-confirmation of the day's actual plan.
+  const refreshConfirmedDates = useCallback(async (days: { dayKey: string; requestId: string }[]) => {
     const todayKey = getLocalDayKey(new Date());
-    const pastOrToday = dayKeys.filter((key) => key <= todayKey);
-    const results = await Promise.all(pastOrToday.map(async (key) => [key, await hasLoggedWearForDate(key, db)] as const));
+    const pastOrToday = days.filter((day) => day.dayKey <= todayKey);
+    const results = await Promise.all(
+      pastOrToday.map(async (day) => [day.dayKey, await hasLoggedWearForDate(day.dayKey, day.requestId, db)] as const),
+    );
     setConfirmedDayKeys(new Set(results.filter(([, confirmed]) => confirmed).map(([key]) => key)));
   }, []);
 
@@ -98,7 +104,14 @@ export function useWeekPlan() {
           }
         })();
 
-        void refreshConfirmedDates([...nextItems.map((i) => i.dayKey), ...nextClosetItems.map((i) => i.dayKey)]).catch(() => {});
+        void refreshConfirmedDates([
+          ...nextItems.map((i) => ({ dayKey: i.dayKey, requestId: i.requestId })),
+          // Closet-only days have no separate requestId field — their
+          // week_plan_items row is written with requestId: outfit.id
+          // (see assignClosetOutfitToWeekDay), so outfit.id IS the same
+          // stable "which outfit" identity for this comparison.
+          ...nextClosetItems.map((i) => ({ dayKey: i.dayKey, requestId: i.outfit.id })),
+        ]).catch(() => {});
 
         const refreshedItems = await Promise.all(
           nextItems.map(async (item) => {

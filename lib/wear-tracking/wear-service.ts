@@ -75,6 +75,8 @@ export type LogWearEventInput =
   | {
       sourceType: 'planned';
       sourceWeekPlanItemId: string;
+      /** Project Rotation Package 6, Workstream D — the week_plan_items row's own requestId at logging time, stamped onto the event so a later stale-vs-current comparison (see week-wear-confirmation.ts's confirmPlannedDay) can tell a mere sketch refresh (same requestId) apart from a genuine outfit replacement (different requestId). Optional for direct logWearEvent callers that don't go through confirmPlannedDay (e.g. existing unit tests) — a null value is treated as "always current" by that comparison, never as a mismatch. */
+      sourceRequestId?: string | null;
       wornDate: string;
       outfitLabel: string;
       notes?: string | null;
@@ -172,7 +174,14 @@ export async function logWearEvent(input: LogWearEventInput, database: AnyVestur
       ? (await getWearEventItems(previous.id, database)).map((i) => i.closetItemId).filter((id): id is string => Boolean(id))
       : [];
     const created = await upsertPlannedWearEvent(
-      { wornDate: input.wornDate, sourceWeekPlanItemId: input.sourceWeekPlanItemId, outfitLabel: input.outfitLabel, wasModified, notes: input.notes ?? null },
+      {
+        wornDate: input.wornDate,
+        sourceWeekPlanItemId: input.sourceWeekPlanItemId,
+        sourceRequestId: input.sourceRequestId ?? null,
+        outfitLabel: input.outfitLabel,
+        wasModified,
+        notes: input.notes ?? null,
+      },
       resolvedItems,
       database,
     );

@@ -78,6 +78,13 @@
       "when": 1797373884454,
       "tag": "0010_professional_care_batch_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797379893200,
+      "tag": "0011_wear_event_source_request_id",
+      "breakpoints": true
     }
   ]
 }

@@ -444,6 +444,20 @@ export const wearEvents = sqliteTable(
     wornDate: text('worn_date').notNull(), // "YYYY-MM-DD", getLocalDayKey convention
     sourceType: text('source_type').notNull(), // 'planned' | 'ad-hoc'
     sourceWeekPlanItemId: text('source_week_plan_item_id').references(() => weekPlanItems.id, { onDelete: 'set null' }),
+    /**
+     * Project Rotation Package 6, Workstream D — the week_plan_items row's
+     * OWN requestId (stable across a sketch refresh, which always keeps
+     * the same requestId; genuinely different for a real "Change outfit"
+     * replacement) at the moment this confirmation was logged. Distinct
+     * from sourceWeekPlanItemId, which identifies a specific ROW and goes
+     * stale/null on every refresh — this identifies the OUTFIT, so a
+     * 'planned' confirmation can be told apart from a stale one left
+     * behind by a since-replaced plan. Null for an ad-hoc event (no plan
+     * to compare against) and for any 'planned' event logged before this
+     * column existed — never backfilled; see week-wear-confirmation.ts's
+     * confirmPlannedDay for how a null value is treated.
+     */
+    sourceRequestId: text('source_request_id'),
     /** Denormalized short display title (buildEditorialOutfitTitle-style) — the source plan/saved-outfit row may later be deleted; history should still read sensibly. */
     outfitLabel: text('outfit_label').notNull(),
     /** True if what was actually worn differs from the plan (substitution/addition). Stored at confirmation time, not recomputed, so a later edit to the source plan can't silently rewrite history. */

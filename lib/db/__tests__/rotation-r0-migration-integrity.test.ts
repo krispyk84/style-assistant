@@ -32,6 +32,7 @@ const ROTATION_MIGRATION_FILES = [
   '0008_garment_care_tasks.sql',
   '0009_care_schedule_and_overrides.sql',
   '0010_professional_care_batch_lifecycle.sql',
+  '0011_wear_event_source_request_id.sql',
 ];
 const PRE_ROTATION_MIGRATION_FILES = readdirSync(MIGRATIONS_DIR)
   .filter((f) => f.endsWith('.sql') && !ROTATION_MIGRATION_FILES.includes(f))
@@ -86,6 +87,11 @@ describe('Rotation Package 1 — migrations 0006-0008 (the real, shipped files) 
 
     const batchColumns = (sqlite.prepare('PRAGMA table_info(professional_care_batches)').all() as { name: string }[]).map((c) => c.name);
     expect(batchColumns).toEqual(expect.arrayContaining(['expected_return_time', 'return_confirmed', 'handed_off_at']));
+
+    // Package 6, Workstream D, migration 0011 — the stale-vs-current
+    // outfit-identity column wear-event-identity regression fix depends on.
+    const wearEventColumns = (sqlite.prepare('PRAGMA table_info(wear_events)').all() as { name: string }[]).map((c) => c.name);
+    expect(wearEventColumns).toContain('source_request_id');
   });
 
   it('preserves a pre-existing closet_items row exactly across the forward migration', () => {
