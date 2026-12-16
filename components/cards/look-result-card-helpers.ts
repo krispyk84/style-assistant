@@ -1,11 +1,21 @@
 import { findBestClosetMatch, getMatchConfidencePercent, matchTierFor, type MatchTier } from '@/lib/closet-match';
 import { resolveClosetConstrainedPieces, type LabeledPiece } from '@/lib/outfit-piece-display';
+import { resolveDisplayAvailabilityState } from '@/lib/availability/generation-availability-scope';
+import { getLocalDayKey } from '@/lib/week-days';
+import type { DetailedAvailabilityState } from '@/domain/closet/garment-availability';
 import type { ClosetItem } from '@/types/closet';
 import type { UploadedImageAsset } from '@/types/media';
 import type { LookRecommendation, OutfitPiece } from '@/types/look-request';
 import { normalizePiece } from '@/types/look-request';
 
 export type { LabeledPiece };
+
+/** Project Rotation Package 6, enforcement point 2 — see lib/outfit-piece-display.ts's own copy of this helper for the full contract; duplicated rather than exported cross-module since both files treat it as an internal, not-yet-rendered concern. */
+function matchedItemAvailabilityState(item: ClosetItem | null): DetailedAvailabilityState | null {
+  if (!item) return null;
+  const state = resolveDisplayAvailabilityState(item, getLocalDayKey(new Date()));
+  return state === 'available' || state === 'unknown-historical-care' ? null : state;
+}
 
 /**
  * Extracts the real wardrobe item id out of an anchor's uploaded-image
@@ -102,6 +112,7 @@ export function buildLabeledPieces(
         confidencePercent: anchorClosetItem ? 100 : 0,
         matchTier: null,
         isAnchor: true,
+        matchedItemAvailabilityState: matchedItemAvailabilityState(anchorClosetItem),
       }
     : null;
 
@@ -167,7 +178,7 @@ export function buildLabeledPieces(
     ? resolveClosetConstrainedPieces(nonAnchorSlots, recommendation.closetItemIds, closetItems, sensitivity)
     : nonAnchorSlots.map(({ piece, ...slot }) => {
         const { item, confidencePercent, matchTier } = resolveMatch(piece, closetItems, matchMap, sensitivity);
-        return { ...slot, matchedClosetItem: item, confidencePercent, matchTier };
+        return { ...slot, matchedClosetItem: item, confidencePercent, matchTier, matchedItemAvailabilityState: matchedItemAvailabilityState(item) };
       });
 
   return anchorPiece ? [anchorPiece, ...resolvedNonAnchor] : resolvedNonAnchor;

@@ -101,3 +101,18 @@ describe('resolveClosetConstrainedPieces — whole-closet fallback tier cap (Ite
     expect(resolved[0]!.matchTier).toBe('alternative');
   });
 });
+
+describe('resolveClosetConstrainedPieces — Project Rotation Package 6, enforcement point 2 (matched-item availability)', () => {
+  it('carries the matched item\'s current availability state, never excluding it from matching', () => {
+    const pool = [closetItem({ id: 'item-1', title: 'Navy blazer', category: 'Blazer', manualAvailabilityOverride: 'unavailable' } as Partial<ClosetItem>)];
+    const resolved = resolveClosetConstrainedPieces([{ label: 'Outerwear', value: 'Navy blazer' }], ['item-1'], pool);
+    expect(resolved[0]!.matchedClosetItem?.id).toBe('item-1');
+    expect(resolved[0]!.matchedItemAvailabilityState).toBe('manually-unavailable');
+  });
+
+  it('a plainly available match carries no availability state', () => {
+    const pool = [closetItem({ id: 'item-1', title: 'Navy blazer', category: 'Blazer' })];
+    const resolved = resolveClosetConstrainedPieces([{ label: 'Outerwear', value: 'Navy blazer' }], ['item-1'], pool);
+    expect(resolved[0]!.matchedItemAvailabilityState).toBeNull();
+  });
+});

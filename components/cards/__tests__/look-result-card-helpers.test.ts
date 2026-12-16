@@ -138,3 +138,36 @@ describe('buildLabeledPieces — Build from closet (03.6 #2/#3/#5)', () => {
     expect(pieces).toEqual([]);
   });
 });
+
+describe('buildLabeledPieces — Project Rotation Package 6, enforcement point 2 (matched-item availability)', () => {
+  it('a matched item currently sent out carries its availability state; a plainly available match carries none', () => {
+    const items = [
+      fakeItem({ id: 'polo-1', category: 'Polo', title: 'Ivory Knit Polo', availabilityStatus: 'at-cleaner', expectedAvailableAt: '2099-01-01' } as Partial<ClosetItem> & { id: string; category: string }),
+      fakeItem({ id: 'trousers-1', category: 'Trousers', title: 'Navy Trousers' }),
+    ];
+    const recommendation = buildLookRecommendationFromClosetOutfit(fakeOutfit(items), 'smart-casual');
+    const pieces = buildLabeledPieces(recommendation, items);
+
+    expect(pieces[0]!.matchedItemAvailabilityState).toBe('expected-return'); // sent out, WITH a known future return date
+    expect(pieces[1]!.matchedItemAvailabilityState).toBeNull();
+  });
+
+  it('never excludes an unavailable item from matching — it is still matched and returned, just carrying the extra state', () => {
+    const items = [fakeItem({ id: 'polo-1', category: 'Polo', title: 'Ivory Knit Polo', manualAvailabilityOverride: 'unavailable' } as Partial<ClosetItem> & { id: string; category: string })];
+    const recommendation = buildLookRecommendationFromClosetOutfit(fakeOutfit(items), 'smart-casual');
+    const [piece] = buildLabeledPieces(recommendation, items);
+    expect(piece!.matchedClosetItem?.id).toBe('polo-1');
+    expect(piece!.matchedItemAvailabilityState).toBe('manually-unavailable');
+  });
+
+  it('an anchor resolved to a real closet item also carries its availability state', () => {
+    const items = [fakeItem({ id: 'blazer-1', category: 'Blazer', title: 'Navy Blazer', availabilityStatus: 'in-care' } as Partial<ClosetItem> & { id: string; category: string })];
+    const recommendation = fakeRecommendation({
+      anchorItem: 'Navy Blazer',
+      keyPieces: [{ display_name: 'Navy Blazer', metadata: { category: 'Blazer', color: 'Navy', formality: 'Smart Casual' } }],
+    });
+    const pieces = buildLabeledPieces(recommendation, items, undefined, undefined, 'blazer-1');
+    expect(pieces[0]!.isAnchor).toBe(true);
+    expect(pieces[0]!.matchedItemAvailabilityState).toBe('mandatory-care-outstanding');
+  });
+});

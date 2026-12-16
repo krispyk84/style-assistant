@@ -3,6 +3,24 @@ import type { ClosetItem } from '@/types/closet';
 import { normalizePiece, type OutfitPiece } from '@/types/look-request';
 import { findBestClosetMatch, getMatchConfidencePercent, matchTierFor, scoreClosetMatch, type MatchTier } from './closet-match';
 import { THRESHOLD } from './closet-match-weights';
+import { resolveDisplayAvailabilityState } from './availability/generation-availability-scope';
+import { getLocalDayKey } from './week-days';
+import type { DetailedAvailabilityState } from '@/domain/closet/garment-availability';
+
+/**
+ * Project Rotation Package 6, Workstream A/B, enforcement point 2 — the
+ * matched item's current availability, computed read-only AFTER a match
+ * is found (never a matching input). `null` when there is no matched
+ * item at all (nothing to report) or the matched item is plainly
+ * available/unknown (not worth a caller distinguishing). See
+ * generation-availability-scope.ts's resolveDisplayAvailabilityState for
+ * the full contract and the Decision 2 preference simplification.
+ */
+function matchedItemAvailabilityState(item: ClosetItem | null): DetailedAvailabilityState | null {
+  if (!item) return null;
+  const state = resolveDisplayAvailabilityState(item, getLocalDayKey(new Date()));
+  return state === 'available' || state === 'unknown-historical-care' ? null : state;
+}
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -41,6 +59,8 @@ export type LabeledPiece = {
   category?: TripItemCategory;
   /** The piece's own dominant-color name (OutfitPiece.metadata.color), when structured metadata exists. Resolved to a display swatch via lib/outfit-color-swatch.ts. */
   colorName?: string;
+  /** Project Rotation Package 6 — the matched item's current availability, when it's anything other than plainly available/unknown. Not yet rendered anywhere (see matchedItemAvailabilityState's own comment) — populated so a future UI pass has a stable, already-computed data source. */
+  matchedItemAvailabilityState?: DetailedAvailabilityState | null;
 };
 
 // ── Trip categorisation ────────────────────────────────────────────────────────
@@ -185,6 +205,7 @@ export function buildTripDayLabeledPieces(
       confidencePercent: item ? getMatchConfidencePercent(name, item) : 0,
       matchTier: item ? matchTierFor(normalizePiece(name), item) : null,
       category,
+      matchedItemAvailabilityState: matchedItemAvailabilityState(item),
     };
   });
 }
@@ -237,7 +258,7 @@ export function resolveClosetConstrainedPieces<T extends { label: string; value:
   closetItemIds: string[],
   allClosetItems: ClosetItem[],
   sensitivity?: number,
-): (T & { matchedClosetItem: ClosetItem | null; confidencePercent: number; matchTier: MatchTier | null })[] {
+): (T & { matchedClosetItem: ClosetItem | null; confidencePercent: number; matchTier: MatchTier | null; matchedItemAvailabilityState: DetailedAvailabilityState | null })[] {
   const idSet = new Set(closetItemIds);
   const resolvedPool = allClosetItems.filter((item) => idSet.has(item.id));
 
@@ -289,6 +310,7 @@ export function resolveClosetConstrainedPieces<T extends { label: string; value:
       // pool match gets its gate-based tier from the local scorer. A
       // whole-closet fallback match is capped at Alternative.
       matchTier: fromFallback && (tier === 'exact' || tier === 'close') ? 'alternative' : tier,
+      matchedItemAvailabilityState: matchedItemAvailabilityState(item),
     };
   });
 }

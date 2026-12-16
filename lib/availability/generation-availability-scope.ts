@@ -24,6 +24,7 @@
 import {
   resolveDetailedAvailability,
   type DetailedAvailabilityInput,
+  type DetailedAvailabilityState,
 } from '@/domain/closet/garment-availability';
 import {
   resolveGarmentGroupForCategory,
@@ -99,4 +100,35 @@ export function scopeGenerationItemsToAvailability<TItem extends GenerationAvail
   preferences: CarePreferenceOverrides = {},
 ): TItem[] {
   return items.filter((item) => isGenerationEligible(item, asOfDateKey, forWearDateKey, preferences));
+}
+
+/**
+ * Project Rotation Package 6, Workstream A/B, enforcement point 2 (the
+ * garment-matching/captioning concern — ROTATION_AVAILABILITY_CONTRACT.md's
+ * point 2). Returns the matched item's full detailed state, "right now"
+ * (no forWearDateKey — captioning an already-generated recommendation is
+ * always a present-tense question, unlike the pool filter above). Never
+ * excludes an unavailable item from matching (that would silently produce
+ * a worse match for a piece the user does still own) — this is read-only,
+ * for a caller to render as an ADDITIONAL, textually-distinct caption
+ * state, never collapsed into the existing ownership/match-source
+ * captions (CLAUDE.md's own explicit rule).
+ *
+ * Deliberately omits the Decision 2 dress-shirt-mandatory-pressing
+ * preference (unlike the generation-pool functions above) — this would
+ * require threading an async loadAppSettings() call into what is today a
+ * synchronous, render-time function shared by every LookResultCardView
+ * caller; a category-default read is an acceptable simplification for a
+ * DISPLAY hint, never for the hard generation gate above. Flagged
+ * explicitly in the Package 6 report, not silently decided.
+ *
+ * NOT yet wired into any rendering component (GarmentTile.tsx's
+ * provenanceCaption) in this pass — see the Package 6 report for why:
+ * actually surfacing a new caption state is a UI-design decision this
+ * pass's "no production UI integration" boundary defers to a future
+ * package. This function exists so that UI work has a stable, already-
+ * tested data source to build on.
+ */
+export function resolveDisplayAvailabilityState(item: GenerationAvailabilityItem, asOfDateKey: string): DetailedAvailabilityState {
+  return resolveDetailedAvailability(toDetailedAvailabilityInput(item, {}), asOfDateKey).state;
 }
