@@ -30,8 +30,29 @@ reached its own first frame in any of these attempts.
 | 11 | `13-fresh-sim-test.png` | Home screen on a brand-new, never-before-used simulator device — same crash, ruling out simulator-instance corruption |
 
 Crash reports corroborating every attempt above are preserved at
-`~/Library/Logs/DiagnosticReports/Vesture-2026-12-15-*.ips` (six separate
-crashes, one per launch attempt, all with an identical signature).
+`~/Library/Logs/DiagnosticReports/Vesture-2026-12-15-*.ips` (nine separate
+crashes across all launch attempts in this effort, all with an identical
+signature).
+
+## Follow-up investigation (after Karim's crash-remediation authorization)
+
+A materially stronger test was run to close two real gaps in the above
+(all of it shared this worktree's symlinked `node_modules` and step 9
+reused the same already-running Metro on port 8081): a brand-new worktree
+was built from `b5f68a556fc2afb65e1c30a551bd55e6033779a4` (the owner-
+accepted build-10 baseline) with a genuine `npm ci`, a fresh prebuild, and
+a Release build run on an isolated Metro port (8092). It still crashed,
+identically — screenshots at `/tmp/rotation-crash-diag/screenshots/`
+(`build10-after-open.png`, `build10-launch2.png`, both showing the app
+bouncing straight back to the home screen) and the matching JS error text
+in `/tmp/rotation-crash-diag/expo-run-ios-port8092.log`. This is stronger,
+not weaker, proof that the defect is environment-level: it is not this
+worktree, not the symlink, not Rotation's code, not even specific to this
+pre-Rotation tip — it reproduces on the actual previously-accepted
+baseline when freshly and independently rebuilt today. See the
+consolidated report's section 3 for the leading remaining lead (this
+machine's sole Node v26.13.0 install) and why it wasn't acted on in this
+pass.
 
 ## Why none of the 12 flows could be captured
 

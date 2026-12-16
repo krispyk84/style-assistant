@@ -2,12 +2,18 @@
 
 **Headline: Phases 7A and 7F are complete and clean. Phase 7B's build step
 succeeded, but the resulting app crashes on launch — a pre-existing,
-environment-level issue, conclusively proven NOT to be caused by Project
-Rotation. Because of that crash, Phases 7C, 7D, and 7E's live/on-device
-verification could not be performed. Phase 7G is complete for everything
-that doesn't depend on a working build. Physical-device deployment and
-build 11's own owner acceptance both remain outstanding and un-authorized,
-exactly as before — nothing in this pass changes that.**
+environment-level issue, now conclusively proven NOT to be caused by
+Project Rotation, NOT by this worktree's node_modules symlink, and NOT by
+Metro-port cross-contamination (a fully clean, isolated rebuild of the
+actual owner-accepted build-10 baseline reproduces the identical crash).
+Because of that crash, Phases 7C, 7D, and 7E's live/on-device verification
+could still not be performed this pass. Phase 7G is complete for
+everything that doesn't depend on a working build. The leading remaining
+lead — this machine's sole, very new Node v26.13.0 installation — was
+identified but not acted on, since changing it is a machine-wide,
+shared-environment decision outside this pass's mandate. Physical-device
+deployment and build 11's own owner acceptance both remain outstanding and
+un-authorized, exactly as before — nothing in this pass changes that.**
 
 ## 1. Phase 7A — final functional corrections
 
@@ -81,24 +87,68 @@ the full evidence table). In order:
 5. **Created a brand-new, never-before-used simulator device** and
    installed the same build there. Crash persisted, identical. Rules out
    simulator-instance-specific corruption.
+6. **(This pass, following Karim's explicit authorization to root-cause
+   and fix the crash.)** Steps 1-5 above all reused this worktree's own
+   `node_modules` — which is a **symlink** to a sibling worktree
+   (`rotation-r0-worktree-d`) — and, for step 3, reused the already-running
+   Metro instance on port 8081 rather than a fully independent one. Both
+   of those were real gaps in the proof, so a materially stronger test was
+   run: a brand-new git worktree at `/tmp/rotation-crash-diag/build10-clean`
+   was created from **`b5f68a556fc2afb65e1c30a551bd55e6033779a4`** — the
+   exact commit behind the owner-accepted "G0-G7" build 10, i.e. real
+   production history, not merely a pre-Rotation tip — with a genuine
+   `npm ci` (no symlink, a completely independent `node_modules`), a fresh
+   `expo prebuild --clean`, and a Release build run on its own dedicated
+   simulator **on an isolated Metro port (8092, not 8081)** so it could not
+   possibly be served JS by any other worktree's Metro instance. Both the
+   build and the CocoaPods install completed cleanly (0 errors). **The
+   launch still crashed, with the byte-for-byte identical signature**
+   (`TypeError: Cannot read property 'ErrorBoundary' of undefined` at
+   `ContextNavigator`/`ExpoRoot`, before any screen renders), confirmed
+   both by screenshot (bounces straight back to the home screen) and by
+   the live Metro log text. `Podfile.lock` for this clean build resolves
+   to the identical pod versions as the Rotation worktree's own
+   `Podfile.lock` (diffed — only the symlink-vs-real source paths differ).
 
-**Conclusion: this is a pre-existing, environment-level defect, unrelated
-to and not introduced by Project Rotation.** It was never caught earlier
-in this incident because no package before Package 7 ever actually
-launched the app on a simulator or device — every prior package's
-verification was `tsc` + `vitest` + code review only, which this bug
-would never surface (it is purely a runtime/bundler-environment
-interaction). Further root-causing this specific `expo-router`/Hermes/
-Xcode-toolchain interaction is outside Package 7's own scope — Package 7
-exists to verify Rotation's changes, and this investigation's job was to
-rule Rotation in or out as the cause, which it did conclusively (out).
-Fixing this pre-existing defect is new, separate work this report
-recommends but does not attempt.
+**Conclusion: this is conclusively a pre-existing, environment-level
+defect — not Project Rotation's code, not the node_modules symlink, not
+Metro-port cross-contamination, and not anything about this specific
+worktree.** It reproduces on a from-scratch, fully-isolated rebuild of the
+actual, previously owner-accepted build-10 baseline. It was never caught
+earlier because no package before Package 7 ever actually launched the
+app on a simulator or device — every prior package's verification was
+`tsc` + `vitest` + code review only, which this bug would never surface.
 
-No code changes were made as part of this investigation beyond the
-temporary, fully-reverted probes described above; `git status`/`git diff`
-confirm the worktree is byte-identical to its last real commit plus the
-two Phase 7G documents (section 7).
+**Leading remaining lead, not yet acted on:** this machine has exactly one
+Node version installed — **v26.13.0** (Homebrew, installed 2025-11-08) —
+with no `nvm`/`n` available to test an alternative. React Native 0.81.5
+only declares `"engines": { "node": ">= 20.19.4" }`, a floor, not a tested
+ceiling; Node 26 is far newer than what this exact Expo 54 / React Native
+0.81.5 / Metro / Hermes / New-Architecture (`newArchEnabled: true`) stack
+has likely ever been validated against, and React Native's own codegen
+step (which runs under Node during `pod install` to generate native
+bridging code from the JS side) is a plausible place for a Node-version
+regression to produce exactly this class of "a context object resolved to
+undefined at native-bridge boundary" failure. **This was not tested in
+this pass**: installing or switching the Node version is a machine-wide,
+shared-environment change (this machine has other concurrent work in
+progress, including unrelated uncommitted changes in the primary working
+directory), and making that change unilaterally was judged to be its own
+decision needing a nod first, not a "smallest reliable correction" to just
+apply quietly. Recommended next step: install an LTS Node (e.g. 22.x) via
+Homebrew or `nvm`, rebuild in a scratch worktree exactly as in step 6
+above, and see if the crash clears — this is a cheap, reversible,
+non-destructive test.
+
+Further root-causing beyond this point is new, separate work this report
+recommends but does not attempt in this pass, per the judgment above.
+
+No code changes were made to the actual Rotation implementation as part
+of this investigation; `git status`/`git diff` in the Rotation worktree
+confirm it is byte-identical to its last real commit plus the two Phase 7G
+documents (section 7). All diagnostic work happened in the separate,
+disposable `/tmp/rotation-crash-diag/build10-clean` worktree, which can be
+removed (`git worktree remove`) once this lead is acted on or discarded.
 
 ## 4. Phase 7C — screenshot review
 
@@ -230,10 +280,13 @@ e732b08f  Package 7F — real-backup, real-build-11 migration compatibility
   pre-existing (not Rotation-caused) simulator launch crash. This is a
   genuine gap in release verification, disclosed plainly rather than
   worked around or inferred-as-fine from passing unit tests.
-- **The launch-crash root cause is identified as environment-level but
-  not further diagnosed** (e.g. down to an exact library/toolchain
-  version fix) — that diagnosis is new work, out of Package 7's own
-  scope of verifying Rotation's changes.
+- **The launch-crash root cause is identified as environment-level and now
+  much more rigorously proven (see section 3, step 6) but still not fixed**
+  — the leading lead (this machine's sole Node v26.13.0 installation,
+  far newer than this RN/Expo/Metro stack's tested range) was identified
+  but not acted on, since changing the machine's Node install is a
+  shared-environment decision this pass held rather than applying
+  unilaterally.
 - **No physical-device work was attempted**, per the authorization's own
   boundary.
 - **Build 11's own separate owner acceptance remains outstanding**,
