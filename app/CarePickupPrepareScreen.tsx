@@ -10,12 +10,30 @@ import { AppText } from '@/components/ui/app-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { PropertyRow } from '@/components/ui/property-row';
 import { ScreenHeader } from '@/components/ui/screen-header';
+import { SelectionSheet } from '@/components/ui/selection-sheet';
 import { SkeletonBlock } from '@/components/ui/skeleton';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { resolveGarmentIllustrationKey } from '@/lib/garment-illustration';
+import { getLocalDayKey, parseDayKey } from '@/lib/week-days';
 import { useCarePickupPrepare, type CarePickupCandidateRow, type CarePickupDraftRow } from './useCarePickupPrepare';
+
+/** Next 10 calendar days from today, plain "YYYY-MM-DD" — the same restrained, honest fixed-list approach the Care preferences anchor-date picker already uses, rather than a full calendar widget, for a one-off per-handoff override. */
+function upcomingReturnDateOptions(now: Date = new Date()): string[] {
+  const dates: string[] = [];
+  for (let offset = 0; offset < 10; offset++) {
+    const d = new Date(now);
+    d.setDate(d.getDate() + offset);
+    dates.push(getLocalDayKey(d));
+  }
+  return dates;
+}
+
+function formatReturnDateLabel(dayKey: string): string {
+  return parseDayKey(dayKey).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+}
 
 // ── Prepare pickup checklist — Project Rotation Package 5, Workstream C ───
 //
@@ -64,6 +82,7 @@ const TASK_TYPE_LABELS: Record<string, string> = { 'professional-press': 'Profes
 export function CarePickupPrepareScreen() {
   const prepare = useCarePickupPrepare();
   const [confirmed, setConfirmed] = useState(false);
+  const [showReturnDateSheet, setShowReturnDateSheet] = useState(false);
 
   async function handleConfirm() {
     const batchId = await prepare.confirmPickup();
@@ -96,6 +115,13 @@ export function CarePickupPrepareScreen() {
             {prepare.draftRows.length > 0 ? (
               <View style={{ gap: spacing.xs }}>
                 <AppText variant="sectionHeading">In this pickup</AppText>
+                {prepare.batch ? (
+                  <PropertyRow
+                    label="Expected return"
+                    value={formatReturnDateLabel(prepare.manualReturnDateOverride ?? prepare.batch.expectedReturnDate)}
+                    onPress={() => setShowReturnDateSheet(true)}
+                  />
+                ) : null}
                 <View>
                   {prepare.draftRows.map((row: CarePickupDraftRow) => (
                     <View key={row.task.id} style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.sm }}>
@@ -139,6 +165,19 @@ export function CarePickupPrepareScreen() {
           </View>
         )}
       </View>
+
+      {showReturnDateSheet ? (
+        <SelectionSheet
+          title="Expected return"
+          options={upcomingReturnDateOptions().map((date) => ({ value: date, label: formatReturnDateLabel(date) }))}
+          value={prepare.manualReturnDateOverride ?? prepare.batch?.expectedReturnDate}
+          onSelect={(value) => {
+            if (value) prepare.setManualReturnDateOverride(value);
+            setShowReturnDateSheet(false);
+          }}
+          onClose={() => setShowReturnDateSheet(false)}
+        />
+      ) : null}
     </AppScreen>
   );
 }

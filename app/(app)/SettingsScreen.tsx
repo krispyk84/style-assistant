@@ -14,7 +14,15 @@ import { radius, spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme, type AppearanceMode } from '@/contexts/theme-context';
 import { BuildInfoSection } from '@/components/settings/BuildInfoSection';
-import { useCarePreferences, upcomingDatesForWeekday, WEEKDAY_LABELS } from './useCarePreferences';
+import {
+  useCarePreferences,
+  upcomingDatesForWeekday,
+  WEEKDAY_LABELS,
+  RETURN_OFFSET_DAY_OPTIONS,
+  formatReturnOffsetDays,
+  RETURN_TIME_OPTIONS,
+  formatReturnTime,
+} from './useCarePreferences';
 import { useClosetExport } from './useClosetExport';
 import { useLogout } from './useLogout';
 import { useSettings } from './useSettings';
@@ -51,7 +59,7 @@ export function SettingsScreen() {
   const { isExporting, exportMessage, exportCloset } = useClosetExport();
   const { handleLogout } = useLogout();
   const care = useCarePreferences();
-  const [careSheet, setCareSheet] = useState<'weekday' | 'cadence' | 'anchor' | null>(null);
+  const [careSheet, setCareSheet] = useState<'weekday' | 'cadence' | 'anchor' | 'return-offset' | 'return-time' | null>(null);
 
   const cardStyle = {
     backgroundColor: theme.colors.surface,
@@ -141,8 +149,9 @@ export function SettingsScreen() {
               label="Start date"
               value={care.schedule?.anchorDate || 'Not set'}
               onPress={() => (care.schedule ? setCareSheet('anchor') : undefined)}
-              last
             />
+            <PropertyRow label="Return window" value={formatReturnOffsetDays(care.returnOffsetDays)} onPress={() => setCareSheet('return-offset')} />
+            <PropertyRow label="Return time" value={formatReturnTime(care.returnTime)} onPress={() => setCareSheet('return-time')} last />
           </View>
 
           {care.nextPickupDate ? (
@@ -541,6 +550,32 @@ export function SettingsScreen() {
           value={care.schedule.anchorDate || undefined}
           onSelect={(value) => {
             if (value && care.schedule) void care.setAnchorDate(value, care.schedule.pickupWeekday, care.schedule.cadence);
+            setCareSheet(null);
+          }}
+          onClose={() => setCareSheet(null)}
+        />
+      ) : null}
+
+      {careSheet === 'return-offset' ? (
+        <SelectionSheet
+          title="Return window"
+          options={RETURN_OFFSET_DAY_OPTIONS.map((days) => ({ value: String(days), label: formatReturnOffsetDays(days) }))}
+          value={String(care.returnOffsetDays)}
+          onSelect={(value) => {
+            if (value) void care.setReturnOffsetDays(Number(value));
+            setCareSheet(null);
+          }}
+          onClose={() => setCareSheet(null)}
+        />
+      ) : null}
+
+      {careSheet === 'return-time' ? (
+        <SelectionSheet
+          title="Return time"
+          options={RETURN_TIME_OPTIONS.map((time) => ({ value: time, label: formatReturnTime(time) }))}
+          value={care.returnTime}
+          onSelect={(value) => {
+            if (value) void care.setReturnTime(value);
             setCareSheet(null);
           }}
           onClose={() => setCareSheet(null)}

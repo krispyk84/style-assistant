@@ -16,6 +16,26 @@ export function upcomingDatesForWeekday(weekday: number, now: Date = new Date())
   return dates;
 }
 
+/** "1 day" / "4 days" — the return-window options, same restrained, fixed-list approach as the anchor-date picker above rather than a free numeric input. */
+export const RETURN_OFFSET_DAY_OPTIONS = [1, 2, 3, 4, 5, 7] as const;
+
+export function formatReturnOffsetDays(days: number): string {
+  return `${days} ${days === 1 ? 'day' : 'days'}`;
+}
+
+/** A short, fixed list of common pickup return times — "HH:MM" (24-hour, as stored) paired with its 12-hour display label. */
+export const RETURN_TIME_OPTIONS: readonly string[] = ['09:00', '12:00', '15:00', '18:00', '20:00'];
+
+export function formatReturnTime(time: string): string {
+  const [hourStr, minuteStr] = time.split(':');
+  const hour = Number(hourStr);
+  const minute = Number(minuteStr ?? 0);
+  if (!Number.isFinite(hour)) return time;
+  const period = hour >= 12 ? 'PM' : 'AM';
+  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${hour12}:${String(minute).padStart(2, '0')} ${period}`;
+}
+
 /**
  * Project Rotation Package 5, Workstream E — care preferences, read/write
  * through app-settings-storage.ts. `careServiceSchedule` stays `undefined`
@@ -27,6 +47,15 @@ export function useCarePreferences() {
   const [schedule, setSchedule] = useState<CareServiceCadenceSchedule | undefined>(undefined);
   const [dressShirtMandatoryPressing, setDressShirtMandatoryPressing] = useState(false);
   const [autoAssumeReturn, setAutoAssumeReturn] = useState(true);
+  // Project Rotation Package 6, Workstream E — completing Package 5's
+  // disclosed gap: these two preferences existed in app-settings-storage.ts
+  // with sensible defaults since Package 3, but had no Settings UI to
+  // actually configure them (createDraftBatch already reads
+  // careServiceReturnOffsetDays for the draft's provisional placeholder;
+  // confirmBatchHandoff — the call that establishes the REAL committed
+  // return date — did not, until this pass; see useCarePickupPrepare.ts).
+  const [returnOffsetDays, setReturnOffsetDaysState] = useState(4);
+  const [returnTime, setReturnTimeState] = useState('18:00');
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
@@ -34,6 +63,8 @@ export function useCarePreferences() {
       setSchedule(settings.careServiceSchedule);
       setDressShirtMandatoryPressing(Boolean(settings.dressShirtMandatoryPressing));
       setAutoAssumeReturn(settings.careServiceAutoAssumeReturn ?? true);
+      setReturnOffsetDaysState(settings.careServiceReturnOffsetDays ?? 4);
+      setReturnTimeState(settings.careServiceReturnTime ?? '18:00');
       setIsLoaded(true);
     });
   }, []);
@@ -75,6 +106,16 @@ export function useCarePreferences() {
     await saveAppSettings({ careServiceAutoAssumeReturn: value });
   }
 
+  async function setReturnOffsetDays(days: number) {
+    setReturnOffsetDaysState(days);
+    await saveAppSettings({ careServiceReturnOffsetDays: days });
+  }
+
+  async function setReturnTime(time: string) {
+    setReturnTimeState(time);
+    await saveAppSettings({ careServiceReturnTime: time });
+  }
+
   const nextPickupDate = schedule?.anchorDate
     ? (() => {
         for (let offset = 0; offset < 14; offset++) {
@@ -92,6 +133,8 @@ export function useCarePreferences() {
     schedule,
     dressShirtMandatoryPressing,
     autoAssumeReturn,
+    returnOffsetDays,
+    returnTime,
     nextPickupDate,
     weekdayLabel: schedule ? WEEKDAY_LABELS[schedule.pickupWeekday] : undefined,
     setPickupWeekday,
@@ -99,6 +142,8 @@ export function useCarePreferences() {
     setAnchorDate,
     toggleDressShirtMandatoryPressing,
     toggleAutoAssumeReturn,
+    setReturnOffsetDays,
+    setReturnTime,
   };
 }
 

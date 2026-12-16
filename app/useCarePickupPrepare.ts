@@ -37,6 +37,19 @@ export function useCarePickupPrepare() {
   const [draftRows, setDraftRows] = useState<CarePickupDraftRow[]>([]);
   const [candidateRows, setCandidateRows] = useState<CarePickupCandidateRow[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Project Rotation Package 6, Workstream E — an explicit, reversible
+  // manual override for THIS handoff's expected return date, distinct
+  // from the configured default offset/time (which still governs the
+  // draft's own provisional placeholder and every future batch). Null
+  // means "use the computed default" — never silently applied as a new
+  // standing preference.
+  const [manualReturnDateOverride, setManualReturnDateOverride] = useState<string | null>(null);
+  // Loaded once per focus alongside everything else — confirmPickup needs
+  // the CURRENT configured offset/time so the real committed handoff
+  // matches what the draft's own placeholder already showed, rather than
+  // silently falling back to confirmBatchHandoff's own hardcoded default.
+  const [returnOffsetDays, setReturnOffsetDaysForBatch] = useState(4);
+  const [returnTime, setReturnTimeForBatch] = useState('18:00');
 
   const load = useCallback(() => {
     let isMounted = true;
@@ -75,6 +88,8 @@ export function useCarePickupPrepare() {
         setBatch(currentBatch);
         setDraftRows(draft);
         setCandidateRows(candidates);
+        setReturnOffsetDaysForBatch(settings.careServiceReturnOffsetDays ?? 4);
+        setReturnTimeForBatch(settings.careServiceReturnTime ?? '18:00');
         setIsLoading(false);
       }
     })();
@@ -101,12 +116,30 @@ export function useCarePickupPrepare() {
     if (!batch || draftRows.length === 0) return null;
     setIsSubmitting(true);
     try {
-      const confirmed = await confirmBatchHandoff(batch.id, db);
+      const confirmed = await confirmBatchHandoff(batch.id, db, {
+        returnOffsetDays,
+        expectedReturnTime: returnTime,
+        // An explicit manual override takes the real committed date out
+        // of the offset/time computation entirely for THIS handoff only
+        // — never a new standing default.
+        ...(manualReturnDateOverride ? { expectedReturnDate: manualReturnDateOverride } : {}),
+      });
       return confirmed.id;
     } finally {
       setIsSubmitting(false);
     }
   }
 
-  return { isLoading, batch, draftRows, candidateRows, isSubmitting, addToDraft, removeFromDraft, confirmPickup };
+  return {
+    isLoading,
+    batch,
+    draftRows,
+    candidateRows,
+    isSubmitting,
+    addToDraft,
+    removeFromDraft,
+    confirmPickup,
+    manualReturnDateOverride,
+    setManualReturnDateOverride,
+  };
 }
