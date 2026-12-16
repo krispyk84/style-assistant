@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildAnatomyPieces, isEntirelyOwned } from '../outfit-anatomy';
+import { buildAnatomyPieces, describeAvailabilityCaption, isEntirelyOwned } from '../outfit-anatomy';
 import type { LabeledPiece } from '../outfit-piece-display';
 import type { ClosetItem } from '@/types/closet';
 
@@ -135,5 +135,39 @@ describe('buildAnatomyPieces — matchTier flows through to the tile caption (It
     const [result] = buildAnatomyPieces([piece({ matchedClosetItem: null, matchTier: null })]);
     expect(result.matchTier).toBeNull();
     expect(result.isOwned).toBe(false);
+  });
+});
+
+describe('buildAnatomyPieces — availability state flows through as its own dimension (Project Rotation Package 7A)', () => {
+  it('carries matchedItemAvailabilityState through to availabilityState, independent of matchTier/isDirectReference', () => {
+    const [result] = buildAnatomyPieces([
+      piece({ matchedClosetItem: closetItem({}), matchTier: 'exact', matchedItemAvailabilityState: 'sent-out' }),
+    ]);
+    expect(result.availabilityState).toBe('sent-out');
+    expect(result.matchTier).toBe('exact');
+  });
+
+  it('is null/absent when nothing was computed, never defaulting to a misleading state', () => {
+    const [result] = buildAnatomyPieces([piece({ matchedClosetItem: closetItem({}) })]);
+    expect(result.availabilityState ?? null).toBeNull();
+  });
+});
+
+describe('describeAvailabilityCaption — restrained, state-specific copy (Project Rotation Package 7A)', () => {
+  it('returns null for every state that should never surface a caption', () => {
+    expect(describeAvailabilityCaption(null)).toBeNull();
+    expect(describeAvailabilityCaption(undefined)).toBeNull();
+    expect(describeAvailabilityCaption('available')).toBeNull();
+    expect(describeAvailabilityCaption('unknown-historical-care')).toBeNull();
+  });
+
+  it('returns distinct, non-empty copy for every one of the 8 surfaced states', () => {
+    const surfaced = [
+      'available-future', 'optional-care-due', 'mandatory-care-outstanding', 'awaiting-professional-care',
+      'sent-out', 'expected-return', 'delayed-return', 'manually-unavailable',
+    ] as const;
+    const captions = surfaced.map((state) => describeAvailabilityCaption(state));
+    for (const caption of captions) expect(caption).toBeTruthy();
+    expect(new Set(captions).size).toBe(surfaced.length);
   });
 });

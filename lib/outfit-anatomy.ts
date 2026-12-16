@@ -2,6 +2,7 @@ import { shortenGarmentDisplayName } from './garment-display-name';
 import { resolveGarmentIllustrationKey, type GarmentIllustrationKey } from './garment-illustration';
 import type { MatchTier } from './closet-match';
 import type { LabeledPiece } from './outfit-piece-display';
+import type { DetailedAvailabilityState } from '@/domain/closet/garment-availability';
 
 // ── The Anatomy of a Look — shared data shape ────────────────────────────────
 //
@@ -46,6 +47,15 @@ export type AnatomyPiece = {
   matchTier?: MatchTier | null;
   /** Dominant color name (OutfitPiece.metadata.color), resolved to a swatch via lib/outfit-color-swatch.ts. */
   colorName?: string;
+  /**
+   * Project Rotation Package 7A — the matched item's current availability,
+   * a dimension deliberately separate from `matchTier`/`isDirectReference`
+   * (CLAUDE.md: ownership, how-owned, and match-availability must never
+   * collapse into one caption). Null/absent whenever there's nothing worth
+   * surfacing (unmatched, or plainly available/unknown history) — see
+   * matchedItemAvailabilityState's own comment in outfit-piece-display.ts.
+   */
+  availabilityState?: DetailedAvailabilityState | null;
 };
 
 /**
@@ -100,8 +110,41 @@ export function buildAnatomyPieces(
       closetItemId: item?.id ?? null,
       matchTier: piece.matchTier ?? null,
       colorName: piece.colorName,
+      availabilityState: piece.matchedItemAvailabilityState ?? null,
     };
   });
+}
+
+/**
+ * Project Rotation Package 7A — the one short, restrained line for a
+ * piece's availability, when it has one worth showing at all (see
+ * `AnatomyPiece.availabilityState`'s own comment on when that's null).
+ * Deliberately generic rather than date-specific (no "back Tuesday") —
+ * exact dates belong to the garment's own Wear & care detail, not a grid
+ * tile. A caller renders this as its OWN line, never appended to
+ * `provenanceCaption`'s ownership/match-source text.
+ */
+export function describeAvailabilityCaption(state: DetailedAvailabilityState | null | undefined): string | null {
+  switch (state) {
+    case 'available-future':
+      return 'Expected back before this date';
+    case 'optional-care-due':
+      return 'Care due soon';
+    case 'mandatory-care-outstanding':
+      return 'Needs care before wearing';
+    case 'awaiting-professional-care':
+      return 'Scheduled for pickup';
+    case 'sent-out':
+      return 'At the cleaner';
+    case 'expected-return':
+      return 'At the cleaner, expected back soon';
+    case 'delayed-return':
+      return 'Return delayed';
+    case 'manually-unavailable':
+      return 'Marked unavailable';
+    default:
+      return null;
+  }
 }
 
 /** True once every non-anchor piece is a real owned item — drives the single section-level "From your wardrobe" statement (never a per-item badge in that case). */

@@ -7,7 +7,7 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { motion, radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { illustrationCanvasShare } from '@/lib/garment-illustration';
-import type { AnatomyPiece } from '@/lib/outfit-anatomy';
+import { describeAvailabilityCaption, type AnatomyPiece } from '@/lib/outfit-anatomy';
 import { GarmentCategoryIllustration } from './GarmentCategoryIllustration';
 
 // ── A single tile in "The pieces." grid ──────────────────────────────────────
@@ -37,6 +37,7 @@ type Props = {
 
 export function GarmentTile({ piece, onPress, wearConfirmation }: Props) {
   const { theme } = useTheme();
+  const availabilityCaption = describeAvailabilityCaption(piece.availabilityState);
 
   const content = (
     <View style={{ gap: spacing.xs }}>
@@ -101,6 +102,16 @@ export function GarmentTile({ piece, onPress, wearConfirmation }: Props) {
         <AppText variant="caption" tone="subtle" numberOfLines={1}>
           {[piece.brand, provenanceCaption(piece)].filter(Boolean).join(' · ')}
         </AppText>
+        {/* Project Rotation Package 7A — a deliberately separate line, never
+            folded into the ownership/match-source caption above (CLAUDE.md:
+            these are independent, textually-distinct dimensions). Shown
+            only when there's something actionable to say — see
+            describeAvailabilityCaption's own comment. */}
+        {availabilityCaption ? (
+          <AppText variant="caption" tone="subtle" numberOfLines={1}>
+            {availabilityCaption}
+          </AppText>
+        ) : null}
       </View>
     </View>
   );
@@ -114,7 +125,7 @@ export function GarmentTile({ piece, onPress, wearConfirmation }: Props) {
       style={{ flex: 1 }}
       onPress={() => onPress(piece)}
       accessibilityRole="button"
-      accessibilityLabel={`${piece.name}${piece.brand ? `, ${piece.brand}` : ''}. ${provenanceCaption(piece) ?? ''} Tap for details.`}>
+      accessibilityLabel={`${piece.name}${piece.brand ? `, ${piece.brand}` : ''}. ${provenanceCaption(piece) ?? ''}${availabilityCaption ? ` ${availabilityCaption}.` : ''} Tap for details.`}>
       {content}
     </PressableScale>
   );
