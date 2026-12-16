@@ -298,6 +298,25 @@ describe('generateOutfitsLocally / generateOutfitVariationsLocally — Project R
     await flush();
   });
 
+  it('Workstream F: a mocked provider response that explicitly picks an unavailable item anyway is rejected, not silently honoured — the post-filter invalid-id backstop (point 3) catches what point 1 already excluded from the shortlist', async () => {
+    getClosetItemsMock.mockResolvedValue([
+      ...FULL_CLOSET.filter((item) => item.id !== 'shoes-1'),
+      row('shoes-1', 'Shoes', 'Black Oxford shoes', { availabilityStatus: 'at-cleaner', expectedAvailableAt: '2099-01-01' }),
+    ]);
+    createStructuredResponseMock.mockResolvedValue({
+      outfits: [
+        // "Hallucinated" pick: the model names the unavailable shoe, which was never in its offered shortlist (idsBySlot) because point 1 already excluded it.
+        { chosenIds: { primaryTop: 'shirt-1', bottoms: 'trousers-1', footwear: 'shoes-1' }, title: 'Bad outfit (unavailable shoe)', whyItWorks: 'Nope.', primaryVibe: 'refined' },
+        { chosenIds: { primaryTop: 'shirt-1', bottoms: 'trousers-1', footwear: 'shoes-3' }, title: 'Good outfit', whyItWorks: 'Works.', primaryVibe: 'refined' },
+      ],
+    });
+    const { outfits } = await generateOutfitsLocally(generateRequest(), db);
+    expect(outfits).toHaveLength(1);
+    expect(outfits[0]!.title).toBe('Good outfit');
+    expect(outfits[0]!.items.map((item) => item.id)).not.toContain('shoes-1');
+    await flush();
+  });
+
   it('a wardrobe that is big enough but mostly unavailable fails with a distinct, availability-specific error — never reported as a wardrobe-capacity problem', async () => {
     getClosetItemsMock.mockResolvedValue(
       FULL_CLOSET.map((item) =>
