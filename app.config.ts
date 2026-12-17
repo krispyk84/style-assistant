@@ -83,7 +83,7 @@ const config: ExpoConfig = {
         },
       },
     },
-    buildNumber: '13',
+    buildNumber: '14',
   },
   plugins: [
     './plugins/with-modular-headers',
