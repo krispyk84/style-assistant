@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { loadAppSettings, saveAppSettings } from '@/lib/app-settings-storage';
-import { getLocalDayKey, isScheduledPickupDate, type CareServiceCadenceSchedule } from '@/lib/week-days';
+import { getLocalDayKey, isScheduledPickupDate, parseDayKey, type CareServiceCadenceSchedule } from '@/lib/week-days';
 
 const WEEKDAY_LABELS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -34,6 +34,32 @@ export function formatReturnTime(time: string): string {
   const period = hour >= 12 ? 'PM' : 'AM';
   const hour12 = hour % 12 === 0 ? 12 : hour % 12;
   return `${hour12}:${String(minute).padStart(2, '0')} ${period}`;
+}
+
+/**
+ * Project Swiss ER07: one genuinely combined, human-readable sentence —
+ * "Every other Monday, picked up and returned within 4 days by 6:00 PM." —
+ * so Settings doesn't make the user mentally combine five separate rows
+ * (pickup day, cadence, start date, return window, return time) themselves.
+ * Pure display/formatting only: reads the same fields the rows above
+ * already show, changes none of them, and returns null until a real
+ * schedule exists (same "no fictional schedule" rule as everything else
+ * here).
+ */
+export function buildCareScheduleSummary(params: {
+  schedule: CareServiceCadenceSchedule | undefined;
+  weekdayLabel: string | undefined;
+  returnOffsetDays: number;
+  returnTime: string;
+}): string | null {
+  if (!params.schedule || !params.weekdayLabel) return null;
+  const cadenceWord = params.schedule.cadence === 'fortnightly' ? 'Every other' : 'Every';
+  return `${cadenceWord} ${params.weekdayLabel}, picked up and returned within ${formatReturnOffsetDays(params.returnOffsetDays)} by ${formatReturnTime(params.returnTime)}.`;
+}
+
+/** Locale-formatted next-pickup date ("Monday, March 2") — replaces the raw "YYYY-MM-DD" dayKey the row used to show verbatim. */
+export function formatNextPickupDate(dayKey: string): string {
+  return parseDayKey(dayKey).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
 /**

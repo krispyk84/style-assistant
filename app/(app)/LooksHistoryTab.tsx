@@ -13,7 +13,7 @@ import { applyLooksFilters, formatSeasonLabel, type LooksFilterState } from '@/l
 import { buildTierHref } from '@/lib/look-route';
 import { buildDeleteHistoryConfirmation } from '@/lib/look-detail-actions';
 import { buildVariationLabels } from '@/lib/generation-session';
-import { joinMetadata, lookProvenanceLabel } from '@/lib/look-provenance';
+import { joinMetadata } from '@/lib/look-provenance';
 import { buildOutfitHeadline, differentiateOutfitHeadlines, formatTierLabel } from '@/lib/outfit-utils';
 import type { SavedOutfit } from '@/types/style';
 import type { useHistoryData } from './useHistoryData';
@@ -111,8 +111,10 @@ export function LooksHistoryTab({ data, filters, onAddToWeek, onNavigateToDetail
           recommendation: card.recommendation,
         };
         const season = card.input.weatherContext?.season;
+        // Project Swiss ER05: no per-tile provenance label — the whole
+        // History tab is already scoped to one provenance (generated
+        // looks), so repeating it on every tile was pure redundant copy.
         const metadata = joinMetadata([
-          lookProvenanceLabel('generated-look'),
           formatTierLabel(card.recommendation.tier),
           variationLabels.get(card.id),
           season ? formatSeasonLabel(season) : null,

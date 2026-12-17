@@ -22,6 +22,8 @@ import {
   formatReturnOffsetDays,
   RETURN_TIME_OPTIONS,
   formatReturnTime,
+  buildCareScheduleSummary,
+  formatNextPickupDate,
 } from './useCarePreferences';
 import { useClosetExport } from './useClosetExport';
 import { useLogout } from './useLogout';
@@ -60,6 +62,12 @@ export function SettingsScreen() {
   const { handleLogout } = useLogout();
   const care = useCarePreferences();
   const [careSheet, setCareSheet] = useState<'weekday' | 'cadence' | 'anchor' | 'return-offset' | 'return-time' | null>(null);
+  const careScheduleSummary = buildCareScheduleSummary({
+    schedule: care.schedule,
+    weekdayLabel: care.weekdayLabel,
+    returnOffsetDays: care.returnOffsetDays,
+    returnTime: care.returnTime,
+  });
 
   const cardStyle = {
     backgroundColor: theme.colors.surface,
@@ -154,8 +162,15 @@ export function SettingsScreen() {
             <PropertyRow label="Return time" value={formatReturnTime(care.returnTime)} onPress={() => setCareSheet('return-time')} last />
           </View>
 
+          {/* Project Swiss ER07: one combined, human-readable sentence
+              instead of making the user mentally combine the five rows
+              above — pure display/formatting, nothing configured here. */}
+          {careScheduleSummary ? (
+            <AppText variant="secondaryBody">{careScheduleSummary}</AppText>
+          ) : null}
+
           {care.nextPickupDate ? (
-            <AppText variant="metadata" tone="muted">Next pickup: {care.nextPickupDate}</AppText>
+            <AppText variant="metadata" tone="muted">Next pickup: {formatNextPickupDate(care.nextPickupDate)}</AppText>
           ) : null}
 
           <PressableScale
@@ -296,11 +311,14 @@ export function SettingsScreen() {
           }}>
           <AppText variant="itemTitle">App version</AppText>
           <AppText tone="muted">Vesture {appVersion}</AppText>
+          {/* Project Swiss ER01: tone="muted", not "subtle" — real account/
+              cost information, not decoration (AA-contrast reasoning per
+              DESIGN.md's Accessibility section). */}
           {user?.email ? (
-            <AppText variant="metadata" tone="subtle">Signed in as {user.email}</AppText>
+            <AppText variant="metadata" tone="muted">Signed in as {user.email}</AppText>
           ) : null}
           {monthlyAiCost !== null ? (
-            <AppText variant="metadata" tone="subtle">AI usage this month: ${monthlyAiCost.toFixed(2)}</AppText>
+            <AppText variant="metadata" tone="muted">AI usage this month: ${monthlyAiCost.toFixed(2)}</AppText>
           ) : null}
         </View>
 
@@ -314,7 +332,9 @@ export function SettingsScreen() {
             <AppText tone="muted">
               Vesture's AI features (closet analysis, sketch generation, outfit matching) now call OpenAI directly from your device using your own API key, instead of going through a server. Stored on-device only, in the Keychain.
             </AppText>
-            <AppText variant="metadata" tone="subtle">
+            {/* Project Swiss ER01: tone="muted" — whether AI features will
+                actually work is real information, not decoration. */}
+            <AppText variant="metadata" tone="muted">
               {hasOpenAiApiKey ? 'A key is currently saved.' : 'No key saved yet — AI features will not work until one is added.'}
             </AppText>
           </View>

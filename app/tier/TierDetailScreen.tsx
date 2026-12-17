@@ -1,19 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { anchorClosetItemIdFrom } from '@/components/cards/look-result-card-helpers';
 import { LookResultCard } from '@/components/cards/look-result-card';
-import { LooksGalleryItemMenu } from '@/components/cards/looks-gallery-item-menu';
-import { AppIcon } from '@/components/ui/app-icon';
-import { PressableScale } from '@/components/ui/pressable-scale';
 import type { ImmersiveViewerLook } from '@/components/ui/immersive-outfit-viewer';
 import { StylistChooserModal } from '@/components/second-opinion/stylist-chooser-modal';
+import { WeekPickerModal } from '@/components/week/week-picker-modal';
 import { AppScreen } from '@/components/ui/app-screen';
 import { ErrorState } from '@/components/ui/error-state';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { spacing } from '@/constants/theme';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
-import { useTheme } from '@/contexts/theme-context';
 import { trackClosetMatchThumbDown, trackClosetMatchThumbUp } from '@/lib/analytics';
 import { buildViewerDetailFromRecommendation } from '@/lib/immersive-viewer-helpers';
 import { SAVED_TO_FAVOURITES_LABEL, SAVE_TO_FAVOURITES_LABEL, parseLookDetailContext } from '@/lib/look-detail-actions';
@@ -27,22 +24,37 @@ import { useTierDetailMatching } from './useTierDetailMatching';
 
 // ── Screen ─────────────────────────────────────────────────────────────────────
 //
-// Reached from Week's calendar (an already-planned outfit) — the same
-// canonical Outfit Details presentation every other outfit surface uses
-// (DESIGN.md's "The Anatomy of a Look"/"Canonical Outfit Details"), not a
-// separate visual system. No Save/Add-to-week actions here (the outfit is
-// already planned); Second Opinion, preference feedback, and the selfie
-// review all reuse LookResultCardView's own built-in handling of them.
+// The same canonical Outfit Details presentation every other outfit surface
+// uses (DESIGN.md's "The Anatomy of a Look"/"Canonical Outfit Details"), not
+// a separate visual system. Reached from Week's calendar (an already-
+// planned/not-yet-saved outfit: no Save, no Add to week, no Remove) —
+// Second Opinion, preference feedback, and the selfie review all reuse
+// LookResultCardView's own built-in handling of them.
 //
 // Project Swiss Package 07 (D04, #60): when opened from a Looks collection
 // the route carries a detail context (lib/look-detail-actions.ts), and the
 // screen adds that state's actions through existing seams — a History look
 // gets "Save to favourites" via LookResultCardView's `onSave`; a favourite
-// gets a header overflow (ScreenHeader's `rightAction`) holding "Remove
-// from favourites", presented through the Looks gallery's own contextual
-// menu (deferred action, destructive styling) and confirmed natively.
-// Week and Home pass no context, so they see exactly what they saw before.
-// Planner actions are never wired here (O-2 / Round 7).
+// gets "Add to week" (onAddToWeek → the same WeekPickerModal/
+// assignOutfitToWeekDay flow the Favourites gallery tile's own "Add to
+// week" action uses) and a direct "Remove from favourites" button
+// (onRemoveFromFavourites — reversible un-favouriting, not styled as
+// destructive; Project Swiss ER05).
+//
+// Project Swiss ER03: Home passes its own `{ source: 'home' }` detail
+// context — carrying no actions (resolveLookDetailActions treats it exactly
+// like "no context") — purely so this screen knows the illustration was
+// already seen full-bleed on Home's hero, and renders the reduced-width
+// preview only in that one case. Every other origin (Week, Looks) renders
+// the illustration at full width: Week's calendar-row thumbnail is a 56pt
+// box, not a full-bleed reveal, so the "already seen it large" premise
+// never held there.
+//
+// Project Swiss ER06: Week passes its own `{ source: 'week'; dayLabel }`
+// detail context — also carrying no actions — purely so this screen can
+// show the planned day's own label as the leading metadata tag, retaining
+// that context on the detail rather than just the tier/"best for" tags
+// every other origin shows.
 
 export function TierDetailScreen() {
   const { stableParams, requestInput, matchedTier, liveRecommendation, closetItems } = useTierDetailData();
@@ -72,7 +84,6 @@ export function TierDetailScreen() {
   });
 
   const viewer = useImmersiveViewer();
-  const { theme } = useTheme();
   const tierSlug = stableParams.tier ?? '';
   const detailContext = useMemo(() => parseLookDetailContext(stableParams), [stableParams]);
   const editorialTitle = liveRecommendation ? buildOutfitHeadline(liveRecommendation) : '';
@@ -84,7 +95,6 @@ export function TierDetailScreen() {
     recommendation: liveRecommendation,
     lookTitle: editorialTitle,
   });
-  const [overflowOpen, setOverflowOpen] = useState(false);
   const anchorUploadedImage = requestInput?.uploadedAnchorImage ?? null;
   const anchorImageUrl = anchorUploadedImage?.publicUrl ?? requestInput?.anchorImage?.uri ?? null;
   const anchorClosetItemId = anchorClosetItemIdFrom(anchorUploadedImage);
@@ -130,21 +140,7 @@ export function TierDetailScreen() {
         {/* Minimal back-only header — the tier label and "best for" context
             render once, in the card's own metadata line below, rather than
             repeated here too (DESIGN.md's "Editorial Copywriting"). */}
-        <ScreenHeader
-          showBack
-          rightAction={
-            lookActions.overflow.length ? (
-              <PressableScale
-                scaleOnPress={false}
-                accessibilityRole="button"
-                accessibilityLabel="More actions"
-                hitSlop={12}
-                onPress={() => setOverflowOpen(true)}>
-                <AppIcon color={theme.colors.text} name="more-horizontal" size={20} />
-              </PressableScale>
-            ) : undefined
-          }
-        />
+        <ScreenHeader showBack />
 
         <LookResultCard
           recommendation={liveRecommendation}
@@ -158,6 +154,8 @@ export function TierDetailScreen() {
                 savedLabel: SAVED_TO_FAVOURITES_LABEL,
               }
             : {})}
+          onAddToWeek={lookActions.showAddToWeek ? () => lookActions.openWeekPicker() : undefined}
+          onRemoveFromFavourites={lookActions.showRemoveFavourite ? () => lookActions.confirmRemoveFavourite() : undefined}
           onSecondOpinion={() => setSecondOpinionVisible(true)}
           outfitFeedback={outfitFeedback}
           onOutfitFeedback={(thumb) => void handleOutfitFeedback(thumb)}
@@ -176,11 +174,23 @@ export function TierDetailScreen() {
           anchorDescription={requestInput?.anchorItemDescription}
           anchorImageUrl={anchorImageUrl}
           anchorClosetItemId={anchorClosetItemId}
-          metadataTags={matchedTier.bestFor.slice(0, 2)}
-          // Package 06 (#18): reached after the illustration was already
-          // seen full-bleed (Home hero / viewer / a Week or Looks thumbnail)
-          // — a reduced-width preview shortens the path to "The pieces."
-          illustrationPresentation="preview"
+          // Project Swiss ER06: a planned day retains its date context here
+          // — the first metadata tag when reached from Week, same row the
+          // tier's own "best for" tags already use.
+          metadataTags={
+            detailContext?.source === 'week'
+              ? [detailContext.dayLabel, ...matchedTier.bestFor.slice(0, 1)]
+              : matchedTier.bestFor.slice(0, 2)
+          }
+          // Package 06 (#18) / Project Swiss ER03: only Home's own hero
+          // genuinely shows this illustration full-bleed before handing off
+          // to this screen, so only Home (its own 'home' detailContext,
+          // carrying no actions — see lib/look-detail-actions.ts) gets the
+          // reduced-width preview. Week's calendar row is a 56pt thumbnail,
+          // not a full-bleed reveal — tapping the row reaches this screen
+          // having seen only that thumbnail, so it renders full width, same
+          // as Looks (History/Favourite) and Results.
+          illustrationPresentation={detailContext?.source === 'home' ? 'preview' : 'full'}
           onViewImage={
             viewerLooks.length
               ? () => viewer.open({ looks: viewerLooks, initialIndex: 0, openedFromLookIds: [tierSlug] })
@@ -189,19 +199,11 @@ export function TierDetailScreen() {
         />
       </View>
 
-      {overflowOpen ? (
-        <LooksGalleryItemMenu
-          title={editorialTitle}
-          actions={lookActions.overflow.map((action) => ({
-            key: action.key,
-            label: action.label,
-            icon: 'trash' as const,
-            destructive: action.destructive,
-            onPress: () => lookActions.runOverflowAction(action.key),
-          }))}
-          onClose={() => setOverflowOpen(false)}
-        />
-      ) : null}
+      <WeekPickerModal
+        visible={lookActions.weekPickerVisible}
+        onClose={() => lookActions.closeWeekPicker()}
+        onSelectDay={lookActions.handleAssignToWeek}
+      />
 
       <StylistChooserModal
         visible={secondOpinionVisible}

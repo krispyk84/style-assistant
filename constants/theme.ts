@@ -60,7 +60,16 @@ export const theme = {
     card: '#FFFFFF',
     border: '#E5E5EA',
     text: '#1C1C1E',
-    mutedText: '#6E6E73',
+    // Project Swiss ER01: darkened from #6E6E73 (5.07:1 against white — AA's
+    // 4.5:1 floor with almost no headroom) to a value that clears it
+    // comfortably. subtleText is intentionally left as-is: it's reserved for
+    // genuinely decorative/tertiary chrome now that every informative
+    // caption that used to read tone="subtle" (closet-match provenance,
+    // availability, account/cost info) was reclassified to tone="muted"
+    // instead of redefining subtleText's own meaning (see DESIGN.md's
+    // Accessibility section: the AA floor applies to real information, not
+    // decoration).
+    mutedText: '#656569',
     subtleText: '#8E8E93',
     accent: '#1C1C1E',
     inverseText: '#FFFFFF',

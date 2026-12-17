@@ -122,8 +122,10 @@ export function ClosetItemSheet({
             Matching for
           </AppText>
           <AppText variant="secondaryBody">{suggestion}</AppText>
+          {/* Project Swiss ER01: tone="muted" — a closet-match state is real
+              information, not decoration. */}
           {!isDirectReference && !isRematching && item !== null ? (
-            <AppText variant="metadata" tone="subtle">
+            <AppText variant="metadata" tone="muted">
               {matchTier === 'exact'
                 ? 'Exact match from your closet.'
                 : matchTier === 'close'

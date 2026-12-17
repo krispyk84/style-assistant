@@ -24,10 +24,11 @@ import { buildLabeledPieces } from './look-result-card-helpers';
 // DESIGN.md's "Canonical Outfit Details" / "The Anatomy of a Look" sections.
 // One open editorial composition — no enclosing card, no pill-shaped
 // buttons — used by Results, Style a piece, Build from closet, Ask a
-// stylist, and Tier Detail (reached from Week) alike. A caller that has no
-// Save/Add-to-week actions for its context (e.g. Tier Detail, where the
-// outfit is already planned) simply omits onSave/onAddToWeek and that row
-// disappears rather than rendering permanently-disabled buttons.
+// stylist, and Tier Detail (reached from Week, Home, or a Looks collection)
+// alike. A caller that has no Save/Add-to-week/Remove actions for its
+// context (e.g. Tier Detail reached from Week, where the outfit is already
+// planned) simply omits onSave/onAddToWeek/onRemoveFromFavourites and that
+// row disappears rather than rendering permanently-disabled buttons.
 
 /**
  * Project Swiss Package 06 (#18): on a drill-down screen the user reaches
@@ -60,6 +61,8 @@ export type LookResultCardViewProps = {
   saveLabel?: string;
   savedLabel?: string;
   onAddToWeek?: () => void;
+  /** A direct action — only a saved favourite's detail wires this (Tier Detail reached from Looks → Favourites). Behind the caller's own confirmation, same as the gallery tile's own "Remove from favourites". Reversible (un-favouriting, not deleting), so styled as an ordinary secondary action, not a destructive one (Project Swiss ER05). */
+  onRemoveFromFavourites?: () => void;
   onSecondOpinion?: () => void;
   /** Closet items — used as fallback matching when matchMap is not yet populated. */
   closetItems?: ClosetItem[];
@@ -136,6 +139,7 @@ export function LookResultCardView({
   saveLabel = 'Save',
   savedLabel = 'Saved',
   onAddToWeek,
+  onRemoveFromFavourites,
   onSecondOpinion,
   closetItems = [],
   matchMap,
@@ -200,7 +204,7 @@ export function LookResultCardView({
           OUTFIT_DETAILS_PREVIEW_WIDTH above). */}
       <View
         testID={isPreview ? 'outfit-details-illustration-preview' : 'outfit-details-illustration'}
-        style={isPreview ? { width: OUTFIT_DETAILS_PREVIEW_WIDTH } : undefined}>
+        style={isPreview ? { width: OUTFIT_DETAILS_PREVIEW_WIDTH, alignSelf: 'center' } : undefined}>
         <GeneratedSketchPanel
           status={recommendation.sketchStatus}
           imageUrl={recommendation.sketchImageUrl}
@@ -245,6 +249,21 @@ export function LookResultCardView({
             />
           ) : null}
         </View>
+      ) : null}
+
+      {onRemoveFromFavourites ? (
+        // Project Swiss ER05: un-favouriting is reversible and never
+        // touches the underlying garment/closet data — a heart icon with
+        // the ordinary secondary styling, not a trash can styled as
+        // destructive (the confirmation dialog still asks first either way).
+        <PrimaryButton
+          variant="secondary"
+          size="compact"
+          icon="heart"
+          label="Remove from favourites"
+          onPress={onRemoveFromFavourites}
+          containerStyle={{ alignSelf: 'flex-start' }}
+        />
       ) : null}
 
       {onCustomize ? (

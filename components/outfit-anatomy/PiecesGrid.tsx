@@ -125,7 +125,10 @@ export function PiecesGrid({
     <View style={{ gap: spacing.md }}>
       <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
         <AppText variant="sectionHeading">The pieces.</AppText>
-        <AppText variant="metadata" tone="subtle">
+        {/* Project Swiss ER01: tone="muted" — this line states the real
+            closet-match count, not decoration (same AA-contrast reasoning
+            as GarmentTile's provenance captions). */}
+        <AppText variant="metadata" tone="muted">
           {anatomyPieces.length} {anatomyPieces.length === 1 ? 'piece' : 'pieces'}
           {summary ? ` · ${summary}` : ''}
         </AppText>

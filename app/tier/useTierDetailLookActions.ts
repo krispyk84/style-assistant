@@ -10,6 +10,7 @@ import {
   type LookDetailContext,
 } from '@/lib/look-detail-actions';
 import { buildSavedOutfitId, deleteSavedOutfit, loadSavedOutfits } from '@/lib/saved-outfits-storage';
+import { assignOutfitToWeekDay } from '@/lib/week-plan-storage';
 import { performSaveOutfit } from '@/app/results/result-actions';
 import type { CreateLookInput, LookRecommendation, LookTierSlug } from '@/types/look-request';
 
@@ -30,6 +31,10 @@ import type { CreateLookInput, LookRecommendation, LookTierSlug } from '@/types/
 //   path). The delete targets the favourite's own saved id from the route,
 //   never one recomputed from requestId + tier (a regenerated tier is saved
 //   as `:gN`), so it is always exactly the look that was tapped.
+// - Favourite: "Add to week" opens the same WeekPickerModal/
+//   assignOutfitToWeekDay flow the Favourites gallery's own "Add to week"
+//   tile action already uses (useHistoryActions.ts) — one shared storage
+//   call, two entry points.
 
 type Params = {
   context: LookDetailContext | null;
@@ -49,6 +54,7 @@ export function useTierDetailLookActions({ context, requestId, tier, input, reco
   const [isSaved, setIsSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
+  const [weekPickerVisible, setWeekPickerVisible] = useState(false);
 
   useEffect(() => {
     if (!historySavedId) return;
@@ -105,16 +111,36 @@ export function useTierDetailLookActions({ context, requestId, tier, input, reco
     ]);
   }
 
-  function runOverflowAction(key: (typeof model.overflow)[number]['key']) {
-    if (key === 'remove-favourite') confirmRemoveFavourite();
+  function openWeekPicker() {
+    if (!model.showAddToWeek) return;
+    setWeekPickerVisible(true);
+  }
+
+  async function handleAssignToWeek(dayKey: string, dayLabel: string) {
+    if (!requestId || !tier || !input || !recommendation) {
+      setWeekPickerVisible(false);
+      return;
+    }
+    try {
+      await assignOutfitToWeekDay(dayKey, dayLabel, input, recommendation, requestId);
+      showToast(`Added to ${dayLabel}.`);
+    } catch {
+      showToast('Could not add this outfit to your week.', 'error');
+    }
+    setWeekPickerVisible(false);
   }
 
   return {
     showSave: model.showSave,
-    overflow: model.overflow,
+    showAddToWeek: model.showAddToWeek,
+    showRemoveFavourite: model.showRemoveFavourite,
     isSaved,
     isSaving,
     handleSave,
-    runOverflowAction,
+    confirmRemoveFavourite,
+    weekPickerVisible,
+    openWeekPicker,
+    closeWeekPicker: () => setWeekPickerVisible(false),
+    handleAssignToWeek,
   };
 }

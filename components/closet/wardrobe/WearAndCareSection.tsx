@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { router } from 'expo-router';
 
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
@@ -115,7 +116,9 @@ export function WearAndCareSection({ item }: { item: ClosetItem }) {
         // Zero recorded wear vs. unknown historical wear are genuinely different claims — never conflated.
         <PropertyRow
           label="Lifetime wears"
-          value={wearDates.length > 0 ? String(wearDates.length) : item.lastCleanedAt || item.availabilityStatus ? '0' : 'Not tracked before Rotation'}
+          // Project Swiss ER07: customer-facing copy, not the internal
+          // project codename.
+          value={wearDates.length > 0 ? String(wearDates.length) : item.lastCleanedAt || item.availabilityStatus ? '0' : 'No earlier wear history'}
         />
       ) : null}
 
@@ -139,6 +142,22 @@ export function WearAndCareSection({ item }: { item: ClosetItem }) {
               ))}
             </View>
           ) : null}
+        </View>
+      ) : null}
+
+      {/* Project Swiss ER07: this section had no onward navigation at all —
+          a confirmed dead end. The real Care Dashboard already exists and
+          is reachable from Closet's own "⋯ Closet tools" menu; this is the
+          one link closing the gap, not a second entry point. */}
+      {isCareTracked ? (
+        <View style={{ marginTop: spacing.sm }}>
+          <PressableScale
+            scaleOnPress={false}
+            accessibilityRole="link"
+            accessibilityLabel="Open care dashboard"
+            onPress={() => router.push('/care-dashboard' as never)}>
+            <AppText variant="link">Open care dashboard</AppText>
+          </PressableScale>
         </View>
       ) : null}
 

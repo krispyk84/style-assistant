@@ -21,6 +21,8 @@ import {
   useCarePreferences,
   formatReturnOffsetDays,
   formatReturnTime,
+  buildCareScheduleSummary,
+  formatNextPickupDate,
   RETURN_OFFSET_DAY_OPTIONS,
   RETURN_TIME_OPTIONS,
 } from '../useCarePreferences';
@@ -42,6 +44,44 @@ describe('formatReturnTime', () => {
     expect(formatReturnTime('12:00')).toBe('12:00 PM');
     expect(formatReturnTime('18:00')).toBe('6:00 PM');
     expect(formatReturnTime('00:00')).toBe('12:00 AM');
+  });
+});
+
+// Project Swiss ER07: one combined, human-readable sentence instead of five
+// separate rows the user has to mentally combine themselves.
+describe('buildCareScheduleSummary', () => {
+  it('combines cadence, weekday, return window and return time into one sentence', () => {
+    expect(
+      buildCareScheduleSummary({
+        schedule: { cadence: 'fortnightly', pickupWeekday: 1, anchorDate: '2026-03-02' },
+        weekdayLabel: 'Monday',
+        returnOffsetDays: 4,
+        returnTime: '18:00',
+      }),
+    ).toBe('Every other Monday, picked up and returned within 4 days by 6:00 PM.');
+  });
+
+  it('"Every week" (not "Every other") for a weekly cadence', () => {
+    expect(
+      buildCareScheduleSummary({
+        schedule: { cadence: 'weekly', pickupWeekday: 5, anchorDate: '2026-03-06' },
+        weekdayLabel: 'Friday',
+        returnOffsetDays: 2,
+        returnTime: '09:00',
+      }),
+    ).toBe('Every Friday, picked up and returned within 2 days by 9:00 AM.');
+  });
+
+  it('null until a real schedule exists — never a fictional default', () => {
+    expect(buildCareScheduleSummary({ schedule: undefined, weekdayLabel: undefined, returnOffsetDays: 4, returnTime: '18:00' })).toBeNull();
+  });
+});
+
+describe('formatNextPickupDate', () => {
+  it('locale-formats the raw dayKey instead of showing it verbatim', () => {
+    expect(formatNextPickupDate('2026-03-02')).toBe(
+      new Date(2026, 2, 2).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }),
+    );
   });
 });
 

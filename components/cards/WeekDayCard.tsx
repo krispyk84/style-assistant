@@ -98,7 +98,8 @@ export function WeekDayCard({
               <WeekDateColumn dayKey={day.dayKey} />
             </View>
             <View style={[WEEK_CONTENT_COLUMN_STYLE, { flexDirection: 'row', alignItems: 'center' }]}>
-              <AppText tone="subtle" style={{ marginRight: spacing.sm }}>Unplanned</AppText>
+              {/* Project Swiss ER01: tone="muted" — whether a day is planned is real information, not decoration. */}
+              <AppText tone="muted" style={{ marginRight: spacing.sm }}>Unplanned</AppText>
               {forecast ? <WeekWeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
             </View>
             <View style={{ alignItems: 'center', height: 32, justifyContent: 'center', width: 32 }}>
@@ -110,11 +111,16 @@ export function WeekDayCard({
     );
   }
 
+  // Project Swiss ER06: a 'week' detailContext carries no actions (see
+  // lib/look-detail-actions.ts) — it exists only so Tier Detail can show
+  // the planned day's own label, since this screen is otherwise generic
+  // across every origin that reaches it.
   const detailHref = buildTierHref(
     assignment.recommendation.tier,
     assignment.requestId,
     assignment.input,
     assignment.recommendation,
+    { source: 'week', dayLabel: day.dayLabel },
   );
   // Project Swiss Package 04: Week (the planner) is unreviewed and out of
   // scope — it keeps the pre-Package-04 anchor-first headline until

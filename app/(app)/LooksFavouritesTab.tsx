@@ -93,7 +93,10 @@ export function LooksFavouritesTab({ data, filters, onAddToWeek, onNavigateToDet
           },
           actions: [
             { key: 'add-to-week', label: 'Add to week', icon: 'calendar', onPress: () => onAddToWeek(result) },
-            { key: 'remove', label: 'Remove from favourites', icon: 'trash', destructive: true, onPress: () => handleDelete(result.id) },
+            // Project Swiss ER05: un-favouriting is reversible and never
+            // touches the underlying garment/closet data — a heart, not a
+            // trash can, and no longer styled as destructive.
+            { key: 'remove', label: 'Remove from favourites', icon: 'heart', onPress: () => handleDelete(result.id) },
           ],
         };
       });
@@ -117,7 +120,14 @@ export function LooksFavouritesTab({ data, filters, onAddToWeek, onNavigateToDet
     );
     return filteredClosetOutfits.map((item) => {
         const editorialTitle = titles.get(item.id) ?? buildOutfitHeadline(recommendations.get(item.id)!);
-        const metadata = joinMetadata([lookProvenanceLabel('closet-look'), formatTierLabel(item.formality)]);
+        // Project Swiss ER05: the tile's own metadata drops the provenance
+        // segment — it sits directly under this section's "From your
+        // closet" heading, so repeating it per tile was redundant copy.
+        // The Immersive Viewer's own detail subtitle (viewerSubtitle,
+        // below) keeps it, since that section header isn't visible once
+        // the viewer is open full-screen.
+        const metadata = joinMetadata([formatTierLabel(item.formality)]);
+        const viewerSubtitle = joinMetadata([lookProvenanceLabel('closet-look'), formatTierLabel(item.formality)]);
         return {
           id: item.id,
           title: editorialTitle,
@@ -133,7 +143,7 @@ export function LooksFavouritesTab({ data, filters, onAddToWeek, onNavigateToDet
                   accessibilityLabel: editorialTitle,
                   detail: {
                     title: editorialTitle,
-                    subtitle: metadata,
+                    subtitle: viewerSubtitle,
                     whyItWorks: item.outfit.whyItWorks,
                   },
                 },
@@ -141,7 +151,8 @@ export function LooksFavouritesTab({ data, filters, onAddToWeek, onNavigateToDet
             });
           },
           actions: [
-            { key: 'remove', label: 'Remove from favourites', icon: 'trash', destructive: true, onPress: () => handleDeleteClosetFavourite(item.id) },
+            // Project Swiss ER05: heart, not trash — same reasoning as the generated-look tiles above.
+            { key: 'remove', label: 'Remove from favourites', icon: 'heart', onPress: () => handleDeleteClosetFavourite(item.id) },
           ],
         };
       });

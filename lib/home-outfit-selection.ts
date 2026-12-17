@@ -111,7 +111,11 @@ function fromSavedOutfit(saved: SavedOutfit): HomeOutfitCandidate {
     sketchStatus: saved.recommendation.sketchStatus ?? 'ready',
     sketchImageUrl: saved.recommendation.sketchImageUrl ?? null,
     source: 'create-a-look',
-    detailHref: buildTierHref(saved.recommendation.tier, saved.requestId, saved.input, saved.recommendation),
+    // Project Swiss ER03: a 'home' detailContext carries no Save/Add-to-
+    // week/Remove actions (lib/look-detail-actions.ts) — it exists only so
+    // Tier Detail knows this illustration was already seen full-bleed on
+    // Home's own hero, and renders the reduced-width preview accordingly.
+    detailHref: buildTierHref(saved.recommendation.tier, saved.requestId, saved.input, saved.recommendation, { source: 'home' }),
     kind: 'curated',
     dayKey: null,
     dateLabel: null,
@@ -157,7 +161,8 @@ function plannedWeekOutfitToCandidate(item: WeekPlannedOutfit, todayDayKey: stri
     sketchStatus: item.recommendation.sketchStatus ?? 'ready',
     sketchImageUrl: item.recommendation.sketchImageUrl ?? null,
     source: 'create-a-look',
-    detailHref: buildTierHref(item.recommendation.tier, item.requestId, item.input, item.recommendation),
+    // Project Swiss ER03 — see fromSavedOutfit above: same 'home' signal.
+    detailHref: buildTierHref(item.recommendation.tier, item.requestId, item.input, item.recommendation, { source: 'home' }),
     kind: item.dayKey === todayDayKey ? 'today' : 'upcoming',
     dayKey: item.dayKey,
     dateLabel: dateLabelForDayKey(item.dayKey),

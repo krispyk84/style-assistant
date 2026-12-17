@@ -399,7 +399,8 @@ export function HomeScreen() {
             </AppText>
           </View>
         ) : !weatherLoading && !weather && weatherError ? (
-          <AppText variant="secondaryBody" tone="subtle">{weatherError}</AppText>
+          // Project Swiss ER01: tone="muted" — a real error message, not decoration.
+          <AppText variant="secondaryBody" tone="muted">{weatherError}</AppText>
         ) : null}
 
         {/* "Coming up" lived here until the planned carousel (Item 3) — the

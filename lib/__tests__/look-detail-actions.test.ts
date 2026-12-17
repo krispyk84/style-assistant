@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  REMOVE_FROM_FAVOURITES_LABEL,
   SAVED_TO_FAVOURITES_LABEL,
   SAVE_TO_FAVOURITES_LABEL,
   buildDeleteHistoryConfirmation,
@@ -15,10 +14,10 @@ import type { CreateLookInput, LookRecommendation } from '@/types/look-request';
 
 // Project Swiss Package 07 — D04 (#60): the look detail's actions depend on
 // the look's actual state, carried from the Looks collection that opened
-// it. Week and Home pass no context and must see no change at all.
-// Planner actions are gated on O-2 / Round 7 and never appear here.
-
-const PLANNER_LABELS = /week|planner|wear this/i;
+// it. Home (ER03) and Week (ER06) each pass their own context too, but
+// neither carries any actions — Home's exists only to signal the
+// illustration was already seen full-bleed, Week's only to carry the
+// planned day's own label.
 
 const input: CreateLookInput = {
   anchorItems: [],
@@ -58,13 +57,23 @@ describe('look detail context — route round trip', () => {
     expect(parseLookDetailContext(encodeLookDetailContext({ source: 'history' }))).toEqual({ source: 'history' });
   });
 
+  it('a home look round-trips (Project Swiss ER03 — the illustration-width signal)', () => {
+    expect(parseLookDetailContext(encodeLookDetailContext({ source: 'home' }))).toEqual({ source: 'home' });
+  });
+
+  it('a week look round-trips with its day label (Project Swiss ER06 — the planned-date signal)', () => {
+    const params = encodeLookDetailContext({ source: 'week', dayLabel: 'Tuesday, December 16' });
+    expect(parseLookDetailContext(params)).toEqual({ source: 'week', dayLabel: 'Tuesday, December 16' });
+  });
+
   it('malformed params resolve to no context (never an action without a target)', () => {
     expect(parseLookDetailContext({})).toBeNull();
     expect(parseLookDetailContext({ lookSource: 'favourite' })).toBeNull();
     expect(parseLookDetailContext({ lookSource: 'trip' })).toBeNull();
+    expect(parseLookDetailContext({ lookSource: 'week' })).toBeNull();
   });
 
-  it('buildTierHref without a context (Week, Home) adds no detail-context params', () => {
+  it('buildTierHref without a context adds no detail-context params', () => {
     const params = paramsOf(buildTierHref('smart-casual', 'req-1', input, recommendation));
     expect(params).not.toHaveProperty('lookSource');
     expect(params).not.toHaveProperty('savedOutfitId');
@@ -81,31 +90,35 @@ describe('look detail context — route round trip', () => {
 });
 
 describe('resolveLookDetailActions — D04 per state', () => {
-  it('no context (Week, Home): no Save and no overflow — unchanged', () => {
-    expect(resolveLookDetailActions(null)).toEqual({ showSave: false, overflow: [] });
+  it('no context: no Save, no Add to week, no Remove — unchanged', () => {
+    expect(resolveLookDetailActions(null)).toEqual({ showSave: false, showAddToWeek: false, showRemoveFavourite: false });
+  });
+
+  it('home context (ER03\'s illustration-width signal): no actions, same as no context', () => {
+    expect(resolveLookDetailActions({ source: 'home' })).toEqual({ showSave: false, showAddToWeek: false, showRemoveFavourite: false });
+  });
+
+  it('week context (ER06\'s planned-date signal): no actions, same as no context', () => {
+    expect(resolveLookDetailActions({ source: 'week', dayLabel: 'Tuesday, December 16' })).toEqual({ showSave: false, showAddToWeek: false, showRemoveFavourite: false });
   });
 
   it('History: Save is offered; nothing destructive or editable on the detail', () => {
     const model = resolveLookDetailActions({ source: 'history' });
     expect(model.showSave).toBe(true);
-    expect(model.overflow).toEqual([]);
+    expect(model.showAddToWeek).toBe(false);
+    expect(model.showRemoveFavourite).toBe(false);
   });
 
-  it('Favourite: no Save; Remove from favourites is contextual and destructive', () => {
+  it('Favourite: no Save; Add to week and Remove from favourites are both direct actions', () => {
     const model = resolveLookDetailActions({ source: 'favourite', savedOutfitId: 'x' });
     expect(model.showSave).toBe(false);
-    expect(model.overflow).toEqual([{ key: 'remove-favourite', label: REMOVE_FROM_FAVOURITES_LABEL, destructive: true }]);
+    expect(model.showAddToWeek).toBe(true);
+    expect(model.showRemoveFavourite).toBe(true);
   });
 
-  it('labels state their consequence and no state exposes Edit or a planner action', () => {
+  it('labels state their consequence', () => {
     expect(SAVE_TO_FAVOURITES_LABEL).toBe('Save to favourites');
     expect(SAVED_TO_FAVOURITES_LABEL).toBe('Saved to favourites');
-    for (const context of [null, { source: 'history' as const }, { source: 'favourite' as const, savedOutfitId: 'x' }]) {
-      for (const action of resolveLookDetailActions(context).overflow) {
-        expect(action.label).not.toMatch(PLANNER_LABELS);
-        expect(action.label).not.toMatch(/edit/i);
-      }
-    }
   });
 
   it('the removal confirmation names the look and its consequence', () => {

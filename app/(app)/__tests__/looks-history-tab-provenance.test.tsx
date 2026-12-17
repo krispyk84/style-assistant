@@ -53,9 +53,13 @@ function renderTab(historyCards: ReturnType<typeof card>[]) {
 }
 
 describe('LooksHistoryTab — Package 04', () => {
-  it('leads every tile’s metadata with a restrained provenance segment (#57)', () => {
+  // Project Swiss ER05: the per-tile provenance segment was dropped — the
+  // whole History tab is already scoped to one provenance (generated
+  // looks), so repeating "Generated look" on every tile was redundant copy.
+  it('leads every tile’s metadata with the tier, no redundant provenance segment', () => {
     const tiles = renderTab([card('request-1', 'Olive Layers')]);
-    expect(tiles[0]!.metadata.startsWith('Generated look · Casual')).toBe(true);
+    expect(tiles[0]!.metadata.startsWith('Casual')).toBe(true);
+    expect(tiles[0]!.metadata).not.toContain('Generated look');
   });
 
   it('relates same-tier variations by request id and keeps their titles distinct (#59)', () => {

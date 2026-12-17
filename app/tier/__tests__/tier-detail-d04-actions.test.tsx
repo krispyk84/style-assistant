@@ -5,15 +5,17 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 // Project Swiss Package 07 — D04 (#60) at the screen level. Tier Detail is
 // the one canonical Outfit Details for Looks (Favourites + History), Week
 // and Home. Only the Looks collections pass a detail context; every other
-// origin must render exactly as before (no Save, no overflow). Planner
-// actions are gated on O-2 / Round 7: `onAddToWeek` is never passed.
-// Fixture data only.
+// origin must render exactly as before (no Save, no Add to week, no
+// Remove). Fixture data only.
 
 const state = vi.hoisted(() => ({
   params: {} as Record<string, string | undefined>,
   cardProps: null as Record<string, unknown> | null,
-  menuProps: null as { title: string; actions: { key: string; label: string; destructive?: boolean; onPress: () => void }[] } | null,
-  runOverflowAction: vi.fn(),
+  weekPickerModalProps: null as { visible: boolean; onClose: () => void; onSelectDay: (dayKey: string, dayLabel: string) => void } | null,
+  confirmRemoveFavourite: vi.fn(),
+  openWeekPicker: vi.fn(),
+  closeWeekPicker: vi.fn(),
+  handleAssignToWeek: vi.fn(),
   handleSave: vi.fn(async () => undefined),
 }));
 
@@ -58,7 +60,11 @@ vi.mock('@/app/tier/useTierDetailLookActions', async () => {
       isSaved: false,
       isSaving: false,
       handleSave: state.handleSave,
-      runOverflowAction: state.runOverflowAction,
+      confirmRemoveFavourite: state.confirmRemoveFavourite,
+      weekPickerVisible: false,
+      openWeekPicker: state.openWeekPicker,
+      closeWeekPicker: state.closeWeekPicker,
+      handleAssignToWeek: state.handleAssignToWeek,
     }),
   };
 });
@@ -68,24 +74,18 @@ vi.mock('@/components/cards/look-result-card', () => ({
     return props.onSave ? <button onClick={props.onSave as () => void}>{props.saveLabel as string}</button> : <div data-testid="card" />;
   },
 }));
-vi.mock('@/components/cards/looks-gallery-item-menu', () => ({
-  LooksGalleryItemMenu: (props: NonNullable<typeof state.menuProps>) => {
-    state.menuProps = props;
-    return <div data-testid="overflow-menu" />;
+vi.mock('@/components/week/week-picker-modal', () => ({
+  WeekPickerModal: (props: NonNullable<typeof state.weekPickerModalProps>) => {
+    state.weekPickerModalProps = props;
+    return null;
   },
 }));
 vi.mock('@/components/cards/look-result-card-helpers', () => ({ anchorClosetItemIdFrom: () => null }));
 vi.mock('@/components/second-opinion/stylist-chooser-modal', () => ({ StylistChooserModal: () => null }));
 vi.mock('@/components/ui/app-screen', () => ({ AppScreen: (props: { children?: unknown }) => <div>{props.children as never}</div> }));
 vi.mock('@/components/ui/error-state', () => ({ ErrorState: () => null }));
-vi.mock('@/components/ui/app-icon', () => ({ AppIcon: (props: { name: string }) => <i data-icon={props.name} /> }));
-vi.mock('@/components/ui/pressable-scale', () => ({
-  PressableScale: (props: { children?: unknown; onPress?: () => void; accessibilityLabel?: string }) => (
-    <div role="button" aria-label={props.accessibilityLabel} onClick={() => props.onPress?.()}>{props.children as never}</div>
-  ),
-}));
 vi.mock('@/components/ui/screen-header', () => ({
-  ScreenHeader: (props: { rightAction?: unknown }) => <header data-testid="header">{(props.rightAction ?? null) as never}</header>,
+  ScreenHeader: () => <header data-testid="header" />,
 }));
 vi.mock('@/contexts/immersive-viewer-context', () => ({ useImmersiveViewer: () => ({ open: vi.fn() }) }));
 vi.mock('@/contexts/theme-context', () => ({ useTheme: () => ({ theme: { colors: { text: '#111' } } }) }));
@@ -94,12 +94,11 @@ vi.mock('@/lib/immersive-viewer-helpers', () => ({ buildViewerDetailFromRecommen
 vi.mock('@/lib/look-route', () => ({ buildSelfieReviewHref: () => '/selfie-review' }));
 
 const { TierDetailScreen } = await import('@/app/tier/TierDetailScreen');
-const { buildOutfitHeadline } = await import('@/lib/outfit-utils');
 
 afterEach(() => {
   cleanup();
   state.cardProps = null;
-  state.menuProps = null;
+  state.weekPickerModalProps = null;
   vi.clearAllMocks();
 });
 
@@ -109,46 +108,67 @@ function renderWith(params: Record<string, string | undefined>) {
 }
 
 describe('Tier Detail — D04 actions by origin', () => {
-  it('Week / Home (no context): unchanged — no Save, no overflow, no Add to week', () => {
+  it('no detailContext at all: unchanged — no Save, no Add to week, no Remove; full-width illustration', () => {
     renderWith({});
     expect(state.cardProps).not.toBeNull();
     expect(state.cardProps!.onSave).toBeUndefined();
     expect(state.cardProps!.onAddToWeek).toBeUndefined();
-    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+    expect(state.cardProps!.onRemoveFromFavourites).toBeUndefined();
+    expect(state.cardProps!.illustrationPresentation).toBe('full');
+    expect(state.cardProps!.metadataTags).toEqual(['Dinner']);
   });
 
-  it('History: primary "Save to favourites" through the card’s own Save seam; no overflow', () => {
+  it('Home (ER03 — a home detailContext): no Save, no Add to week, no Remove; reduced-preview illustration (already seen full-bleed on Home\'s hero)', () => {
+    renderWith({ lookSource: 'home' });
+    expect(state.cardProps!.onSave).toBeUndefined();
+    expect(state.cardProps!.onAddToWeek).toBeUndefined();
+    expect(state.cardProps!.onRemoveFromFavourites).toBeUndefined();
+    expect(state.cardProps!.illustrationPresentation).toBe('preview');
+  });
+
+  it('Week (ER06 — a week detailContext): no Save, no Add to week, no Remove; full-width illustration (only a 56pt thumbnail, never seen full-bleed); the planned day leads metadataTags', () => {
+    renderWith({ lookSource: 'week', dayLabel: 'Tuesday, December 16' });
+    expect(state.cardProps!.onSave).toBeUndefined();
+    expect(state.cardProps!.onAddToWeek).toBeUndefined();
+    expect(state.cardProps!.onRemoveFromFavourites).toBeUndefined();
+    expect(state.cardProps!.illustrationPresentation).toBe('full');
+    expect(state.cardProps!.metadataTags).toEqual(['Tuesday, December 16', 'Dinner']);
+  });
+
+  it('History: primary "Save to favourites" through the card’s own Save seam; no Add to week, no Remove', () => {
     renderWith({ lookSource: 'history' });
     expect(state.cardProps!.saveLabel).toBe('Save to favourites');
     expect(state.cardProps!.savedLabel).toBe('Saved to favourites');
     expect(state.cardProps!.onAddToWeek).toBeUndefined();
+    expect(state.cardProps!.onRemoveFromFavourites).toBeUndefined();
     fireEvent.click(screen.getByText('Save to favourites'));
     expect(state.handleSave).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
   });
 
-  it('Favourite: no Save button; the overflow holds only a destructive "Remove from favourites"', () => {
+  it('Favourite: no Save button; Add to week and Remove from favourites are both direct actions; full-width illustration', () => {
     renderWith({ lookSource: 'favourite', savedOutfitId: 'req-1:smart-casual' });
     expect(state.cardProps!.onSave).toBeUndefined();
-    expect(state.cardProps!.onAddToWeek).toBeUndefined();
     expect(screen.queryByText(/^Save/)).toBeNull();
-    expect(screen.queryByTestId('overflow-menu')).toBeNull();
+    expect(state.cardProps!.illustrationPresentation).toBe('full');
 
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
-    expect(screen.getByTestId('overflow-menu')).toBeTruthy();
-    // The menu is titled with the same canonical headline the card shows.
-    expect(state.menuProps!.title).toBe(buildOutfitHeadline(recommendation as never));
-    expect(state.menuProps!.actions.map((a) => [a.label, a.destructive])).toEqual([['Remove from favourites', true]]);
+    expect(typeof state.cardProps!.onAddToWeek).toBe('function');
+    (state.cardProps!.onAddToWeek as () => void)();
+    expect(state.openWeekPicker).toHaveBeenCalledTimes(1);
 
-    // The menu defers its action to after the sheet has gone; the action
-    // itself only asks for confirmation (the hook owns the Alert).
-    state.menuProps!.actions[0]!.onPress();
-    expect(state.runOverflowAction).toHaveBeenCalledWith('remove-favourite');
+    expect(typeof state.cardProps!.onRemoveFromFavourites).toBe('function');
+    (state.cardProps!.onRemoveFromFavourites as () => void)();
+    expect(state.confirmRemoveFavourite).toHaveBeenCalledTimes(1);
+
+    // The WeekPickerModal is always mounted, visibility driven by the hook.
+    expect(state.weekPickerModalProps).not.toBeNull();
+    state.weekPickerModalProps!.onSelectDay('2026-01-05', 'Monday');
+    expect(state.handleAssignToWeek).toHaveBeenCalledWith('2026-01-05', 'Monday');
   });
 
   it('a favourite context without its saved id falls back to no actions (never an untargeted remove)', () => {
     renderWith({ lookSource: 'favourite' });
-    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
     expect(state.cardProps!.onSave).toBeUndefined();
+    expect(state.cardProps!.onAddToWeek).toBeUndefined();
+    expect(state.cardProps!.onRemoveFromFavourites).toBeUndefined();
   });
 });

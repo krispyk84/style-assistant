@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
     params.onSaved('saved');
     params.setSaving(false);
   }),
+  assignOutfitToWeekDay: vi.fn(async () => undefined),
 }));
 
 vi.mock('react-native', () => ({ Alert: { alert: mocks.alert } }));
@@ -30,6 +31,7 @@ vi.mock('@/lib/saved-outfits-storage', () => ({
   loadSavedOutfits: mocks.loadSavedOutfits,
   deleteSavedOutfit: mocks.deleteSavedOutfit,
 }));
+vi.mock('@/lib/week-plan-storage', () => ({ assignOutfitToWeekDay: mocks.assignOutfitToWeekDay }));
 vi.mock('@/app/results/result-actions', () => ({ performSaveOutfit: mocks.performSaveOutfit }));
 
 const { useTierDetailLookActions } = await import('@/app/tier/useTierDetailLookActions');
@@ -58,7 +60,8 @@ describe('no context (Week, Home)', () => {
   it('exposes nothing and reads no storage', () => {
     const { result } = setup(null);
     expect(result.current.showSave).toBe(false);
-    expect(result.current.overflow).toEqual([]);
+    expect(result.current.showAddToWeek).toBe(false);
+    expect(result.current.showRemoveFavourite).toBe(false);
     expect(mocks.loadSavedOutfits).not.toHaveBeenCalled();
   });
 });
@@ -106,16 +109,17 @@ describe('History look', () => {
 describe('Favourite look', () => {
   const context = { source: 'favourite' as const, savedOutfitId: 'req-1:casual:g2' };
 
-  it('never offers Save; removal sits in the overflow', () => {
+  it('never offers Save; Add to week and Remove from favourites are both direct actions', () => {
     const { result } = setup(context);
     expect(result.current.showSave).toBe(false);
-    expect(result.current.overflow.map((a) => a.key)).toEqual(['remove-favourite']);
+    expect(result.current.showAddToWeek).toBe(true);
+    expect(result.current.showRemoveFavourite).toBe(true);
     expect(mocks.loadSavedOutfits).not.toHaveBeenCalled();
   });
 
   it('asks for confirmation first — nothing is deleted until Remove is chosen', () => {
     const { result } = setup(context);
-    act(() => result.current.runOverflowAction('remove-favourite'));
+    act(() => result.current.confirmRemoveFavourite());
     expect(mocks.alert).toHaveBeenCalledTimes(1);
     expect(mocks.alert.mock.calls[0]![0]).toBe('Remove from favourites?');
     expect(mocks.deleteSavedOutfit).not.toHaveBeenCalled();
@@ -125,7 +129,7 @@ describe('Favourite look', () => {
 
   it('Cancel leaves the favourite untouched and stays on the detail', () => {
     const { result } = setup(context);
-    act(() => result.current.runOverflowAction('remove-favourite'));
+    act(() => result.current.confirmRemoveFavourite());
     lastAlertButtons().find((b) => b.text === 'Cancel')?.onPress?.();
     expect(mocks.deleteSavedOutfit).not.toHaveBeenCalled();
     expect(mocks.back).not.toHaveBeenCalled();
@@ -133,7 +137,7 @@ describe('Favourite look', () => {
 
   it('Remove deletes exactly the tapped favourite (its own saved id) and returns to the gallery', async () => {
     const { result } = setup(context);
-    act(() => result.current.runOverflowAction('remove-favourite'));
+    act(() => result.current.confirmRemoveFavourite());
     await act(async () => {
       lastAlertButtons().find((b) => b.text === 'Remove')!.onPress!();
     });
@@ -147,11 +151,47 @@ describe('Favourite look', () => {
       throw new Error('fixture failure');
     });
     const { result } = setup(context);
-    act(() => result.current.runOverflowAction('remove-favourite'));
+    act(() => result.current.confirmRemoveFavourite());
     await act(async () => {
       lastAlertButtons().find((b) => b.text === 'Remove')!.onPress!();
     });
     await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith('Could not remove this look.', 'error'));
     expect(mocks.back).not.toHaveBeenCalled();
+  });
+
+  it('Add to week opens the picker, assigns the outfit to the chosen day, and closes', async () => {
+    const { result } = setup(context);
+    expect(result.current.weekPickerVisible).toBe(false);
+
+    act(() => result.current.openWeekPicker());
+    expect(result.current.weekPickerVisible).toBe(true);
+
+    await act(async () => {
+      await result.current.handleAssignToWeek('2026-01-05', 'Monday');
+    });
+
+    expect(mocks.assignOutfitToWeekDay).toHaveBeenCalledWith('2026-01-05', 'Monday', input, recommendation, 'req-1');
+    expect(mocks.showToast).toHaveBeenCalledWith('Added to Monday.');
+    expect(result.current.weekPickerVisible).toBe(false);
+  });
+
+  it('a failed week assignment stays closed and says so', async () => {
+    mocks.assignOutfitToWeekDay.mockImplementationOnce(async () => {
+      throw new Error('fixture failure');
+    });
+    const { result } = setup(context);
+    await act(async () => {
+      await result.current.handleAssignToWeek('2026-01-05', 'Monday');
+    });
+    expect(mocks.showToast).toHaveBeenCalledWith('Could not add this outfit to your week.', 'error');
+    expect(result.current.weekPickerVisible).toBe(false);
+  });
+});
+
+describe('History look — no Add to week or Remove', () => {
+  it('only Save is offered', () => {
+    const { result } = setup({ source: 'history' });
+    expect(result.current.showAddToWeek).toBe(false);
+    expect(result.current.showRemoveFavourite).toBe(false);
   });
 });

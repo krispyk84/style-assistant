@@ -99,16 +99,22 @@ export function GarmentTile({ piece, onPress, wearConfirmation }: Props) {
             concisely presented (DESIGN.md's "Garment provenance"). No color
             swatch here — the garment's leading color word already names it,
             and the image shows it directly. */}
-        <AppText variant="caption" tone="subtle" numberOfLines={1}>
+        {/* Project Swiss ER01: tone="muted", not "subtle" — this caption
+            carries real information (ownership/match-source), and
+            subtleText's contrast doesn't clear WCAG AA at this size
+            (DESIGN.md's Accessibility section: the AA floor applies to real
+            information, not decoration). */}
+        <AppText variant="caption" tone="muted" numberOfLines={1}>
           {[piece.brand, provenanceCaption(piece)].filter(Boolean).join(' · ')}
         </AppText>
         {/* Project Rotation Package 7A — a deliberately separate line, never
             folded into the ownership/match-source caption above (CLAUDE.md:
             these are independent, textually-distinct dimensions). Shown
             only when there's something actionable to say — see
-            describeAvailabilityCaption's own comment. */}
+            describeAvailabilityCaption's own comment. tone="muted" for the
+            same ER01 reason as the caption above. */}
         {availabilityCaption ? (
-          <AppText variant="caption" tone="subtle" numberOfLines={1}>
+          <AppText variant="caption" tone="muted" numberOfLines={1}>
             {availabilityCaption}
           </AppText>
         ) : null}

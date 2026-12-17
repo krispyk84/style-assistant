@@ -11,7 +11,7 @@ import { cleanup, render } from '@testing-library/react';
 // out of scope, O-2). Fixture data only.
 
 const state = vi.hoisted(() => ({
-  tiles: [] as { id: string; onPress: () => void; actions: { key: string; label: string; destructive?: boolean }[] }[],
+  tiles: [] as { id: string; onPress: () => void; actions: { key: string; label: string; icon?: string; destructive?: boolean }[] }[],
   push: vi.fn(),
 }));
 
@@ -100,11 +100,14 @@ describe('Favourites — identity end to end', () => {
     expect(pushedParams().requestId).toBe('req-b');
   });
 
-  it('the tile menu is unchanged: Add to week, then a destructive Remove from favourites', () => {
+  // Project Swiss ER05: Remove from favourites is reversible un-favouriting,
+  // not a delete — no longer styled as destructive (a heart icon instead of
+  // trash, see LooksFavouritesTab.tsx).
+  it('the tile menu is unchanged: Add to week, then a non-destructive, heart-iconed Remove from favourites', () => {
     renderFavourites();
-    expect(state.tiles[0]!.actions.map((a) => [a.label, Boolean(a.destructive)])).toEqual([
-      ['Add to week', false],
-      ['Remove from favourites', true],
+    expect(state.tiles[0]!.actions.map((a) => [a.label, a.icon, Boolean(a.destructive)])).toEqual([
+      ['Add to week', 'calendar', false],
+      ['Remove from favourites', 'heart', false],
     ]);
   });
 });

@@ -35,8 +35,9 @@ function ClosetReadinessRow({ label, value }: { label: string; value: ClosetRead
   return (
     <View style={{ gap: 4 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <AppText variant="metadata" tone="subtle">{label}</AppText>
-        <AppText variant="metadata" tone={met ? undefined : 'subtle'} style={{ color: met ? theme.colors.accent : undefined, fontFamily: theme.fonts.sansMedium }}>
+        {/* Project Swiss ER01: tone="muted" — a property label/count carries real information, not decoration. */}
+        <AppText variant="metadata" tone="muted">{label}</AppText>
+        <AppText variant="metadata" tone={met ? undefined : 'muted'} style={{ color: met ? theme.colors.accent : undefined, fontFamily: theme.fonts.sansMedium }}>
           {value.have}/{value.need}
         </AppText>
       </View>

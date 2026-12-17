@@ -924,6 +924,10 @@ export function ClosetScreenView({
             <View style={{ alignItems: 'center', flexDirection: 'row' }}>
               <CompactNavIconButton icon="search" accessibilityLabel="Search closet" onPress={onSearchToggle} />
               <CompactNavIconButton icon="layers" accessibilityLabel="View options" onPress={openViewOptions} />
+              {/* Project Swiss ER04: Add stays reachable once the expanded
+                  header (and its own filled Add circle) has scrolled away —
+                  same handler, this bar's own icon-button treatment. */}
+              <CompactNavIconButton icon="add" accessibilityLabel="Add a piece" onPress={onAddPress} />
             </View>
           ) : null}
         </CompactNavBar>
@@ -1124,7 +1128,7 @@ function CompactNavIconButton({
   accessibilityLabel,
   onPress,
 }: {
-  icon: 'search' | 'layers';
+  icon: 'search' | 'layers' | 'add';
   accessibilityLabel: string;
   onPress: () => void;
 }) {
