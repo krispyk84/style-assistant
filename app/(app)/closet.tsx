@@ -16,6 +16,8 @@ import { useWardrobes } from '@/hooks/use-wardrobes';
 import { useToast } from '@/components/ui/toast-provider';
 import { loadAppSettings, saveAppSettings } from '@/lib/app-settings-storage';
 import { incrementClosetItemCounter } from '@/lib/closet-storage';
+import { db } from '@/lib/db/client';
+import { countItemsNeedingAttention } from '@/lib/garment-care/care-service';
 import { buildAroundClosetItemRoute } from '@/lib/look-route';
 import type { ClosetItem } from '@/types/closet';
 import {
@@ -66,6 +68,24 @@ export default function ClosetScreen() {
 
   // ── Step 1: Data — items, loading, polling, categories, sections ──────────
   const { items, setItems, isLoading, loadError, loadItems } = useClosetData(effectiveDensity);
+
+  // Project Swiss ER07 (Round 3): the Closet tools menu's Care row needs a
+  // real needs-attention count instead of always defaulting to 0 — same
+  // shared logic the Care Dashboard's own "Needs attention" section uses
+  // (lib/garment-care/care-service.ts's countItemsNeedingAttention), not a
+  // second computation. Recomputed whenever the item list changes; a stale
+  // count for one load cycle is an acceptable approximation for a badge
+  // number, not the row list itself.
+  const [careNeedsAttentionCount, setCareNeedsAttentionCount] = useState(0);
+  useEffect(() => {
+    let isMounted = true;
+    void countItemsNeedingAttention(items, db).then((count) => {
+      if (isMounted) setCareNeedsAttentionCount(count);
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, [items]);
 
   // ── Wardrobes (C03) — collection-scoped browsing ─────────────────────────
   // The scope filter lives here, between useClosetData and
@@ -442,6 +462,7 @@ export default function ClosetScreen() {
         onGenerateOutfitsPress={() => generateOutfits.open(activeWardrobeId ?? undefined)}
         onFitCheckPress={() => router.push('/closet-fit-check' as never)}
         onCareDashboardPress={() => router.push('/care-dashboard' as never)}
+        careNeedsAttentionCount={careNeedsAttentionCount}
         searchOpen={searchOpen}
         searchQuery={searchQuery}
         searchResults={searchResults}

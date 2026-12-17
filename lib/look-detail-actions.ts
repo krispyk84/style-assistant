@@ -5,11 +5,13 @@
 // collections. Only the Looks collections know what state the opened look
 // is in — a saved favourite, or an immutable History record — so only they
 // pass a detail context through the route and get Save/Add-to-week/Remove
-// actions; Home passes a 'home' context purely as an ILLUSTRATION-WIDTH
-// signal (Project Swiss ER03), and Week passes a 'week' context purely as a
-// PLANNED-DATE signal (Project Swiss ER06 — the planned day's label, shown
-// as the screen's first metadata tag) — neither carries any actions, see
-// resolveLookDetailActions below.
+// actions. Week passes a 'week' context purely as a PLANNED-DATE signal
+// (Project Swiss ER06 — the planned day's label, shown as the screen's
+// first metadata tag) — it carries no actions, see resolveLookDetailActions
+// below. Home passes no context at all — Round 2's ER03 pass added a
+// 'home' context purely to signal a reduced-width illustration preview;
+// Round 3 removed that preview entirely (one coherent full-width
+// composition everywhere), so Home has nothing left to signal.
 //
 // D04 (PRODUCT_DECISIONS.md): one meaningful primary action plus a few
 // state-appropriate secondary actions.
@@ -21,8 +23,8 @@
 //   omit) and "Remove from favourites" (a direct heart-icon button, not
 //   hidden behind a header overflow menu — Project Swiss ER05: reversible,
 //   not destructive, so not styled like a delete) are both direct actions.
-// - No context, a 'home' context, or a 'week' context: no Save, no Add to
-//   week, no Remove — unchanged.
+// - No context, or a 'week' context: no Save, no Add to week, no Remove —
+//   unchanged.
 //
 // "Wear this" / "Add to planner" stay out of this model — those are
 // Home-hero-specific, not look-detail actions.
@@ -32,7 +34,6 @@
 export type LookDetailContext =
   | { source: 'favourite'; savedOutfitId: string }
   | { source: 'history' }
-  | { source: 'home' }
   | { source: 'week'; dayLabel: string };
 
 /** Route params that carry a LookDetailContext (strings — expo-router serialises every param). */
@@ -45,7 +46,6 @@ export type LookDetailContextParams = {
 export function encodeLookDetailContext(context: LookDetailContext | undefined): LookDetailContextParams {
   if (!context) return {};
   if (context.source === 'favourite') return { lookSource: 'favourite', savedOutfitId: context.savedOutfitId };
-  if (context.source === 'home') return { lookSource: 'home' };
   if (context.source === 'week') return { lookSource: 'week', dayLabel: context.dayLabel };
   return { lookSource: 'history' };
 }
@@ -61,7 +61,6 @@ export function parseLookDetailContext(params: LookDetailContextParams): LookDet
     return params.savedOutfitId ? { source: 'favourite', savedOutfitId: params.savedOutfitId } : null;
   }
   if (params.lookSource === 'history') return { source: 'history' };
-  if (params.lookSource === 'home') return { source: 'home' };
   if (params.lookSource === 'week') {
     return params.dayLabel ? { source: 'week', dayLabel: params.dayLabel } : null;
   }
@@ -84,7 +83,7 @@ export type LookDetailActionModel = {
 const NO_ACTIONS: LookDetailActionModel = { showSave: false, showAddToWeek: false, showRemoveFavourite: false };
 
 export function resolveLookDetailActions(context: LookDetailContext | null): LookDetailActionModel {
-  if (!context || context.source === 'home' || context.source === 'week') return NO_ACTIONS;
+  if (!context || context.source === 'week') return NO_ACTIONS;
   if (context.source === 'history') return { showSave: true, showAddToWeek: false, showRemoveFavourite: false };
   return { showSave: false, showAddToWeek: true, showRemoveFavourite: true };
 }

@@ -358,9 +358,29 @@ export function HomeScreen() {
                   {heroSlides.map((outfit, i) => (
                     <View
                       key={outfit.id}
-                      style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.onImageText, opacity: i === carouselIndex ? 0.95 : 0.4 }}
+                      // Round 3: nudged from 6pt/0.4 inactive, same as Closet
+                      // Item Detail's matching carousel dots.
+                      style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: theme.colors.onImageText, opacity: i === carouselIndex ? 0.95 : 0.45 }}
                     />
                   ))}
+                </View>
+              ) : null}
+              {/* Project Swiss Round 3 (ER03/immersive-viewer discoverability):
+                  the same discreet "expand" affordance Closet Item Detail
+                  already uses for its own full-screen viewer (same icon,
+                  same opacity, same corner-badge treatment) — nothing
+                  invites the tap otherwise, since the hero's own primary
+                  tap target (its title) already opens Outfit Details, not
+                  the viewer. Top-left so it never collides with the
+                  carousel position dots (top-right, shown only when there
+                  is more than one slide). Decorative only — the real tap
+                  target is still the whole image (PressableScale below),
+                  not this icon specifically. */}
+              {currentSlide?.sketchImageUrl ? (
+                <View
+                  pointerEvents="none"
+                  style={{ position: 'absolute', top: spacing.md, left: spacing.md, opacity: 0.5 }}>
+                  <AppIcon color={theme.colors.onImageText} name="expand" size={20} />
                 </View>
               ) : null}
               {currentSlide ? (

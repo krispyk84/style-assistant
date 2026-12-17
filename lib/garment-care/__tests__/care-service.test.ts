@@ -52,6 +52,34 @@ describe('queueCareTask — duplicate-active-task prevention', () => {
   });
 });
 
+// Project Swiss ER07 (Round 3): the same needs-attention count the Care
+// Dashboard's own "Needs attention" section computes, reused by Closet's
+// "⋯ Closet tools" menu row instead of a second computation.
+describe('countItemsNeedingAttention', () => {
+  it('counts a garment that needs care, excludes an accessory even with many wears, and excludes a garment that does not need care yet', async () => {
+    const db = createTestDb();
+    const shirt = await seedShirt(db);
+    const watch = await seedWatch(db, 'watch-2');
+    const freshSuit = await seedSuit(db, 'suit-2');
+    for (let i = 0; i < 10; i++) {
+      await careService.recordWear(shirt.id, db);
+      await careService.recordWear(watch.id, db);
+    }
+    expect(await careService.needsCare(shirt.id, db)).toBe(true);
+
+    const count = await careService.countItemsNeedingAttention(
+      [shirt, watch, freshSuit].map((i) => ({ id: i.id, category: i.category })),
+      db,
+    );
+    expect(count).toBe(1);
+  });
+
+  it('is 0 for an empty closet', async () => {
+    const db = createTestDb();
+    expect(await careService.countItemsNeedingAttention([], db)).toBe(0);
+  });
+});
+
 describe('accessories — never auto-create care tasks by default, but a manual queue call still works', () => {
   it('queueCareTask (an explicit, manual call) succeeds for a watch even though it has no automatic care profile', async () => {
     const db = createTestDb();

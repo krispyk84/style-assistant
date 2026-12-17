@@ -37,11 +37,22 @@ export const HERO_TEXT_REGION_HEIGHT = 270;
 /** Total height of the bottom scrim — the text region plus a soft ramp above it. */
 export const HERO_BOTTOM_SCRIM_HEIGHT = 390;
 
-/** Full strength is reached at offset 0.3 (273pt above the hero's bottom edge) — above the text region's top. */
+/**
+ * Full strength is reached at offset 0.3 (273pt above the hero's bottom
+ * edge) — above the text region's top. Project Swiss Round 3
+ * visual-regression pass: peak opacities lowered (0.55/0.66 -> 0.54/0.62)
+ * after screenshot evidence showed the lower third of the outfit (trouser
+ * hems, shoes) reading as unnecessarily darkened even though no text
+ * renders that low. This is a real but modest reduction, not a dramatic
+ * one: the WCAG AA guarantee (test below) against the palest realistic
+ * backdrop at the text region's own weakest point needs >=~0.525 here —
+ * there is genuinely little headroom to go lower without weakening actual
+ * text legibility, which this pass does not do.
+ */
 export const HERO_BOTTOM_SCRIM_STOPS: readonly ScrimStop[] = [
   { offset: 0, opacity: 0 },
-  { offset: 0.3, opacity: 0.55 },
-  { offset: 1, opacity: 0.66 },
+  { offset: 0.3, opacity: 0.54 },
+  { offset: 1, opacity: 0.62 },
 ];
 
 /** Short top scrim behind the carousel's position dots (6pt dots, 16pt from the top edge). */

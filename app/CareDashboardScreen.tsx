@@ -4,7 +4,9 @@ import { Image } from 'expo-image';
 import { View } from 'react-native';
 
 import { WeekDayActionsSheet, type WeekDayAction } from '@/components/cards/week-day-actions-sheet';
+import { ClosetPickerModal } from '@/components/closet/closet-picker-modal';
 import { GarmentCategoryIllustration } from '@/components/outfit-anatomy/GarmentCategoryIllustration';
+import { AppIcon } from '@/components/ui/app-icon';
 import { AppScreen } from '@/components/ui/app-screen';
 import { AppText } from '@/components/ui/app-text';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -15,8 +17,10 @@ import { SkeletonBlock } from '@/components/ui/skeleton';
 import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { resolveGarmentIllustrationKey } from '@/lib/garment-illustration';
-import { useCareDashboard, type CareDashboardNeedsAttentionRow, type CareDashboardActiveTaskRow } from './useCareDashboard';
+import { useCareDashboard, type CareDashboardNeedsAttentionRow, type CareDashboardActiveTaskRow, type CareDashboardAwayRow } from './useCareDashboard';
+import { useCarePreferences, buildCareScheduleSummary, formatNextPickupDate } from './(app)/useCarePreferences';
 import type { CareMethod } from '@/domain/closet/garment-care-defaults';
+import type { ClosetItem } from '@/types/closet';
 
 const TASK_TYPE_LABELS: Record<CareMethod, string> = {
   'home-laundry': 'Home laundering',
@@ -46,7 +50,9 @@ function GarmentThumbnail({ item }: { item: { uploadedImageUrl?: string | null; 
 export function CareDashboardScreen() {
   const { theme } = useTheme();
   const dashboard = useCareDashboard();
+  const care = useCarePreferences();
   const [menuTarget, setMenuTarget] = useState<{ title: string; actions: WeekDayAction[] } | null>(null);
+  const [addToCarePickerOpen, setAddToCarePickerOpen] = useState(false);
 
   function openNeedsAttentionMenu(row: CareDashboardNeedsAttentionRow) {
     setMenuTarget({
@@ -67,8 +73,30 @@ export function CareDashboardScreen() {
     setMenuTarget({ title: row.item.title, actions });
   }
 
-  const hasAnything = dashboard.needsAttention.length > 0 || dashboard.activeTasks.length > 0 || dashboard.pendingBatches.length > 0;
+  // Project Swiss ER07 (Round 3): the top-level "Add to care" action —
+  // any garment, not just one the system already flagged. Reuses the
+  // existing ClosetPickerModal (New Style Brief / Check Piece's own
+  // picker) and the same WeekDayActionsSheet confirmation the
+  // Needs-attention rows already use, rather than a second picker/sheet.
+  function handlePickItemToCare(item: ClosetItem) {
+    setAddToCarePickerOpen(false);
+    const method = dashboard.resolveMethodForItem(item);
+    setMenuTarget({
+      title: item.title,
+      actions: [
+        { key: 'add', label: `Add to care — ${TASK_TYPE_LABELS[method]}`, icon: 'add-circle', onPress: () => void dashboard.handleAddToCare(item.id, method) },
+      ],
+    });
+  }
+
+  const hasAnything = dashboard.needsAttention.length > 0 || dashboard.activeTasks.length > 0 || dashboard.pendingBatches.length > 0 || dashboard.awayForCare.length > 0;
   const unscheduledQueuedCount = dashboard.activeTasks.filter((r) => r.task.status === 'queued' && !r.task.professionalCareBatchId).length;
+  const careScheduleSummary = buildCareScheduleSummary({
+    schedule: care.schedule,
+    weekdayLabel: care.weekdayLabel,
+    returnOffsetDays: care.returnOffsetDays,
+    returnTime: care.returnTime,
+  });
 
   return (
     <AppScreen
@@ -79,7 +107,45 @@ export function CareDashboardScreen() {
         ) : undefined
       }>
       <View style={{ gap: spacing.lg }}>
-        <ScreenHeader title="Care" showBack />
+        <ScreenHeader
+          title="Care"
+          showBack
+          rightAction={
+            <PressableScale
+              scaleOnPress={false}
+              accessibilityRole="button"
+              accessibilityLabel="Add to care"
+              hitSlop={12}
+              onPress={() => setAddToCarePickerOpen(true)}>
+              <AppIcon color={theme.colors.text} name="add-circle" size={22} />
+            </PressableScale>
+          }
+        />
+
+        {/* Project Swiss ER07 (Round 3): a combined schedule summary when
+            one exists (same sentence Settings shows — one source, read
+            here too), or direct access to configure one when it doesn't —
+            never a dead end requiring the user to already know to go to
+            Settings. Never auto-configures anything; this is read-only
+            plus a link. */}
+        {careScheduleSummary ? (
+          <View style={{ gap: 2 }}>
+            <AppText variant="secondaryBody">{careScheduleSummary}</AppText>
+            {care.nextPickupDate ? (
+              <AppText variant="metadata" tone="muted">Next pickup: {formatNextPickupDate(care.nextPickupDate)}</AppText>
+            ) : null}
+          </View>
+        ) : (
+          <PressableScale
+            scaleOnPress={false}
+            accessibilityRole="button"
+            accessibilityLabel="Set up a pickup schedule"
+            onPress={() => router.push('/settings' as never)}
+            style={{ alignItems: 'center', flexDirection: 'row', gap: spacing.xs }}>
+            <AppText variant="link">Set up a pickup schedule</AppText>
+            <AppIcon name="chevron-right" color={theme.colors.text} size={12} />
+          </PressableScale>
+        )}
 
         {dashboard.isLoading ? (
           <View style={{ gap: spacing.sm }}>
@@ -88,9 +154,39 @@ export function CareDashboardScreen() {
             <SkeletonBlock width="100%" height={56} borderRadius={radius.sm} />
           </View>
         ) : !hasAnything ? (
-          <EmptyState title="Nothing needs care right now" message="" />
+          // Project Swiss ER07 (Round 3): an intentional empty state, not a
+          // bare sentence — states plainly that nothing is OUTSTANDING
+          // (never "everything is clean" — garments with no recorded wear
+          // history stay distinct, domain/closet/garment-availability.ts's
+          // unknown-historical-care state, never collapsed into this) and
+          // offers the one real action available from here.
+          <EmptyState
+            title="Nothing needs care right now"
+            message="No outstanding care tasks, and nothing is away for professional care."
+            actionLabel="Add to care"
+            onAction={() => setAddToCarePickerOpen(true)}
+          />
         ) : (
           <View style={{ gap: spacing.xl }}>
+            {dashboard.awayForCare.length > 0 ? (
+              <View style={{ gap: spacing.xs }}>
+                <AppText variant="sectionHeading">Away for professional care</AppText>
+                <View>
+                  {dashboard.awayForCare.map((row, index) => (
+                    <View
+                      key={row.item.id}
+                      style={{ alignItems: 'center', borderTopColor: theme.colors.border, borderTopWidth: index === 0 ? 0 : 1, flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.sm }}>
+                      <GarmentThumbnail item={row.item} />
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <AppText variant="label">{row.item.title}</AppText>
+                        <AppText variant="metadata" tone="muted">{row.captionLine}</AppText>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
             {dashboard.pendingBatches.length > 0 ? (
               <View style={{ gap: spacing.xs }}>
                 <AppText variant="sectionHeading">At the cleaner</AppText>
@@ -165,6 +261,13 @@ export function CareDashboardScreen() {
       </View>
 
       {menuTarget ? <WeekDayActionsSheet title={menuTarget.title} actions={menuTarget.actions} onClose={() => setMenuTarget(null)} /> : null}
+
+      <ClosetPickerModal
+        visible={addToCarePickerOpen}
+        items={dashboard.allItems}
+        onSelect={handlePickItemToCare}
+        onClose={() => setAddToCarePickerOpen(false)}
+      />
     </AppScreen>
   );
 }

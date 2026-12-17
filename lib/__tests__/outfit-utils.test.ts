@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  buildAnchorFirstOutfitHeadline,
   buildOutfitHeadline,
   compactLookTitle,
   differentiateOutfitHeadlines,
@@ -203,16 +202,11 @@ describe('differentiateOutfitHeadlines (#13)', () => {
   });
 });
 
-// Package 04 insulation: Week (the planner, unreviewed) keeps the exact
-// pre-Package-04 headline. These are the old suite's expectations, run
-// against the preserved builder.
-describe('buildAnchorFirstOutfitHeadline — Week keeps today’s behaviour', () => {
-  it('reproduces the pre-Package-04 anchor-first headline', () => {
-    expect(buildAnchorFirstOutfitHeadline(rec({ anchorItem: 'Stone bomber jacket' }))).toBe('Stone bomber');
-    expect(buildAnchorFirstOutfitHeadline(rec({ anchorItem: 'Navy blazer' }))).toBe('Navy blazer');
-    expect(buildAnchorFirstOutfitHeadline(rec({ anchorItem: 'Navy long sleeve' }))).toBe('Navy long sleeve');
-    expect(buildAnchorFirstOutfitHeadline(rec({ title: 'Smart casual with a white shirt' }))).toBe('Smart casual with a white shirt');
-    expect(buildAnchorFirstOutfitHeadline(rec({ anchorItem: '   ', title: 'Olive layers' }))).toBe('Olive layers');
-    expect(buildAnchorFirstOutfitHeadline(rec({ title: 'Modern Business—Olive & Earth Tones' }))).toBe('Olive & earth.');
-  });
-});
+// Project Swiss Round 3 (ER05): buildAnchorFirstOutfitHeadline is gone —
+// it checked the anchor garment's own name BEFORE the outfit's real
+// editorial title, so Week's planned-day row showed "Taupe suit" (the
+// starting piece) instead of the outfit's own name ("Sophisticated
+// layers"), confirmed by screenshot against the same outfit rendered
+// correctly everywhere else. WeekDayCard.tsx was its only caller; it now
+// uses buildOutfitHeadline, the same canonical builder every other outfit
+// surface already uses (tested extensively above).

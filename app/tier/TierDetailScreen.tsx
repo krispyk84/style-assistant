@@ -41,14 +41,12 @@ import { useTierDetailMatching } from './useTierDetailMatching';
 // (onRemoveFromFavourites — reversible un-favouriting, not styled as
 // destructive; Project Swiss ER05).
 //
-// Project Swiss ER03: Home passes its own `{ source: 'home' }` detail
-// context — carrying no actions (resolveLookDetailActions treats it exactly
-// like "no context") — purely so this screen knows the illustration was
-// already seen full-bleed on Home's hero, and renders the reduced-width
-// preview only in that one case. Every other origin (Week, Looks) renders
-// the illustration at full width: Week's calendar-row thumbnail is a 56pt
-// box, not a full-bleed reveal, so the "already seen it large" premise
-// never held there.
+// Project Swiss ER03 (Round 2) tried a reduced-width "preview" illustration
+// for Home specifically (the theory: its hero already shows it full-bleed).
+// Round 3's screenshot evidence showed this read as unnecessarily compact
+// compared to Week/Looks' full-width presentation — there is no "already
+// seen it large enough" exception anymore; every origin gets one coherent,
+// full-width illustration (LookResultCardView's only presentation now).
 //
 // Project Swiss ER06: Week passes its own `{ source: 'week'; dayLabel }`
 // detail context — also carrying no actions — purely so this screen can
@@ -182,15 +180,6 @@ export function TierDetailScreen() {
               ? [detailContext.dayLabel, ...matchedTier.bestFor.slice(0, 1)]
               : matchedTier.bestFor.slice(0, 2)
           }
-          // Package 06 (#18) / Project Swiss ER03: only Home's own hero
-          // genuinely shows this illustration full-bleed before handing off
-          // to this screen, so only Home (its own 'home' detailContext,
-          // carrying no actions — see lib/look-detail-actions.ts) gets the
-          // reduced-width preview. Week's calendar row is a 56pt thumbnail,
-          // not a full-bleed reveal — tapping the row reaches this screen
-          // having seen only that thumbnail, so it renders full width, same
-          // as Looks (History/Favourite) and Results.
-          illustrationPresentation={detailContext?.source === 'home' ? 'preview' : 'full'}
           onViewImage={
             viewerLooks.length
               ? () => viewer.open({ looks: viewerLooks, initialIndex: 0, openedFromLookIds: [tierSlug] })

@@ -22,9 +22,14 @@ import type { TemperatureUnit } from '@/types/profile';
 // runtime — re-exported here for every existing import site.
 
 export const DATE_COLUMN_WIDTH = 48; // within the 44-52pt spec range
-export const WEEK_THUMBNAIL_WIDTH = 56; // within the 52-64pt spec range
+// Project Swiss ER08 (Round 3, "thumbnail prominence"): nudged to the top
+// of the already-documented 52-64pt spec range (was 56) rather than past
+// it — a real, visible increase without touching the row's own fragile,
+// already-debugged three-column layout (DESIGN.md's Week section; never
+// resize one child here in isolation without re-checking the whole row).
+export const WEEK_THUMBNAIL_WIDTH = 64;
 export const UNPLANNED_ROW_MIN_HEIGHT = 68; // within 64-76pt
-export const PLANNED_ROW_MIN_HEIGHT = 100; // within 96-112pt — a minHeight, not fixed, so Dynamic Type can still grow it
+export const PLANNED_ROW_MIN_HEIGHT = 108; // within 96-112pt — a minHeight, not fixed, so Dynamic Type can still grow it. Nudged from 100 to comfortably fit the larger thumbnail above.
 
 export {
   WEEK_CONTENT_COLUMN_STYLE,

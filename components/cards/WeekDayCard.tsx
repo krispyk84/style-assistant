@@ -10,7 +10,7 @@ import { radius, spacing } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 import { useImmersiveViewer } from '@/contexts/immersive-viewer-context';
 import { buildTierHref } from '@/lib/look-route';
-import { buildAnchorFirstOutfitHeadline, formatTierLabel } from '@/lib/outfit-utils';
+import { buildOutfitHeadline, formatTierLabel } from '@/lib/outfit-utils';
 import type { WeekForecastDay } from '@/services/weather/current-weather-service';
 import type { TemperatureUnit } from '@/types/profile';
 import type { WeekPlannedOutfit } from '@/types/style';
@@ -122,10 +122,16 @@ export function WeekDayCard({
     assignment.recommendation,
     { source: 'week', dayLabel: day.dayLabel },
   );
-  // Project Swiss Package 04: Week (the planner) is unreviewed and out of
-  // scope — it keeps the pre-Package-04 anchor-first headline until
-  // Rounds 7–8 review naming in planning (see buildAnchorFirstOutfitHeadline).
-  const editorialTitle = buildAnchorFirstOutfitHeadline(assignment.recommendation);
+  // Project Swiss Round 3 (ER05, naming/provenance): was
+  // buildAnchorFirstOutfitHeadline, which checks the anchor garment's own
+  // name BEFORE the outfit's real editorial title — so a planned day
+  // showed "Taupe suit" (the starting piece) instead of the outfit's own
+  // name ("Sophisticated layers"), confirmed by screenshot against the
+  // exact same outfit shown correctly on Home/Looks/this day's own detail
+  // screen. buildOutfitHeadline is the canonical builder every other
+  // outfit surface already uses (Home, Looks, Tier Detail, Results) —
+  // this was the one remaining caller of the legacy anchor-first builder.
+  const editorialTitle = buildOutfitHeadline(assignment.recommendation);
   const hasSketch = Boolean(assignment.recommendation.sketchImageUrl);
 
   const actions: WeekDayAction[] = [

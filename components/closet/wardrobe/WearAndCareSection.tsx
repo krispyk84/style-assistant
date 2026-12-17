@@ -19,7 +19,8 @@ import {
 } from '@/domain/closet/garment-care-defaults';
 import { resolveDetailedAvailability } from '@/domain/closet/garment-availability';
 import { loadAppSettings } from '@/lib/app-settings-storage';
-import { getLocalDayKey, parseDayKey } from '@/lib/week-days';
+import { getLocalDayKey } from '@/lib/week-days';
+import { AVAILABILITY_CAPTIONS, formatShortDate } from '@/lib/garment-care/availability-captions';
 import { SectionLabel } from './WardrobePropertyList';
 import type { ClosetItem } from '@/types/closet';
 
@@ -41,21 +42,6 @@ const CARE_METHOD_OPTIONS: { value: CareMethod; label: string }[] = [
   { value: 'air-out', label: 'Air out / inspect' },
   { value: 'none', label: 'No automatic care' },
 ];
-
-const AVAILABILITY_CAPTIONS: Record<string, (expected?: string) => string> = {
-  'sent-out': () => 'Sent out for care',
-  'expected-return': (expected) => `At the cleaner — back ${expected ? formatShortDate(expected) : 'soon'}`,
-  'delayed-return': (expected) => `Return overdue${expected ? ` — expected ${formatShortDate(expected)}` : ''}`,
-  'awaiting-professional-care': () => 'Awaiting pickup for professional care',
-  'manually-unavailable': () => 'Marked unavailable',
-  'mandatory-care-outstanding': () => 'Care needed before wearing again',
-  'optional-care-due': () => 'Due for care — still wearable',
-};
-
-function formatShortDate(dayKey: string): string {
-  const date = parseDayKey(dayKey);
-  return date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-}
 
 export function WearAndCareSection({ item }: { item: ClosetItem }) {
   const [wearDates, setWearDates] = useState<string[] | null>(null);

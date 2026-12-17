@@ -436,11 +436,13 @@ export function ClosetItemSheetView({ item, startInEditMode, onClose, onSaved, o
                           key={slide.kind}
                           style={{
                             backgroundColor: theme.colors.accent,
-                            // Diameter/2 geometry for a 6pt dot, not a pill token.
-                            borderRadius: 3,
-                            height: 6,
-                            width: 6,
-                            opacity: i === activeIndex ? 0.9 : 0.35,
+                            // Diameter/2 geometry for a 7pt dot, not a pill token.
+                            // Round 3: nudged from 6pt/0.35 inactive — a touch
+                            // more visible without adding real clutter.
+                            borderRadius: 3.5,
+                            height: 7,
+                            width: 7,
+                            opacity: i === activeIndex ? 0.9 : 0.45,
                           }}
                         />
                       ))}

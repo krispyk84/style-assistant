@@ -60,6 +60,13 @@ vi.mock('@/components/closet/WardrobePickerSheet', () => ({ WardrobePickerSheet:
 vi.mock('@/components/closet/ItemWardrobesSheet', () => ({ ItemWardrobesSheet: () => null }));
 vi.mock('@/services/closet', () => ({ closetService: { recordAnchorUsed: vi.fn(), createPairedItem: vi.fn() } }));
 vi.mock('@/lib/closet-storage', () => ({ incrementClosetItemCounter: vi.fn() }));
+// Project Swiss ER07 (Round 3): closet.tsx now computes the Care
+// tools-menu's needs-attention count, which needs a real db handle and
+// hits lib/garment-care/care-service.ts's per-item DB lookups — both
+// mocked here the same way other closet.tsx tests mock expo-sqlite-backed
+// modules (e.g. components/closet/wardrobe/__tests__/WearAndCareSection.test.tsx).
+vi.mock('@/lib/db/client', () => ({ db: {} }));
+vi.mock('@/lib/garment-care/care-service', () => ({ countItemsNeedingAttention: vi.fn(async () => 0) }));
 const wardrobesValue = vi.hoisted(() => ({
   wardrobes: [],
   isLoading: false,

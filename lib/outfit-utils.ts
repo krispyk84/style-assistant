@@ -78,31 +78,6 @@ export function buildOutfitHeadline(recommendation: LookRecommendation): string 
   return UNTITLED_LOOK;
 }
 
-/**
- * The pre-Package-04 headline, preserved byte-for-byte in behaviour for the
- * planner. Week is an unreviewed surface (REFINEMENT_PLAN §3: preserve
- * existing behaviour on unreviewed surfaces; Package 04: "no planner
- * changes"), so `WeekDayCard` keeps the anchor-first headline until Rounds
- * 7–8 review naming in planning. Do not use it on a reviewed surface.
- */
-export function buildAnchorFirstOutfitHeadline(recommendation: LookRecommendation): string {
-  const anchorSource = recommendation.anchorItem?.trim();
-  if (anchorSource) {
-    return legacyShortenAnchorHeadline(anchorSource);
-  }
-  return shortenDashedTitle(recommendation.title) ?? recommendation.title;
-}
-
-function legacyShortenAnchorHeadline(anchor: string): string {
-  const short = shortenGarmentDisplayName(anchor);
-  const words = short.split(' ');
-  const last = words[words.length - 1]?.toLowerCase();
-  if (words.length > 2 && last && GENERIC_GARMENT_NOUNS.has(last)) {
-    return words.slice(0, -1).join(' ');
-  }
-  return short;
-}
-
 /** The human-facing fallback for a look with no usable title (#61). */
 export const UNTITLED_LOOK = 'Untitled look';
 

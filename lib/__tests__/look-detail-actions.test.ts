@@ -14,10 +14,11 @@ import type { CreateLookInput, LookRecommendation } from '@/types/look-request';
 
 // Project Swiss Package 07 — D04 (#60): the look detail's actions depend on
 // the look's actual state, carried from the Looks collection that opened
-// it. Home (ER03) and Week (ER06) each pass their own context too, but
-// neither carries any actions — Home's exists only to signal the
-// illustration was already seen full-bleed, Week's only to carry the
-// planned day's own label.
+// it. Week (ER06) also passes its own context, but it carries no
+// actions — only the planned day's own label. Home passed a 'home'
+// context in Round 2 (ER03) purely to signal a reduced-width illustration
+// preview; Round 3 removed that preview entirely, so Home passes no
+// context at all now.
 
 const input: CreateLookInput = {
   anchorItems: [],
@@ -57,10 +58,6 @@ describe('look detail context — route round trip', () => {
     expect(parseLookDetailContext(encodeLookDetailContext({ source: 'history' }))).toEqual({ source: 'history' });
   });
 
-  it('a home look round-trips (Project Swiss ER03 — the illustration-width signal)', () => {
-    expect(parseLookDetailContext(encodeLookDetailContext({ source: 'home' }))).toEqual({ source: 'home' });
-  });
-
   it('a week look round-trips with its day label (Project Swiss ER06 — the planned-date signal)', () => {
     const params = encodeLookDetailContext({ source: 'week', dayLabel: 'Tuesday, December 16' });
     expect(parseLookDetailContext(params)).toEqual({ source: 'week', dayLabel: 'Tuesday, December 16' });
@@ -92,10 +89,6 @@ describe('look detail context — route round trip', () => {
 describe('resolveLookDetailActions — D04 per state', () => {
   it('no context: no Save, no Add to week, no Remove — unchanged', () => {
     expect(resolveLookDetailActions(null)).toEqual({ showSave: false, showAddToWeek: false, showRemoveFavourite: false });
-  });
-
-  it('home context (ER03\'s illustration-width signal): no actions, same as no context', () => {
-    expect(resolveLookDetailActions({ source: 'home' })).toEqual({ showSave: false, showAddToWeek: false, showRemoveFavourite: false });
   });
 
   it('week context (ER06\'s planned-date signal): no actions, same as no context', () => {

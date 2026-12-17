@@ -113,11 +113,15 @@ const roleStyles: Record<
     letterSpacing: -0.3,
   },
   // Card/section heading -- pairs with an `eyebrow` label above it where
-  // a genuine category tag is warranted.
+  // a genuine category tag is warranted. Also an outfit/look's own
+  // editorial title wherever it's the screen's main subject (Outfit
+  // Details, Looks detail) -- Round 3 visual-regression pass: 24pt read as
+  // merely adequate rather than confident for that role; nudged toward
+  // the middle of the "editorial titles" target range (24-28pt).
   sectionHeading: {
     fontFamily: fontFamilies.medium,
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: 26,
+    lineHeight: 32,
     letterSpacing: -0.2,
   },
   // Between a section heading and an item title -- available for screens
@@ -141,18 +145,29 @@ const roleStyles: Record<
     fontSize: 16,
     lineHeight: 23,
   },
-  // Supporting copy -- hints, descriptions, secondary rows.
+  // Supporting copy -- hints, descriptions, secondary rows, PropertyRow's
+  // label/value text. Round 3: nudged into the "body and property rows"
+  // target range (15-16pt) -- 14pt read thin for wardrobe detail rows and
+  // Settings copy that's genuinely load-bearing, not decorative.
   secondaryBody: {
     fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 15,
+    lineHeight: 21,
   },
   // Small factual text -- counts, timestamps, fine print. Plain, not an
   // uppercase caption -- see `eyebrow` for the one role that still is.
+  // Round 3 visual-regression pass: this was the single most common
+  // complaint ("excessively small, muted supporting typography") --
+  // Home's date/weather/status line, Week's weather/tier line, and
+  // similar supporting rows all render through this role. Bumped into the
+  // "supporting metadata" target range (13-14pt); Round 2 already fixed
+  // its CONTRAST (tone="muted" reclassification + a darker mutedText
+  // token) but left the size untouched -- this pass addresses size too,
+  // per the explicit instruction not to treat a color-only fix as done.
   metadata: {
     fontFamily: fontFamilies.regular,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 14,
+    lineHeight: 18,
   },
   link: {
     fontFamily: fontFamilies.medium,
@@ -167,10 +182,13 @@ const roleStyles: Record<
   // 14. Selection controls keep this one role for both states and signal
   // "selected" with fill/border/colour, not a weight swap. Full-size button
   // labels use `typography.button` (15/20) instead.
+  // Round 3: nudged alongside `metadata` (both are "supporting" tier text)
+  // so a control label never reads smaller than the passive metadata next
+  // to it.
   label: {
     fontFamily: fontFamilies.medium,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 19,
   },
   // A number that is the content itself -- a calendar date numeral, a
   // measurement, a score in a row. Switzer's default figures are already
@@ -197,10 +215,15 @@ const roleStyles: Record<
   // Medium definition for both pilots' uses — one role, one definition.
   // Those lines now render Medium; their distinction stays the colour
   // (e.g. the anchor caption's `brandAccent`), not the weight.
+  // Round 3: nudged into the "dense gallery captions" target range
+  // (12-13pt) -- kept at the low end deliberately (not 13) since this
+  // role also serves the 4-column Closet grid, the densest real layout
+  // in the app; numberOfLines/maxFontSizeMultiplier caps at the call
+  // sites are unchanged and still do the real truncation work.
   caption: {
     fontFamily: fontFamilies.medium,
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 12,
+    lineHeight: 15,
   },
   // A Sartorial Wit quotation (DESIGN.md's "Sartorial Wit" subsection) —
   // the one role that uses the real Switzer Italic file (never a

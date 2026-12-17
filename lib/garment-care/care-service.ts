@@ -26,6 +26,7 @@
 // one place an assumed return can later be corrected either direction.
 
 import type { AnyVestureDb } from '../db/repositories/closet-items.repository';
+import type { ClosetItem } from '@/types/closet';
 import { getClosetItemById, updateClosetItem, type ClosetItemRow } from '../db/repositories/closet-items.repository';
 import {
   createCareTask,
@@ -57,6 +58,7 @@ import {
   getCareProfile,
   getEffectiveCareProfile,
   isCareStepMandatory,
+  isAccessoryGarmentGroup,
   resolveResetsWearCounter,
   resolveEffectiveCareMethod,
   type CareMethod,
@@ -108,6 +110,29 @@ export async function needsCare(closetItemId: string, database: AnyVestureDb): P
   const threshold = effectiveWearsBeforeClean(item);
   if (threshold == null) return false;
   return item.wearsSinceClean >= threshold;
+}
+
+/**
+ * Project Swiss ER07 (Round 3): the Care Dashboard's own "Needs attention"
+ * count (`app/useCareDashboard.ts`), reused here so Closet's own "⋯
+ * Closet tools" menu can show the same real number instead of always
+ * defaulting to 0 — one shared count, not two competing computations.
+ * Deliberately simpler than the Dashboard's own full row-building loop
+ * (which also excludes items already in an active task): this is a
+ * lightweight badge count, not the row list itself, so it accepts the
+ * small, documented approximation of not excluding those. Accessories are
+ * excluded, same rule as the Dashboard (Package 3's isAccessoryGarmentGroup).
+ */
+export async function countItemsNeedingAttention(
+  items: Pick<ClosetItem, 'id' | 'category'>[],
+  database: AnyVestureDb,
+): Promise<number> {
+  let count = 0;
+  for (const item of items) {
+    if (isAccessoryGarmentGroup(resolveGarmentGroupForCategory(item.category))) continue;
+    if (await needsCare(item.id, database)) count += 1;
+  }
+  return count;
 }
 
 export async function setCareOverride(

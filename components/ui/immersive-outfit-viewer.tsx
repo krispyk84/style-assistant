@@ -445,33 +445,39 @@ function ImmersiveOutfitViewerBody({
           { position: 'absolute', bottom: 0, left: 0, right: 0 },
           { opacity: chromeOpacity, paddingBottom: insets.bottom + spacing.sm },
         ]}>
+        {/* Project Swiss Round 3 visual-regression pass: the title/subtitle
+            used to share one row with the "Outfit details" action, so a
+            longer subtitle (e.g. "Thursday, Dec 17 · Planned · No closet
+            match for 1 piece") truncated into nothing readable, and the
+            action itself was metadata-sized/muted -- too faint to read as
+            the primary one-tap path this footer is documented to be.
+            Stacked rows: the info block gets its own full-width row (two
+            lines for the subtitle instead of one truncated line), and
+            "Outfit details" gets its own row in the ink colour, not muted. */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="View outfit details"
           onPress={() => { cancelHint(); handleOutfitDetails(); }}
           style={{
-            alignItems: 'center',
-            flexDirection: 'row',
-            gap: spacing.md,
-            justifyContent: 'space-between',
+            gap: spacing.xs,
             paddingHorizontal: spacing.lg,
             paddingTop: spacing.sm,
           }}>
-          <View style={{ flex: 1, gap: 1 }}>
+          <View style={{ gap: 1 }}>
             {footerTitle ? (
               <AppText variant="itemTitle" numberOfLines={1} style={{ color: CHROME_INK }}>
                 {footerTitle}
               </AppText>
             ) : null}
             {footerSubtitle ? (
-              <AppText variant="metadata" numberOfLines={1} style={{ color: CHROME_MUTED }}>
+              <AppText variant="metadata" numberOfLines={2} style={{ color: CHROME_MUTED }}>
                 {footerSubtitle}
               </AppText>
             ) : null}
           </View>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
-            <AppText variant="metadata" style={{ color: CHROME_MUTED }}>Outfit details</AppText>
-            <AppIcon name="chevron-right" color={CHROME_MUTED} size={12} />
+            <AppText variant="label" style={{ color: CHROME_INK }}>Outfit details</AppText>
+            <AppIcon name="chevron-right" color={CHROME_INK} size={14} />
           </View>
         </Pressable>
       </Animated.View>

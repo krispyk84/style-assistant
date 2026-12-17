@@ -369,41 +369,28 @@ describe('LookResultCardView — fragrance recommendation card', () => {
   });
 });
 
-// Project Swiss Package 06 (#18): on a drill-down (Tier Detail) the ready
-// illustration — already seen full-bleed on Home / in the viewer — renders
-// as a reduced-width preview so "The pieces." starts materially higher.
-// Every other caller keeps the full-width panel; non-ready states are never
-// shrunk.
-describe('LookResultCardView — illustration preview on drill-down (#18)', () => {
-  it('defaults to the full-width illustration (results/generation surfaces unchanged)', () => {
+// Project Swiss Round 3 visual-regression pass: a prior round (Package 06
+// #18 / ER03) gave a drill-down screen (Tier Detail) a reduced-width
+// "preview" illustration on the theory the user had already seen it
+// full-bleed elsewhere. Screenshot evidence showed this read as
+// unnecessarily compact compared to Week/Looks' full-width presentation,
+// so it was removed outright — every caller now gets one coherent,
+// full-width illustration, with no reduced-size mode left to opt into.
+describe('LookResultCardView — illustration is always full width (Round 3)', () => {
+  it('renders the same, single illustration test id regardless of caller — no reduced-width mode exists anymore', () => {
     render(<LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" />);
-    expect(screen.getByTestId('outfit-details-illustration').getAttribute('data-width')).toBeNull();
+    expect(screen.getByTestId('outfit-details-illustration')).toBeTruthy();
     expect(screen.queryByTestId('outfit-details-illustration-preview')).toBeNull();
   });
 
-  it("'preview' renders the same panel at reduced width, ahead of the pieces grid", () => {
-    const { container } = render(
-      <LookResultCardView recommendation={fakeRecommendation()} detailHref="/results/req-1" illustrationPresentation="preview" />,
-    );
-    const preview = screen.getByTestId('outfit-details-illustration-preview');
-    expect(preview.getAttribute('data-width')).toBe('60%');
-    // Still the canonical panel (tappable into the viewer), with a preview-sized floor.
-    expect(preview.querySelector('[data-testid="sketch-panel"]')?.getAttribute('data-min-height')).toBe('240');
-    // Order preserved: illustration, then the pieces grid.
-    const order = Array.from(container.querySelectorAll('[data-testid]')).map((el) => el.getAttribute('data-testid'));
-    expect(order.indexOf('outfit-details-illustration-preview')).toBeLessThan(order.indexOf('pieces-grid'));
-  });
-
-  it("'preview' never shrinks a pending illustration — only a ready image", () => {
+  it('a pending illustration also renders through the one, unreduced illustration slot', () => {
     render(
       <LookResultCardView
         recommendation={fakeRecommendation({ sketchStatus: 'pending', sketchImageUrl: null })}
         detailHref="/results/req-1"
-        illustrationPresentation="preview"
       />,
     );
     expect(screen.getByTestId('outfit-details-illustration')).toBeTruthy();
-    expect(screen.queryByTestId('outfit-details-illustration-preview')).toBeNull();
   });
 });
 

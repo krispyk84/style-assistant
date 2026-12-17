@@ -68,11 +68,23 @@ function Blazer({ color }: IllustrationProps) {
   );
 }
 
+// Rebuilt (Round 3 visual-regression pass) — the original path was
+// Blazer's own shape stretched longer with a center hem notch; with no
+// silhouette cue distinguishing it from a blazer (no belt, no genuinely
+// longer A-line body), it read as a jumpsuit, not an overcoat (an
+// on-device-reported issue, confirmed by screenshot, not a hypothetical).
+// This one keeps Blazer's proven shoulder/sleeve construction (the same
+// visual language every other hand-authored silhouette here uses) but
+// reaches much further down, flares at the hem, and adds a belt line and
+// two long seam lines -- the combination that actually reads as "long
+// outer layer," not just "a bigger blazer." A closed, shallow
+// shawl-collar top edge (not a deep lapel notch) avoids reading as a
+// plunging neckline.
 function Coat({ color }: IllustrationProps) {
   return (
     <Original>
-      <Primary color={color} d="M37 16 L20 28 L26 38 L33 31 L33 88 L45 88 L45 50 L55 50 L55 88 L67 88 L67 31 L74 38 L80 28 L63 16 L55 22 Q50 27 45 22 Z" />
-      <Accent color={color} d="M42 34 L38 70 M58 34 L62 70" />
+      <Primary color={color} d="M37 14 L22 25 L28 33 L34 24 L34 55 L29 91 L71 91 L66 55 L66 24 L72 33 L78 25 L63 14 Q50 20 37 14 Z" />
+      <Accent color={color} d="M29 60 L71 60 M46 20 L43 86 M54 20 L57 86" />
     </Original>
   );
 }
@@ -95,11 +107,18 @@ function Loafers({ color }: IllustrationProps) {
   );
 }
 
+// Rebuilt (Round 3 visual-regression pass) — the original path drew a
+// vertical shaft sitting atop a separate triangular wedge that never
+// fused into a recognizable boot (no heel, no toe curve, no ankle
+// articulation); it read as a roof/tent shape, not footwear (confirmed
+// by screenshot). This is a real side-profile silhouette instead: a
+// back shaft, a rounded heel, a flat sole, and a toe curving up into the
+// vamp/ankle opening -- the standard minimal-pictogram boot shape.
 function Boots({ color }: IllustrationProps) {
   return (
     <Original>
-      <Primary color={color} d="M34 20 L58 20 L58 48 Q74 48 80 58 L84 64 L84 70 L16 70 L16 54 Q16 50 24 48 L34 48 Z" />
-      <Accent color={color} d="M34 28 L58 28 M34 36 L58 36 M46 48 L52 62" />
+      <Primary color={color} d="M28 18 L28 60 L22 66 L20 78 Q20 82 24 82 L80 82 Q84 82 84 77 L84 66 Q84 56 74 50 L58 42 L58 30 Q58 22 50 20 Z" />
+      <Accent color={color} d="M28 25 L28 56 M50 32 L50 66 M24 78 L80 78" />
     </Original>
   );
 }

@@ -30,20 +30,6 @@ import { buildLabeledPieces } from './look-result-card-helpers';
 // planned) simply omits onSave/onAddToWeek/onRemoveFromFavourites and that
 // row disappears rather than rendering permanently-disabled buttons.
 
-/**
- * Project Swiss Package 06 (#18): on a drill-down screen the user reaches
- * AFTER already seeing this exact illustration full-bleed (Home's hero, the
- * Immersive Viewer, a Week/Looks thumbnail → Tier Detail), the ready
- * illustration renders as a reduced-width preview instead of a second
- * full-width copy, so "The pieces." starts materially higher. The whole
- * figure stays visible (same `contain` panel, same aspect, never cropped)
- * and still opens the Immersive Viewer on tap. Non-ready states render as
- * before.
- */
-export const OUTFIT_DETAILS_PREVIEW_WIDTH = '60%';
-/** The preview's own floor — the full-width default (400) would force a letterboxed tall box at 60% width. */
-const OUTFIT_DETAILS_PREVIEW_MIN_HEIGHT = 240;
-
 // ── Props ──────────────────────────────────────────────────────────────────────
 
 export type LookResultCardViewProps = {
@@ -119,13 +105,6 @@ export type LookResultCardViewProps = {
    */
   pendingTitle?: string;
   pendingMessage?: string;
-  /**
-   * 'preview' (Package 06, #18) — a reduced-width ready illustration for
-   * drill-down screens whose user has just seen it full-bleed (Tier
-   * Detail). Default 'full' — every generation/results surface, where the
-   * illustration IS the reveal, is unchanged.
-   */
-  illustrationPresentation?: 'full' | 'preview';
 };
 
 // ── View ───────────────────────────────────────────────────────────────────────
@@ -161,13 +140,11 @@ export function LookResultCardView({
   onRetrySketch,
   pendingTitle,
   pendingMessage,
-  illustrationPresentation = 'full',
 }: LookResultCardViewProps) {
   const { theme } = useTheme();
   const sensitivity = useMatchSensitivity();
   const editorialTitle = useMemo(() => buildOutfitHeadline(recommendation), [recommendation]);
   const metadataLine = [formatTierLabel(recommendation.tier), ...(metadataTags ?? [])].join(' · ');
-  const isPreview = illustrationPresentation === 'preview' && recommendation.sketchStatus === 'ready' && Boolean(recommendation.sketchImageUrl);
   const labeledPieces = useMemo(
     () => buildLabeledPieces(recommendation, closetItems, matchMap, anchorDescription, anchorClosetItemId, sensitivity),
     [recommendation, closetItems, matchMap, anchorDescription, anchorClosetItemId, sensitivity],
@@ -199,12 +176,15 @@ export function LookResultCardView({
         <AppText variant="metadata" tone="muted">{metadataLine}</AppText>
       </View>
 
-      {/* Illustration — dominant, edge to edge, no enclosing card (or, on
-          a drill-down, a reduced-width preview of the same panel — see
-          OUTFIT_DETAILS_PREVIEW_WIDTH above). */}
-      <View
-        testID={isPreview ? 'outfit-details-illustration-preview' : 'outfit-details-illustration'}
-        style={isPreview ? { width: OUTFIT_DETAILS_PREVIEW_WIDTH, alignSelf: 'center' } : undefined}>
+      {/* Illustration — dominant, edge to edge, no enclosing card. Project
+          Swiss Round 3 visual-regression pass: this used to render at a
+          reduced 60% width on a drill-down screen (Tier Detail) under the
+          theory that the user had already seen it full-bleed elsewhere —
+          confirmed by screenshot comparison (Home's Tier Detail vs. the
+          same outfit opened from Looks/Week) to read as unnecessarily
+          compact rather than intentional, so every caller now gets one
+          coherent, full-width composition. */}
+      <View testID="outfit-details-illustration">
         <GeneratedSketchPanel
           status={recommendation.sketchStatus}
           imageUrl={recommendation.sketchImageUrl}
@@ -213,7 +193,6 @@ export function LookResultCardView({
           onAction={onRetrySketch}
           {...(pendingTitle !== undefined ? { pendingTitle } : {})}
           {...(pendingMessage !== undefined ? { pendingMessage } : {})}
-          {...(isPreview ? { minHeight: OUTFIT_DETAILS_PREVIEW_MIN_HEIGHT } : {})}
           onPressImage={onViewImage}
           imageAccessibilityLabel={recommendation.title}
         />

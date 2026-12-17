@@ -108,30 +108,20 @@ function renderWith(params: Record<string, string | undefined>) {
 }
 
 describe('Tier Detail — D04 actions by origin', () => {
-  it('no detailContext at all: unchanged — no Save, no Add to week, no Remove; full-width illustration', () => {
+  it('no detailContext at all: unchanged — no Save, no Add to week, no Remove', () => {
     renderWith({});
     expect(state.cardProps).not.toBeNull();
     expect(state.cardProps!.onSave).toBeUndefined();
     expect(state.cardProps!.onAddToWeek).toBeUndefined();
     expect(state.cardProps!.onRemoveFromFavourites).toBeUndefined();
-    expect(state.cardProps!.illustrationPresentation).toBe('full');
     expect(state.cardProps!.metadataTags).toEqual(['Dinner']);
   });
 
-  it('Home (ER03 — a home detailContext): no Save, no Add to week, no Remove; reduced-preview illustration (already seen full-bleed on Home\'s hero)', () => {
-    renderWith({ lookSource: 'home' });
-    expect(state.cardProps!.onSave).toBeUndefined();
-    expect(state.cardProps!.onAddToWeek).toBeUndefined();
-    expect(state.cardProps!.onRemoveFromFavourites).toBeUndefined();
-    expect(state.cardProps!.illustrationPresentation).toBe('preview');
-  });
-
-  it('Week (ER06 — a week detailContext): no Save, no Add to week, no Remove; full-width illustration (only a 56pt thumbnail, never seen full-bleed); the planned day leads metadataTags', () => {
+  it('Week (ER06 — a week detailContext): no Save, no Add to week, no Remove; the planned day leads metadataTags', () => {
     renderWith({ lookSource: 'week', dayLabel: 'Tuesday, December 16' });
     expect(state.cardProps!.onSave).toBeUndefined();
     expect(state.cardProps!.onAddToWeek).toBeUndefined();
     expect(state.cardProps!.onRemoveFromFavourites).toBeUndefined();
-    expect(state.cardProps!.illustrationPresentation).toBe('full');
     expect(state.cardProps!.metadataTags).toEqual(['Tuesday, December 16', 'Dinner']);
   });
 
@@ -145,11 +135,10 @@ describe('Tier Detail — D04 actions by origin', () => {
     expect(state.handleSave).toHaveBeenCalledTimes(1);
   });
 
-  it('Favourite: no Save button; Add to week and Remove from favourites are both direct actions; full-width illustration', () => {
+  it('Favourite: no Save button; Add to week and Remove from favourites are both direct actions', () => {
     renderWith({ lookSource: 'favourite', savedOutfitId: 'req-1:smart-casual' });
     expect(state.cardProps!.onSave).toBeUndefined();
     expect(screen.queryByText(/^Save/)).toBeNull();
-    expect(state.cardProps!.illustrationPresentation).toBe('full');
 
     expect(typeof state.cardProps!.onAddToWeek).toBe('function');
     (state.cardProps!.onAddToWeek as () => void)();

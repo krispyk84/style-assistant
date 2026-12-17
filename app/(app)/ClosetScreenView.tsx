@@ -127,6 +127,11 @@ export type ClosetScreenViewProps = {
   onFitCheckPress: () => void;
   // Project Rotation Package 5 — the Care tools-menu heading's "Care dashboard" row. Optional (like no other tool-row handler here) specifically so the many existing closet-screen-view test fixtures don't all need updating for an unrelated new feature.
   onCareDashboardPress?: () => void;
+  // Project Swiss ER07 (Round 3) — the real needs-attention count for that
+  // same row's subtitle (lib/garment-care/care-service.ts's
+  // countItemsNeedingAttention, the same logic the Care Dashboard's own
+  // "Needs attention" section uses). Optional, same reasoning as above.
+  careNeedsAttentionCount?: number;
   // Search
   searchOpen: boolean;
   searchQuery: string;
@@ -208,6 +213,7 @@ export function ClosetScreenView({
   onGenerateOutfitsPress,
   onFitCheckPress,
   onCareDashboardPress,
+  careNeedsAttentionCount,
   searchOpen,
   searchQuery,
   searchResults,
@@ -1067,6 +1073,7 @@ export function ClosetScreenView({
         onWardrobeIntelligence={onAnalysePress}
         onFitCheck={onFitCheckPress}
         onCareDashboard={onCareDashboardPress ?? (() => {})}
+        careNeedsAttentionCount={careNeedsAttentionCount}
         onTogglePairSelectMode={onTogglePairSelectMode}
         onAddToWardrobe={onAddToWardrobePress}
         onExitBulkSelectMode={onExitBulkSelectMode}
