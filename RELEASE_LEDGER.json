@@ -5,5 +5,19 @@
     "gitRevision": "b5f68a556fc2afb65e1c30a551bd55e6033779a4",
     "deployedAt": "2026-12-14T23:00:33.000Z",
     "note": "Historical seed: the owner-accepted G0-G7 baseline (tag accepted-g0-g7-baseline), installed and confirmed working on Karim's physical iPhone before this guard existed. Recorded here so no later build can silently reuse 0.0.6 (10) for different code."
+  },
+  {
+    "version": "0.0.6",
+    "buildNumber": "11",
+    "gitRevision": "da7ad80e312c151c18b548e0a5f399c80c50a33c",
+    "deployedAt": null,
+    "note": "Project Rotation Package 7 consolidated release candidate. Built and archived (consolidated-release-candidate/built-artifact) but never separately installed on Karim's phone per standing instruction -- superseded by build 12's launch-crash/black-screen fix before acceptance. Recorded as a preserved recovery artifact, not a deployed release."
+  },
+  {
+    "version": "0.0.6",
+    "buildNumber": "12",
+    "gitRevision": "b120ff06f2d04385e13ce654c4fb0bca96e0832a",
+    "deployedAt": "2026-12-17T01:51:33.477Z",
+    "note": "Consolidated release: fixes the build-11 launch crash (React Compiler miscompiling the root route module -- experiments.reactCompiler disabled) and the subsequent black screen (iOS 27's required UIApplicationSceneManifest exposed AppDelegate.swift never attaching its window to the new required UIWindowScene -- plugins/with-scene-delegate.js). Also includes Add-to-week/Remove-from-favourites on Outfit Details and Project Swiss Editorial Refinement (ER01-ER07, physical-device QA pass). Installed and launched on Karim's physical iPhone (com.krispyk84.styleassistant); embedded buildGitRevision verified byte-for-byte against the installed binary's EXConstants.bundle/app.config. DB integrity verified post-install: PRAGMA integrity_check ok, 0 foreign-key violations, 12/12 migrations applied (DB_SCHEMA_VERSION 12), closet_items row count (294) unchanged across every rebuild this session. Merged into development/local-first as a fast-forward (no divergent commits existed on either side) and pushed to origin. Awaiting Skydive's physical-device visual regression review before being called owner-accepted."
   }
 ]
