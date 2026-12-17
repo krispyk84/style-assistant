@@ -29,6 +29,8 @@ type OpenOptions = {
 
 type ImmersiveViewerContextValue = {
   open: (options: OpenOptions) => void;
+  /** Daily Cycle package — lets a global, non-modal-aware surface (the next-morning wear-confirmation reminder) defer itself while the viewer is already open, rather than stacking on top of it. */
+  isOpen: boolean;
 };
 
 const ImmersiveViewerContext = createContext<ImmersiveViewerContextValue | null>(null);
@@ -45,7 +47,7 @@ export function ImmersiveViewerProvider({ children }: { children: ReactNode }) {
 
   const close = useCallback(() => setState(null), []);
 
-  const value = useMemo(() => ({ open }), [open]);
+  const value = useMemo(() => ({ open, isOpen: state !== null }), [open, state]);
 
   return (
     <ImmersiveViewerContext.Provider value={value}>

@@ -80,6 +80,64 @@ describe('countItemsNeedingAttention', () => {
   });
 });
 
+// Project Rotation — Daily Cycle package (§3, "Connect confirmation to
+// garment care"). evaluateCareAfterWear is called right after a wear is
+// logged, for exactly the garments just worn.
+describe('evaluateCareAfterWear', () => {
+  it('queues the primary care step for a garment that crosses its threshold, and reports it as needing care', async () => {
+    const db = createTestDb();
+    const shirt = await seedShirt(db); // threshold 1 -- a single wear is already due
+    await careService.recordWear(shirt.id, db);
+    const needingCare = await careService.evaluateCareAfterWear([shirt.id], db);
+    expect(needingCare).toEqual([shirt.id]);
+    const history = await careService.getCareTaskHistory(shirt.id, db);
+    expect(history).toHaveLength(1);
+    expect(history[0]!.taskType).toBe('home-laundry');
+  });
+
+  it('never flags an accessory, even with many wears — watches/bags are excluded from the AUTOMATIC path by default', async () => {
+    const db = createTestDb();
+    const watch = await seedWatch(db);
+    for (let i = 0; i < 20; i++) await careService.recordWear(watch.id, db);
+    expect(await careService.evaluateCareAfterWear([watch.id], db)).toEqual([]);
+    expect(await careService.getCareTaskHistory(watch.id, db)).toHaveLength(0);
+  });
+
+  it('does not flag a garment that has not yet crossed its own threshold', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db); // threshold 3
+    await careService.recordWear(suit.id, db);
+    expect(await careService.evaluateCareAfterWear([suit.id], db)).toEqual([]);
+  });
+
+  it('respects an individual careMethodOverride of "none" even once the category threshold is crossed', async () => {
+    const db = createTestDb();
+    const shirt = await seedShirt(db);
+    await careService.setCareOverride(shirt.id, { careMethodOverride: 'none' }, db);
+    await careService.recordWear(shirt.id, db);
+    expect(await careService.evaluateCareAfterWear([shirt.id], db)).toEqual([]);
+  });
+
+  it('preserves the multi-step model — only the PRIMARY step (home-laundry) is auto-queued for a dress shirt, never its subsequent optional professional-press step', async () => {
+    const db = createTestDb();
+    const shirt = await seedShirt(db);
+    await careService.recordWear(shirt.id, db);
+    await careService.evaluateCareAfterWear([shirt.id], db);
+    const history = await careService.getCareTaskHistory(shirt.id, db);
+    expect(history.map((t) => t.taskType)).toEqual(['home-laundry']);
+  });
+
+  it('is idempotent — calling it again before the first task is resolved never creates a second queued task of the same type', async () => {
+    const db = createTestDb();
+    const shirt = await seedShirt(db);
+    await careService.recordWear(shirt.id, db);
+    await careService.evaluateCareAfterWear([shirt.id], db);
+    await careService.evaluateCareAfterWear([shirt.id], db);
+    const history = await careService.getCareTaskHistory(shirt.id, db);
+    expect(history).toHaveLength(1);
+  });
+});
+
 describe('accessories — never auto-create care tasks by default, but a manual queue call still works', () => {
   it('queueCareTask (an explicit, manual call) succeeds for a watch even though it has no automatic care profile', async () => {
     const db = createTestDb();

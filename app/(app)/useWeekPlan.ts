@@ -11,7 +11,7 @@ import { loadNextSevenDayForecast, type WeekForecastDay } from '@/services/weath
 import { getLocalDayKey } from '@/lib/week-days';
 import { db } from '@/lib/db/client';
 import { findWeekPlanAvailabilityConflicts, buildConflictCheckPlan, type WeekPlanAvailabilityConflict } from '@/lib/availability/week-plan-conflicts';
-import { hasLoggedWearForDate } from '@/lib/wear-tracking/week-wear-confirmation';
+import { hasLoggedWearForDate, isDayDeclined } from '@/lib/wear-tracking/week-wear-confirmation';
 import type { WeekPlannedOutfit } from '@/types/style';
 
 const OUTFIT_REFRESH_TIMEOUT_MS = 8000;
@@ -38,18 +38,33 @@ export function useWeekPlan() {
   // confirm/undo) via refreshConfirmedDates, without needing a full
   // useFocusEffect re-hydrate.
   const [confirmedDayKeys, setConfirmedDayKeys] = useState<Set<string>>(new Set());
+  // Daily Cycle package — the decline-side mirror of confirmedDayKeys
+  // ("No, I didn't wear this"). A day is never in both sets at once
+  // (confirmPlannedDay clears any decline, declinePlannedDay clears any
+  // wear event — see week-wear-confirmation.ts).
+  const [declinedDayKeys, setDeclinedDayKeys] = useState<Set<string>>(new Set());
 
   // Project Rotation Package 6, Workstream D — each day's CURRENT plan
   // requestId travels alongside its dayKey, so hasLoggedWearForDate can
   // tell a stale confirmation (left behind by a since-replaced outfit)
-  // apart from a genuine re-confirmation of the day's actual plan.
+  // apart from a genuine re-confirmation of the day's actual plan. Daily
+  // Cycle package: the same pass also resolves each day's decline state,
+  // one query per day either way, so this stays a single combined refresh
+  // rather than two separate passes over the same day list.
   const refreshConfirmedDates = useCallback(async (days: { dayKey: string; requestId: string }[]) => {
     const todayKey = getLocalDayKey(new Date());
     const pastOrToday = days.filter((day) => day.dayKey <= todayKey);
     const results = await Promise.all(
-      pastOrToday.map(async (day) => [day.dayKey, await hasLoggedWearForDate(day.dayKey, day.requestId, db)] as const),
+      pastOrToday.map(async (day) => {
+        const [confirmed, declined] = await Promise.all([
+          hasLoggedWearForDate(day.dayKey, day.requestId, db),
+          isDayDeclined(day.dayKey, day.requestId, db),
+        ]);
+        return { dayKey: day.dayKey, confirmed, declined };
+      }),
     );
-    setConfirmedDayKeys(new Set(results.filter(([, confirmed]) => confirmed).map(([key]) => key)));
+    setConfirmedDayKeys(new Set(results.filter((r) => r.confirmed).map((r) => r.dayKey)));
+    setDeclinedDayKeys(new Set(results.filter((r) => r.declined).map((r) => r.dayKey)));
   }, []);
 
   // Only the genuinely first load shows the full loading state — a refocus
@@ -192,6 +207,6 @@ export function useWeekPlan() {
     items, setItems, savedOutfitIds, setSavedOutfitIds, forecastByDay, isLoadingWeek,
     closetItems, setClosetItems, closetSavedOutfitIds, setClosetSavedOutfitIds,
     availabilityConflicts,
-    confirmedDayKeys, refreshConfirmedDates,
+    confirmedDayKeys, declinedDayKeys, refreshConfirmedDates,
   };
 }

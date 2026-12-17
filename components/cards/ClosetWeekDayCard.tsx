@@ -13,6 +13,7 @@ import type { ClosetWeekPlanItem } from '@/lib/closet-outfit-storage';
 import type { WeekForecastDay } from '@/services/weather/current-weather-service';
 import type { TemperatureUnit } from '@/types/profile';
 import { WeekDayActionsSheet, type WeekDayAction } from './week-day-actions-sheet';
+import { WeekWearStatusRow, type WeekWearResolution } from './week-wear-status-row';
 import {
   PLANNED_ROW_MIN_HEIGHT,
   WEEK_CONTENT_COLUMN_STYLE,
@@ -45,7 +46,7 @@ export function ClosetWeekDayCard({
   onSave,
   onRemove,
   wearConfirmation,
-  isConfirmed = false,
+  wearResolution = 'unresolved',
 }: {
   day: { dayKey: string; dayLabel: string };
   assignment: ClosetWeekPlanItem;
@@ -55,14 +56,16 @@ export function ClosetWeekDayCard({
   isSaving: boolean;
   onSave: () => void;
   onRemove: () => void;
-  /** Project Rotation Package 5, Workstream A — see WeekDayCard's own prop comment. Always fast-path eligible here (every closet-only piece is already a real ClosetItem by construction). */
+  /** Project Rotation Package 5, Workstream A — see WeekDayCard's own prop comment. Always fast-path eligible here (every closet-only piece is already a real ClosetItem by construction). Daily Cycle package added onDecline/onReopenChecklist. */
   wearConfirmation?: {
     fastPathEligible: boolean;
     isConfirming: boolean;
     onConfirmUnchanged: () => void;
     onOpenChecklist: () => void;
+    onDecline: () => void;
+    onReopenChecklist: () => void;
   };
-  isConfirmed?: boolean;
+  wearResolution?: WeekWearResolution;
 }) {
   const { theme } = useTheme();
   const viewer = useImmersiveViewer();
@@ -89,7 +92,6 @@ export function ClosetWeekDayCard({
 
   const actions: WeekDayAction[] = [
     { key: 'view', label: 'View outfit', icon: 'eye', onPress: openViewer },
-    ...(wearConfirmation ? [{ key: 'wear-differently', label: 'I wore this differently…', icon: 'swap' as const, onPress: wearConfirmation.onOpenChecklist }] : []),
     ...(isSaved
       ? []
       : [{ key: 'save', label: isSaving ? 'Saving…' : 'Save to Looks', icon: 'bookmark' as const, onPress: onSave }]),
@@ -116,8 +118,20 @@ export function ClosetWeekDayCard({
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <AppText variant="metadata" tone="muted" style={{ marginRight: spacing.sm }}>{formatTierLabel(assignment.formality)}</AppText>
               {forecast ? <WeekWeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
-              {isConfirmed ? <AppText variant="metadata" tone="muted" style={{ marginLeft: forecast ? spacing.sm : 0 }}>Worn</AppText> : null}
             </View>
+            {wearConfirmation ? (
+              <View style={{ marginTop: 4 }}>
+                <WeekWearStatusRow
+                  resolution={wearResolution}
+                  fastPathEligible={wearConfirmation.fastPathEligible}
+                  isBusy={wearConfirmation.isConfirming}
+                  onConfirmUnchanged={wearConfirmation.onConfirmUnchanged}
+                  onOpenChecklist={wearConfirmation.onOpenChecklist}
+                  onDecline={wearConfirmation.onDecline}
+                  onReopenChecklist={wearConfirmation.onReopenChecklist}
+                />
+              </View>
+            ) : null}
           </View>
 
           <View style={WEEK_TRAILING_COLUMN_STYLE}>
@@ -144,21 +158,6 @@ export function ClosetWeekDayCard({
               </View>
 
               <View style={{ alignItems: 'center', flexDirection: 'row', marginTop: spacing.xs }}>
-                {wearConfirmation?.fastPathEligible && !isConfirmed ? (
-                  <PressableScale
-                    scaleOnPress={false}
-                    hitSlop={10}
-                    accessibilityRole="button"
-                    accessibilityLabel="Confirm you wore this outfit as planned"
-                    accessibilityState={{ busy: wearConfirmation.isConfirming }}
-                    onPress={(event) => {
-                      event.stopPropagation();
-                      wearConfirmation.onConfirmUnchanged();
-                    }}
-                    style={{ alignItems: 'center', height: 32, justifyContent: 'center', marginRight: spacing.sm, width: 32 }}>
-                    <AppIcon color={theme.colors.text} name="check-circle" size={20} />
-                  </PressableScale>
-                ) : null}
                 <PressableScale
                   scaleOnPress={false}
                   hitSlop={10}

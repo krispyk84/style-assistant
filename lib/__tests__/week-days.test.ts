@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { computeExpectedReturnDate, formatWeekRange, getLocalDayKey, getNextSevenDays, isScheduledPickupDate, parseDayKey } from '../week-days';
+import { computeExpectedReturnDate, formatWeekRange, getLocalDayKey, getNextSevenDays, getYesterdayDayKey, isScheduledPickupDate, parseDayKey } from '../week-days';
 
 describe('getNextSevenDays', () => {
   it('returns exactly 7 days, not 8 — a real off-by-one in the original implementation', () => {
@@ -92,5 +92,27 @@ describe('isScheduledPickupDate / computeExpectedReturnDate — DST correctness 
     const WEEKLY = { cadence: 'weekly' as const, pickupWeekday: 1, anchorDate: '2026-03-02' };
     expect(isScheduledPickupDate('2026-03-09', WEEKLY)).toBe(true);
     expect(isScheduledPickupDate('2026-03-16', WEEKLY)).toBe(true);
+  });
+});
+
+describe('getYesterdayDayKey', () => {
+  it('returns the calendar day immediately before `now`', () => {
+    expect(getYesterdayDayKey(new Date(2026, 11, 17, 8, 30))).toBe('2026-12-16');
+  });
+
+  it('rolls back across a month boundary', () => {
+    expect(getYesterdayDayKey(new Date(2026, 11, 1, 8, 0))).toBe('2026-11-30');
+  });
+
+  it('rolls back across a year boundary', () => {
+    expect(getYesterdayDayKey(new Date(2027, 0, 1, 8, 0))).toBe('2026-12-31');
+  });
+
+  it('rolls back correctly across the spring-forward DST boundary (2026-03-08) — a local calendar-field subtraction, never a fixed 24h epoch offset', () => {
+    expect(getYesterdayDayKey(new Date(2026, 2, 9, 8, 0))).toBe('2026-03-08');
+  });
+
+  it('rolls back correctly across the fall-back DST boundary (2026-11-01)', () => {
+    expect(getYesterdayDayKey(new Date(2026, 10, 2, 8, 0))).toBe('2026-11-01');
   });
 });

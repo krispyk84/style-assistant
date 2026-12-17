@@ -112,8 +112,9 @@ export function WearConfirmationChecklist({
             <ScreenHeader showBack onBack={onClose} />
             <ScrollView contentContainerStyle={{ gap: spacing.lg, paddingBottom: spacing.xxl }} showsVerticalScrollIndicator={false}>
               <View style={{ gap: spacing.xs }}>
-                <AppText variant="pageTitle">{dayLabel}</AppText>
-                <AppText variant="secondaryBody" tone="muted">{outfitLabel}</AppText>
+                <AppText variant="pageTitle">What did you wear?</AppText>
+                <AppText variant="secondaryBody" tone="muted">{dayLabel} · {outfitLabel}</AppText>
+                <AppText variant="secondaryBody">Confirm the pieces you wore.</AppText>
               </View>
 
               <PiecesGrid pieces={pieces} wearConfirmation={{ wornPieceIds, onToggleWorn: toggleWornByKey }} />
@@ -142,7 +143,7 @@ export function WearConfirmationChecklist({
             </ScrollView>
 
             <View style={{ paddingBottom: spacing.lg, paddingTop: spacing.sm }}>
-              <PrimaryButton label="Confirm" loading={isSubmitting} onPress={() => void handleConfirm()} />
+              <PrimaryButton label="Log outfit" loading={isSubmitting} onPress={() => void handleConfirm()} />
             </View>
           </View>
         </SafeAreaView>

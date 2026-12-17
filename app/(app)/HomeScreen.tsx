@@ -7,6 +7,8 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { FashionTrendReportModal } from '@/components/cards/fashion-trend-report-modal';
 import { HomeOutfitHeroContent, HomePlaceholderHeroContent } from '@/components/cards/HomeCards';
 import { HomeHeroScrim } from '@/components/cards/HomeHeroScrim';
+import { MorningWearReminderSheet } from '@/components/cards/morning-wear-reminder-sheet';
+import { WearConfirmationChecklist } from '@/components/cards/wear-confirmation-checklist';
 import { WeekPickerModal } from '@/components/week/week-picker-modal';
 import { WeatherForecastModal } from '@/components/weather/weather-forecast-modal';
 import { AppScreen } from '@/components/ui/app-screen';
@@ -30,9 +32,11 @@ import type { HomeOutfitCandidate } from '@/lib/home-outfit-selection';
 import { assignOutfitToWeekDay } from '@/lib/week-plan-storage';
 import { openProfileMenu } from '@/lib/profile-menu-bridge';
 import { splashShrinkOverlay } from '@/lib/splash-shrink-overlay';
+import { formatShortDate } from '@/lib/garment-care/availability-captions';
 import { HOME_HEADER_WORDMARK_CONSTANTS } from './home-header-logo-constants';
 import { useFashionTrendReport } from './useFashionTrendReport';
 import { useHomeData } from './useHomeData';
+import { useMorningWearReminder } from './useMorningWearReminder';
 
 // ── Screen ─────────────────────────────────────────────────────────────────────
 
@@ -55,6 +59,7 @@ export function HomeScreen() {
   const trendReport = useFashionTrendReport();
   const { showToast } = useToast();
   const viewer = useImmersiveViewer();
+  const morningReminder = useMorningWearReminder();
   const { width: windowWidth } = useWindowDimensions();
   // 2:3 aspect (see the HERO_ASPECT comment above) — full silhouette,
   // footwear included, with no cover-crop on phones. windowWidth is the
@@ -66,6 +71,16 @@ export function HomeScreen() {
   const [forecastVisible, setForecastVisible] = useState(false);
   // The curated slide awaiting a week day in the "Add to planner" picker.
   const [weekPickerCandidate, setWeekPickerCandidate] = useState<HomeOutfitCandidate | null>(null);
+  // Project Rotation Daily Cycle package — the reminder sheet never
+  // interrupts another Home modal, the immersive viewer, or its own
+  // "Yes" checklist (which replaces it, rather than stacking on top).
+  const canShowMorningReminder =
+    morningReminder.target != null &&
+    !morningReminder.checklistOpen &&
+    !forecastVisible &&
+    !weekPickerCandidate &&
+    !trendReport.isOpen &&
+    !viewer.isOpen;
 
   // Which candidate is showing in the carousel state — swipe or the
   // secondary action both advance this. Reset whenever the resolved
@@ -491,6 +506,31 @@ export function HomeScreen() {
         onClose={() => setWeekPickerCandidate(null)}
         onSelectDay={handleAssignToWeek}
       />
+
+      {morningReminder.target ? (
+        <MorningWearReminderSheet
+          visible={canShowMorningReminder}
+          yesterdayDayKey={morningReminder.target.dayKey}
+          outfitTitle={morningReminder.target.outfitTitle}
+          sketchStatus={morningReminder.target.sketchStatus}
+          sketchImageUrl={morningReminder.target.sketchImageUrl}
+          onYes={morningReminder.openYesChecklist}
+          onNo={() => void morningReminder.recordNo()}
+          onNotNow={() => void morningReminder.dismissNotNow()}
+        />
+      ) : null}
+
+      {morningReminder.target && morningReminder.checklistOpen ? (
+        <WearConfirmationChecklist
+          visible
+          dayLabel={formatShortDate(morningReminder.target.dayKey)}
+          outfitLabel={morningReminder.target.outfitTitle}
+          initialPieces={morningReminder.target.pieces}
+          closetItems={morningReminder.closetPool}
+          onClose={morningReminder.closeChecklist}
+          onConfirm={morningReminder.submitChecklist}
+        />
+      ) : null}
     </AppScreen>
   );
 }

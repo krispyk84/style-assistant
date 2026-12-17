@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { createTestDb } from '../../db/__tests__/test-db';
 import { createClosetItem } from '../../db/repositories/closet-items.repository';
 import { upsertWeekPlanItemForDay } from '../../db/repositories/week-plan-items.repository';
-import { confirmPlannedDay, hasLoggedWearForDate, isFastPathEligible, buildUnchangedWearItems, roleForLabel } from '../week-wear-confirmation';
+import {
+  confirmPlannedDay,
+  hasLoggedWearForDate,
+  isFastPathEligible,
+  buildUnchangedWearItems,
+  buildPiecesFromWearEvent,
+  roleForLabel,
+  declinePlannedDay,
+  isDayDeclined,
+  undoDecline,
+} from '../week-wear-confirmation';
 import { listWearEventsForDate, undoWearEvent, logWearEvent } from '../wear-service';
 import type { LabeledPiece } from '../../outfit-piece-display';
 
@@ -256,5 +266,84 @@ describe('buildUnchangedWearItems', () => {
       { closetItemId: 'blazer-1', role: 'anchor', wasPlanned: true },
       { closetItemId: 'shoes-1', role: 'shoes', wasPlanned: true },
     ]);
+  });
+});
+
+describe('buildPiecesFromWearEvent', () => {
+  it('rehydrates a representative label per stored role so a resubmission round-trips to the same role, and resolves closetItemId against the given pool', () => {
+    const closetPool = [{ id: 'blazer-1', title: 'Navy Blazer' }, { id: 'shoes-1', title: 'Brown Loafers' }] as unknown as LabeledPiece['matchedClosetItem'][];
+    const event = {
+      items: [
+        { closetItemId: 'blazer-1', itemLabelSnapshot: 'Navy Blazer', role: 'anchor' },
+        { closetItemId: 'shoes-1', itemLabelSnapshot: 'Brown Loafers', role: 'shoes' },
+        { closetItemId: null, itemLabelSnapshot: 'Deleted Scarf', role: 'accessory' },
+      ],
+    };
+    const pieces = buildPiecesFromWearEvent(event, closetPool as never);
+    expect(pieces[0]).toMatchObject({ label: 'Starting piece', isAnchor: true, value: 'Navy Blazer' });
+    expect(roleForLabel(pieces[0]!.label, pieces[0]!.isAnchor)).toBe('anchor');
+    expect(pieces[1]).toMatchObject({ label: 'Shoes', value: 'Brown Loafers' });
+    expect(roleForLabel(pieces[1]!.label)).toBe('shoes');
+    expect(pieces[2]).toMatchObject({ matchedClosetItem: null, confidencePercent: 0, value: 'Deleted Scarf' });
+    expect(roleForLabel(pieces[2]!.label)).toBe('accessory');
+  });
+});
+
+describe('declinePlannedDay / isDayDeclined / undoDecline', () => {
+  it('records a decline against the day\'s current plan, with no wear event created', async () => {
+    const db = createTestDb();
+    await seedWeekPlanItem(db, 'row-decline-a', '2026-12-16', 'req-decline');
+    await declinePlannedDay('2026-12-16', db);
+    expect(await isDayDeclined('2026-12-16', 'req-decline', db)).toBe(true);
+    expect((await listWearEventsForDate('2026-12-16', db)).filter((e) => !e.deletedAt)).toHaveLength(0);
+  });
+
+  it('a decline left behind by a since-replaced plan never reads as declined for the CURRENT plan', async () => {
+    const db = createTestDb();
+    await seedWeekPlanItem(db, 'row-decline-b1', '2026-12-17', 'req-outfit-a');
+    await declinePlannedDay('2026-12-17', db);
+    expect(await isDayDeclined('2026-12-17', 'req-outfit-a', db)).toBe(true);
+
+    // A real "Change outfit" replaces the day's plan with a different outfit.
+    await seedWeekPlanItem(db, 'row-decline-b2', '2026-12-17', 'req-outfit-b');
+    expect(await isDayDeclined('2026-12-17', 'req-outfit-b', db)).toBe(false);
+  });
+
+  it('confirming a day after it was declined clears the decline — the two states are mutually exclusive', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db);
+    await seedWeekPlanItem(db, 'row-decline-c', '2026-12-02', 'req-decline-c');
+    await declinePlannedDay('2026-12-02', db);
+    expect(await isDayDeclined('2026-12-02', 'req-decline-c', db)).toBe(true);
+
+    await confirmPlannedDay({ dayKey: '2026-12-02', outfitLabel: 'Grey Suit Look', items: [{ closetItemId: suit.id, role: 'key-piece', wasPlanned: true }] }, db);
+    expect(await isDayDeclined('2026-12-02', 'req-decline-c', db)).toBe(false);
+    expect(await hasLoggedWearForDate('2026-12-02', 'req-decline-c', db)).toBe(true);
+  });
+
+  it('declining a day after it was confirmed clears the wear event (switching confirmed -> not-worn)', async () => {
+    const db = createTestDb();
+    const suit = await seedSuit(db);
+    await seedWeekPlanItem(db, 'row-decline-d', '2026-12-03', 'req-decline-d');
+    await confirmPlannedDay({ dayKey: '2026-12-03', outfitLabel: 'Grey Suit Look', items: [{ closetItemId: suit.id, role: 'key-piece', wasPlanned: true }] }, db);
+    expect(await hasLoggedWearForDate('2026-12-03', 'req-decline-d', db)).toBe(true);
+
+    await declinePlannedDay('2026-12-03', db);
+    expect(await hasLoggedWearForDate('2026-12-03', 'req-decline-d', db)).toBe(false);
+    expect(await isDayDeclined('2026-12-03', 'req-decline-d', db)).toBe(true);
+  });
+
+  it('undoDecline clears an active decline without creating anything new, and is a no-op when there is none', async () => {
+    const db = createTestDb();
+    await seedWeekPlanItem(db, 'row-decline-e', '2026-12-20', 'req-decline-e');
+    await declinePlannedDay('2026-12-20', db);
+    await undoDecline('2026-12-20', db);
+    expect(await isDayDeclined('2026-12-20', 'req-decline-e', db)).toBe(false);
+    await expect(undoDecline('2026-12-20', db)).resolves.not.toThrow();
+  });
+
+  it('throws when no week_plan_items row exists for that day — nothing to decline', async () => {
+    const db = createTestDb();
+    await expect(declinePlannedDay('2026-12-21', db)).rejects.toThrow(/no week_plan_items row/);
   });
 });

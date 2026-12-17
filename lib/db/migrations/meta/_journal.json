@@ -85,6 +85,13 @@
       "when": 1797379893200,
       "tag": "0011_wear_event_source_request_id",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797479429588,
+      "tag": "0012_wear_declines",
+      "breakpoints": true
     }
   ]
 }

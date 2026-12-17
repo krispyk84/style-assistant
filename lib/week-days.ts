@@ -22,6 +22,20 @@ export function parseDayKey(dayKey: string): Date {
 }
 
 /**
+ * Daily Cycle package (next-morning follow-up) — "yesterday" relative to
+ * `now`, as a dayKey. Built from local calendar FIELDS (year/month/date-1),
+ * the same discipline getLocalDayKey/parseDayKey already use, never epoch
+ * arithmetic (`now.getTime() - 86400000`) — a fixed-24h subtraction reads
+ * back a day wrong across a daylight-saving transition, since a local day
+ * is not always exactly 24 real hours. The JS `Date` constructor correctly
+ * normalizes a day-of-month of 0 or negative (e.g. new Date(2026, 2, 0) is
+ * the last day of February), so month/year rollovers need no special-casing.
+ */
+export function getYesterdayDayKey(now: Date): string {
+  return getLocalDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+}
+
+/**
  * `weekOffset` shifts the whole 7-day window by that many weeks (0 = the
  * current week starting today, 1 = the next 7 days after that, -1 = the
  * previous 7 days) — WeekScreen's own previous/next/today navigation. Every

@@ -258,3 +258,94 @@ describe('week day cards — three-region row structure (D32)', () => {
     assertThreeRegionRow(container, true);
   });
 });
+
+// Project Rotation — Daily Cycle package §1: the inline "Did you wear
+// this?" action beneath the title/metadata, never buried in the ellipsis
+// menu and never shown for a day with no wearConfirmation prop (future
+// dates, no outfit planned).
+describe('WeekDayCard — Daily Cycle wear-status row', () => {
+  function wearConfirmation() {
+    return {
+      fastPathEligible: true,
+      isConfirming: false,
+      onConfirmUnchanged: vi.fn(),
+      onOpenChecklist: vi.fn(),
+      onDecline: vi.fn(),
+      onReopenChecklist: vi.fn(),
+    };
+  }
+
+  it('shows "Did you wear this?" for an unresolved day awaiting confirmation', () => {
+    const { container } = render(
+      <WeekDayCard
+        day={day}
+        assignment={plannedAssignment()}
+        temperatureUnit="celsius"
+        isSaved={false}
+        isSaving={false}
+        onSave={() => undefined}
+        onRemove={() => undefined}
+        onMove={() => undefined}
+        wearConfirmation={wearConfirmation()}
+        wearResolution="unresolved"
+      />,
+    );
+    expect(container.textContent).toContain('Did you wear this?');
+  });
+
+  it('shows no wear-confirmation action at all when wearConfirmation is omitted (a future or already-passed-without-eligibility day)', () => {
+    const { container } = render(
+      <WeekDayCard
+        day={day}
+        assignment={plannedAssignment()}
+        temperatureUnit="celsius"
+        isSaved={false}
+        isSaving={false}
+        onSave={() => undefined}
+        onRemove={() => undefined}
+        onMove={() => undefined}
+      />,
+    );
+    expect(container.textContent).not.toContain('Did you wear this?');
+    expect(container.textContent).not.toContain('Worn');
+    expect(container.textContent).not.toContain('Not worn');
+  });
+
+  it('shows a discreet "Worn" status once confirmed, replacing the prompt', () => {
+    const { container } = render(
+      <WeekDayCard
+        day={day}
+        assignment={plannedAssignment()}
+        temperatureUnit="celsius"
+        isSaved={false}
+        isSaving={false}
+        onSave={() => undefined}
+        onRemove={() => undefined}
+        onMove={() => undefined}
+        wearConfirmation={wearConfirmation()}
+        wearResolution="confirmed"
+      />,
+    );
+    expect(container.textContent).toContain('Worn');
+    expect(container.textContent).not.toContain('Did you wear this?');
+  });
+
+  it('shows "Not worn" once explicitly declined, without removing the planned outfit itself', () => {
+    const { container } = render(
+      <WeekDayCard
+        day={day}
+        assignment={plannedAssignment()}
+        temperatureUnit="celsius"
+        isSaved={false}
+        isSaving={false}
+        onSave={() => undefined}
+        onRemove={() => undefined}
+        onMove={() => undefined}
+        wearConfirmation={wearConfirmation()}
+        wearResolution="declined"
+      />,
+    );
+    expect(container.textContent).toContain('Not worn');
+    expect(container.textContent).toContain('stone bomber'); // the plan's own (editorially-shortened) title is still shown
+  });
+});

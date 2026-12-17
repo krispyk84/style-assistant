@@ -493,6 +493,34 @@ export const wearEventItems = sqliteTable(
   (t) => [index('wear_event_items_event_idx').on(t.wearEventId), index('wear_event_items_closet_item_idx').on(t.closetItemId)],
 );
 
+/**
+ * Project Rotation — Daily Cycle (wear-confirmation/next-morning-follow-up
+ * package). A deliberate, explicit "I did not wear the planned outfit"
+ * record — genuinely distinct from a wear_events row (no wear happened, so
+ * no wear_event/care-task side effects are ever appropriate here; see
+ * lib/wear-tracking/week-wear-confirmation.ts's declinePlannedDay). Mirrors
+ * wear_events' own stale-detection identity model (sourceRequestId compared
+ * against the day's CURRENT plan, never the row's own id, since
+ * week_plan_items rows get recreated on every background sketch refresh)
+ * rather than inventing a second one. Soft-deleted (deletedAt) on "I did
+ * wear it after all" — never hard-deleted, so the decline stays
+ * reconstructable as history.
+ */
+export const wearDeclines = sqliteTable(
+  'wear_declines',
+  {
+    id: text('id').primaryKey(),
+    dayKey: text('day_key').notNull(), // "YYYY-MM-DD", same convention as wear_events.worn_date
+    sourceWeekPlanItemId: text('source_week_plan_item_id').references(() => weekPlanItems.id, { onDelete: 'set null' }),
+    /** Same role as wear_events.source_request_id — the plan's OWN requestId at decline time, so a later plan replacement can be told apart from a mere sketch refresh. */
+    sourceRequestId: text('source_request_id'),
+    declinedAt: timestamp('declined_at').notNull(),
+    createdAt: timestamp('created_at').notNull(),
+    deletedAt: timestamp('deleted_at'),
+  },
+  (t) => [index('wear_declines_day_key_idx').on(t.dayKey)],
+);
+
 // ── Garment care (Project Rotation, migration 0008) ───────────────────────────
 // Package 3 (Care Service) territory — not implemented in this pass beyond
 // the schema itself, so later work has a stable, already-reviewed shape to

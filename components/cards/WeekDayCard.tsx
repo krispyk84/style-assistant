@@ -15,6 +15,7 @@ import type { WeekForecastDay } from '@/services/weather/current-weather-service
 import type { TemperatureUnit } from '@/types/profile';
 import type { WeekPlannedOutfit } from '@/types/style';
 import { WeekDayActionsSheet, type WeekDayAction } from './week-day-actions-sheet';
+import { WeekWearStatusRow, type WeekWearResolution } from './week-wear-status-row';
 import {
   PLANNED_ROW_MIN_HEIGHT,
   UNPLANNED_ROW_MIN_HEIGHT,
@@ -51,20 +52,23 @@ export type WeekDayCardProps = {
   onMove: () => void;
   /**
    * Project Rotation Package 5, Workstream A — present only for a planned
-   * day whose date is on or before today and has no wear_event logged yet.
-   * `onConfirmUnchanged`/`isConfirming` drive the 1-tap fast path (shown
-   * only when `fastPathEligible`); `onOpenChecklist` always backs the
-   * ellipsis menu's "I wore this differently…" row regardless of
-   * eligibility, since the exception path is always available.
+   * day whose date is on or before today and whose wear is not yet
+   * resolved. `onConfirmUnchanged` drives the 1-tap fast path (offered
+   * only when `fastPathEligible`, inside the status row's own decision
+   * sheet); `onOpenChecklist` is always offered regardless of eligibility.
+   * Daily Cycle package added `onDecline` ("No, I didn't wear this") and
+   * `onReopenChecklist` (correcting an already-resolved day).
    */
   wearConfirmation?: {
     fastPathEligible: boolean;
     isConfirming: boolean;
     onConfirmUnchanged: () => void;
     onOpenChecklist: () => void;
+    onDecline: () => void;
+    onReopenChecklist: () => void;
   };
-  /** True once this day's outfit has a logged wear event — switches the trailing control to a static, non-tappable "Worn" state. */
-  isConfirmed?: boolean;
+  /** 'unresolved' (default) | 'confirmed' | 'declined' — drives WeekWearStatusRow's display beneath the title/metadata. */
+  wearResolution?: WeekWearResolution;
 };
 
 export function WeekDayCard({
@@ -78,7 +82,7 @@ export function WeekDayCard({
   onRemove,
   onMove,
   wearConfirmation,
-  isConfirmed = false,
+  wearResolution = 'unresolved',
 }: WeekDayCardProps) {
   const { theme } = useTheme();
   const viewer = useImmersiveViewer();
@@ -138,10 +142,6 @@ export function WeekDayCard({
     { key: 'view', label: 'View outfit', icon: 'eye', onPress: () => router.push(detailHref) },
     { key: 'change', label: 'Change outfit', icon: 'shirt', onPress: () => router.push({ pathname: '/create-look', params: { fresh: String(Date.now()) } }) },
     { key: 'move', label: 'Move to another day', icon: 'calendar', onPress: onMove },
-    // Project Rotation Package 5, Workstream A — the exception path is
-    // always offered when a confirmation is awaited, regardless of
-    // whether the 1-tap fast path is also eligible.
-    ...(wearConfirmation ? [{ key: 'wear-differently', label: 'I wore this differently…', icon: 'swap' as const, onPress: wearConfirmation.onOpenChecklist }] : []),
     ...(isSaved
       ? []
       : [{ key: 'save', label: isSaving ? 'Saving…' : 'Save to Looks', icon: 'bookmark' as const, onPress: onSave }]),
@@ -169,8 +169,20 @@ export function WeekDayCard({
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <AppText variant="metadata" tone="muted" style={{ marginRight: spacing.sm }}>{formatTierLabel(assignment.recommendation.tier)}</AppText>
                 {forecast ? <WeekWeatherBadge forecast={forecast} temperatureUnit={temperatureUnit} /> : null}
-                {isConfirmed ? <AppText variant="metadata" tone="muted" style={{ marginLeft: forecast ? spacing.sm : 0 }}>Worn</AppText> : null}
               </View>
+              {wearConfirmation ? (
+                <View style={{ marginTop: 4 }}>
+                  <WeekWearStatusRow
+                    resolution={wearResolution}
+                    fastPathEligible={wearConfirmation.fastPathEligible}
+                    isBusy={wearConfirmation.isConfirming}
+                    onConfirmUnchanged={wearConfirmation.onConfirmUnchanged}
+                    onOpenChecklist={wearConfirmation.onOpenChecklist}
+                    onDecline={wearConfirmation.onDecline}
+                    onReopenChecklist={wearConfirmation.onReopenChecklist}
+                  />
+                </View>
+              ) : null}
             </View>
 
             <View style={WEEK_TRAILING_COLUMN_STYLE}>
@@ -228,21 +240,6 @@ export function WeekDayCard({
                     even though this particular row isn't one of the four pinned
                     week-row-styles.ts constants. */}
                 <View style={{ alignItems: 'center', flexDirection: 'row', marginTop: spacing.xs }}>
-                  {wearConfirmation?.fastPathEligible && !isConfirmed ? (
-                    <PressableScale
-                      scaleOnPress={false}
-                      hitSlop={10}
-                      accessibilityRole="button"
-                      accessibilityLabel="Confirm you wore this outfit as planned"
-                      accessibilityState={{ busy: wearConfirmation.isConfirming }}
-                      onPress={(event) => {
-                        event.stopPropagation();
-                        wearConfirmation.onConfirmUnchanged();
-                      }}
-                      style={{ alignItems: 'center', height: 32, justifyContent: 'center', marginRight: spacing.sm, width: 32 }}>
-                      <AppIcon color={theme.colors.text} name="check-circle" size={20} />
-                    </PressableScale>
-                  ) : null}
                   <PressableScale
                     scaleOnPress={false}
                     hitSlop={10}

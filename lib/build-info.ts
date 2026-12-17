@@ -58,12 +58,13 @@ export type BuildInfo = {
 // return-confirmed columns, 0010 being Package 5 Decision 1's additive
 // professional-care-batch handoff timestamp + membership-event audit
 // table, and 0011 being Package 6 Workstream D's additive
-// wear_events.source_request_id column). useVestureMigrations() is
+// wear_events.source_request_id column, and 0012 being the Daily Cycle
+// package's additive wear_declines table). useVestureMigrations() is
 // mounted at the app root (app/_layout.tsx) and gates first paint, so
 // the migrator runs the bundled SQL on launch; the test pins this
 // constant to the journal entry count so it cannot drift silently. Bump
 // together with a new migration.
-export const DB_SCHEMA_VERSION = 12;
+export const DB_SCHEMA_VERSION = 13;
 
 export function generationArchitectureLabel(architecture: GenerationArchitecture): string {
   switch (architecture) {

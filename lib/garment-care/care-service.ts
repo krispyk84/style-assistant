@@ -135,6 +135,47 @@ export async function countItemsNeedingAttention(
   return count;
 }
 
+/**
+ * Daily Cycle package — "Connect confirmation to garment care." Called
+ * right after a wear is logged/confirmed, for exactly the garments that
+ * were just worn (never a full-closet rescan). Reuses the IDENTICAL
+ * effective-method/threshold resolution the Dashboard's own "Needs
+ * attention" rows and countItemsNeedingAttention already use — never a
+ * second rule. Accessories (isAccessoryGarmentGroup) and a garment's own
+ * careMethodOverride: 'none' are excluded from this AUTOMATIC path, exactly
+ * as they already are everywhere else in this service; a manual
+ * queueCareTask call is never affected. Queues only the profile's PRIMARY
+ * step (profile.steps[0]) — preserving the existing multi-step model
+ * (e.g. a dress shirt's subsequent optional professional-press step is
+ * still only ever queued through the existing manual/Dashboard flow, same
+ * as before this function existed) rather than inventing new auto-chaining.
+ * queueCareTask is itself idempotent (an already-active task of the same
+ * type is returned unchanged, never duplicated), so this is safe to call
+ * every time a day is (re)confirmed. Returns the subset of the given
+ * garments that need care RIGHT NOW (whether a task was freshly queued or
+ * already existed) — the caller's own "N pieces need care" success copy.
+ */
+export async function evaluateCareAfterWear(
+  closetItemIds: string[],
+  database: AnyVestureDb,
+  preferences: CarePreferenceOverrides = {},
+): Promise<string[]> {
+  const needingCare: string[] = [];
+  for (const closetItemId of new Set(closetItemIds)) {
+    const item = await getClosetItemById(closetItemId, database);
+    if (!item) continue;
+    const group = resolveGarmentGroupForCategory(item.category);
+    if (isAccessoryGarmentGroup(group)) continue;
+    const profile = getEffectiveCareProfile(group, preferences);
+    const method = resolveEffectiveCareMethod(profile, item.careMethodOverride as CareMethod | null);
+    if (method === 'none') continue;
+    if (!(await needsCare(closetItemId, database))) continue;
+    await queueCareTask(closetItemId, method, database);
+    needingCare.push(closetItemId);
+  }
+  return needingCare;
+}
+
 export async function setCareOverride(
   closetItemId: string,
   patch: { careMethodOverride?: CareMethod | null; wearsBeforeCleanOverride?: number | null },

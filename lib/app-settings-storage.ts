@@ -101,6 +101,16 @@ export type AppSettings = {
    * still wins over this category-level preference).
    */
   dressShirtMandatoryPressing?: boolean;
+  /**
+   * Project Rotation Daily Cycle package — "Not now" on the next-morning
+   * wear-confirmation sheet. Only ever suppresses a repeat prompt for the
+   * SAME dayKey (the brief's "do not repeatedly interrupt the user that
+   * morning"); once a new calendar day passes, the evaluated "yesterday"
+   * moves on and this record simply stops matching — never cleared
+   * explicitly, never grows into a log. Undefined/unset = no dismissal on
+   * record, the same as a fresh install.
+   */
+  morningWearReminderDismissal?: { dayKey: string };
 };
 
 /** OpenAI's current Images API quality tiers (gpt-image-2.5/2.6 models). */

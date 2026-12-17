@@ -30,7 +30,7 @@ export function WeekScreen() {
   const {
     items, setItems, savedOutfitIds, setSavedOutfitIds, forecastByDay, isLoadingWeek,
     closetItems, setClosetItems, closetSavedOutfitIds, setClosetSavedOutfitIds,
-    availabilityConflicts, confirmedDayKeys, refreshConfirmedDates,
+    availabilityConflicts, confirmedDayKeys, declinedDayKeys, refreshConfirmedDates,
   } = useWeekPlan();
   const { savingId, handleSave, handleRemove, handleMoveToDay, handleSaveClosetOutfit, handleRemoveClosetDay } = useWeekPlanActions({
     savedOutfitIds, setItems, setSavedOutfitIds,
@@ -39,8 +39,9 @@ export function WeekScreen() {
   const {
     checklistTarget, confirmingDayKey,
     buildAiDayPieces, buildClosetDayPieces,
-    confirmAiDayUnchanged, confirmClosetDayUnchanged,
+    confirmAiDayUnchanged, confirmClosetDayUnchanged, declineDay,
     openAiDayChecklist, openClosetDayChecklist,
+    reopenConfirmedAiDay, reopenConfirmedClosetDay,
     submitChecklist, isDayFastPathEligible, closetPool,
     setChecklistTarget,
   } = useWeekWearConfirmation(refreshConfirmedDates);
@@ -110,7 +111,7 @@ export function WeekScreen() {
               // no wear_event logged yet (ROTATION_INTERACTION_SPEC.md §1+2's
               // proposed cutoff rule — no time-of-day heuristic).
               const isAwaitingConfirmation = day.dayKey <= todayKey;
-              const isConfirmed = confirmedDayKeys.has(day.dayKey);
+              const wearResolution = confirmedDayKeys.has(day.dayKey) ? 'confirmed' : declinedDayKeys.has(day.dayKey) ? 'declined' : 'unresolved';
 
               if (closetAssignment) {
                 const wearConfirmation = isAwaitingConfirmation
@@ -119,6 +120,8 @@ export function WeekScreen() {
                       isConfirming: confirmingDayKey === day.dayKey,
                       onConfirmUnchanged: () => void confirmClosetDayUnchanged(closetAssignment),
                       onOpenChecklist: () => openClosetDayChecklist(closetAssignment),
+                      onDecline: () => void declineDay(closetAssignment.dayKey, closetAssignment.outfit.id),
+                      onReopenChecklist: () => void reopenConfirmedClosetDay(closetAssignment),
                     }
                   : undefined;
                 return (
@@ -133,7 +136,7 @@ export function WeekScreen() {
                     onSave={() => void handleSaveClosetOutfit(closetAssignment)}
                     onRemove={() => handleRemoveClosetDay(closetAssignment)}
                     wearConfirmation={wearConfirmation}
-                    isConfirmed={isConfirmed}
+                    wearResolution={wearResolution}
                   />
                 );
               }
@@ -147,6 +150,8 @@ export function WeekScreen() {
                     isConfirming: confirmingDayKey === day.dayKey,
                     onConfirmUnchanged: () => void confirmAiDayUnchanged(assignment),
                     onOpenChecklist: () => openAiDayChecklist(assignment),
+                    onDecline: () => void declineDay(assignment.dayKey, assignment.requestId),
+                    onReopenChecklist: () => void reopenConfirmedAiDay(assignment),
                   }
                 : undefined;
               return (
@@ -162,7 +167,7 @@ export function WeekScreen() {
                   onRemove={() => assignment && handleRemove(assignment)}
                   onMove={() => assignment && setMoveCandidate(assignment)}
                   wearConfirmation={wearConfirmation}
-                  isConfirmed={isConfirmed}
+                  wearResolution={wearResolution}
                 />
               );
             })

@@ -311,6 +311,7 @@ export default function AppTabsLayout() {
         <Tabs.Screen name="useWeekPlan"         options={{ href: null }} />
         <Tabs.Screen name="useWeekPlanActions"  options={{ href: null }} />
         <Tabs.Screen name="useWeekWearConfirmation" options={{ href: null }} />
+        <Tabs.Screen name="useMorningWearReminder" options={{ href: null }} />
         <Tabs.Screen name="useCarePreferences" options={{ href: null }} />
         <Tabs.Screen name="HaircutPlannerScreen"     options={{ href: null }} />
         <Tabs.Screen name="useHaircutPlanner"        options={{ href: null }} />
