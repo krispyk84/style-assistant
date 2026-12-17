@@ -57,12 +57,38 @@ const config: ExpoConfig = {
     googleServicesFile: './GoogleService-Info.plist',
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
+      // iOS 27 SDKs hard-require a scene manifest at launch (a bare
+      // UIApplicationDelegate-only app without one crashes immediately with
+      // "UIScene life cycle is required"). A named configuration with no
+      // UISceneDelegateClassName was tried first and produced a worse,
+      // silent failure: iOS creates a real UIWindowScene for the app, but
+      // AppDelegate.swift's own `window = UIWindow(frame:...)` +
+      // `factory.startReactNative(...)` in didFinishLaunchingWithOptions
+      // never attaches that window to the scene — React renders into a
+      // window nobody ever presents, producing a persistent black screen
+      // with no crash and a perfectly live JS thread. Fixed by naming a
+      // real UISceneDelegateClassName (see plugins/with-scene-delegate.js,
+      // which both adds the matching Swift SceneDelegate class and moves
+      // the window-creation/React-start call into its
+      // `scene(_:willConnectTo:options:)`).
+      UIApplicationSceneManifest: {
+        UIApplicationSupportsMultipleScenes: false,
+        UISceneConfigurations: {
+          UIWindowSceneSessionRoleApplication: [
+            {
+              UISceneConfigurationName: 'Default Configuration',
+              UISceneDelegateClassName: '$(PRODUCT_MODULE_NAME).SceneDelegate',
+            },
+          ],
+        },
+      },
     },
-    buildNumber: '11',
+    buildNumber: '12',
   },
   plugins: [
     './plugins/with-modular-headers',
     './plugins/with-development-team',
+    './plugins/with-scene-delegate',
     './plugins/with-closet-share-extension',
     'expo-router',
     'expo-sqlite',
@@ -150,7 +176,14 @@ const config: ExpoConfig = {
   ],
   experiments: {
     typedRoutes: true,
-    reactCompiler: true,
+    // Confirmed root cause of the root-layout "Cannot read property
+    // 'ErrorBoundary' of undefined" launch crash: with this enabled,
+    // Metro's Release/Hermes bundle resolves the root app/_layout.tsx route
+    // module to undefined inside expo-router's contextModule() lookup.
+    // Disabling it eliminated the crash in a direct A/B test (same commit,
+    // same Node version, same device). Do not re-enable without first
+    // re-confirming this is fixed upstream.
+    reactCompiler: false,
   },
   extra: {
     router: {},
